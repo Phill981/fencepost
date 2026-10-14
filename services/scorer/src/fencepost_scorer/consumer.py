@@ -1,0 +1,127 @@
+"""Kafka consumer loop: batch rows, flush to ClickHouse + reputation, meter.
+
+Consumes KAFKA_TOPIC (consumer group ``fencepost-scorer``, offset reset
+``earliest``), parses each message tolerantly (malformed JSON or non-object
+messages are skipped and counted), and flushes the batch every
+``flush_interval_s`` seconds or ``flush_max_rows`` rows, whichever comes
+first. Every 30 s one metering line is logged. On shutdown the in-flight
+batch is drained before the consumer stops.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import time
+from dataclasses import dataclass
+
+log = logging.getLogger("scorer.consumer")
+
+REQUIRED_FIELDS = ("ts", "site_id")
+
+
+def parse_row(value: bytes | str) -> dict | None:
+    """Parse one Kafka message into an events row; None when malformed."""
+    try:
+        if isinstance(value, bytes | bytearray):
+            value = value.decode("utf-8")
+        row = json.loads(value)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(row, dict):
+        return None
+    for field in REQUIRED_FIELDS:
+        if not isinstance(row.get(field), str) or not row[field]:
+            return None
+    return row
+
+
+@dataclass
+class Meter:
+    consumed: int = 0
+    malformed: int = 0
+
+    def line(self, sink, reputation) -> str:
+        return (
+            f"consumed={self.consumed} inserted={sink.inserted} "
+            f"malformed={self.malformed} rep_keys_written={reputation.keys_written} "
+            f"spill={sink.spilled} dropped={sink.dropped}"
+        )
+
+
+class ScorerConsumer:
+    """Drives one consume/flush loop over an (aio)kafka-shaped consumer.
+
+    ``kafka`` must expose ``start()``, ``stop()`` and
+    ``getmany(timeout_ms=..., max_records=...)`` (aiokafka's interface), which
+    lets tests substitute a fake.
+    """
+
+    def __init__(
+        self,
+        kafka,
+        sink,
+        reputation,
+        redis,
+        *,
+        flush_interval_s: float = 2.0,
+        flush_max_rows: int = 500,
+        log_every_s: float = 30.0,
+        clock=time.monotonic,
+    ) -> None:
+        self.kafka = kafka
+        self.sink = sink
+        self.reputation = reputation
+        self.redis = redis
+        self.flush_interval_s = flush_interval_s
+        self.flush_max_rows = flush_max_rows
+        self.log_every_s = log_every_s
+        self._clock = clock
+        self.meter = Meter()
+        self._batch: list[dict] = []
+        self._stop = asyncio.Event()
+
+    def request_stop(self) -> None:
+        self._stop.set()
+
+    async def _flush(self) -> None:
+        if not self._batch:
+            return
+        batch, self._batch = self._batch, []
+        await self.sink.insert(batch)
+        self.reputation.ingest(batch)
+        await self.reputation.publish(self.redis)
+
+    async def run(self) -> None:
+        await self.kafka.start()
+        last_flush = self._clock()
+        last_log = last_flush
+        try:
+            while not self._stop.is_set():
+                poll_ms = max(int(self.flush_interval_s * 1000 / 4), 50)
+                result = await self.kafka.getmany(
+                    timeout_ms=poll_ms, max_records=self.flush_max_rows
+                )
+                for _tp, messages in result.items():
+                    for msg in messages:
+                        self.meter.consumed += 1
+                        row = parse_row(msg.value)
+                        if row is None:
+                            self.meter.malformed += 1
+                            continue
+                        self._batch.append(row)
+                now = self._clock()
+                if len(self._batch) >= self.flush_max_rows or (
+                    self._batch and now - last_flush >= self.flush_interval_s
+                ):
+                    await self._flush()
+                    last_flush = now
+                if now - last_log >= self.log_every_s:
+                    log.info("meter: %s", self.meter.line(self.sink, self.reputation))
+                    last_log = now
+        finally:
+            # Graceful shutdown: drain the in-flight batch, then release the group.
+            await self._flush()
+            await self.kafka.stop()
+            log.info("stopped; final meter: %s", self.meter.line(self.sink, self.reputation))
