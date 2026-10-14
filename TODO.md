@@ -58,6 +58,9 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Alerts screen + Settings screen (members, sites, data region, retention, API tokens)
 - [x] robots.txt generator mirroring active policy
 - [x] Cloudflare Worker template
+- [ ] Low-confidence email: when a request scores in the unsure band (20–60) on an enforced route, email the site owner with the signals and one-click block/allow actions
+- [ ] Blocked list view in the dashboard: everything currently blocked (families, IPs, rules that fired, counts), with one-click block/unblock per entry — the customer manages blocks themselves without editing policy JSON
+- [ ] In-depth analytics: drill-down from every chart to the underlying requests, breakdowns by route × family × ASN × country, score distributions, latency percentiles, fast-path ratio, saved filters — the customer must be able to see exactly what is happening and why
 - [ ] Docs site + landing page
 - [ ] Status page
 - [ ] 10 design partners installed, 3 paying (exit criterion)
@@ -70,6 +73,9 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] Go / Rails / PHP SDKs
 - [ ] Dark mode
 - [ ] SOC2-lite docs, DPA template
+- [ ] Integrations: richer Slack (block/allow actions from the alert message), Jira/Linear ticket creation on alerts
+- [ ] Metrics API: Prometheus-compatible `/metrics` per site so customers can pull Fencepost data into Grafana dashboards
+- [ ] MCP server exposing traffic/policy queries and actions, so AI assistants can operate Fencepost
 
 ## Phase 6 · Model + monetise
 
