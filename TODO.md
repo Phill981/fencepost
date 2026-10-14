@@ -24,7 +24,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] `packages/sdk-node`: feature extraction, local fast-path, decision call with 25 ms timeout, fail-open, async events, license cache
 - [x] `packages/sdk-node`: `@fencepost/next` middleware wrapper (5-line install)
 - [x] ClickHouse events schema (`infra/clickhouse/001_events.sql`) + direct ingest from the decision API (`CLICKHOUSE_URL`); Redpanda consumer path still open
-- [ ] packages/bots: hydrate `ip_ranges` by running the updater before enforcement relies on IP verification (table ships with range URLs, empty ranges)
+- [x] packages/bots: `ip_ranges` hydrated from live operator sources (2,018 CIDRs, v2026.10.15.2; Applebot/DuckDuckGo/CCBot sources added; Anthropic publishes none)
 - [x] `sim/`: Docker simulation lab — full stack plus traffic simulator (crawler/human/impersonator/attack profiles); end-to-end verified: real events in ClickHouse, real stats in the dashboard, policy changes flip live verdicts
 - [x] `apps/control`: dashboard-compat API — the dashboard's exact endpoints from ClickHouse/Postgres (stats, traffic, families, policy GET/PUT, geo/ASN/JA4), CORS, open-dashboard lab mode
 - [ ] Run our own site in monitor mode; Overview shows real families (exit criterion)
