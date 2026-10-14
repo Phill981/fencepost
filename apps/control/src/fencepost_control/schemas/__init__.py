@@ -139,6 +139,7 @@ class PolicyAllowlistIn(BaseModel):
 class PolicyDraft(BaseModel):
     default_mode: Mode = "monitor"
     default_actions: dict[str, Action] = Field(default_factory=dict)
+    family_actions: dict[str, Action] = Field(default_factory=dict)
     routes: list[RouteRuleIn] = Field(default_factory=list)
     allowlist: list[PolicyAllowlistIn] = Field(default_factory=list)
 

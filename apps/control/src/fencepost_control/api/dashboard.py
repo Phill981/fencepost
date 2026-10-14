@@ -50,7 +50,11 @@ from fencepost_control.services import demo_dashboard as demo
 from fencepost_control.services.billing import PLANS
 from fencepost_control.services.clickhouse import ClickHouse
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily
-from fencepost_control.services.policy_compiler import PolicyValidationError, compile_policy
+from fencepost_control.services.policy_compiler import (
+    PolicyValidationError,
+    compile_policy,
+    family_alias_map,
+)
 from fencepost_control.services.security import audit, new_api_key_secret, sha256_hex
 
 log = logging.getLogger("fencepost.dashboard")
@@ -63,6 +67,7 @@ ALERT_LABELS = {
     "new_family": "New family seen",
     "spike": "Traffic spike",
     "block_rate": "Block-rate change",
+    "low_confidence": "Low-confidence traffic",
 }
 ALERT_KIND_OUT = {"block_rate": "block_rate_change"}  # dashboard naming
 
@@ -429,6 +434,7 @@ class DashboardPolicyIn(BaseModel):
     version: int | None = None
     default_mode: Literal["monitor", "enforce"] = "monitor"
     default_actions: dict[str, Any] = Field(default_factory=dict)
+    family_actions: dict[str, Any] = Field(default_factory=dict)
     routes: list[dict[str, Any]] = Field(default_factory=list)
     allowlist: list[dict[str, Any]] = Field(default_factory=list)
 
@@ -449,8 +455,15 @@ async def put_policy(
     current = await latest_compiled(db, ctx.site.id)
     version = (current.version if current else 0) + 1
     draft = body.model_dump(exclude={"site", "version"})
+    if not draft.get("family_actions") and current and current.compiled_json:
+        # Dashboard policy editors that don't know about per-family overrides
+        # must not silently wipe them on save.
+        draft["family_actions"] = current.compiled_json.get("family_actions") or {}
+    catalog_rows = (await db.scalars(select(BotFamily))).all()
     try:
-        compiled = compile_policy(ctx.site.id, version, draft)
+        compiled = compile_policy(
+            ctx.site.id, version, draft, valid_families=family_alias_map(catalog_rows)
+        )
     except PolicyValidationError as exc:
         raise HTTPException(status_code=422, detail={"errors": exc.errors}) from exc
 

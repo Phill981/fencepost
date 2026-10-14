@@ -24,6 +24,13 @@ class Settings(BaseSettings):
 
     resend_api_key: str | None = None
     email_from: str = "Fencepost <login@fencepost.dev>"
+    # Low-confidence notifications. Real sending needs BOTH resend_api_key and
+    # alert_from to be set; while either stays empty ("" is the shipped default
+    # everywhere), alert emails go through the console-logging email path.
+    alert_from: str = ""
+    # Minimum unsure-band (score 20–60) events per family×route per hour on
+    # enforced traffic before a low-confidence email is composed.
+    lowconf_min: int = 50
 
     github_client_id: str | None = None
     github_client_secret: str | None = None

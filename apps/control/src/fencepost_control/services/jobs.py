@@ -13,7 +13,9 @@ from fencepost_control.db import utcnow
 from fencepost_control.models import Org, Site
 from fencepost_control.services.alerts import Notifier, evaluate_alerts
 from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
+from fencepost_control.services.clickhouse import ClickHouse
 from fencepost_control.services.emailer import EmailSender
+from fencepost_control.services.lowconf import scan_low_confidence
 from fencepost_control.services.security import audit
 from fencepost_control.services.usage import (
     org_decisions_between,
@@ -165,6 +167,27 @@ async def run_daily_tasks(
     return report
 
 
+async def run_hourly_tasks(
+    session: AsyncSession,
+    clickhouse: ClickHouse | None,
+    emailer: EmailSender,
+    settings: Settings,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """The hourly job: the low-confidence unsure-band scan.
+
+    Structured like :func:`run_daily_tasks`: callable directly (tests, one-off
+    CLI) or from the periodic scheduler task. ``emailer`` should be the alert
+    emailer (console unless both FENCEPOST_RESEND_API_KEY and
+    FENCEPOST_ALERT_FROM are set).
+    """
+    fired = await scan_low_confidence(session, clickhouse, emailer, settings, now)
+    await session.commit()
+    report = {"low_confidence_alerts": len(fired)}
+    log.info("hourly job: %s", report)
+    return report
+
+
 async def scheduler_loop(
     sessionmaker: async_sessionmaker[AsyncSession],
     stripe: StripeGateway,
@@ -182,11 +205,33 @@ async def scheduler_loop(
         await asyncio.sleep(interval_seconds)
 
 
-def start_scheduler(app_state: Any, settings: Settings) -> asyncio.Task | None:
+async def hourly_scheduler_loop(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
+    emailer: EmailSender,
+    interval_seconds: int = 3600,
+) -> None:
+    """Hourly companion to :func:`scheduler_loop` (same FENCEPOST_ENABLE_SCHEDULER flag)."""
+    while True:
+        try:
+            ch = ClickHouse(settings.clickhouse_url) if settings.clickhouse_url else None
+            async with sessionmaker() as session:
+                await run_hourly_tasks(session, ch, emailer, settings)
+        except Exception:
+            log.exception("hourly job failed")
+        await asyncio.sleep(interval_seconds)
+
+
+def start_scheduler(app_state: Any, settings: Settings) -> list[asyncio.Task]:
     if not settings.enable_scheduler:
-        return None
-    return asyncio.create_task(
-        scheduler_loop(
-            app_state.sessionmaker, app_state.stripe, app_state.emailer, app_state.notifier
-        )
-    )
+        return []
+    return [
+        asyncio.create_task(
+            scheduler_loop(
+                app_state.sessionmaker, app_state.stripe, app_state.emailer, app_state.notifier
+            )
+        ),
+        asyncio.create_task(
+            hourly_scheduler_loop(app_state.sessionmaker, settings, app_state.alert_emailer)
+        ),
+    ]

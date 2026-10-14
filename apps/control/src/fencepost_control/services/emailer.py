@@ -46,3 +46,15 @@ def make_emailer(settings: Settings) -> EmailSender:
     if settings.resend_api_key:
         return ResendEmailer(settings.resend_api_key, settings.email_from)
     return ConsoleEmailer()
+
+
+def make_alert_emailer(settings: Settings) -> EmailSender:
+    """Emailer for alert/low-confidence notifications.
+
+    Real sending needs BOTH FENCEPOST_RESEND_API_KEY and FENCEPOST_ALERT_FROM.
+    While either stays empty (the default), alerts log to the console instead
+    of being sent — nothing ever goes out of a default-configured install.
+    """
+    if settings.resend_api_key and settings.alert_from:
+        return ResendEmailer(settings.resend_api_key, settings.alert_from)
+    return ConsoleEmailer()

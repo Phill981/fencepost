@@ -10,10 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from fencepost_control.api import (
+    actions,
     alerts,
     allowlist,
     auth,
     billing,
+    blocked,
     bots,
     dashboard,
     events,
@@ -28,7 +30,7 @@ from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
 from fencepost_control.services.alerts import HttpxNotifier
 from fencepost_control.services.billing import make_stripe
-from fencepost_control.services.emailer import make_emailer
+from fencepost_control.services.emailer import make_alert_emailer, make_emailer
 from fencepost_control.services.jobs import start_scheduler
 from fencepost_control.services.security import read_session
 
@@ -57,9 +59,9 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         if settings.auto_create_db:
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
-        task = start_scheduler(app.state, settings)
+        tasks = start_scheduler(app.state, settings)
         yield
-        if task:
+        for task in tasks:
             task.cancel()
         await engine.dispose()
 
@@ -68,6 +70,8 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
     app.state.emailer = make_emailer(settings)
+    # Low-confidence notifications: console unless BOTH resend key + alert_from set.
+    app.state.alert_emailer = make_alert_emailer(settings)
     app.state.stripe = make_stripe(settings)
     app.state.notifier = HttpxNotifier()
     # Tests may inject an httpx.AsyncClient (MockTransport) for ClickHouse here.
@@ -90,6 +94,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(auth.router)
     app.include_router(internal.router)
     app.include_router(billing.webhook_router)
+    app.include_router(actions.router)
 
     api_v1_routers = (
         orgs.router,
@@ -103,6 +108,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         alerts.router,
         billing.router,
         dashboard.router,
+        blocked.router,
     )
     for router in api_v1_routers:
         app.include_router(router, prefix="/api/v1")

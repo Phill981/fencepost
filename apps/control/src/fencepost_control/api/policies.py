@@ -11,6 +11,7 @@ from fencepost_control.schemas import PolicyDraft, PolicyOut
 from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
     compile_policy,
+    family_alias_map,
     render_robots_txt,
 )
 from fencepost_control.services.security import audit
@@ -94,8 +95,11 @@ async def compile_site_policy(
     current = await latest_compiled(db, site_id)
     version = (current.version if current else 0) + 1
 
+    catalog_rows = (await db.scalars(select(BotFamily))).all()
     try:
-        compiled = compile_policy(site_id, version, draft_doc)
+        compiled = compile_policy(
+            site_id, version, draft_doc, valid_families=family_alias_map(catalog_rows)
+        )
     except PolicyValidationError as exc:
         raise HTTPException(status_code=422, detail={"errors": exc.errors}) from exc
 

@@ -55,6 +55,8 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_BASE_URL` | `http://localhost:8000` | used in magic links / OAuth redirects |
 | `FENCEPOST_DASHBOARD_URL` | `http://localhost:5173` | post-login redirect target |
 | `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs); set → Resend |
+| `FENCEPOST_ALERT_FROM` | `""` | From address for low-confidence alert emails. Sending stays OFF (console logging) until **both** `FENCEPOST_RESEND_API_KEY` and `FENCEPOST_ALERT_FROM` are set |
+| `FENCEPOST_LOWCONF_MIN` | `50` | unsure-band (score 20–60) events per family×route per hour on enforced traffic before a low-confidence email is composed |
 | `FENCEPOST_GITHUB_CLIENT_ID/SECRET` | unset | unset → `/auth/github` returns 503 |
 | `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests) |
 | `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification |
@@ -135,6 +137,24 @@ Endpoints (all `GET` unless noted; `range` ∈ `1h|24h|7d|30d`):
 - `/sdk/health`, `/sdk/status`, `POST /sdk/rotate-key`
 - `/alerts/rules`, `/alerts/destinations`, `/alerts/events`
 - `/billing`, `/org/members`, `/org/tokens`, `/org/settings`
+- `/blocked?range=` — families the policy blocks/limits (ClickHouse counts
+  joined with the compiled policy to explain why: family override, route rule
+  or site default; demo fallback without ClickHouse) plus the allowlist;
+  `POST /blocked/action {family, action: allow|block|limit|clear}` sets or
+  clears `family_actions[family]` via the compiler (new version + audit log),
+  which the decision API applies on its next 60 s policy refresh. Decision
+  precedence: allowlist > family_actions > route rule > default.
+
+Low-confidence flow: the hourly job
+(`fencepost_control.services.jobs.run_hourly_tasks`, started alongside the
+daily one by `FENCEPOST_ENABLE_SCHEDULER=1`) scans ClickHouse for unsure-band
+events (score 20–60) on enforced traffic, and for each family×route group over
+`FENCEPOST_LOWCONF_MIN` emails the org owner two one-click links
+(`GET /actions/low-confidence?token=<itsdangerous-signed, 7-day expiry>`) that
+block or allow the family through the same `family_actions` mechanism, and
+records an `alert_events` row (kind `low_confidence`). Emails go through the
+Emailer abstraction: with the default empty `FENCEPOST_RESEND_API_KEY` /
+`FENCEPOST_ALERT_FROM` they are only logged to the console.
 
 Stats are aggregated from the ClickHouse `events` table (see
 `infra/clickhouse/001_events.sql`) with parameterized HTTP queries. When

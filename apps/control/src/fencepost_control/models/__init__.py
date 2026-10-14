@@ -18,7 +18,7 @@ SITE_MODES = ("monitor", "enforce")
 SITE_STATUSES = ("active", "suspended")
 KEY_TYPES = ("live", "test")
 ALLOWLIST_KINDS = ("ip", "asn", "ua", "agent_key")
-ALERT_KINDS = ("new_family", "spike", "block_rate")
+ALERT_KINDS = ("new_family", "spike", "block_rate", "low_confidence")
 
 
 class Org(Base):
