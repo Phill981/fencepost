@@ -2,34 +2,37 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import Drawer from '$lib/components/Drawer.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import FlagPicker from '$lib/components/FlagPicker.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import {
-		FLAG_COLORS,
-		FLAG_CSS,
-		FLAG_LABELS,
+		allFlags,
 		clearFlag,
+		customFlags,
+		flagDef,
 		flags,
-		setFlag,
-		setNote,
-		type FlagColor,
 		type FlaggedRequest
 	} from '$lib/flags.svelte';
-	import { ui } from '$lib/ui.svelte';
 	import { timeAgo } from '$lib/utils/format';
 
-	let colorFilter: FlagColor | '' = $state('');
+	let flagFilter: string = $state('');
 
+	// Touch customFlags so chips re-render when a new group is created.
+	const defs = $derived((customFlags.length, allFlags()));
 	const list = $derived(
 		Object.values(flags)
-			.filter((f) => !colorFilter || f.color === colorFilter)
+			.filter((f) => !flagFilter || f.color === flagFilter)
 			.sort((a, b) => b.flaggedAt.localeCompare(a.flaggedAt))
 	);
-	const counts = $derived(
-		FLAG_COLORS.map((c) => ({
-			color: c,
-			n: Object.values(flags).filter((f) => f.color === c).length
-		}))
-	);
+	// Built-in flags always show as chips; custom/orphaned ids only when in use.
+	const chips = $derived.by(() => {
+		const inUse = new Set(Object.values(flags).map((f) => f.color));
+		const known = defs.filter((d) => d.builtin || inUse.has(d.id));
+		const orphans = [...inUse].filter((id) => !defs.some((d) => d.id === id)).map(flagDef);
+		return [...known, ...orphans].map((d) => ({
+			...d,
+			n: Object.values(flags).filter((f) => f.color === d.id).length
+		}));
+	});
 
 	let selected: FlaggedRequest | null = $state(null);
 	let drawerOpen = $state(false);
@@ -47,21 +50,21 @@
 		<button
 			type="button"
 			class="chip"
-			class:active={colorFilter === ''}
-			onclick={() => (colorFilter = '')}
+			class:active={flagFilter === ''}
+			onclick={() => (flagFilter = '')}
 		>
 			All ({Object.keys(flags).length})
 		</button>
-		{#each counts as c (c.color)}
+		{#each chips as c (c.id)}
 			<button
 				type="button"
 				class="chip"
-				class:active={colorFilter === c.color}
-				style:--flag={FLAG_CSS[c.color]}
-				onclick={() => (colorFilter = colorFilter === c.color ? '' : c.color)}
+				class:active={flagFilter === c.id}
+				style:--flag={c.css}
+				onclick={() => (flagFilter = flagFilter === c.id ? '' : c.id)}
 			>
 				<span class="dot"></span>
-				{FLAG_LABELS[c.color]} ({c.n})
+				{c.label} ({c.n})
 			</button>
 		{/each}
 	</div>
@@ -89,15 +92,16 @@
 				</thead>
 				<tbody>
 					{#each list as f (f.entry.id)}
+						{@const def = flagDef(f.color)}
 						<tr
 							class="clickable"
 							class:active={selected?.entry.id === f.entry.id && drawerOpen}
 							onclick={() => openRow(f)}
 						>
 							<td>
-								<span class="flag-chip" style:--flag={FLAG_CSS[f.color]}>
+								<span class="flag-chip" style:--flag={def.css}>
 									<span class="dot"></span>
-									{FLAG_LABELS[f.color]}
+									{def.label}
 								</span>
 							</td>
 							<td class="mono">{timeAgo(f.flaggedAt)}</td>
@@ -132,7 +136,6 @@
 	title={selected ? `${selected.entry.family} · ${selected.entry.route}` : ''}
 >
 	{#if selected}
-		{@const f = flags[selected.entry.id]}
 		<h2 style="margin-bottom: 8px;">Policy fired</h2>
 		<p class="panel policy mono" class:monitor={selected.entry.monitor}>
 			{selected.entry.policyFired}
@@ -174,40 +177,8 @@
 			<dd>{selected.entry.country}</dd>
 		</dl>
 
-		{#if f}
-			<h2 style="margin: 16px 0 8px;">Flag</h2>
-			<div class="flag-picker" role="group" aria-label="Flag color">
-				{#each FLAG_COLORS as c (c)}
-					<button
-						type="button"
-						class="flag-choice"
-						class:active={f.color === c}
-						style:--flag={FLAG_CSS[c]}
-						onclick={() => setFlag(selected!.entry, c, ui.siteId)}
-					>
-						<span class="dot"></span>
-						{FLAG_LABELS[c]}
-					</button>
-				{/each}
-				<button
-					type="button"
-					class="btn"
-					onclick={() => {
-						clearFlag(selected!.entry.id);
-						drawerOpen = false;
-					}}
-				>
-					Remove
-				</button>
-			</div>
-			<textarea
-				class="input flag-note"
-				rows="3"
-				placeholder="Why is this one worth a second look? (saved automatically)"
-				value={f.note}
-				oninput={(e) => setNote(selected!.entry.id, (e.currentTarget as HTMLTextAreaElement).value)}
-			></textarea>
-		{/if}
+		<h2 style="margin: 16px 0 8px;">Flag</h2>
+		<FlagPicker entry={selected.entry} onremove={() => (drawerOpen = false)} />
 	{/if}
 </Drawer>
 
@@ -220,15 +191,13 @@
 		margin-bottom: var(--gutter);
 	}
 	.chip,
-	.flag-chip,
-	.flag-choice {
+	.flag-chip {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
 		font-size: var(--text-xs);
 	}
-	.chip,
-	.flag-choice {
+	.chip {
 		padding: 5px 10px;
 		border: 1px solid var(--rule);
 		border-radius: var(--radius);
@@ -236,8 +205,7 @@
 		color: var(--ink-2);
 		cursor: pointer;
 	}
-	.chip.active,
-	.flag-choice.active {
+	.chip.active {
 		border-color: var(--flag, var(--accent));
 		color: var(--ink);
 	}
@@ -266,17 +234,5 @@
 	}
 	.meta dt {
 		color: var(--ink-2);
-	}
-	.flag-picker {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		align-items: center;
-	}
-	.flag-note {
-		margin-top: 8px;
-		width: 100%;
-		resize: vertical;
-		font-size: var(--text-sm);
 	}
 </style>

@@ -19,7 +19,7 @@ describe('parseFilters', () => {
 	it('reads every supported param', () => {
 		const f = parseFilters(
 			new URLSearchParams(
-				'family=GPTBot&verdict=unknown&route=%2Fdocs%2F*&country=US&q=amazon&sort=score&dir=asc'
+				'family=GPTBot&verdict=unknown&route=%2Fdocs%2F*&country=US&flag=red&q=amazon&sort=score&dir=asc'
 			)
 		);
 		expect(f).toEqual({
@@ -27,6 +27,7 @@ describe('parseFilters', () => {
 			verdict: 'unknown',
 			route: '/docs/*',
 			country: 'US',
+			flag: 'red',
 			q: 'amazon',
 			sort: 'score',
 			dir: 'asc'
@@ -46,6 +47,7 @@ describe('parseFilters', () => {
 			verdict: 'unverified_automation',
 			route: '/blog/*',
 			country: 'CN',
+			flag: 'red',
 			q: 'china',
 			sort: 'family',
 			dir: 'asc'
@@ -77,6 +79,34 @@ describe('applyFilters', () => {
 		const family = rows.find((r) => r.route === route)!.family;
 		const out = applyFilters(rows, { ...DEFAULT_FILTERS, route, family });
 		expect(out.every((r) => r.route === route && r.family === family)).toBe(true);
+	});
+
+	describe('flag filter', () => {
+		// First row is flagged red, everything else unflagged.
+		const flagOf = (id: string) => (id === rows[0].id ? 'red' : null);
+
+		it('"any" keeps only flagged rows', () => {
+			const out = applyFilters(rows, { ...DEFAULT_FILTERS, flag: 'any' }, flagOf);
+			expect(out.map((r) => r.id)).toEqual([rows[0].id]);
+		});
+
+		it('"none" keeps only unflagged rows', () => {
+			const out = applyFilters(rows, { ...DEFAULT_FILTERS, flag: 'none' }, flagOf);
+			expect(out.some((r) => r.id === rows[0].id)).toBe(false);
+			expect(out.length).toBe(rows.length - 1);
+		});
+
+		it('a flag id keeps only rows carrying exactly that flag', () => {
+			const red = applyFilters(rows, { ...DEFAULT_FILTERS, flag: 'red' }, flagOf);
+			expect(red.map((r) => r.id)).toEqual([rows[0].id]);
+			const custom = applyFilters(rows, { ...DEFAULT_FILTERS, flag: 'c_abc123' }, flagOf);
+			expect(custom).toEqual([]);
+		});
+
+		it('ignores flags entirely when no lookup is provided', () => {
+			const out = applyFilters(rows, { ...DEFAULT_FILTERS, flag: 'any' });
+			expect(out).toEqual([]);
+		});
 	});
 });
 

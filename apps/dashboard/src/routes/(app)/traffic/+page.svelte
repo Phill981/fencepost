@@ -5,19 +5,11 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import Drawer from '$lib/components/Drawer.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
-	import FlagButton from '$lib/components/FlagButton.svelte';
+	import FlagMenu from '$lib/components/FlagMenu.svelte';
+	import FlagPicker from '$lib/components/FlagPicker.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
-	import {
-		FLAG_COLORS,
-		FLAG_CSS,
-		FLAG_LABELS,
-		clearFlag,
-		cycleFlag,
-		flags,
-		setFlag,
-		setNote
-	} from '$lib/flags.svelte';
+	import { allFlags, customFlags, flagOf, flags } from '$lib/flags.svelte';
 	import type { TrafficEntry } from '$lib/types';
 	import { VERDICTS, VERDICT_LABELS } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
@@ -63,7 +55,11 @@
 	const routes = $derived([...new Set(rows.map((r) => r.route))].sort());
 	const countries = $derived([...new Set(rows.map((r) => r.country))].sort());
 
-	const filtered = $derived(sortRows(applyFilters(rows, filters), filters.sort, filters.dir));
+	const filtered = $derived(
+		(Object.keys(flags).length,
+		sortRows(applyFilters(rows, filters, flagOf), filters.sort, filters.dir))
+	);
+	const flagDefs = $derived((customFlags.length, allFlags()));
 
 	let selected: TrafficEntry | null = $state(null);
 	let drawerOpen = $state(false);
@@ -85,7 +81,13 @@
 				{ header: 'country', value: (r) => r.country },
 				{ header: 'score', value: (r) => r.score },
 				{ header: 'action', value: (r) => r.action },
-				{ header: 'flag', value: (r) => flags[r.id]?.color ?? '' }
+				{
+					header: 'flag',
+					value: (r) =>
+						flags[r.id]
+							? (flagDefs.find((d) => d.id === flags[r.id].color)?.label ?? flags[r.id].color)
+							: ''
+				}
 			])
 		);
 	}
@@ -101,7 +103,14 @@
 	];
 
 	const hasFilters = $derived(
-		!!(filters.family || filters.verdict || filters.route || filters.country || filters.q)
+		!!(
+			filters.family ||
+			filters.verdict ||
+			filters.route ||
+			filters.country ||
+			filters.flag ||
+			filters.q
+		)
 	);
 </script>
 
@@ -169,10 +178,23 @@
 				<option value={c}>{c}</option>
 			{/each}
 		</select>
+		<select
+			class="input"
+			aria-label="Flag filter"
+			value={filters.flag}
+			onchange={(e) => update({ flag: (e.currentTarget as HTMLSelectElement).value })}
+		>
+			<option value="">all flags</option>
+			<option value="any">⚑ any flag</option>
+			<option value="none">not flagged</option>
+			{#each flagDefs as d (d.id)}
+				<option value={d.id}>⚑ {d.label}</option>
+			{/each}
+		</select>
 		{#if hasFilters}
 			<button
 				class="btn"
-				onclick={() => update({ family: '', verdict: '', route: '', country: '', q: '' })}
+				onclick={() => update({ family: '', verdict: '', route: '', country: '', flag: '', q: '' })}
 			>
 				Clear
 			</button>
@@ -224,14 +246,7 @@
 							onclick={() => openRow(r)}
 						>
 							<td class="flag-cell">
-								<!-- stopPropagation: flagging must not open the drawer -->
-								<FlagButton
-									color={flags[r.id]?.color ?? null}
-									onclick={(e) => {
-										e.stopPropagation();
-										cycleFlag(r, ui.siteId);
-									}}
-								/>
+								<FlagMenu entry={r} />
 							</td>
 							<td class="mono">{timeAgo(r.ts)}</td>
 							<td class="mono">{r.family}</td>
@@ -298,32 +313,7 @@
 		</dl>
 
 		<h2 style="margin: 16px 0 8px;">Flag for review</h2>
-		<div class="flag-picker" role="group" aria-label="Flag color">
-			{#each FLAG_COLORS as c (c)}
-				<button
-					type="button"
-					class="flag-choice"
-					class:active={flags[selected.id]?.color === c}
-					style:--flag={FLAG_CSS[c]}
-					onclick={() => setFlag(selected!, c, ui.siteId)}
-				>
-					<span class="dot"></span>
-					{FLAG_LABELS[c]}
-				</button>
-			{/each}
-			{#if flags[selected.id]}
-				<button type="button" class="btn" onclick={() => clearFlag(selected!.id)}>Remove</button>
-			{/if}
-		</div>
-		{#if flags[selected.id]}
-			<textarea
-				class="input flag-note"
-				rows="3"
-				placeholder="Why is this one worth a second look? (saved automatically)"
-				value={flags[selected.id].note}
-				oninput={(e) => setNote(selected!.id, (e.currentTarget as HTMLTextAreaElement).value)}
-			></textarea>
-		{/if}
+		<FlagPicker entry={selected} />
 	{/if}
 </Drawer>
 
@@ -369,39 +359,5 @@
 	.flag-cell {
 		width: 28px;
 		padding-right: 0;
-	}
-	.flag-picker {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 6px;
-		align-items: center;
-	}
-	.flag-choice {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		font-size: var(--text-xs);
-		padding: 5px 10px;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		background: var(--bg-inset);
-		color: var(--ink-2);
-		cursor: pointer;
-	}
-	.flag-choice .dot {
-		width: 9px;
-		height: 9px;
-		border-radius: 50%;
-		background: var(--flag);
-	}
-	.flag-choice.active {
-		border-color: var(--flag);
-		color: var(--ink);
-	}
-	.flag-note {
-		margin-top: 8px;
-		width: 100%;
-		resize: vertical;
-		font-size: var(--text-sm);
 	}
 </style>

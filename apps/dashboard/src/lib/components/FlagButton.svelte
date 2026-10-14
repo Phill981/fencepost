@@ -1,28 +1,28 @@
 <script lang="ts">
-	import { FLAG_CSS, FLAG_LABELS, type FlagColor } from '$lib/flags.svelte';
+	import type { FlagDef } from '$lib/flags.svelte';
 
 	let {
-		color,
+		def,
 		title,
 		onclick
-	}: { color: FlagColor | null; title?: string; onclick?: (e: MouseEvent) => void } = $props();
+	}: { def: FlagDef | null; title?: string; onclick?: (e: MouseEvent) => void } = $props();
 </script>
 
 <button
 	type="button"
 	class="flag-btn"
-	class:set={color !== null}
-	style:color={color ? FLAG_CSS[color] : undefined}
-	title={title ??
-		(color ? `Flagged: ${FLAG_LABELS[color]} — click to change` : 'Flag this request')}
-	aria-label={color ? `Flag: ${FLAG_LABELS[color]}` : 'Flag this request'}
+	class:set={def !== null}
+	style:color={def ? def.css : undefined}
+	title={title ?? (def ? `Flagged: ${def.label} — click to change` : 'Flag this request')}
+	aria-label={def ? `Flag: ${def.label}` : 'Flag this request'}
+	aria-haspopup="menu"
 	{onclick}
 >
 	<svg
 		viewBox="0 0 24 24"
 		width="13"
 		height="13"
-		fill={color ? 'currentColor' : 'none'}
+		fill={def ? 'currentColor' : 'none'}
 		stroke="currentColor"
 		stroke-width="2"
 		stroke-linecap="round"

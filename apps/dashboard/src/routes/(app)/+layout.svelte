@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
+	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
 	import { flags } from '$lib/flags.svelte';
 	import type { Site } from '$lib/types';
 	import { refreshData, ui } from '$lib/ui.svelte';
@@ -131,6 +132,9 @@
 		{/key}
 	</main>
 </div>
+
+<!-- One shared instance; opened from flag menus/pickers via flagUi. -->
+<NewFlagModal />
 
 <style>
 	.shell {

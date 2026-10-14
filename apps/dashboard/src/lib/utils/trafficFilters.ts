@@ -23,6 +23,8 @@ export interface TrafficFilters {
 	verdict: Verdict | ''; // '' = all
 	route: string; // '' = all
 	country: string; // '' = all
+	/** '' = all, 'any' = any flag, 'none' = unflagged, otherwise a flag id. */
+	flag: string;
 	q: string; // free text over route + ASN
 	sort: SortKey;
 	dir: 'asc' | 'desc';
@@ -33,6 +35,7 @@ export const DEFAULT_FILTERS: TrafficFilters = {
 	verdict: '',
 	route: '',
 	country: '',
+	flag: '',
 	q: '',
 	sort: 'ts',
 	dir: 'desc'
@@ -47,6 +50,7 @@ export function parseFilters(params: URLSearchParams): TrafficFilters {
 		verdict: (VERDICTS as string[]).includes(verdict) ? (verdict as Verdict) : '',
 		route: params.get('route') ?? '',
 		country: params.get('country') ?? '',
+		flag: params.get('flag') ?? '',
 		q: params.get('q') ?? '',
 		sort: (SORT_KEYS as string[]).includes(sort) ? (sort as SortKey) : DEFAULT_FILTERS.sort,
 		dir: dir === 'asc' || dir === 'desc' ? dir : DEFAULT_FILTERS.dir
@@ -60,19 +64,34 @@ export function buildQuery(f: TrafficFilters): string {
 	if (f.verdict) params.set('verdict', f.verdict);
 	if (f.route) params.set('route', f.route);
 	if (f.country) params.set('country', f.country);
+	if (f.flag) params.set('flag', f.flag);
 	if (f.q) params.set('q', f.q);
 	if (f.sort !== DEFAULT_FILTERS.sort) params.set('sort', f.sort);
 	if (f.dir !== DEFAULT_FILTERS.dir) params.set('dir', f.dir);
 	return params.toString();
 }
 
-export function applyFilters(rows: TrafficEntry[], f: TrafficFilters): TrafficEntry[] {
+/**
+ * `flagOf` resolves a request id to its flag id (or null) — injected so this
+ * module stays DOM-free while the flag store lives in localStorage.
+ */
+export function applyFilters(
+	rows: TrafficEntry[],
+	f: TrafficFilters,
+	flagOf: (id: string) => string | null = () => null
+): TrafficEntry[] {
 	const q = f.q.trim().toLowerCase();
 	return rows.filter((r) => {
 		if (f.family && r.family !== f.family) return false;
 		if (f.verdict && r.verdict !== f.verdict) return false;
 		if (f.route && r.route !== f.route) return false;
 		if (f.country && r.country !== f.country) return false;
+		if (f.flag) {
+			const flag = flagOf(r.id);
+			if (f.flag === 'any' && flag === null) return false;
+			if (f.flag === 'none' && flag !== null) return false;
+			if (f.flag !== 'any' && f.flag !== 'none' && flag !== f.flag) return false;
+		}
 		if (q && !r.route.toLowerCase().includes(q) && !r.asn.toLowerCase().includes(q)) return false;
 		return true;
 	});

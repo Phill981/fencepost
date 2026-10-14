@@ -5,68 +5,108 @@
  * (localStorage) so the sim lab works without a control-plane migration.
  * Each flag stores a snapshot of the request, so the Flagged page can show
  * entries even after they rotate out of the sampled traffic window.
+ *
+ * Besides the four built-in flags there are user-defined custom flags
+ * ("groups"): a name plus a color, created through the New-flag modal and
+ * filterable everywhere a built-in flag is.
  */
 import { browser } from '$app/environment';
 import type { TrafficEntry } from './types';
 
-export const FLAG_COLORS = ['red', 'amber', 'blue', 'green'] as const;
-export type FlagColor = (typeof FLAG_COLORS)[number];
+export interface FlagDef {
+	id: string;
+	label: string;
+	css: string;
+	builtin?: boolean;
+}
 
-/** Semantic meaning per color — shown in tooltips and the Flagged page. */
-export const FLAG_LABELS: Record<FlagColor, string> = {
-	red: 'Suspicious',
-	amber: 'Follow up',
-	blue: 'Interesting',
-	green: 'Cleared'
-};
+/** Built-in flags; their ids double as the stored value on a request. */
+export const BUILTIN_FLAGS: FlagDef[] = [
+	{ id: 'red', label: 'Suspicious', css: '#d64541', builtin: true },
+	{ id: 'amber', label: 'Follow up', css: '#d6a141', builtin: true },
+	{ id: 'blue', label: 'Interesting', css: '#4178d6', builtin: true },
+	{ id: 'green', label: 'Cleared', css: '#3aa36a', builtin: true }
+];
 
-export const FLAG_CSS: Record<FlagColor, string> = {
-	red: '#d64541',
-	amber: '#d6a141',
-	blue: '#4178d6',
-	green: '#3aa36a'
-};
+/** Palette offered when creating a custom flag. */
+export const CUSTOM_FLAG_PALETTE = [
+	'#8a4fd3',
+	'#2aa8a0',
+	'#d64f9e',
+	'#e07b2f',
+	'#5a6acf',
+	'#7a8494'
+] as const;
 
 export interface FlaggedRequest {
 	entry: TrafficEntry;
-	color: FlagColor;
+	/** Flag id — a BUILTIN_FLAGS id or a custom flag id. (Named `color` for
+	 *  backward compatibility with already-persisted flags.) */
+	color: string;
 	note: string;
 	flaggedAt: string;
 	siteId: string;
 }
 
 const STORAGE_KEY = 'fencepost.flags.v1';
+const DEFS_KEY = 'fencepost.flagdefs.v1';
 
-function load(): Record<string, FlaggedRequest> {
-	if (!browser) return {};
+function load<T>(key: string, fallback: T): T {
+	if (!browser) return fallback;
 	try {
-		return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+		return JSON.parse(localStorage.getItem(key) ?? '') ?? fallback;
 	} catch {
-		return {};
+		return fallback;
 	}
 }
 
-/** Keyed by request id. */
-export const flags = $state<Record<string, FlaggedRequest>>(load());
+/** Flags keyed by request id. */
+export const flags = $state<Record<string, FlaggedRequest>>(load(STORAGE_KEY, {}));
+/** User-defined flag groups. */
+export const customFlags = $state<FlagDef[]>(load(DEFS_KEY, []));
+
+/** "New custom flag" modal state — one modal instance lives in the app layout. */
+export const flagUi = $state<{ pendingEntry: TrafficEntry | null }>({ pendingEntry: null });
 
 function persist() {
 	if (!browser) return;
 	try {
 		localStorage.setItem(STORAGE_KEY, JSON.stringify(flags));
+		localStorage.setItem(DEFS_KEY, JSON.stringify(customFlags));
 	} catch {
 		/* Private mode / storage full: flags still work for this session. */
 	}
 }
 
-export function flagOf(id: string): FlagColor | null {
+export function allFlags(): FlagDef[] {
+	return [...BUILTIN_FLAGS, ...customFlags];
+}
+
+/** Resolve a flag id; unknown ids (e.g. deleted defs) degrade to a gray chip. */
+export function flagDef(id: string): FlagDef {
+	return allFlags().find((d) => d.id === id) ?? { id, label: id, css: '#7a8494' };
+}
+
+export function addCustomFlag(label: string, css: string): FlagDef {
+	const def: FlagDef = {
+		id: `c_${Math.random().toString(36).slice(2, 10)}`,
+		label: label.trim(),
+		css
+	};
+	customFlags.push(def);
+	persist();
+	return def;
+}
+
+export function flagOf(id: string): string | null {
 	return flags[id]?.color ?? null;
 }
 
-export function setFlag(entry: TrafficEntry, color: FlagColor, siteId: string) {
+export function setFlag(entry: TrafficEntry, flagId: string, siteId: string) {
 	const existing = flags[entry.id];
 	flags[entry.id] = {
 		entry,
-		color,
+		color: flagId,
 		note: existing?.note ?? '',
 		// One-shot timestamp, not reactive state — a plain Date is fine here.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -87,13 +127,12 @@ export function setNote(id: string, note: string) {
 	persist();
 }
 
-/** Row click in the table: cycle none → red → amber → blue → green → none. */
-export function cycleFlag(entry: TrafficEntry, siteId: string) {
-	const current = flagOf(entry.id);
-	if (current === null) return setFlag(entry, FLAG_COLORS[0], siteId);
-	const next = FLAG_COLORS.indexOf(current) + 1;
-	if (next >= FLAG_COLORS.length) return clearFlag(entry.id);
-	setFlag(entry, FLAG_COLORS[next], siteId);
+export function openNewFlagModal(entry: TrafficEntry) {
+	flagUi.pendingEntry = entry;
+}
+
+export function closeNewFlagModal() {
+	flagUi.pendingEntry = null;
 }
 
 export function flaggedList(): FlaggedRequest[] {
