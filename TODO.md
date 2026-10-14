@@ -39,6 +39,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] `apps/dashboard`: Traffic screen (filterable table, request drawer, CSV export)
 - [x] `apps/dashboard`: Bots screen (per-family rows + action dropdown)
 - [x] `apps/dashboard`: Policies screen (action matrix, route rules, monitor/enforce, diff preview, allowlist)
+- [x] `apps/dashboard`: route rule patterns editable inline; add-rule picker offers routes observed in traffic (requests/day) plus custom patterns
+- [x] `apps/dashboard`: Install snippets syntax-highlighted (tiny escaped-input highlighter, design-token colors)
 - [x] `apps/dashboard`: Install screen (framework snippets, key reveal/rotate, heartbeat status)
 - [ ] Design partner blocks a crawler on one route, nothing else changes (exit criterion)
 
@@ -61,7 +63,9 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] Low-confidence email: when a request scores in the unsure band (20–60) on an enforced route, email the site owner with the signals and one-click block/allow actions
 - [ ] Blocked list view in the dashboard: everything currently blocked (families, IPs, rules that fired, counts), with one-click block/unblock per entry — the customer manages blocks themselves without editing policy JSON
 - [ ] In-depth analytics: drill-down from every chart to the underlying requests, breakdowns by route × family × ASN × country, score distributions, latency percentiles, fast-path ratio, saved filters — the customer must be able to see exactly what is happening and why
-- [ ] Docs site + landing page
+- [ ] Marketing landing page at `/` (globe hero with caught/passing signals, features, pricing, straight into the tool without login)
+- [ ] Analytics overhaul: readable multi-hue charts (validated palette), hover tooltips everywhere, would-have-enforced panel, per-route breakdowns, score distribution, SDK health
+- [ ] Docs site
 - [ ] Status page
 - [ ] 10 design partners installed, 3 paying (exit criterion)
 
