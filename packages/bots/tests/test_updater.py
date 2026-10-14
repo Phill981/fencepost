@@ -2,7 +2,6 @@
 
 import datetime as dt
 import json
-import shutil
 from pathlib import Path
 
 import httpx
@@ -17,8 +16,15 @@ TODAY = dt.date(2026, 10, 15)
 
 @pytest.fixture()
 def bots_path(tmp_path: Path) -> Path:
+    """A copy of the repo bots.json normalised to a fixed version with empty
+    ranges, so tests stay independent of the live (hydrated) data."""
     target = tmp_path / "bots.json"
-    shutil.copy(BOTS_JSON, target)
+    data = json.loads(BOTS_JSON.read_text())
+    data["version"] = "v2026.10.14.1"
+    for section in ("families", "search_engines"):
+        for entry in data[section]:
+            entry["ip_ranges"] = []
+    target.write_text(json.dumps(data))
     return target
 
 

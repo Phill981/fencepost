@@ -91,6 +91,21 @@ CIDR strings, diffs against the current table, bumps the version when
 something changed, and prepends a CHANGELOG entry. Fetch failures for one
 operator never block updates for the others.
 
+### Hydrated ranges
+
+The `ip_ranges` arrays in `bots.json` hold real published ranges, last pulled
+2026-10-15 (see the `version` field and [CHANGELOG](CHANGELOG.md) for the
+exact snapshot). Sources currently polled: OpenAI (GPTBot, ChatGPT-User,
+OAI-SearchBot), Google (Googlebot / GoogleOther), Microsoft (Bingbot),
+Perplexity (PerplexityBot, Perplexity-User), Apple (Applebot), DuckDuckGo
+(DuckDuckBot / DuckAssistBot — one shared list), and Common Crawl (CCBot).
+Anthropic does not publish an IP range file, so its entries stay empty. To
+refresh, run the updater:
+
+```sh
+uv run python -m fencepost_bots.updater --file bots.json
+```
+
 Development:
 
 ```sh

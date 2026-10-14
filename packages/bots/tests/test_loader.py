@@ -1,6 +1,7 @@
 """Schema validation for bots.json."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -36,7 +37,7 @@ def _minimal(**overrides) -> dict:
 
 def test_repo_bots_json_is_valid():
     bots = load(BOTS_JSON)
-    assert bots.version == "v2026.10.14.1"
+    assert re.fullmatch(r"v\d{4}\.\d{1,2}\.\d{1,2}\.\d+", bots.version)
     assert len(bots.families) >= 30
     assert len(bots.search_engines) >= 6
     assert len(bots.raw_tools) == 8
