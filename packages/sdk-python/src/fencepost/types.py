@@ -1,0 +1,93 @@
+"""Shared dataclasses and type aliases for the Fencepost SDK."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+Verdict = Literal["allow", "limit", "cache", "tarpit", "block"]
+Mode = Literal["enforce", "monitor"]
+OnError = Literal["allow", "allow-flagged"]
+
+#: Where a decision came from (for events / debugging, never for control flow
+#: other than "error decisions are not cached").
+DecisionSource = Literal["api", "cache", "error"]
+
+
+@dataclass(slots=True)
+class Extracted:
+    """The request facts the SDK extracts and sends to the decision API."""
+
+    ip: str
+    ua: str
+    headers: list[list[str]]  # ordered [name, value] pairs of selected headers
+    path: str
+    method: str
+
+
+@dataclass(slots=True)
+class Decision:
+    """A verdict from the decision API (or a local fail-open substitute)."""
+
+    verdict: str = "allow"
+    score: float | None = None
+    family: str | None = None
+    verified: bool | None = None
+    ttl: int = 0
+    reason: str | None = None
+    status: int | None = None
+    mode: str | None = None
+    flagged: bool = False
+    source: str = "api"
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Decision:
+        """Tolerantly parse an API response; bad fields fall back to safe values."""
+
+        def _int(value: Any, default: int = 0) -> int:
+            try:
+                return int(value)
+            except (TypeError, ValueError):
+                return default
+
+        def _float(value: Any) -> float | None:
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                return None
+
+        status = data.get("status")
+        return cls(
+            verdict=str(data.get("verdict") or "allow"),
+            score=_float(data.get("score")),
+            family=data.get("family") if isinstance(data.get("family"), str) else None,
+            verified=bool(data["verified"]) if "verified" in data else None,
+            ttl=max(0, _int(data.get("ttl"))),
+            reason=data.get("reason") if isinstance(data.get("reason"), str) else None,
+            status=_int(status) if status is not None else None,
+            mode=data.get("mode") if isinstance(data.get("mode"), str) else None,
+        )
+
+
+@dataclass(slots=True)
+class Config:
+    """Middleware configuration. Only ``key`` is required."""
+
+    key: str
+    api_url: str = "https://decide.fencepost.dev"
+    site: str | None = None
+    mode: str = "enforce"
+    on_error: str = "allow"
+    routes: list[str] | None = None
+    decide_timeout: float = 0.025  # hard 25 ms budget for /v1/decide
+    tarpit_seconds: float = 2.0  # capped at TARPIT_MAX_SECONDS at enforcement time
+    cache_max: int = 10_000
+    allow_sample_rate: int = 10  # report 1 in N allow verdicts
+    flush_interval: float = 5.0
+    flush_batch: int = 50
+    license_refresh_interval: float = 6 * 3600.0
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+#: Hard ceiling on tarpit delay, whatever the configuration says.
+TARPIT_MAX_SECONDS = 5.0

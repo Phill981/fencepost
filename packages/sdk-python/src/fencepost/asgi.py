@@ -1,0 +1,198 @@
+"""Pure ASGI middleware — works with FastAPI, Starlette, Django ASGI, etc.
+
+Enforcement of server verdicts:
+
+* ``allow``  -> pass through untouched
+* ``limit``  -> 429 with ``Retry-After``
+* ``cache``  -> pass through, add ``X-Fencepost-Cache-Hint``
+* ``tarpit`` -> delay (capped at 5 s), then pass through
+* ``block``  -> 403 (or the server-provided status) with a short plain body
+
+Monitor mode (local config or server-side) records events but never
+enforces. On any internal failure the request passes through: fail-open,
+always.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from collections.abc import Awaitable, Callable, MutableMapping
+from typing import Any
+
+import httpx
+
+from fencepost.core import Fencepost
+from fencepost.extract import extract
+from fencepost.routes import RouteMatcher
+from fencepost.types import TARPIT_MAX_SECONDS, Config, Decision
+
+logger = logging.getLogger("fencepost")
+
+Scope = MutableMapping[str, Any]
+Message = MutableMapping[str, Any]
+Receive = Callable[[], Awaitable[Message]]
+Send = Callable[[Message], Awaitable[None]]
+
+REQUEST_ID_HEADER = b"x-fencepost-request-id"
+CACHE_HINT_HEADER = b"x-fencepost-cache-hint"
+
+# Patchable in tests; semantically just asyncio.sleep.
+_tarpit_sleep = asyncio.sleep
+
+
+class FencepostMiddleware:
+    """``app.add_middleware(FencepostMiddleware, key=..., mode="enforce", ...)``"""
+
+    def __init__(
+        self,
+        app: Callable[..., Awaitable[None]],
+        *,
+        key: str,
+        mode: str = "enforce",
+        routes: list[str] | None = None,
+        on_error: str = "allow",
+        api_url: str = "https://decide.fencepost.dev",
+        site: str | None = None,
+        transport: httpx.AsyncBaseTransport | None = None,
+        **options: Any,
+    ) -> None:
+        self.app = app
+        config_fields = {f for f in Config.__dataclass_fields__ if f != "extra"}
+        known = {k: v for k, v in options.items() if k in config_fields}
+        extra = {k: v for k, v in options.items() if k not in config_fields}
+        self.config = Config(
+            key=key,
+            api_url=api_url,
+            site=site,
+            mode=mode,
+            on_error=on_error,
+            routes=list(routes) if routes else None,
+            extra=extra,
+            **known,
+        )
+        self._matcher = RouteMatcher(routes)
+        self.core = Fencepost(self.config, transport=transport)
+
+    # -- ASGI entry point ----------------------------------------------------
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        scope_type = scope.get("type")
+        if scope_type == "lifespan":
+            await self._lifespan(scope, receive, send)
+            return
+        if scope_type != "http":
+            await self.app(scope, receive, send)
+            return
+
+        decision: Decision | None = None
+        rid = ""
+        try:
+            if not self._matcher.matches(scope.get("path", "/")):
+                await self.app(scope, receive, send)
+                return
+            await self.core.ensure_started()
+            decision, rid = await self.core.process(extract(scope))
+        except Exception:
+            logger.debug("fencepost middleware failed open", exc_info=True)
+            await self.app(scope, receive, send)
+            return
+
+        if decision is None or self.core.effective_mode(decision) == "monitor":
+            await self.app(scope, receive, send)
+            return
+        await self._enforce(decision, rid, scope, receive, send)
+
+    # -- enforcement ---------------------------------------------------------
+
+    async def _enforce(
+        self, decision: Decision, rid: str, scope: Scope, receive: Receive, send: Send
+    ) -> None:
+        verdict = decision.verdict
+        rid_header = (REQUEST_ID_HEADER, rid.encode("latin-1"))
+
+        if verdict == "limit":
+            retry_after = decision.ttl if decision.ttl > 0 else 60
+            await self._respond(
+                send,
+                status=429,
+                body=f"Rate limited by site policy. Request {rid}.\n",
+                headers=[(b"retry-after", str(retry_after).encode("latin-1")), rid_header],
+            )
+            return
+
+        if verdict == "block":
+            await self._respond(
+                send,
+                status=decision.status or 403,
+                body=f"Access denied by site policy. Request {rid}.\n",
+                headers=[rid_header],
+            )
+            return
+
+        if verdict == "cache":
+            hint = str(decision.ttl if decision.ttl > 0 else 60).encode("latin-1")
+            wrapped = _inject_headers(send, [(CACHE_HINT_HEADER, hint), rid_header])
+            await self.app(scope, receive, wrapped)
+            return
+
+        if verdict == "tarpit":
+            delay = min(max(self.config.tarpit_seconds, 0.0), TARPIT_MAX_SECONDS)
+            try:
+                await _tarpit_sleep(delay)
+            except Exception:
+                logger.debug("tarpit sleep interrupted", exc_info=True)
+            await self.app(scope, receive, _inject_headers(send, [rid_header]))
+            return
+
+        # "allow" and anything unrecognized: pass through untouched.
+        await self.app(scope, receive, send)
+
+    @staticmethod
+    async def _respond(
+        send: Send, *, status: int, body: str, headers: list[tuple[bytes, bytes]]
+    ) -> None:
+        payload = body.encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": status,
+                "headers": [
+                    (b"content-type", b"text/plain; charset=utf-8"),
+                    (b"content-length", str(len(payload)).encode("latin-1")),
+                    *headers,
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": payload})
+
+    # -- lifecycle -----------------------------------------------------------
+
+    async def _lifespan(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Start background tasks on lifespan.startup, close them on shutdown."""
+
+        async def wrapped_receive() -> Message:
+            message = await receive()
+            try:
+                if message["type"] == "lifespan.startup":
+                    await self.core.ensure_started()
+                elif message["type"] == "lifespan.shutdown":
+                    await self.core.aclose()
+            except Exception:
+                logger.debug("fencepost lifespan hook failed", exc_info=True)
+            return message
+
+        await self.app(scope, wrapped_receive, send)
+
+
+def _inject_headers(send: Send, extra: list[tuple[bytes, bytes]]) -> Send:
+    """Wrap an ASGI send to append headers to the response start message."""
+
+    async def wrapped(message: Message) -> None:
+        if message.get("type") == "http.response.start":
+            headers = list(message.get("headers") or [])
+            headers.extend(extra)
+            message = {**message, "headers": headers}
+        await send(message)
+
+    return wrapped

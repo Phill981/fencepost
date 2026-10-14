@@ -1,0 +1,203 @@
+"""Core orchestration: license, tables, fast path, decide, cache, events.
+
+The one absolute rule: nothing here may raise on the request path. Every
+failure mode degrades to the configured ``on_error`` behaviour ("allow" or
+"allow-flagged") or to a full pass-through no-op.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import dataclasses
+import logging
+import time
+import uuid
+
+import httpx
+
+from fencepost.cache import BoundedTTLCache
+from fencepost.events import EventReporter
+from fencepost.fastpath import FastPathResult, Tables
+from fencepost.license import LicenseManager
+from fencepost.types import Config, Decision, Extracted
+
+logger = logging.getLogger("fencepost")
+
+
+class Fencepost:
+    """Owns the API client, background tasks and per-process state."""
+
+    def __init__(self, config: Config, transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self.config = config
+        self._client = httpx.AsyncClient(
+            base_url=config.api_url.rstrip("/"),
+            transport=transport,
+            timeout=httpx.Timeout(5.0),
+            headers={"User-Agent": "fencepost-python/0.1.0"},
+        )
+        self.license = LicenseManager(
+            self._client, config.key, refresh_interval=config.license_refresh_interval
+        )
+        self.tables = Tables(None)
+        self.cache = BoundedTTLCache(max_size=config.cache_max)
+        self.reporter = EventReporter(
+            self._client,
+            self.license.active_jwt,
+            flush_interval=config.flush_interval,
+            max_batch=config.flush_batch,
+            allow_sample_rate=config.allow_sample_rate,
+        )
+        self._started = False
+        self._closed = False
+        self._start_lock = asyncio.Lock()
+        self._tasks: list[asyncio.Task[None]] = []
+
+    # -- lifecycle ----------------------------------------------------------
+
+    async def ensure_started(self) -> None:
+        """Idempotent startup; safe to call per-request. Never raises."""
+        if self._started or self._closed:
+            return
+        async with self._start_lock:
+            if self._started or self._closed:
+                return
+            try:
+                await self.license.refresh()
+                await self.load_tables()
+            except Exception:
+                logger.debug("fencepost startup degraded", exc_info=True)
+            self._tasks = [
+                asyncio.create_task(self.license.run(), name="fencepost-license"),
+                asyncio.create_task(self.reporter.run(), name="fencepost-events"),
+            ]
+            self._started = True
+
+    async def aclose(self) -> None:
+        """Cancel background tasks, flush pending events, close the client."""
+        self._closed = True
+        for task in self._tasks:
+            task.cancel()
+        if self._tasks:
+            await asyncio.gather(*self._tasks, return_exceptions=True)
+        self._tasks = []
+        await self.reporter.aclose()
+        await self._client.aclose()
+
+    async def load_tables(self) -> None:
+        """Fetch the crawler tables version named by the license."""
+        tables = self.license.tables
+        try:
+            if isinstance(tables, dict):  # server may inline the tables
+                self.tables = Tables(tables)
+                return
+            if not isinstance(tables, str) or not tables:
+                return
+            response = await self._client.get(f"/v1/tables/{tables}", timeout=5.0)
+            if response.status_code == 200:
+                self.tables = Tables(response.json())
+        except Exception:
+            logger.debug("tables fetch failed", exc_info=True)
+
+    # -- request path -------------------------------------------------------
+
+    async def process(self, request: Extracted) -> tuple[Decision | None, str]:
+        """Classify + decide one request. Returns (decision, request id).
+
+        ``None`` means the SDK is a no-op (no license) and the request must
+        pass through untouched. Never raises.
+        """
+        rid = uuid.uuid4().hex[:16]
+        try:
+            jwt = self.license.active_jwt()
+            if jwt is None:
+                return None, rid
+
+            fastpath = self.tables.classify(request.ua, request.ip)
+            cache_key = f"{request.ip}|{request.ua}"
+            decision = self.cache.get(cache_key)
+            if decision is not None:
+                decision = dataclasses.replace(decision, source="cache")
+            else:
+                decision = await self._decide(request, rid, jwt, fastpath)
+                if decision.source == "api" and decision.ttl > 0:
+                    self.cache.set(cache_key, decision, float(decision.ttl))
+
+            self._record(request, rid, decision, fastpath)
+            return decision, rid
+        except Exception:
+            logger.debug("fencepost process failed open", exc_info=True)
+            return None, rid
+
+    async def _decide(
+        self, request: Extracted, rid: str, jwt: str, fastpath: FastPathResult
+    ) -> Decision:
+        """POST /v1/decide inside a hard 25 ms budget; errors fail open."""
+        body = {
+            "site": self.config.site,
+            "rid": rid,
+            "ip": request.ip,
+            "method": request.method,
+            "path": request.path,
+            "ua": request.ua,
+            "hdr": request.headers,
+            "ja4": None,
+            "tok": None,
+        }
+        try:
+            async with asyncio.timeout(self.config.decide_timeout):
+                response = await self._client.post(
+                    "/v1/decide",
+                    json=body,
+                    headers={"Authorization": f"Bearer {jwt}"},
+                    timeout=self.config.decide_timeout,
+                )
+            if response.status_code != 200:
+                raise RuntimeError(f"decide returned HTTP {response.status_code}")
+            data = response.json()
+            if not isinstance(data, dict):
+                raise TypeError("decide returned non-object JSON")
+            return Decision.from_json(data)
+        except Exception:  # noqa: BLE001 - timeout, network, bad payload: fail open
+            decision = Decision(
+                verdict="allow",
+                reason="fencepost:error",
+                family=fastpath.family_id,
+                verified=False,
+                source="error",
+            )
+            if self.config.on_error == "allow-flagged":
+                decision.flagged = True
+            return decision
+
+    def _record(
+        self, request: Extracted, rid: str, decision: Decision, fastpath: FastPathResult
+    ) -> None:
+        try:
+            self.reporter.record(
+                {
+                    "rid": rid,
+                    "ts": time.time(),
+                    "site": self.config.site,
+                    "ip": request.ip,
+                    "ua": request.ua,
+                    "path": request.path,
+                    "method": request.method,
+                    "verdict": decision.verdict,
+                    "score": decision.score,
+                    "family": decision.family or fastpath.family_id,
+                    "verified": decision.verified,
+                    "raw_tool": fastpath.is_raw_tool,
+                    "mode": self.effective_mode(decision),
+                    "source": decision.source,
+                    "flagged": decision.flagged,
+                },
+                decision.verdict,
+            )
+        except Exception:
+            logger.debug("event record failed", exc_info=True)
+
+    def effective_mode(self, decision: Decision) -> str:
+        """Monitor mode can come from local config or from the server."""
+        if self.config.mode == "monitor" or decision.mode == "monitor":
+            return "monitor"
+        return "enforce"
