@@ -5,8 +5,19 @@
 	import Badge from '$lib/components/Badge.svelte';
 	import Drawer from '$lib/components/Drawer.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import FlagButton from '$lib/components/FlagButton.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
+	import {
+		FLAG_COLORS,
+		FLAG_CSS,
+		FLAG_LABELS,
+		clearFlag,
+		cycleFlag,
+		flags,
+		setFlag,
+		setNote
+	} from '$lib/flags.svelte';
 	import type { TrafficEntry } from '$lib/types';
 	import { VERDICTS, VERDICT_LABELS } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
@@ -73,7 +84,8 @@
 				{ header: 'asn', value: (r) => r.asn },
 				{ header: 'country', value: (r) => r.country },
 				{ header: 'score', value: (r) => r.score },
-				{ header: 'action', value: (r) => r.action }
+				{ header: 'action', value: (r) => r.action },
+				{ header: 'flag', value: (r) => flags[r.id]?.color ?? '' }
 			])
 		);
 	}
@@ -178,6 +190,7 @@
 			<table class="data">
 				<thead>
 					<tr>
+						<th aria-label="Flag"></th>
 						{#each COLS as c (c.key)}
 							<th
 								class:num={c.num}
@@ -210,6 +223,16 @@
 							class:active={selected?.id === r.id && drawerOpen}
 							onclick={() => openRow(r)}
 						>
+							<td class="flag-cell">
+								<!-- stopPropagation: flagging must not open the drawer -->
+								<FlagButton
+									color={flags[r.id]?.color ?? null}
+									onclick={(e) => {
+										e.stopPropagation();
+										cycleFlag(r, ui.siteId);
+									}}
+								/>
+							</td>
 							<td class="mono">{timeAgo(r.ts)}</td>
 							<td class="mono">{r.family}</td>
 							<td><Badge verdict={r.verdict} /></td>
@@ -222,7 +245,7 @@
 						</tr>
 					{:else}
 						<tr>
-							<td colspan="9" class="muted" style="text-align: center;">
+							<td colspan="10" class="muted" style="text-align: center;">
 								No sampled requests match these filters.
 							</td>
 						</tr>
@@ -273,6 +296,34 @@
 			<dt>asn</dt>
 			<dd>{selected.asn}</dd>
 		</dl>
+
+		<h2 style="margin: 16px 0 8px;">Flag for review</h2>
+		<div class="flag-picker" role="group" aria-label="Flag color">
+			{#each FLAG_COLORS as c (c)}
+				<button
+					type="button"
+					class="flag-choice"
+					class:active={flags[selected.id]?.color === c}
+					style:--flag={FLAG_CSS[c]}
+					onclick={() => setFlag(selected!, c, ui.siteId)}
+				>
+					<span class="dot"></span>
+					{FLAG_LABELS[c]}
+				</button>
+			{/each}
+			{#if flags[selected.id]}
+				<button type="button" class="btn" onclick={() => clearFlag(selected!.id)}>Remove</button>
+			{/if}
+		</div>
+		{#if flags[selected.id]}
+			<textarea
+				class="input flag-note"
+				rows="3"
+				placeholder="Why is this one worth a second look? (saved automatically)"
+				value={flags[selected.id].note}
+				oninput={(e) => setNote(selected!.id, (e.currentTarget as HTMLTextAreaElement).value)}
+			></textarea>
+		{/if}
 	{/if}
 </Drawer>
 
@@ -314,5 +365,43 @@
 	}
 	.meta dt {
 		color: var(--ink-2);
+	}
+	.flag-cell {
+		width: 28px;
+		padding-right: 0;
+	}
+	.flag-picker {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 6px;
+		align-items: center;
+	}
+	.flag-choice {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: var(--text-xs);
+		padding: 5px 10px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--bg-inset);
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.flag-choice .dot {
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: var(--flag);
+	}
+	.flag-choice.active {
+		border-color: var(--flag);
+		color: var(--ink);
+	}
+	.flag-note {
+		margin-top: 8px;
+		width: 100%;
+		resize: vertical;
+		font-size: var(--text-sm);
 	}
 </style>

@@ -3,8 +3,9 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
+	import { flags } from '$lib/flags.svelte';
 	import type { Site } from '$lib/types';
-	import { ui } from '$lib/ui.svelte';
+	import { refreshData, ui } from '$lib/ui.svelte';
 
 	let { children } = $props();
 
@@ -13,6 +14,7 @@
 		{ href: '/traffic', label: 'Traffic', key: 't' },
 		{ href: '/bots', label: 'Bots', key: 'b' },
 		{ href: '/policies', label: 'Policies', key: 'p' },
+		{ href: '/flagged', label: 'Flagged', key: 'f' },
 		{ href: '/install', label: 'Install', key: 'i' },
 		{ href: '/alerts', label: 'Alerts', key: 'a' },
 		{ href: '/billing', label: 'Billing', key: '' }
@@ -51,7 +53,8 @@
 				o: '/overview',
 				t: '/traffic',
 				b: '/bots',
-				p: '/policies'
+				p: '/policies',
+				f: '/flagged'
 			};
 			if (jump[e.key]) {
 				e.preventDefault();
@@ -63,6 +66,11 @@
 			pendingG = true;
 			clearTimeout(gTimer);
 			gTimer = setTimeout(() => (pendingG = false), 1200);
+			return;
+		}
+		if (e.key === 'r' && !e.metaKey && !e.ctrlKey) {
+			e.preventDefault();
+			refreshData();
 		}
 	}
 
@@ -96,7 +104,9 @@
 						aria-current={isActive(item.href) ? 'page' : undefined}
 					>
 						{item.label}
-						{#if item.key && 'otbp'.includes(item.key)}
+						{#if item.href === '/flagged' && Object.keys(flags).length > 0}
+							<span class="count">{Object.keys(flags).length}</span>
+						{:else if item.key && 'otbpf'.includes(item.key)}
 							<kbd>g {item.key}</kbd>
 						{/if}
 					</a>
@@ -114,7 +124,11 @@
 	</nav>
 
 	<main>
-		{@render children()}
+		<!-- Keyed on refreshTick: the header refresh button remounts the page,
+		     which re-creates every data promise without a full browser reload. -->
+		{#key ui.refreshTick}
+			{@render children()}
+		{/key}
 	</main>
 </div>
 
@@ -180,6 +194,20 @@
 	}
 	li a.active kbd {
 		display: none;
+	}
+	li a .count {
+		font-size: var(--text-xs);
+		font-weight: 600;
+		min-width: 18px;
+		text-align: center;
+		padding: 1px 5px;
+		border-radius: 999px;
+		background: var(--bg-inset);
+		color: var(--ink-2);
+	}
+	li a.active .count {
+		background: rgba(255, 255, 255, 0.25);
+		color: #fff;
 	}
 	li.settings {
 		margin-top: 16px;

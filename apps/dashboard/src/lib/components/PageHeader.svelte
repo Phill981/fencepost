@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { TIME_RANGES } from '$lib/types';
-	import { ui } from '$lib/ui.svelte';
+	import { refreshData, ui } from '$lib/ui.svelte';
 
 	let {
 		title,
@@ -25,6 +25,29 @@
 				{/each}
 			</div>
 		{/if}
+		<button
+			type="button"
+			class="refresh-btn"
+			onclick={refreshData}
+			title="Refresh data (r)"
+			aria-label="Refresh data"
+		>
+			<svg
+				viewBox="0 0 24 24"
+				width="13"
+				height="13"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<polyline points="23 4 23 10 17 10" />
+				<path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+			</svg>
+			Refresh
+		</button>
 		{@render action?.()}
 	</div>
 </header>
@@ -67,6 +90,28 @@
 	.range-btn.active {
 		background: var(--accent);
 		color: #fff;
+	}
+	.refresh-btn {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-size: var(--text-xs);
+		padding: 5px 10px;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--bg-inset);
+		color: var(--ink-2);
+		cursor: pointer;
+	}
+	.refresh-btn:hover {
+		color: var(--ink);
+		border-color: var(--ink-2);
+	}
+	.refresh-btn:active svg {
+		transform: rotate(180deg);
+	}
+	.refresh-btn svg {
+		transition: transform 0.25s ease;
 	}
 	/* Phone width: let the header wrap instead of forcing horizontal scroll. */
 	@media (max-width: 760px) {
