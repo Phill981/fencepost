@@ -15,6 +15,7 @@
 		{ href: '/traffic', label: 'Traffic', key: 't' },
 		{ href: '/bots', label: 'Bots', key: 'b' },
 		{ href: '/policies', label: 'Policies', key: 'p' },
+		{ href: '/blocked', label: 'Blocked', key: 'k' },
 		{ href: '/flagged', label: 'Flagged', key: 'f' },
 		{ href: '/install', label: 'Install', key: 'i' },
 		{ href: '/alerts', label: 'Alerts', key: 'a' },
@@ -55,6 +56,7 @@
 				t: '/traffic',
 				b: '/bots',
 				p: '/policies',
+				k: '/blocked',
 				f: '/flagged'
 			};
 			if (jump[e.key]) {
@@ -107,7 +109,7 @@
 						{item.label}
 						{#if item.href === '/flagged' && Object.keys(flags).length > 0}
 							<span class="count">{Object.keys(flags).length}</span>
-						{:else if item.key && 'otbpf'.includes(item.key)}
+						{:else if item.key && 'otbpkf'.includes(item.key)}
 							<kbd>g {item.key}</kbd>
 						{/if}
 					</a>
