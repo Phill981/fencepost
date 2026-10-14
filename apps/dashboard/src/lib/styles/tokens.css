@@ -34,6 +34,17 @@
 	--text-lg: 20px;
 	--text-xl: 28px;
 
+	/* Categorical chart series — validated palette (CVD-safe adjacency in this
+	   fixed order on --bg-panel; see docs). Color follows the entity, never the
+	   rank: cat-1 human · cat-2 verified search · cat-3 verified AI crawler ·
+	   cat-4 unverified automation · cat-5 unknown. Contrast relief comes from
+	   legends, direct labels and tooltips, never color alone. */
+	--cat-1: #2a78d6;
+	--cat-2: #eb6834;
+	--cat-3: #1baf7a;
+	--cat-4: #eda100;
+	--cat-5: #e87ba4;
+
 	/* Shape & density */
 	--radius: 4px; /* everywhere; no pills */
 	--row-h: 32px; /* table row height */

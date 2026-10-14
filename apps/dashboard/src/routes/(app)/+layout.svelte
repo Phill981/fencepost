@@ -1,0 +1,210 @@
+<script lang="ts">
+	import '../../app.css';
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
+	import { api } from '$lib/api';
+	import type { Site } from '$lib/types';
+	import { ui } from '$lib/ui.svelte';
+
+	let { children } = $props();
+
+	const NAV = [
+		{ href: '/overview', label: 'Overview', key: 'o' },
+		{ href: '/traffic', label: 'Traffic', key: 't' },
+		{ href: '/bots', label: 'Bots', key: 'b' },
+		{ href: '/policies', label: 'Policies', key: 'p' },
+		{ href: '/install', label: 'Install', key: 'i' },
+		{ href: '/alerts', label: 'Alerts', key: 'a' },
+		{ href: '/billing', label: 'Billing', key: '' }
+	];
+
+	let sites: Site[] = $state([]);
+	$effect(() => {
+		api.sites().then((s) => (sites = s));
+	});
+
+	/* Keyboard: "/" focuses search, "g" then o/t/b/p jumps, Esc handled by drawers. */
+	let pendingG = $state(false);
+	let gTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function onkeydown(e: KeyboardEvent) {
+		const target = e.target as HTMLElement;
+		const typing =
+			target instanceof HTMLInputElement ||
+			target instanceof HTMLTextAreaElement ||
+			target instanceof HTMLSelectElement ||
+			target.isContentEditable;
+		if (typing) return;
+
+		if (e.key === '/') {
+			const search = document.querySelector<HTMLInputElement>('[data-search]');
+			if (search) {
+				e.preventDefault();
+				search.focus();
+			}
+			return;
+		}
+		if (pendingG) {
+			pendingG = false;
+			clearTimeout(gTimer);
+			const jump: Record<string, string> = {
+				o: '/overview',
+				t: '/traffic',
+				b: '/bots',
+				p: '/policies'
+			};
+			if (jump[e.key]) {
+				e.preventDefault();
+				goto(jump[e.key]);
+			}
+			return;
+		}
+		if (e.key === 'g') {
+			pendingG = true;
+			clearTimeout(gTimer);
+			gTimer = setTimeout(() => (pendingG = false), 1200);
+		}
+	}
+
+	const isActive = (href: string) =>
+		href === '/' ? page.url.pathname === '/' : page.url.pathname.startsWith(href);
+</script>
+
+<svelte:head>
+	<title>Fencepost</title>
+</svelte:head>
+
+<svelte:window {onkeydown} />
+
+<div class="shell">
+	<nav class="rail" aria-label="Primary">
+		<div class="site-switcher">
+			<span class="mark" aria-hidden="true"></span>
+			<select class="input" aria-label="Site" bind:value={ui.siteId}>
+				{#each sites as s (s.id)}
+					<option value={s.id}>{s.name}</option>
+				{/each}
+			</select>
+		</div>
+
+		<ul>
+			{#each NAV as item (item.href)}
+				<li>
+					<a
+						href={item.href}
+						class:active={isActive(item.href)}
+						aria-current={isActive(item.href) ? 'page' : undefined}
+					>
+						{item.label}
+						{#if item.key && 'otbp'.includes(item.key)}
+							<kbd>g {item.key}</kbd>
+						{/if}
+					</a>
+				</li>
+			{/each}
+			<li class="settings">
+				<a href="/settings" class:active={isActive('/settings')}>Settings</a>
+			</li>
+		</ul>
+
+		<div class="org-menu">
+			<div class="org">Acme Dev</div>
+			<div class="user mono">philh.goetz@gmail.com</div>
+		</div>
+	</nav>
+
+	<main>
+		{@render children()}
+	</main>
+</div>
+
+<style>
+	.shell {
+		display: flex;
+		min-height: 100vh;
+	}
+	.rail {
+		width: var(--rail-w);
+		flex: none;
+		display: flex;
+		flex-direction: column;
+		border-right: 1px solid var(--rule);
+		background: var(--bg);
+		position: sticky;
+		top: 0;
+		height: 100vh;
+	}
+	.site-switcher {
+		height: var(--header-h);
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 0 var(--gutter);
+		border-bottom: 1px solid var(--rule);
+	}
+	.mark {
+		width: 14px;
+		height: 14px;
+		flex: none;
+		background: var(--accent);
+		border-radius: var(--radius);
+	}
+	.site-switcher select {
+		width: 100%;
+		font-family: var(--font-mono);
+	}
+	ul {
+		list-style: none;
+		padding: 8px;
+		margin: 0;
+		flex: 1;
+	}
+	li a {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		height: var(--row-h);
+		padding: 0 8px;
+		border-radius: var(--radius);
+		font-size: var(--text-sm);
+		color: var(--ink);
+		text-decoration: none;
+	}
+	li a:hover {
+		background: var(--bg-panel);
+	}
+	li a.active {
+		background: var(--accent);
+		color: #fff;
+	}
+	li a.active kbd {
+		display: none;
+	}
+	li.settings {
+		margin-top: 16px;
+		border-top: 1px solid var(--rule);
+		padding-top: 8px;
+	}
+	.org-menu {
+		flex: none;
+		padding: 12px var(--gutter);
+		border-top: 1px solid var(--rule);
+	}
+	.org {
+		font-size: var(--text-sm);
+		font-weight: 600;
+	}
+	.user {
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	main {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+</style>
