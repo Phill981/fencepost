@@ -1,0 +1,432 @@
+import { extract, resolvePath } from "./extract.js";
+import { fastPath } from "./fastpath.js";
+import { EventReporter } from "./events.js";
+import { LicenseManager } from "./license.js";
+import { matchesRoute } from "./routes.js";
+import { VerdictCache, verdictCacheKey } from "./verdictCache.js";
+import type {
+  DecideResponse,
+  Decision,
+  DecisionSource,
+  EnforcementPlan,
+  Features,
+  Fencepost,
+  FencepostConfig,
+  IncomingRequestLike,
+  Mode,
+  Verdict,
+} from "./types.js";
+
+/** Hard timeout for the decide call. */
+export const DECIDE_TIMEOUT_MS = 25;
+export const MAX_TARPIT_MS = 5000;
+const DEFAULT_TARPIT_MS = 2000;
+const DEFAULT_API_URL = "https://api.fencepost.dev";
+const DEFAULT_READY_TIMEOUT_MS = 500;
+
+const REQUEST_ID_HEADER = "x-fencepost-request-id";
+const CACHE_HINT_HEADER = "x-fencepost-cache-hint";
+const FLAGGED_HEADER = "x-fencepost-flagged";
+
+const VERDICTS: readonly Verdict[] = ["allow", "limit", "cache", "tarpit", "block"];
+
+const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/** ulid-like request id: 10 chars Crockford-base32 time + 16 chars random. */
+export function generateRequestId(now: number = Date.now()): string {
+  let t = Math.max(0, Math.floor(now));
+  let time = "";
+  for (let i = 0; i < 10; i++) {
+    time = B32[t % 32] + time;
+    t = Math.floor(t / 32);
+  }
+  let rand = "";
+  for (let i = 0; i < 16; i++) {
+    rand += B32[Math.floor(Math.random() * 32)];
+  }
+  return time + rand;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const t = setTimeout(resolve, ms);
+      (t as unknown as { unref?: () => void }).unref?.();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+function isVerdict(value: unknown): value is Verdict {
+  return typeof value === "string" && (VERDICTS as string[]).includes(value);
+}
+
+function envApiUrl(): string | undefined {
+  try {
+    return typeof process !== "undefined"
+      ? process.env?.FENCEPOST_API_URL
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+interface VerdictInfo {
+  verdict: Verdict;
+  score?: number;
+  family?: string | null;
+  verified?: boolean;
+  ttl?: number;
+  reason?: string;
+  status?: number;
+  mode?: Mode;
+}
+
+class FencepostCore implements Fencepost {
+  private readonly apiUrl: string;
+  private readonly mode: Mode;
+  private readonly onError: "allow" | "allow-flagged";
+  private readonly routes: string[] | undefined;
+  private readonly tarpitMs: number;
+  private readonly readyTimeoutMs: number;
+  private readonly fetchImpl: typeof fetch;
+  private readonly cache: VerdictCache<VerdictInfo>;
+  private readonly license: LicenseManager | null;
+  private readonly reporter: EventReporter | null;
+  private readonly site: string | undefined;
+  private warnedNoKey = false;
+  private closed = false;
+
+  constructor(config: FencepostConfig) {
+    this.apiUrl = (config.apiUrl ?? envApiUrl() ?? DEFAULT_API_URL).replace(/\/+$/, "");
+    this.mode = config.mode === "enforce" ? "enforce" : "monitor";
+    this.onError = config.onError === "allow-flagged" ? "allow-flagged" : "allow";
+    this.routes = config.routes;
+    this.tarpitMs = Math.min(
+      Math.max(0, config.tarpitMs ?? DEFAULT_TARPIT_MS),
+      MAX_TARPIT_MS
+    );
+    this.readyTimeoutMs = config.readyTimeoutMs ?? DEFAULT_READY_TIMEOUT_MS;
+    this.fetchImpl = config.fetchImpl ?? fetch;
+    this.cache = new VerdictCache<VerdictInfo>(config.maxCacheEntries ?? 10_000);
+    this.site = config.site;
+
+    if (typeof config.key === "string" && config.key.length > 0) {
+      this.license = new LicenseManager({
+        key: config.key,
+        apiUrl: this.apiUrl,
+        fetchImpl: this.fetchImpl,
+        cachePath: config.cachePath,
+        refreshIntervalMs: config.licenseRefreshMs,
+      });
+      void this.license.start();
+      this.reporter = new EventReporter({
+        apiUrl: this.apiUrl,
+        getJwt: () => this.license?.getJwt() ?? null,
+        fetchImpl: this.fetchImpl,
+        flushIntervalMs: config.flushIntervalMs,
+      });
+    } else {
+      this.license = null;
+      this.reporter = null;
+    }
+  }
+
+  /**
+   * The single request-path entry point. NEVER throws and never blocks on
+   * reporting; every failure path resolves to an allow decision (fail-open).
+   */
+  async handle(request: IncomingRequestLike): Promise<Decision> {
+    try {
+      return await this.handleInner(request);
+    } catch {
+      return this.passDecision(generateRequestId(), "error", this.mode);
+    }
+  }
+
+  close(): void {
+    try {
+      this.closed = true;
+      this.reporter?.close();
+      this.license?.stop();
+    } catch {
+      /* never throws */
+    }
+  }
+
+  private async handleInner(request: IncomingRequestLike): Promise<Decision> {
+    const requestId = generateRequestId();
+
+    // Route filter: non-matching requests are allowed without any processing.
+    const path = resolvePath(request);
+    if (!matchesRoute(path, this.routes)) {
+      return {
+        verdict: "allow",
+        requestId,
+        mode: this.mode,
+        enforced: false,
+        source: "bypass",
+        plan: { kind: "pass", headers: {} },
+      };
+    }
+
+    // No key configured, or instance closed: warn once, no-op.
+    if (!this.license || this.closed) {
+      if (!this.warnedNoKey && !this.closed) {
+        this.warnedNoKey = true;
+        try {
+          console.warn(
+            "[fencepost] no key configured; SDK is a no-op (requests pass through)"
+          );
+        } catch {
+          /* ignore */
+        }
+      }
+      return this.passDecision(requestId, "noop", this.mode);
+    }
+
+    // Wait briefly for the boot license fetch; never block the request path.
+    await Promise.race([this.license.whenReady(), sleep(this.readyTimeoutMs)]);
+    const jwt = this.license.getJwt();
+    if (!jwt) {
+      // 402 / expired / not yet loaded: fail-open no-op.
+      return this.passDecision(requestId, "noop", this.mode);
+    }
+
+    const features = extract(request);
+
+    let info: VerdictInfo;
+    let source: DecisionSource;
+    let flagged = false;
+
+    const fp = fastPath(features, this.license.getTables(), this.license.getPolicy());
+    if (fp) {
+      info = fp;
+      source = "fastpath";
+    } else {
+      const key = verdictCacheKey(features.ip, features.ua);
+      const cached = this.cache.get(key);
+      if (cached) {
+        info = cached;
+        source = "cache";
+      } else {
+        const api = await this.decide(features, requestId, jwt);
+        if (api) {
+          info = api;
+          source = "api";
+          if (typeof api.ttl === "number" && api.ttl > 0) {
+            this.cache.set(key, api, api.ttl);
+          }
+        } else {
+          // Timeout or error: fail-open per configured onError.
+          info = { verdict: "allow", reason: "decide-unavailable" };
+          source = "error";
+          flagged = this.onError === "allow-flagged";
+        }
+      }
+    }
+
+    const effectiveMode: Mode =
+      info.mode === "monitor" || info.mode === "enforce" ? info.mode : this.mode;
+
+    const decision = await this.buildDecision(
+      info,
+      source,
+      effectiveMode,
+      requestId,
+      flagged
+    );
+    this.report(features, decision);
+    return decision;
+  }
+
+  /** Behaviour 3: POST /v1/decide with a hard 25 ms timeout. Never throws. */
+  private async decide(
+    features: Features,
+    requestId: string,
+    jwt: string
+  ): Promise<DecideResponse | null> {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), DECIDE_TIMEOUT_MS);
+      (timer as unknown as { unref?: () => void }).unref?.();
+      try {
+        const res = await this.fetchImpl(`${this.apiUrl}/v1/decide`, {
+          method: "POST",
+          signal: controller.signal,
+          headers: {
+            authorization: `Bearer ${jwt}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            site: this.site ?? null,
+            rid: requestId,
+            ip: features.ip,
+            method: features.method,
+            path: features.path,
+            ua: features.ua,
+            hdr: features.hdr,
+            ja4: null,
+            tok: features.tok,
+          }),
+        });
+        if (!res.ok) return null;
+        const body = (await res.json()) as DecideResponse;
+        if (!body || !isVerdict(body.verdict)) return null;
+        return body;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return null; // timeout or network error -> fail-open
+    }
+  }
+
+  /** Behaviour 4: enforcement planning. In monitor mode, never enforce. */
+  private async buildDecision(
+    info: VerdictInfo,
+    source: DecisionSource,
+    mode: Mode,
+    requestId: string,
+    flagged: boolean
+  ): Promise<Decision> {
+    const headers: Record<string, string> = { [REQUEST_ID_HEADER]: requestId };
+    if (flagged) headers[FLAGGED_HEADER] = "1";
+
+    let plan: EnforcementPlan = { kind: "pass", headers };
+    let enforced = false;
+
+    if (mode === "enforce") {
+      switch (info.verdict) {
+        case "allow":
+          break;
+        case "cache":
+          // Serving snapshots is the platform's job in v1: pass with a hint.
+          headers[CACHE_HINT_HEADER] =
+            typeof info.ttl === "number" && info.ttl > 0 ? String(info.ttl) : "1";
+          enforced = true;
+          break;
+        case "limit": {
+          const retryAfter =
+            typeof info.ttl === "number" && info.ttl > 0 ? info.ttl : 60;
+          plan = {
+            kind: "respond",
+            status: 429,
+            headers: {
+              ...headers,
+              "retry-after": String(retryAfter),
+              "content-type": "text/plain; charset=utf-8",
+            },
+            body: `Too many requests. (fencepost request ${requestId})\n`,
+          };
+          enforced = true;
+          break;
+        }
+        case "tarpit": {
+          const delayMs = this.tarpitMs;
+          if (delayMs > 0) await sleep(delayMs);
+          plan = { kind: "pass", headers, delayMs };
+          enforced = true;
+          break;
+        }
+        case "block": {
+          const status =
+            typeof info.status === "number" && info.status >= 400
+              ? info.status
+              : this.license?.getPolicy()?.block_status ?? 403;
+          plan = {
+            kind: "respond",
+            status,
+            headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
+            body: `Access denied. (fencepost request ${requestId})\n`,
+          };
+          enforced = true;
+          break;
+        }
+      }
+    }
+
+    return {
+      verdict: info.verdict,
+      requestId,
+      mode,
+      enforced,
+      source,
+      plan,
+      score: info.score,
+      family: info.family ?? null,
+      verified: info.verified,
+      ttl: info.ttl,
+      reason: info.reason,
+      flagged: flagged || undefined,
+    };
+  }
+
+  private passDecision(
+    requestId: string,
+    source: DecisionSource,
+    mode: Mode
+  ): Decision {
+    return {
+      verdict: "allow",
+      requestId,
+      mode,
+      enforced: false,
+      source,
+      plan: { kind: "pass", headers: { [REQUEST_ID_HEADER]: requestId } },
+    };
+  }
+
+  private report(features: Features, decision: Decision): void {
+    try {
+      this.reporter?.record({
+        rid: decision.requestId,
+        ts: Date.now(),
+        site: this.site,
+        ip: features.ip,
+        ua: features.ua,
+        path: features.path,
+        method: features.method,
+        verdict: decision.verdict,
+        source: decision.source,
+        mode: decision.mode,
+        family: decision.family,
+        score: decision.score,
+        flagged: decision.flagged,
+      });
+    } catch {
+      /* never throws */
+    }
+  }
+}
+
+/**
+ * Create a Fencepost instance.
+ *
+ * `handle` never throws and never blocks on reporting: every internal
+ * failure resolves to an allow decision (fail-open).
+ */
+export function createFencepost(config: FencepostConfig): Fencepost {
+  try {
+    return new FencepostCore(config ?? { key: undefined });
+  } catch {
+    // Even construction failures must not break the customer app.
+    return {
+      async handle(): Promise<Decision> {
+        const requestId = generateRequestId();
+        return {
+          verdict: "allow",
+          requestId,
+          mode: "monitor",
+          enforced: false,
+          source: "error",
+          plan: { kind: "pass", headers: {} },
+        };
+      },
+      close(): void {
+        /* nothing to do */
+      },
+    };
+  }
+}

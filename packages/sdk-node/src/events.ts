@@ -1,0 +1,102 @@
+import type { DecisionSource, Mode, Verdict } from "./types.js";
+
+export interface FencepostEvent {
+  rid: string;
+  ts: number;
+  site?: string;
+  ip: string | null;
+  ua: string | null;
+  path: string;
+  method: string;
+  verdict: Verdict;
+  source: DecisionSource;
+  mode: Mode;
+  family?: string | null;
+  score?: number;
+  flagged?: boolean;
+}
+
+export interface EventReporterOptions {
+  apiUrl: string;
+  getJwt: () => string | null;
+  fetchImpl?: typeof fetch;
+  /** Flush interval in ms. Default 5000. */
+  flushIntervalMs?: number;
+  /** Flush when this many events are queued. Default 50. */
+  maxBatch?: number;
+  /** Sample rate for allow events (1-in-N). Default 10. */
+  sampleAllow?: number;
+}
+
+/**
+ * Behaviour 5: sampled, batched, fire-and-forget event reporting.
+ * Never throws, never blocks the request path, best-effort only.
+ */
+export class EventReporter {
+  private queue: FencepostEvent[] = [];
+  private allowCounter = 0;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private closed = false;
+
+  constructor(private readonly opts: EventReporterOptions) {
+    try {
+      this.timer = setInterval(() => this.flush(), opts.flushIntervalMs ?? 5000);
+      (this.timer as unknown as { unref?: () => void }).unref?.();
+    } catch {
+      this.timer = undefined; // no timers in this runtime: flush on batch size only
+    }
+  }
+
+  /** Queue an event. Allows are sampled 1-in-10; every non-allow is kept. */
+  record(event: FencepostEvent): void {
+    try {
+      if (this.closed) return;
+      if (event.verdict === "allow" && !event.flagged) {
+        this.allowCounter += 1;
+        const n = this.opts.sampleAllow ?? 10;
+        if (this.allowCounter % n !== 1 && n !== 1) return;
+      }
+      this.queue.push(event);
+      if (this.queue.length >= (this.opts.maxBatch ?? 50)) this.flush();
+    } catch {
+      /* never throws */
+    }
+  }
+
+  /** Fire-and-forget POST /v1/events. Errors are swallowed. */
+  flush(): void {
+    try {
+      if (this.queue.length === 0) return;
+      const batch = this.queue;
+      this.queue = [];
+      const jwt = this.opts.getJwt();
+      if (!jwt) return; // no license: drop silently
+      const f = this.opts.fetchImpl ?? fetch;
+      void Promise.resolve(
+        f(`${this.opts.apiUrl}/v1/events`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${jwt}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ events: batch }),
+          keepalive: true,
+        })
+      ).catch(() => {
+        /* best effort */
+      });
+    } catch {
+      /* never throws */
+    }
+  }
+
+  close(): void {
+    try {
+      this.closed = true;
+      if (this.timer !== undefined) clearInterval(this.timer);
+      this.flush();
+    } catch {
+      /* never throws */
+    }
+  }
+}

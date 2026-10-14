@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { fencepost } from "../src/next.js";
+import { makeApi } from "./helpers.js";
+
+function nextRequest(opts: {
+  path: string;
+  ua?: string;
+  ip?: string;
+  headers?: Record<string, string>;
+}) {
+  return {
+    url: `https://example.com${opts.path}`,
+    method: "GET",
+    nextUrl: { pathname: opts.path },
+    ip: opts.ip,
+    headers: new Headers({
+      "user-agent": opts.ua ?? "Mozilla/5.0 Safari/605.1",
+      ...opts.headers,
+    }),
+  };
+}
+
+describe("next wrapper", () => {
+  it("returns undefined (continue) for allowed requests", async () => {
+    const api = makeApi({ decide: { verdict: "allow", ttl: 0 } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "enforce",
+      fetchImpl: api.fetch,
+    });
+    const res = await middleware(nextRequest({ path: "/blog/a", ip: "1.2.3.4" }));
+    expect(res).toBeUndefined();
+    expect(api.decideCalls()).toBe(1);
+  });
+
+  it("returns a 403 Response with the request id for blocked requests", async () => {
+    const api = makeApi({ decide: { verdict: "block", ttl: 0 } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "enforce",
+      fetchImpl: api.fetch,
+    });
+    const res = await middleware(nextRequest({ path: "/blog/a", ip: "1.2.3.4" }));
+    expect(res).toBeInstanceOf(Response);
+    expect(res?.status).toBe(403);
+    const rid = res?.headers.get("x-fencepost-request-id");
+    expect(rid).toBeTruthy();
+    expect(await res?.text()).toContain(rid);
+  });
+
+  it("returns a 429 with Retry-After for limited requests", async () => {
+    const api = makeApi({ decide: { verdict: "limit", ttl: 42 } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "enforce",
+      fetchImpl: api.fetch,
+    });
+    const res = await middleware(nextRequest({ path: "/x", ip: "1.2.3.4" }));
+    expect(res?.status).toBe(429);
+    expect(res?.headers.get("retry-after")).toBe("42");
+  });
+
+  it("never blocks in monitor mode", async () => {
+    const api = makeApi({ decide: { verdict: "block", ttl: 0 } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "monitor",
+      fetchImpl: api.fetch,
+    });
+    const res = await middleware(nextRequest({ path: "/x", ip: "1.2.3.4" }));
+    expect(res).toBeUndefined();
+  });
+
+  it("skips non-matching routes entirely", async () => {
+    const api = makeApi({ decide: { verdict: "block", ttl: 0 } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "enforce",
+      routes: ["/blog/:path*"],
+      fetchImpl: api.fetch,
+    });
+    const res = await middleware(nextRequest({ path: "/admin", ip: "1.2.3.4" }));
+    expect(res).toBeUndefined();
+    expect(api.decideCalls()).toBe(0);
+  });
+
+  it("derives the client ip from x-forwarded-for when request.ip is absent", async () => {
+    const api = makeApi({ decide: { verdict: "allow", ttl: 0 } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "enforce",
+      fetchImpl: api.fetch,
+    });
+    await middleware(
+      nextRequest({
+        path: "/x",
+        headers: { "x-forwarded-for": "203.0.113.5, 10.0.0.1" },
+      })
+    );
+    const body = api.lastDecideBody() as { ip: string };
+    expect(body.ip).toBe("203.0.113.5");
+  });
+
+  it("invokes onDecision and swallows its errors", async () => {
+    const api = makeApi({ decide: { verdict: "allow", ttl: 0 } });
+    let seen: string | null = null;
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "enforce",
+      fetchImpl: api.fetch,
+      onDecision: (d) => {
+        seen = d.verdict;
+        throw new Error("customer hook error");
+      },
+    });
+    const res = await middleware(nextRequest({ path: "/x", ip: "1.2.3.4" }));
+    expect(res).toBeUndefined();
+    expect(seen).toBe("allow");
+  });
+});

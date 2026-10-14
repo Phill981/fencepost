@@ -1,0 +1,162 @@
+/** The five verdicts a Fencepost decision can carry. */
+export type Verdict = "allow" | "limit" | "cache" | "tarpit" | "block";
+
+export type Mode = "monitor" | "enforce";
+
+export type OnError = "allow" | "allow-flagged";
+
+/** One entry in the operator tables published by the Fencepost API. */
+export interface TableFamily {
+  id: string;
+  operator?: string;
+  name?: string;
+  ua_tokens?: string[];
+  purpose?: string;
+  verify?: string[];
+  ip_ranges?: string[];
+  doc_url?: string;
+}
+
+export interface SearchEngine {
+  id: string;
+  ua_tokens?: string[];
+  rdns_suffixes?: string[];
+}
+
+/** Table document served by GET /v1/tables/{version} (or inline in the license). */
+export interface Tables {
+  version: string;
+  families?: TableFamily[];
+  search_engines?: SearchEngine[];
+}
+
+/**
+ * Local policy snapshot included in the license response. Fast-path verdicts
+ * come from here; when a match has no policy entry we fall through to the API.
+ */
+export interface PolicySnapshot {
+  /** Verdict per family id, e.g. { "openai:gptbot": "block" }. */
+  families?: Record<string, Verdict>;
+  /** Verdict per purpose, e.g. { "training": "block" }. */
+  purposes?: Record<string, Verdict>;
+  /** Verdict for raw-tool user agents (curl, python-requests, ...). */
+  raw_tools?: Verdict;
+  /** Fallback verdict for a verified family with no explicit entry. */
+  default_family?: Verdict;
+  /** HTTP status to use for block responses (default 403). */
+  block_status?: number;
+}
+
+/** Body returned by POST /v1/decide. */
+export interface DecideResponse {
+  verdict: Verdict;
+  score?: number;
+  family?: string | null;
+  verified?: boolean;
+  ttl?: number;
+  reason?: string;
+  status?: number;
+  mode?: Mode;
+}
+
+/** Compact feature set extracted from an inbound request. */
+export interface Features {
+  ip: string | null;
+  ua: string | null;
+  /** Selected headers, in canonical order, as [name, value] pairs. */
+  hdr: Array<[string, string]>;
+  path: string;
+  method: string;
+  /** Fencepost token (header or cookie), if present. */
+  tok: string | null;
+}
+
+/** Where a decision came from. */
+export type DecisionSource =
+  | "fastpath"
+  | "cache"
+  | "api"
+  | "error"
+  | "noop"
+  | "bypass";
+
+/**
+ * What the caller should do with the response. `kind: "pass"` means forward
+ * the request (optionally attaching `headers` to the response); `kind:
+ * "respond"` means terminate with `status`/`body`/`headers`.
+ */
+export interface EnforcementPlan {
+  kind: "pass" | "respond";
+  headers: Record<string, string>;
+  status?: number;
+  body?: string;
+  /** Tarpit delay (already awaited by `handle`) in milliseconds. */
+  delayMs?: number;
+}
+
+export interface Decision {
+  verdict: Verdict;
+  requestId: string;
+  mode: Mode;
+  /** True when the plan reflects enforcement (never true in monitor mode). */
+  enforced: boolean;
+  source: DecisionSource;
+  plan: EnforcementPlan;
+  score?: number;
+  family?: string | null;
+  verified?: boolean;
+  ttl?: number;
+  reason?: string;
+  /** Set when onError is "allow-flagged" and the API was unreachable. */
+  flagged?: boolean;
+}
+
+/** Minimal structural shape of an inbound request handed to `handle`. */
+export interface IncomingRequestLike {
+  /** Socket/platform-provided client IP. Preferred over x-forwarded-for. */
+  ip?: string | null;
+  method?: string;
+  /** Path (preferred). When absent, derived from `url`. */
+  path?: string;
+  url?: string;
+  headers?: HeadersInput;
+}
+
+export type HeadersInput =
+  | { get(name: string): string | null }
+  | Record<string, string | string[] | undefined>
+  | Array<[string, string]>;
+
+export interface FencepostConfig {
+  /** Fencepost secret key (sk_...). Missing key => SDK is a warn-once no-op. */
+  key: string | undefined;
+  /** API base URL. Default: env FENCEPOST_API_URL or https://api.fencepost.dev */
+  apiUrl?: string;
+  /** Site identifier sent with decide/events calls. */
+  site?: string;
+  /** "monitor" (default): never enforce, record only. "enforce": act on verdicts. */
+  mode?: Mode;
+  /** Route patterns ("/blog/:path*", "/docs/*"). Non-matching requests bypass everything. */
+  routes?: string[];
+  /** Behaviour when the decide call times out or fails. Default "allow". */
+  onError?: OnError;
+  /** Optional path for persisting the license/tables cache to disk. */
+  cachePath?: string;
+  /** Tarpit delay in ms (capped at 5000). Default 2000. */
+  tarpitMs?: number;
+  /** Max verdict-cache entries. Default 10000. */
+  maxCacheEntries?: number;
+  /** Test hook: custom fetch implementation. */
+  fetchImpl?: typeof fetch;
+  /** Test hook: event flush interval (default 5000 ms). */
+  flushIntervalMs?: number;
+  /** Test hook: license refresh interval (default 6 h). */
+  licenseRefreshMs?: number;
+  /** Test hook: max time handle() waits for the boot license fetch (default 500 ms). */
+  readyTimeoutMs?: number;
+}
+
+export interface Fencepost {
+  handle(request: IncomingRequestLike): Promise<Decision>;
+  close(): void;
+}

@@ -1,0 +1,164 @@
+# @fencepost/node
+
+Fencepost SDK for Node.js (18+), with a Next.js middleware wrapper and a
+Cloudflare Worker template. Fencepost is a hosted AI-scraper filtering
+service: this SDK is an open-source shell that extracts request features,
+consults the Fencepost decision API, and enforces verdicts
+(`allow | limit | cache | tarpit | block`). All intelligence — tables,
+weights, policy — comes from the server against a license JWT.
+
+- **Zero runtime dependencies** (global `fetch`), ESM + CJS.
+- **Fail-open always**: the SDK never throws on your request path and never
+  blocks on reporting.
+
+## Install
+
+```sh
+pnpm add @fencepost/node   # or npm / yarn
+```
+
+## Next.js middleware
+
+```ts
+// middleware.ts
+import { fencepost } from "@fencepost/node/next";
+
+export default fencepost({
+  key: process.env.FENCEPOST_KEY,
+  mode: "monitor", // switch to "enforce" when you trust the verdicts
+  routes: ["/blog/:path*"],
+  onError: "allow",
+});
+
+export const config = { matcher: ["/((?!_next|static).*)"] };
+```
+
+`next` is only needed as your app's own dependency — the wrapper is typed
+against a minimal structural interface and this package compiles without it.
+
+## Core API (any Node server)
+
+```ts
+import { createFencepost } from "@fencepost/node";
+
+const fp = createFencepost({
+  key: process.env.FENCEPOST_KEY,
+  mode: "enforce",
+  routes: ["/blog/:path*", "/docs/*"],
+  onError: "allow",
+});
+
+// e.g. in an http/express/fastify handler:
+const decision = await fp.handle({
+  ip: req.socket.remoteAddress, // optional; falls back to x-forwarded-for
+  method: req.method,
+  path: req.url,
+  headers: req.headers,
+});
+
+if (decision.plan.kind === "respond") {
+  res.writeHead(decision.plan.status ?? 403, decision.plan.headers);
+  res.end(decision.plan.body);
+} else {
+  for (const [k, v] of Object.entries(decision.plan.headers)) res.setHeader(k, v);
+  next(); // pass through (any tarpit delay was already awaited)
+}
+
+// on shutdown:
+fp.close();
+```
+
+### Decision shape
+
+`handle()` resolves (never rejects) with:
+
+| field | meaning |
+| --- | --- |
+| `verdict` | `allow` \| `limit` \| `cache` \| `tarpit` \| `block` |
+| `requestId` | ulid-like id, also sent to the API and echoed in `X-Fencepost-Request-Id` |
+| `mode` | effective mode (`monitor` never enforces) |
+| `enforced` | whether `plan` reflects enforcement |
+| `source` | `fastpath` \| `cache` \| `api` \| `error` \| `noop` \| `bypass` |
+| `plan` | `{ kind: "pass" \| "respond", headers, status?, body?, delayMs? }` |
+| `flagged` | set when `onError: "allow-flagged"` kicked in |
+
+## Configuration
+
+| option | default | description |
+| --- | --- | --- |
+| `key` | — | Fencepost secret key. Missing ⇒ warn once and no-op. |
+| `apiUrl` | `$FENCEPOST_API_URL` or `https://api.fencepost.dev` | API base URL. |
+| `site` | — | Site identifier sent with decide/event calls. |
+| `mode` | `"monitor"` | `"monitor"` records only, never enforces. `"enforce"` acts on verdicts. The server can push a mode per decision. |
+| `routes` | all | Route patterns; non-matching requests are allowed with **no** processing. |
+| `onError` | `"allow"` | On decide timeout/error: `"allow"` or `"allow-flagged"` (adds `X-Fencepost-Flagged: 1`). |
+| `cachePath` | — | Optional file path to persist the license/tables cache. |
+| `tarpitMs` | `2000` | Tarpit delay, capped at 5000 ms. |
+| `maxCacheEntries` | `10000` | Bound of the per-`ip+ua` verdict LRU cache. |
+
+### Route patterns
+
+```
+/blog            exact
+/blog/:slug      one segment
+/blog/:path*     zero or more segments (also matches /blog)
+/docs/:rest+     one or more segments
+/docs/*          one or more segments
+/api/*/items     '*' mid-pattern = exactly one segment
+```
+
+## The six behaviours
+
+1. **extract** — compact feature set from the inbound request: ip (socket, or
+   leftmost `x-forwarded-for`), ua, selected headers in order as
+   `[name, value]` pairs (`accept`, `accept-language`, `accept-encoding`,
+   `referer`, `sec-fetch-*`), path, method, and the fencepost token
+   (`X-Fencepost-Token` header or `_fencepost` cookie) if present.
+2. **fast-path** — UA+IP checked against cached operator/search-engine tables
+   (`GET /v1/tables/{version}`). A confident match — UA token **and** IP
+   inside the family's published ranges, or a raw-tool UA like
+   `python-requests`/`curl`/`Go-http-client`/`Scrapy` — returns a verdict
+   locally from the policy snapshot shipped with the license, with no network
+   call. CIDR matching (IPv4 + IPv6) is implemented in-SDK. When in doubt
+   (impersonators, unverifiable entries, search engines needing rDNS), it
+   falls through to the API.
+3. **decide** — `POST /v1/decide` with `Authorization: Bearer <license-jwt>`
+   and body `{site, rid, ip, method, path, ua, hdr, ja4, tok}`. **Hard 25 ms
+   timeout.** Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded
+   LRU (max 10k entries). On timeout or error the configured `onError`
+   applies.
+4. **enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass
+   with `X-Fencepost-Cache-Hint` (serving snapshots is the platform's job in
+   v1) · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided
+   status) with a short plain-text body including the request id. In
+   `monitor` mode the SDK **never** enforces — it records only. Every
+   enforced response carries `X-Fencepost-Request-Id`.
+5. **report** — sampled async events to `POST /v1/events`: batched, flushed
+   every 5 s or at 50 events, fire-and-forget, never throws. 1-in-10 sample
+   for allows; every non-allow is reported.
+6. **refresh-license** — on boot and every 6 h, `GET /v1/license` with the
+   secret key returns `{jwt, tables}` (+ policy snapshot), cached in memory
+   (and on disk via `cachePath`). A 402 turns the SDK into a **no-op**
+   (fail-open, warned once per hour). If the API is unreachable, the cached
+   jwt+tables keep working until jwt expiry (24 h), then the SDK no-ops.
+
+## Fail-open guarantees
+
+- `handle()` **never rejects**; every internal failure resolves to an allow.
+- Event reporting is fire-and-forget and never blocks or throws.
+- License problems (402, expiry, unreachable API) degrade to a pass-through
+  no-op with an hourly warning — your site stays up, unfiltered.
+- Requests outside `routes` are passed through with zero processing.
+
+## Cloudflare Worker
+
+A standalone copy-paste template (not a published package) lives in
+[`templates/cloudflare-worker/`](./templates/cloudflare-worker/README.md).
+
+## Development
+
+```sh
+pnpm --filter @fencepost/node lint
+pnpm --filter @fencepost/node test
+pnpm --filter @fencepost/node build
+```
