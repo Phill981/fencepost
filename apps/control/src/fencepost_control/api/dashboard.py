@@ -133,10 +133,17 @@ async def _catalog(db: AsyncSession) -> Catalog:
     catalog: Catalog = {}
     for fam in rows:
         name = (fam.ua_tokens or [fam.id])[0]
-        catalog[fam.id.lower()] = CatalogFamily(
+        entry = CatalogFamily(
             slug=fam.id, name=name, operator=fam.operator,
             purpose=fam.purpose, doc_url=fam.doc_url,
         )
+        catalog[fam.id.lower()] = entry
+        # Events carry "operator:name"-style family ids (e.g. "google:googlebot"
+        # from the decision API's tables); alias those spellings to the same entry.
+        op = (fam.operator or "").strip().lower()
+        if op:
+            catalog.setdefault(f"{op}:{fam.id.lower()}", entry)
+            catalog.setdefault(f"{op}:{name.lower()}", entry)
     return catalog
 
 

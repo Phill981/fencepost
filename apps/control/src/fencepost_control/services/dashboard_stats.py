@@ -76,13 +76,27 @@ def _iso(dt: datetime) -> str:
     return dt.replace(microsecond=0).isoformat() + "Z"
 
 
+def _lookup(catalog: Catalog, family: str) -> CatalogFamily | None:
+    """Resolve a family id to its catalog entry.
+
+    Event rows use "operator:name" ids (the decision API's table vocabulary)
+    while the Postgres catalog keys plain slugs, so fall back to the segment
+    after the first colon ("google:googlebot" → "googlebot").
+    """
+    key = (family or "").strip().lower()
+    fam = catalog.get(key)
+    if fam is None and ":" in key:
+        fam = catalog.get(key.split(":", 1)[1]) or catalog.get(key.rsplit(":", 1)[-1])
+    return fam
+
+
 def _purpose(catalog: Catalog, family: str) -> str | None:
-    fam = catalog.get((family or "").strip().lower())
+    fam = _lookup(catalog, family)
     return fam.purpose if fam else None
 
 
 def _display_name(catalog: Catalog, family: str) -> str:
-    fam = catalog.get((family or "").strip().lower())
+    fam = _lookup(catalog, family)
     return fam.name if fam else family
 
 
