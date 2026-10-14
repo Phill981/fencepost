@@ -1,0 +1,126 @@
+// Command decide is the Fencepost hot-path Decision API (build plan §6).
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/fencepost-dev/fencepost/services/decide/internal/api"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
+)
+
+func env(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	logLevel := slog.LevelInfo
+	if env("LOG_LEVEL", "") == "debug" {
+		logLevel = slog.LevelDebug
+	}
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel})))
+
+	var (
+		addr          = env("ADDR", ":8080")
+		jwtSecret     = env("FENCEPOST_JWT_SECRET", "dev-secret-change-me")
+		controlURL    = env("CONTROL_URL", "")
+		internalToken = env("INTERNAL_TOKEN", "dev-internal-token")
+		botsFile      = env("BOTS_FILE", "")
+		redisURL      = env("REDIS_URL", "")
+		clickhouseURL = env("CLICKHOUSE_URL", "")
+	)
+
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
+	// Bot-family tables: BOTS_FILE → ../../packages/bots/bots.json → embedded.
+	fallback := filepath.Join("..", "..", "packages", "bots", "bots.json")
+	store, err := tables.Load(botsFile, fallback)
+	if err != nil {
+		slog.Error("tables: load failed", "err", err)
+		os.Exit(1)
+	}
+	hup := make(chan os.Signal, 1)
+	signal.Notify(hup, syscall.SIGHUP)
+	go store.Watch(ctx, hup)
+
+	// Optional Redis for rate counters and metering.
+	var rdb *redis.Client
+	var limiter ratelimit.Counter = ratelimit.NewMemory()
+	if redisURL != "" {
+		opts, err := redis.ParseURL(redisURL)
+		if err != nil {
+			slog.Error("redis: bad REDIS_URL", "err", err)
+			os.Exit(1)
+		}
+		rdb = redis.NewClient(opts)
+		if err := rdb.Ping(ctx).Err(); err != nil {
+			slog.Warn("redis: unreachable, using in-memory counters", "err", err)
+			rdb = nil
+		} else {
+			limiter = ratelimit.NewRedis(rdb)
+			slog.Info("redis connected")
+		}
+	}
+
+	sink := events.NewSink(clickhouseURL)
+	meter := events.NewMeter(rdb)
+	go meter.Run(ctx, time.Minute)
+
+	srv := &api.Server{
+		JWTSecret: []byte(jwtSecret),
+		Tables:    store,
+		Policies:  policy.NewProvider(controlURL, internalToken),
+		Keys:      license.NewKeyValidator(controlURL, internalToken),
+		Limiter:   limiter,
+		Sink:      sink,
+		Meter:     meter,
+	}
+
+	httpSrv := &http.Server{
+		Addr:              addr,
+		Handler:           srv.Router(),
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       10 * time.Second,
+		WriteTimeout:      15 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	go func() {
+		slog.Info("decide listening", "addr", addr,
+			"control_url", controlURL != "", "redis", rdb != nil, "clickhouse", clickhouseURL != "")
+		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("server error", "err", err)
+			stop()
+		}
+	}()
+
+	<-ctx.Done()
+	slog.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		slog.Warn("shutdown: forced", "err", err)
+	}
+	sink.Close()
+	flushCtx, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel2()
+	meter.Flush(flushCtx)
+	slog.Info("bye")
+}

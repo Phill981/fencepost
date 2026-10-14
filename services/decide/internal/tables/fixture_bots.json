@@ -1,0 +1,165 @@
+{
+  "version": "v2026.10.14.1",
+  "families": [
+    {
+      "id": "openai:gptbot",
+      "operator": "OpenAI",
+      "name": "GPTBot",
+      "ua_tokens": ["GPTBot"],
+      "purpose": "training",
+      "verify": ["ip"],
+      "ip_ranges": ["20.171.206.0/24", "52.230.152.0/24", "135.234.64.0/24"],
+      "doc_url": "https://platform.openai.com/docs/bots"
+    },
+    {
+      "id": "openai:chatgpt-user",
+      "operator": "OpenAI",
+      "name": "ChatGPT-User",
+      "ua_tokens": ["ChatGPT-User"],
+      "purpose": "agent",
+      "verify": ["ip"],
+      "ip_ranges": ["23.98.142.176/28", "40.84.180.224/28"],
+      "doc_url": "https://platform.openai.com/docs/bots"
+    },
+    {
+      "id": "openai:oai-searchbot",
+      "operator": "OpenAI",
+      "name": "OAI-SearchBot",
+      "ua_tokens": ["OAI-SearchBot"],
+      "purpose": "search",
+      "verify": ["ip"],
+      "ip_ranges": ["20.42.10.176/28", "172.203.190.128/28"],
+      "doc_url": "https://platform.openai.com/docs/bots"
+    },
+    {
+      "id": "anthropic:claudebot",
+      "operator": "Anthropic",
+      "name": "ClaudeBot",
+      "ua_tokens": ["ClaudeBot"],
+      "purpose": "training",
+      "verify": ["ip"],
+      "ip_ranges": ["160.79.104.0/23"],
+      "doc_url": "https://docs.anthropic.com/en/docs/crawler"
+    },
+    {
+      "id": "anthropic:claude-user",
+      "operator": "Anthropic",
+      "name": "Claude-User",
+      "ua_tokens": ["Claude-User"],
+      "purpose": "agent",
+      "verify": ["ip"],
+      "ip_ranges": ["160.79.104.0/23"],
+      "doc_url": "https://docs.anthropic.com/en/docs/crawler"
+    },
+    {
+      "id": "google:google-extended",
+      "operator": "Google",
+      "name": "Google-Extended",
+      "ua_tokens": ["Google-Extended", "GoogleOther"],
+      "purpose": "training",
+      "verify": ["rdns", "ip"],
+      "ip_ranges": ["66.249.64.0/19"],
+      "doc_url": "https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers"
+    },
+    {
+      "id": "perplexity:perplexitybot",
+      "operator": "Perplexity",
+      "name": "PerplexityBot",
+      "ua_tokens": ["PerplexityBot"],
+      "purpose": "search",
+      "verify": ["ip"],
+      "ip_ranges": ["44.221.181.0/24", "54.88.139.0/24"],
+      "doc_url": "https://docs.perplexity.ai/guides/bots"
+    },
+    {
+      "id": "meta:meta-externalagent",
+      "operator": "Meta",
+      "name": "Meta-ExternalAgent",
+      "ua_tokens": ["Meta-ExternalAgent", "meta-externalagent"],
+      "purpose": "training",
+      "verify": ["ip"],
+      "ip_ranges": ["57.141.0.0/16", "69.63.176.0/20"],
+      "doc_url": "https://developers.facebook.com/docs/sharing/webmasters/web-crawlers"
+    },
+    {
+      "id": "amazon:amazonbot",
+      "operator": "Amazon",
+      "name": "Amazonbot",
+      "ua_tokens": ["Amazonbot"],
+      "purpose": "search",
+      "verify": ["ip"],
+      "ip_ranges": ["12.34.128.0/24", "52.70.240.0/22"],
+      "doc_url": "https://developer.amazon.com/amazonbot"
+    },
+    {
+      "id": "apple:applebot-extended",
+      "operator": "Apple",
+      "name": "Applebot-Extended",
+      "ua_tokens": ["Applebot-Extended"],
+      "purpose": "training",
+      "verify": ["rdns", "ip"],
+      "ip_ranges": ["17.0.0.0/8"],
+      "doc_url": "https://support.apple.com/en-us/119829"
+    },
+    {
+      "id": "bytedance:bytespider",
+      "operator": "ByteDance",
+      "name": "Bytespider",
+      "ua_tokens": ["Bytespider", "TikTokSpider"],
+      "purpose": "training",
+      "verify": [],
+      "ip_ranges": [],
+      "doc_url": "https://zhanzhang.toutiao.com/"
+    },
+    {
+      "id": "commoncrawl:ccbot",
+      "operator": "Common Crawl",
+      "name": "CCBot",
+      "ua_tokens": ["CCBot"],
+      "purpose": "training",
+      "verify": [],
+      "ip_ranges": [],
+      "doc_url": "https://commoncrawl.org/ccbot"
+    },
+    {
+      "id": "generic:rawtool",
+      "operator": "Unknown",
+      "name": "Raw HTTP tool",
+      "ua_tokens": ["python-requests", "Go-http-client", "curl/", "Scrapy", "wget/", "httpx/", "okhttp", "libwww-perl", "python-urllib"],
+      "purpose": "unknown",
+      "verify": [],
+      "ip_ranges": [],
+      "doc_url": ""
+    }
+  ],
+  "search_engines": [
+    {
+      "id": "google:googlebot",
+      "ua_tokens": ["Googlebot"],
+      "verify": ["rdns", "ip"],
+      "rdns_suffixes": [".googlebot.com", ".google.com"],
+      "ip_ranges": ["66.249.64.0/19"]
+    },
+    {
+      "id": "bing:bingbot",
+      "ua_tokens": ["bingbot"],
+      "verify": ["rdns", "ip"],
+      "rdns_suffixes": [".search.msn.com"],
+      "ip_ranges": ["157.55.39.0/24", "207.46.13.0/24", "40.77.167.0/24"]
+    },
+    {
+      "id": "apple:applebot",
+      "ua_tokens": ["Applebot"],
+      "verify": ["rdns", "ip"],
+      "rdns_suffixes": [".applebot.apple.com"],
+      "ip_ranges": ["17.0.0.0/8"]
+    },
+    {
+      "id": "duckduckgo:duckduckbot",
+      "ua_tokens": ["DuckDuckBot", "DuckAssistBot"],
+      "verify": ["ip"],
+      "rdns_suffixes": [],
+      "ip_ranges": ["57.152.72.0/24", "20.191.45.0/24"]
+    }
+  ]
+}

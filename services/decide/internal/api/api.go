@@ -1,0 +1,320 @@
+// Package api wires the HTTP surface of the decision service: the hot-path
+// POST /v1/decide plus /v1/license, /v1/tables/{version}, /v1/events and
+// /healthz. The decide handler is fail-open: any internal error or panic
+// yields {"verdict":"allow","reason":"error:..."} with HTTP 200.
+package api
+
+import (
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+
+	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
+)
+
+// Server holds the handler dependencies.
+type Server struct {
+	JWTSecret []byte
+	Tables    *tables.Store
+	Policies  *policy.Provider
+	Keys      *license.KeyValidator
+	Limiter   ratelimit.Counter
+	Sink      *events.Sink
+	Meter     *events.Meter
+}
+
+// Router builds the chi router.
+func (s *Server) Router() http.Handler {
+	r := chi.NewRouter()
+	r.Use(middleware.RealIP)
+	r.Use(requestLogger)
+
+	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"ok":true}`))
+	})
+	r.Get("/v1/license", s.handleLicense)
+
+	r.Group(func(r chi.Router) {
+		r.Use(s.licenseAuth)
+		r.Post("/v1/decide", s.handleDecide)
+		r.Get("/v1/tables/{version}", s.handleTables)
+		r.Post("/v1/events", s.handleEvents)
+	})
+	return r
+}
+
+func requestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		start := time.Now()
+		ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+		next.ServeHTTP(ww, r)
+		slog.Debug("http", "method", r.Method, "path", r.URL.Path,
+			"status", ww.Status(), "dur_us", time.Since(start).Microseconds())
+	})
+}
+
+type ctxKey int
+
+const claimsKey ctxKey = 0
+
+func bearer(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	const p = "Bearer "
+	if len(h) > len(p) && strings.EqualFold(h[:len(p)], p) {
+		return strings.TrimSpace(h[len(p):])
+	}
+	return ""
+}
+
+// licenseAuth validates the license JWT and stores claims in the context.
+func (s *Server) licenseAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok := bearer(r)
+		if tok == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing bearer token"})
+			return
+		}
+		claims, err := license.Validate(s.JWTSecret, tok)
+		if err != nil {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid license token"})
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey, claims)))
+	})
+}
+
+func claimsFrom(ctx context.Context) *license.Claims {
+	c, _ := ctx.Value(claimsKey).(*license.Claims)
+	return c
+}
+
+// ---- GET /v1/license ----
+
+func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
+	key := bearer(r)
+	if key == "" {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing secret key"})
+		return
+	}
+	ent, err := s.Keys.Validate(r.Context(), key)
+	switch {
+	case err == nil:
+	case errors.Is(err, license.ErrInvalidKey):
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid key"})
+		return
+	case errors.Is(err, license.ErrSuspended):
+		writeJSON(w, http.StatusPaymentRequired, map[string]string{"error": "subscription inactive"})
+		return
+	default:
+		slog.Error("license: entitlement check failed", "err", err)
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "entitlements unavailable"})
+		return
+	}
+	version := s.Tables.Current().Version
+	tok, err := license.Issue(s.JWTSecret, ent.SiteID, ent.Plan, version, time.Now())
+	if err != nil {
+		slog.Error("license: sign failed", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not issue license"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"jwt": tok, "tables": version})
+}
+
+// ---- POST /v1/decide ----
+
+// DecideRequest is the Appendix B request body.
+type DecideRequest struct {
+	Site   string      `json:"site"`
+	RID    string      `json:"rid"`
+	IP     string      `json:"ip"`
+	Method string      `json:"method"`
+	Path   string      `json:"path"`
+	UA     string      `json:"ua"`
+	Hdr    [][2]string `json:"hdr"`
+	JA4    string      `json:"ja4"`
+	Tok    *string     `json:"tok"`
+}
+
+// DecideResponse is the Appendix B response body, plus "mode" so the SDK can
+// tell monitor verdicts apart from enforced ones.
+type DecideResponse struct {
+	Verdict  string `json:"verdict"`
+	Score    int    `json:"score"`
+	Family   string `json:"family"`
+	Verified bool   `json:"verified"`
+	TTL      int    `json:"ttl"`
+	Reason   string `json:"reason"`
+	Status   int    `json:"status"`
+	Mode     string `json:"mode"`
+}
+
+const decideTTLSeconds = 60
+
+func verdictStatus(verdict string) int {
+	switch verdict {
+	case "limit":
+		return http.StatusTooManyRequests
+	case "block":
+		return http.StatusForbidden
+	default: // allow, cache, tarpit
+		return http.StatusOK
+	}
+}
+
+func failOpen(reason string) DecideResponse {
+	return DecideResponse{
+		Verdict: "allow", Score: 0, Family: "unknown", Verified: false,
+		TTL: decideTTLSeconds, Reason: "error:" + reason, Status: http.StatusOK, Mode: "monitor",
+	}
+}
+
+func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
+	// Fail-open on panic anywhere below.
+	defer func() {
+		if rec := recover(); rec != nil {
+			slog.Error("decide: panic, failing open", "panic", rec)
+			writeJSON(w, http.StatusOK, failOpen("panic"))
+		}
+	}()
+
+	claims := claimsFrom(r.Context())
+	if claims == nil {
+		writeJSON(w, http.StatusOK, failOpen("no_claims"))
+		return
+	}
+
+	var req DecideRequest
+	body := http.MaxBytesReader(w, r.Body, 64<<10)
+	if err := json.NewDecoder(body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad request body"})
+		return
+	}
+
+	resp := s.decide(r.Context(), claims.Site, &req)
+	s.Meter.Inc(claims.Site, resp.Verdict)
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// decide runs the scoring layers and policy. It never returns an error:
+// anything unexpected degrades to allow (fail-open).
+func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) DecideResponse {
+	ip, _ := netip.ParseAddr(req.IP) // invalid IP → zero Addr → no IP evidence
+
+	pol := s.Policies.Get(site)
+
+	// Allowlist short-circuits everything.
+	if reason, ok := pol.Allowlisted(req.UA, ip); ok {
+		return DecideResponse{
+			Verdict: "allow", Score: 0, Family: "unknown", Verified: false,
+			TTL: decideTTLSeconds, Reason: reason, Status: http.StatusOK, Mode: pol.DefaultMode,
+		}
+	}
+
+	// Layer 1: declared identity against the bot-family tables.
+	match := s.Tables.Current().Lookup(req.UA, ip)
+
+	// Layer 3 counter (cheap; also feeds evidence for layers below).
+	ratePM := 0
+	if ip.IsValid() {
+		ratePM = s.Limiter.Hit(ctx, site+":"+ip.String())
+	}
+
+	res := score.Evaluate(score.Input{
+		UA: req.UA, IP: ip, Path: req.Path,
+		Headers: headerMap(req.Hdr), RatePM: ratePM, Match: match,
+	})
+
+	dec := pol.Decide(req.Path, res.Group)
+
+	resp := DecideResponse{
+		Verdict:  dec.Action,
+		Score:    res.Score,
+		Family:   res.Family,
+		Verified: res.Verified,
+		TTL:      decideTTLSeconds,
+		Reason:   "policy:" + dec.Rule,
+		Status:   verdictStatus(dec.Action),
+		Mode:     dec.Mode,
+	}
+	if dec.Mode == "monitor" {
+		// Monitor mode: report the verdict but tell the SDK to pass through.
+		resp.Status = http.StatusOK
+	}
+	return resp
+}
+
+func headerMap(hdr [][2]string) map[string]string {
+	m := make(map[string]string, len(hdr))
+	for _, kv := range hdr {
+		m[strings.ToLower(kv[0])] = kv[1]
+	}
+	return m
+}
+
+// ---- GET /v1/tables/{version} ----
+
+func (s *Server) handleTables(w http.ResponseWriter, r *http.Request) {
+	t := s.Tables.Current()
+	requested := chi.URLParam(r, "version")
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Encoding", "gzip")
+	w.Header().Set("X-Fencepost-Tables", t.Version)
+	if requested != t.Version && requested != "current" {
+		// Serve the current snapshot anyway; the header tells the SDK which
+		// version it actually got.
+		w.Header().Set("X-Fencepost-Tables-Requested", requested)
+	}
+	gz := gzip.NewWriter(w)
+	defer gz.Close()
+	gz.Write(t.Raw())
+}
+
+// ---- POST /v1/events ----
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	var raw json.RawMessage
+	body := http.MaxBytesReader(w, r.Body, 4<<20)
+	if err := json.NewDecoder(body).Decode(&raw); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad json"})
+		return
+	}
+	var batch []json.RawMessage
+	trimmed := strings.TrimLeft(string(raw), " \t\r\n")
+	if strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal(raw, &batch); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "bad event batch"})
+			return
+		}
+	} else {
+		batch = []json.RawMessage{raw}
+	}
+	s.Sink.Push(batch)
+	w.WriteHeader(http.StatusAccepted)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		slog.Warn("api: write failed", "err", err)
+	}
+}

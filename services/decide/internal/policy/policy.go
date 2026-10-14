@@ -1,0 +1,268 @@
+// Package policy evaluates per-site policies: default action matrix, route
+// overrides (trailing /* wildcard), allowlists and monitor/enforce modes.
+// Policies are synced from the control plane and cached 60 s; the hot path
+// only ever reads from the in-memory cache (misses refresh asynchronously
+// and serve the embedded default meanwhile — fail-open, never blocking).
+package policy
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/netip"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Policy is the per-site policy document (control-plane schema).
+type Policy struct {
+	Site           string            `json:"site"`
+	Version        int               `json:"version"`
+	DefaultMode    string            `json:"default_mode"` // monitor | enforce
+	DefaultActions map[string]string `json:"default_actions"`
+	Routes         []Route           `json:"routes"`
+	Allowlist      []AllowEntry      `json:"allowlist"`
+}
+
+// Route is a per-route override. Pattern supports a trailing /* wildcard.
+type Route struct {
+	Pattern string            `json:"pattern"`
+	Mode    string            `json:"mode"` // "" inherits default_mode
+	Actions map[string]string `json:"actions"`
+}
+
+// AllowEntry always allows matching requests. kind: ua | ip (value may be a
+// CIDR) | asn | agent_key (asn/agent_key unused in v1 scoring input).
+type AllowEntry struct {
+	Kind  string `json:"kind"`
+	Value string `json:"value"`
+}
+
+// Decision is the policy outcome for one request.
+type Decision struct {
+	Action string // allow | limit | cache | tarpit | block
+	Mode   string // monitor | enforce
+	Rule   string // which rule fired, e.g. "route:/blog/*:ai_training"
+}
+
+// builtinDefaults is the fallback action matrix when a policy omits a group.
+var builtinDefaults = map[string]string{
+	"search_engine":          "allow",
+	"ai_training":            "block",
+	"ai_search":              "limit",
+	"ai_agent":               "allow",
+	"unverified_automation":  "limit",
+	"unknown":                "allow",
+}
+
+// Default returns the embedded default policy for a site (used when the
+// control plane is unreachable or CONTROL_URL is unset). It mirrors the
+// build-plan example: monitor by default, /blog/* enforced against training.
+func Default(site string) *Policy {
+	return &Policy{
+		Site:        site,
+		Version:     0,
+		DefaultMode: "monitor",
+		DefaultActions: map[string]string{
+			"search_engine":         "allow",
+			"ai_training":           "block",
+			"ai_search":             "limit",
+			"ai_agent":              "allow",
+			"unverified_automation": "limit",
+			"unknown":               "allow",
+		},
+		Routes: []Route{
+			{Pattern: "/blog/*", Mode: "enforce", Actions: map[string]string{"ai_training": "block"}},
+		},
+	}
+}
+
+// MatchPattern reports whether path matches pattern. A trailing "/*" matches
+// the prefix and anything below it; otherwise the match is exact.
+func MatchPattern(pattern, path string) bool {
+	if prefix, ok := strings.CutSuffix(pattern, "/*"); ok {
+		return path == prefix || strings.HasPrefix(path, prefix+"/")
+	}
+	return path == pattern
+}
+
+// Allowlisted reports whether the request matches an allowlist entry.
+func (p *Policy) Allowlisted(ua string, ip netip.Addr) (string, bool) {
+	for _, e := range p.Allowlist {
+		switch e.Kind {
+		case "ua":
+			if e.Value != "" && strings.Contains(strings.ToLower(ua), strings.ToLower(e.Value)) {
+				return "allowlist:ua", true
+			}
+		case "ip":
+			if !ip.IsValid() {
+				continue
+			}
+			if pfx, err := netip.ParsePrefix(e.Value); err == nil {
+				if pfx.Contains(ip) {
+					return "allowlist:ip", true
+				}
+			} else if a, err := netip.ParseAddr(e.Value); err == nil && a == ip {
+				return "allowlist:ip", true
+			}
+		}
+	}
+	return "", false
+}
+
+// Decide resolves the action and mode for a path and family group.
+// The first matching route wins: its mode (if set) applies, and its action
+// for the group (if set) overrides the site default.
+func (p *Policy) Decide(path, group string) Decision {
+	d := Decision{
+		Action: p.DefaultActions[group],
+		Mode:   p.DefaultMode,
+		Rule:   "default:" + group,
+	}
+	if d.Action == "" {
+		d.Action = builtinDefaults[group]
+	}
+	if d.Action == "" {
+		d.Action = "allow"
+	}
+	if d.Mode == "" {
+		d.Mode = "monitor"
+	}
+	for i := range p.Routes {
+		r := &p.Routes[i]
+		if !MatchPattern(r.Pattern, path) {
+			continue
+		}
+		if r.Mode != "" {
+			d.Mode = r.Mode
+		}
+		if a, ok := r.Actions[group]; ok && a != "" {
+			d.Action = a
+			d.Rule = "route:" + r.Pattern + ":" + group
+		}
+		break
+	}
+	return d
+}
+
+// Provider serves per-site policies with a 60 s in-memory cache. Cache
+// misses return the embedded default (or the last known policy) immediately
+// and refresh in the background, so /v1/decide never waits on the network.
+type Provider struct {
+	controlURL    string
+	internalToken string
+	ttl           time.Duration
+	client        *http.Client
+
+	mu         sync.Mutex
+	cache      map[string]*cacheEntry
+	refreshing map[string]bool
+}
+
+type cacheEntry struct {
+	p       *Policy
+	expires time.Time
+}
+
+// NewProvider builds a Provider. Empty controlURL means embedded defaults only.
+func NewProvider(controlURL, internalToken string) *Provider {
+	return &Provider{
+		controlURL:    strings.TrimRight(controlURL, "/"),
+		internalToken: internalToken,
+		ttl:           60 * time.Second,
+		client:        &http.Client{Timeout: 5 * time.Second},
+		cache:         map[string]*cacheEntry{},
+		refreshing:    map[string]bool{},
+	}
+}
+
+// Get returns the policy for a site without ever blocking the hot path.
+func (pr *Provider) Get(site string) *Policy {
+	pr.mu.Lock()
+	e := pr.cache[site]
+	var stale *Policy
+	if e != nil {
+		if time.Now().Before(e.expires) {
+			pr.mu.Unlock()
+			return e.p
+		}
+		stale = e.p
+	}
+	needsRefresh := pr.controlURL != "" && !pr.refreshing[site]
+	if needsRefresh {
+		pr.refreshing[site] = true
+	}
+	pr.mu.Unlock()
+
+	if needsRefresh {
+		go pr.refresh(site)
+	}
+	if stale != nil {
+		return stale // serve stale while revalidating
+	}
+	if pr.controlURL == "" {
+		// No control plane: cache the default so we build it once.
+		def := Default(site)
+		pr.put(site, def, 24*time.Hour)
+		return def
+	}
+	return Default(site)
+}
+
+func (pr *Provider) put(site string, p *Policy, ttl time.Duration) {
+	pr.mu.Lock()
+	pr.cache[site] = &cacheEntry{p: p, expires: time.Now().Add(ttl)}
+	pr.mu.Unlock()
+}
+
+func (pr *Provider) refresh(site string) {
+	defer func() {
+		pr.mu.Lock()
+		delete(pr.refreshing, site)
+		pr.mu.Unlock()
+	}()
+	p, err := pr.fetch(context.Background(), site)
+	if err != nil {
+		slog.Warn("policy: refresh failed, keeping cached/default", "site", site, "err", err)
+		// Back off: keep serving what we have for another TTL.
+		pr.mu.Lock()
+		if e := pr.cache[site]; e != nil {
+			e.expires = time.Now().Add(pr.ttl)
+		} else {
+			pr.cache[site] = &cacheEntry{p: Default(site), expires: time.Now().Add(pr.ttl)}
+		}
+		pr.mu.Unlock()
+		return
+	}
+	pr.put(site, p, pr.ttl)
+	slog.Info("policy: refreshed", "site", site, "version", p.Version)
+}
+
+func (pr *Provider) fetch(ctx context.Context, site string) (*Policy, error) {
+	u := pr.controlURL + "/internal/v1/policies/" + url.PathEscape(site)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("X-Internal-Token", pr.internalToken)
+	resp, err := pr.client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("policy: control plane returned %d", resp.StatusCode)
+	}
+	var p Policy
+	if err := json.NewDecoder(resp.Body).Decode(&p); err != nil {
+		return nil, err
+	}
+	if p.Site == "" {
+		p.Site = site
+	}
+	return &p, nil
+}
