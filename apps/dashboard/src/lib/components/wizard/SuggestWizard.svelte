@@ -1,0 +1,366 @@
+<script lang="ts">
+	/**
+	 * Monitor→Enforce wizard: rule-based policy suggestions from observed
+	 * traffic, reviewed and published in three steps. Renders its own
+	 * "Suggest policies" trigger button plus a right-side drawer.
+	 */
+	import { api } from '$lib/api';
+	import type { Family, FamilyGroup, ObservedRoute, PolicyDoc } from '$lib/types';
+	import { GROUP_LABELS } from '$lib/types';
+	import { fmtNum } from '$lib/utils/format';
+	import { diffPolicy } from '$lib/utils/diff';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import {
+		applySuggestions,
+		buildSuggestedPolicy,
+		classifyRoute,
+		deriveGroupMix,
+		KIND_LABELS,
+		mixSummary,
+		type Suggestion
+	} from '$lib/wizard/suggest';
+	import SuggestionRow from './SuggestionRow.svelte';
+
+	let { onpublished }: { onpublished?: (published: PolicyDoc) => void } = $props();
+
+	const STEPS = ['What we observed', 'Suggested rules', 'Review & publish'] as const;
+
+	let open = $state(false);
+	let step = $state(0); // index into STEPS
+	let loading = $state(false);
+	let publishing = $state(false);
+	let introDismissed = $state(false);
+	let modeChoice: 'keep' | 'enforce' = $state('keep');
+
+	let current: PolicyDoc | null = $state(null);
+	let observed: ObservedRoute[] = $state([]);
+	let families: Family[] = $state([]);
+	let volumes: Partial<Record<FamilyGroup, number>> = $state({});
+	let suggestions: Suggestion[] = $state([]);
+
+	async function openWizard() {
+		open = true;
+		step = 0;
+		modeChoice = 'keep';
+		loading = true;
+		const [p, o, f, v] = await Promise.all([
+			api.policy(),
+			api.observedRoutes(),
+			api.families(),
+			api.groupVolumes()
+		]);
+		current = p;
+		observed = [...o].sort((a, b) => b.requestsPerDay - a.requestsPerDay);
+		families = f;
+		volumes = v;
+		suggestions = buildSuggestedPolicy(p, o, f, v).suggestions;
+		loading = false;
+	}
+
+	function close() {
+		open = false;
+	}
+
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && open) {
+			e.stopPropagation();
+			close();
+		}
+	}
+
+	// Step 1 rows: shape + a derived (estimated) family-group mix per route.
+	const routeRows = $derived(
+		observed.map((route) => ({
+			route,
+			kind: classifyRoute(route.pattern),
+			top: mixSummary(deriveGroupMix(route.pattern, families, volumes)).slice(0, 2)
+		}))
+	);
+
+	// Step 3: the accepted suggestions merged into a copy of the live policy.
+	const merged = $derived(
+		current
+			? applySuggestions(
+					$state.snapshot(current) as PolicyDoc,
+					$state.snapshot(suggestions) as Suggestion[],
+					modeChoice
+				)
+			: null
+	);
+	const changes = $derived(current && merged ? diffPolicy(current, merged, volumes) : []);
+
+	async function publish() {
+		if (!merged || publishing) return;
+		publishing = true;
+		try {
+			const result = await api.savePolicy(merged);
+			onpublished?.(result);
+			close();
+		} finally {
+			publishing = false;
+		}
+	}
+</script>
+
+<svelte:window {onkeydown} />
+
+<button class="btn" onclick={openWizard}>Suggest policies</button>
+
+{#if open}
+	<button class="overlay" aria-label="Close wizard" onclick={close}></button>
+	<div class="drawer" role="dialog" aria-label="Suggest policies">
+		<header>
+			<h2>Suggest policies</h2>
+			<nav class="steps" aria-label="Wizard steps">
+				{#each STEPS as label, i (label)}
+					<span class="step mono" class:active={i === step}>{i + 1} · {label}</span>
+				{/each}
+			</nav>
+			<button class="btn" onclick={close}>Esc · close</button>
+		</header>
+
+		<div class="body">
+			{#if !introDismissed}
+				<p class="intro panel-inset">
+					<span>
+						Suggestions are <strong>rule-based</strong> from your observed traffic — simple documented
+						rules per route shape, no ML. Review and edit everything before publishing.
+					</span>
+					<button class="btn" onclick={() => (introDismissed = true)} aria-label="Dismiss intro"
+						>Dismiss</button
+					>
+				</p>
+			{/if}
+
+			{#if loading}
+				<p class="muted">Loading observed traffic…</p>
+			{:else if observed.length === 0}
+				<EmptyState
+					title="No observed traffic yet"
+					body="The wizard suggests policies from the routes your SDK reports. Install the SDK and let it monitor for a day or two, then come back."
+				/>
+			{:else if step === 0}
+				<p class="muted lede">
+					{observed.length} route patterns seen in your traffic, by volume. The group mix per route is
+					an estimate derived from your site-wide family volumes.
+				</p>
+				<table class="data">
+					<thead>
+						<tr><th>Route</th><th>Shape</th><th>Req/day</th><th>Who hits it (est.)</th></tr>
+					</thead>
+					<tbody>
+						{#each routeRows as row (row.route.pattern)}
+							<tr>
+								<td class="mono">{row.route.pattern}</td>
+								<td class="mono">{KIND_LABELS[row.kind]}</td>
+								<td class="mono">{fmtNum(row.route.requestsPerDay)}</td>
+								<td class="mono muted">
+									{row.top
+										.map((t) => `${t.pct}% ${GROUP_LABELS[t.group].toLowerCase()}`)
+										.join(' · ')}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			{:else if step === 1}
+				<p class="muted lede">
+					{suggestions.length} suggestion{suggestions.length === 1 ? '' : 's'} — adjust any action or
+					remove rows you don't want. Nothing is applied until step 3.
+				</p>
+				<div class="rows">
+					{#each suggestions as suggestion, i (suggestion.kind + suggestion.pattern)}
+						<SuggestionRow {suggestion} onremove={() => suggestions.splice(i, 1)} />
+					{/each}
+					{#if suggestions.length === 0}
+						<p class="muted">All suggestions removed — go back to start over, or close.</p>
+					{/if}
+				</div>
+			{:else if current && merged}
+				<fieldset class="mode-choice">
+					<legend class="muted">Monitor or enforce?</legend>
+					<label class="choice panel" class:selected={modeChoice === 'keep'}>
+						<input type="radio" name="wizard-mode" value="keep" bind:group={modeChoice} />
+						<span>
+							<strong>Keep monitoring</strong> (recommended) — new rules land in monitor mode and log
+							"would have" decisions. Our recommendation: enforce the content routes after ~7 days of
+							data.
+						</span>
+					</label>
+					<label class="choice panel" class:selected={modeChoice === 'enforce'}>
+						<input type="radio" name="wizard-mode" value="enforce" bind:group={modeChoice} />
+						<span>
+							<strong>Enforce now</strong> — the site switches to enforce and the suggested rules take
+							effect immediately.
+						</span>
+					</label>
+				</fieldset>
+
+				{#if changes.length > 0}
+					<div class="diff panel-inset">
+						<h3>What publishing changes</h3>
+						<ul>
+							{#each changes as line (line)}
+								<li>{line}</li>
+							{/each}
+						</ul>
+					</div>
+				{:else}
+					<p class="muted">No changes — the current policy already matches these suggestions.</p>
+				{/if}
+			{/if}
+		</div>
+
+		{#if !loading && observed.length > 0}
+			<footer>
+				<button class="btn" onclick={() => (step -= 1)} disabled={step === 0}>Back</button>
+				{#if step < 2}
+					<button
+						class="btn btn-primary"
+						onclick={() => (step += 1)}
+						disabled={step === 1 && suggestions.length === 0}>Next</button
+					>
+				{:else}
+					<button
+						class="btn btn-primary"
+						onclick={publish}
+						disabled={!current || changes.length === 0 || publishing}
+						>{publishing ? 'Publishing…' : `Publish policy v${(current?.version ?? 0) + 1}`}</button
+					>
+				{/if}
+			</footer>
+		{/if}
+	</div>
+{/if}
+
+<style>
+	.overlay {
+		position: fixed;
+		inset: 0;
+		background: var(--ink);
+		opacity: 0.12;
+		border: none;
+		cursor: default;
+		z-index: 40;
+	}
+	.drawer {
+		position: fixed;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		width: min(760px, 94vw);
+		background: var(--bg);
+		border-left: 1px solid var(--rule);
+		z-index: 50;
+		display: flex;
+		flex-direction: column;
+	}
+	header {
+		height: var(--header-h);
+		display: flex;
+		align-items: center;
+		gap: var(--gutter);
+		padding: 0 var(--gutter);
+		border-bottom: 1px solid var(--rule);
+		flex: none;
+	}
+	header .btn {
+		margin-left: auto;
+	}
+	.steps {
+		display: flex;
+		gap: 12px;
+	}
+	.step {
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+		border-bottom: 2px solid transparent;
+		padding: 2px 0;
+	}
+	.step.active {
+		color: var(--ink);
+		border-bottom-color: var(--accent);
+	}
+	.body {
+		padding: var(--gutter);
+		overflow-y: auto;
+		flex: 1;
+	}
+	.intro {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--gutter);
+		padding: 8px 12px;
+		font-size: var(--text-sm);
+		margin-bottom: var(--gutter);
+	}
+	.lede {
+		font-size: var(--text-sm);
+		margin-bottom: 12px;
+		max-width: 64ch;
+	}
+	table.data {
+		background: var(--bg-inset);
+	}
+	.rows {
+		display: flex;
+		flex-direction: column;
+		gap: var(--gutter);
+	}
+	.mode-choice {
+		border: none;
+		margin: 0 0 var(--gutter);
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.mode-choice legend {
+		font-size: var(--text-sm);
+		margin-bottom: 8px;
+		padding: 0;
+	}
+	.choice {
+		display: flex;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 10px 12px;
+		font-size: var(--text-sm);
+		cursor: pointer;
+	}
+	.choice input {
+		margin-top: 2px;
+	}
+	.choice.selected {
+		border-color: var(--accent);
+	}
+	.diff {
+		padding: var(--gutter);
+		border-color: var(--accent);
+	}
+	.diff h3 {
+		margin-bottom: 8px;
+	}
+	.diff ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		font-size: var(--text-sm);
+	}
+	.diff li {
+		padding: 4px 0;
+		border-bottom: 1px solid var(--rule);
+	}
+	.diff li:last-child {
+		border-bottom: none;
+	}
+	footer {
+		display: flex;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 12px var(--gutter);
+		border-top: 1px solid var(--rule);
+		flex: none;
+	}
+</style>

@@ -5,6 +5,7 @@
 	import { ACTIONS, FAMILY_GROUPS, GROUP_LABELS } from '$lib/types';
 	import { fmtNum } from '$lib/utils/format';
 	import { diffPolicy } from '$lib/utils/diff';
+	import SuggestWizard from '$lib/components/wizard/SuggestWizard.svelte';
 
 	let saved: PolicyDoc | null = $state(null);
 	let draft: PolicyDoc | null = $state(null);
@@ -81,6 +82,14 @@
 
 <PageHeader title="Policies" showRange={false}>
 	{#snippet action()}
+		<SuggestWizard
+			onpublished={(p) => {
+				saved = p;
+				draft = structuredClone(p);
+				savedNotice = `Policy v${p.version} published — SDKs pick it up within 60 s.`;
+				setTimeout(() => (savedNotice = ''), 6000);
+			}}
+		/>
 		{#if draft}
 			<label class="mode-toggle" class:monitor={draft.default_mode === 'monitor'}>
 				<span class="mono">{draft.default_mode}</span>
