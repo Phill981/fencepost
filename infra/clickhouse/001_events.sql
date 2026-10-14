@@ -6,7 +6,7 @@
 
 CREATE TABLE IF NOT EXISTS events (
   ts         DateTime64(3),
-  site_id    UUID,
+  site_id    String,
   request_id String,
   route      String,
   method     LowCardinality(String),
