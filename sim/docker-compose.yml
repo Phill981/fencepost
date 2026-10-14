@@ -1,5 +1,6 @@
 # Fencepost SIMULATION LAB — full product loop in one stack:
-#   simulator -> decide (Go) -> ClickHouse -> control (FastAPI) -> dashboard (SvelteKit)
+#   simulator -> decide (Go) -> Redpanda -> scorer -> ClickHouse + Redis fp:rep:*
+#                                -> control (FastAPI) -> dashboard (SvelteKit)
 # Run from this directory:  docker compose up --build
 name: fencepost-sim
 
@@ -60,6 +61,44 @@ services:
       retries: 20
       start_period: 15s
 
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
+    ports:
+      - "19092:19092" # host access for `rpk`/debugging
+    networks: [simlab]
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  scorer:
+    build:
+      context: ../services/scorer
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_TOPIC: fencepost.events
+      # The scorer owns the ClickHouse insert on this path; `fp` is the SQL
+      # user the ClickHouse init script creates (default database fencepost).
+      CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
+      REDIS_URL: redis://redis:6379/0
+    networks: [simlab]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   control:
     build:
       context: ../apps/control
@@ -103,6 +142,11 @@ services:
       CONTROL_URL: http://control:8000
       INTERNAL_TOKEN: dev-internal-token
       FENCEPOST_JWT_SECRET: dev-secret-change-me
+      # Events go to Redpanda; the scorer inserts them into ClickHouse and
+      # builds the fp:rep:* reputation keys this service reads back as layer 5.
+      EVENTS_SINK: kafka
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_TOPIC: fencepost.events
       # Go's net/http picks basic-auth up from the URL userinfo; `fp` is the
       # SQL user created by the ClickHouse init script (default db fencepost).
       CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
@@ -121,6 +165,8 @@ services:
       clickhouse:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      redpanda:
         condition: service_healthy
 
   dashboard:

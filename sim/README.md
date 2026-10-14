@@ -83,6 +83,41 @@ docker compose exec clickhouse clickhouse-client -u fp --password fencepost \
   -q 'SELECT verdict, family, count() FROM events GROUP BY verdict, family ORDER BY 3 DESC'
 ```
 
+## Event pipeline
+
+Events do not go straight into ClickHouse here. The decision API runs with
+`EVENTS_SINK=kafka` and publishes every sampled request to the Redpanda topic
+`fencepost.events`; the **scorer** consumes that topic, batches the inserts
+into ClickHouse, and maintains the shared-reputation keys the decision API
+reads back as its layer-5 signal:
+
+```
+decide ──publish──► redpanda ──consume──► scorer ──┬──► clickhouse (events)
+   ▲                                               │
+   └────────────── reads fp:rep:* ◄── redis ◄───────┘
+```
+
+Reputation is aggregate-only (per /24 or /48 prefix, ASN and JA4), decays with
+a ~2 h half-life and expires after 6 h.
+
+Inspect it:
+
+```sh
+# what is on the topic
+docker compose exec redpanda rpk topic consume fencepost.events --num 3
+
+# what the scorer is doing (consumed / inserted / reputation keys written)
+docker compose logs -f scorer
+
+# the reputation the decision API reads
+docker compose exec redis redis-cli --scan --pattern 'fp:rep:*' | head
+docker compose exec redis redis-cli GET 'fp:rep:asn:24940'
+```
+
+Expect low scores for residential networks and higher ones for datacenter
+ASNs and rotating fingerprints. To go back to direct inserts, set
+`EVENTS_SINK=clickhouse` on the `decide` service and the scorer idles.
+
 ## Teardown
 
 ```sh
