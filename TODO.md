@@ -23,7 +23,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] `services/decide`: in-memory versioned tables with hot reload; Redis rate counters
 - [x] `packages/sdk-node`: feature extraction, local fast-path, decision call with 25 ms timeout, fail-open, async events, license cache
 - [x] `packages/sdk-node`: `@fencepost/next` middleware wrapper (5-line install)
-- [x] ClickHouse events schema (`infra/clickhouse/001_events.sql`) + direct ingest from the decision API (`CLICKHOUSE_URL`); Redpanda consumer path still open
+- [x] Event pipeline: ClickHouse schema, direct ingest, and the Redpanda path — decide publishes (EVENTS_SINK=kafka), `services/scorer` consumes, inserts and builds reputation
 - [x] packages/bots: `ip_ranges` hydrated from live operator sources (2,018 CIDRs, v2026.10.15.2; Applebot/DuckDuckGo/CCBot sources added; Anthropic publishes none)
 - [x] `sim/`: Docker simulation lab — full stack plus traffic simulator (crawler/human/impersonator/attack profiles); end-to-end verified: real events in ClickHouse, real stats in the dashboard, policy changes flip live verdicts
 - [x] `apps/control`: dashboard-compat API — the dashboard's exact endpoints from ClickHouse/Postgres (stats, traffic, families, policy GET/PUT, geo/ASN/JA4), CORS, open-dashboard lab mode
@@ -57,7 +57,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 ## Phase 4 · Behaviour + launch
 
 - [x] Behaviour layer (partial): rate counters, header-presence heuristics, datacenter ASN seed list
-- [ ] Behaviour layer: HTML/asset ratio, honeypot URLs, inter-request timing regularity
+- [x] Behaviour layer: honeypot paths with offender memory, HTML/asset starvation ratio, inter-request timing regularity
 - [x] Alerts: new family seen, traffic spike, block-rate change → email/Slack
 - [x] Alerts screen + Settings screen (members, sites, data region, retention, API tokens)
 - [x] robots.txt generator mirroring active policy
@@ -66,7 +66,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Blocked list view in the dashboard (g k): blocked/limited families with counts and source explanation, one-click Allow/Limit/Block/Clear via per-family policy overrides (allowlist > override > route rule > default; spoofed never inherits)
 - [ ] In-depth analytics: drill-down from every chart to the underlying requests, breakdowns by route × family × ASN × country, score distributions, latency percentiles, fast-path ratio, saved filters — the customer must be able to see exactly what is happening and why
 - [x] Monitor→Enforce wizard with rule-based auto-suggested policies from observed routes (evidence lines, diff preview, keep-monitor default)
-- [ ] Weekly "Your week in bots" digest email (3 numbers, 1 recommendation)
+- [x] Weekly "Your week in bots" digest email (deltas, top families, first-seen, one prioritised recommendation; weekday-gated, idempotent per ISO week, console-only)
 - [ ] Marketing landing page at `/` (globe hero with caught/passing signals, features, pricing, straight into the tool without login)
 - [x] Analytics overhaul: validated earthy palette, hover tooltips + legends + table views on every chart, period deltas, verified-share and HTTP/status/mode sections, per-route breakdowns, score distribution, SDK health, geo/ASN/JA4 metadata sections, URL-synced Traffic filters
 - [ ] Docs site
@@ -75,8 +75,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 
 ## Phase 5 · Depth (post-launch)
 
-- [ ] JA4 / HTTP-2 fingerprinting
-- [ ] Shared reputation (cross-customer, aggregated, decayed)
+- [x] JA4 fingerprint layer (UA rotation per fingerprint, raw-tool TLS seed shapes); HTTP-2 SETTINGS fingerprinting still open
+- [x] Shared reputation: scorer builds decayed per-prefix/ASN/JA4 aggregates, decision API reads them as layer 5
 - [ ] Client challenge (JS proof-of-work, signed token)
 - [ ] Go / Rails / PHP SDKs
 - [ ] Dark mode
