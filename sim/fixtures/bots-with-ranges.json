@@ -1,0 +1,699 @@
+{
+  "_lab_fixture": "SIMULATION LAB ONLY: copy of packages/bots/bots.json with ip_ranges filled from RFC 5737 TEST-NET documentation blocks (203.0.113.0/24, 198.51.100.0/24, 192.0.2.0/24). OpenAI=203.0.113.0/26, Anthropic=203.0.113.64/26, Perplexity=203.0.113.128/26, Googlebot=198.51.100.0/25, Bingbot=198.51.100.128/26, Applebot=192.0.2.0/26. Never ship these ranges outside the lab.",
+  "version": "v2026.10.14.1-simlab",
+  "families": [
+    {
+      "id": "openai:gptbot",
+      "operator": "OpenAI",
+      "name": "GPTBot",
+      "ua_tokens": [
+        "GPTBot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "ip",
+        "wba"
+      ],
+      "ip_ranges": [
+        "203.0.113.0/26"
+      ],
+      "ip_ranges_url": "https://openai.com/gptbot.json",
+      "doc_url": "https://platform.openai.com/docs/bots"
+    },
+    {
+      "id": "openai:chatgpt-user",
+      "operator": "OpenAI",
+      "name": "ChatGPT-User",
+      "ua_tokens": [
+        "ChatGPT-User"
+      ],
+      "purpose": "agent",
+      "verify": [
+        "ip",
+        "wba"
+      ],
+      "ip_ranges": [
+        "203.0.113.0/26"
+      ],
+      "ip_ranges_url": "https://openai.com/chatgpt-user.json",
+      "doc_url": "https://platform.openai.com/docs/bots"
+    },
+    {
+      "id": "openai:oai-searchbot",
+      "operator": "OpenAI",
+      "name": "OAI-SearchBot",
+      "ua_tokens": [
+        "OAI-SearchBot"
+      ],
+      "purpose": "search",
+      "verify": [
+        "ip",
+        "wba"
+      ],
+      "ip_ranges": [
+        "203.0.113.0/26"
+      ],
+      "ip_ranges_url": "https://openai.com/searchbot.json",
+      "doc_url": "https://platform.openai.com/docs/bots"
+    },
+    {
+      "id": "anthropic:claudebot",
+      "operator": "Anthropic",
+      "name": "ClaudeBot",
+      "ua_tokens": [
+        "ClaudeBot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [
+        "203.0.113.64/26"
+      ],
+      "ip_ranges_url": null,
+      "doc_url": "https://support.anthropic.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler"
+    },
+    {
+      "id": "anthropic:claude-user",
+      "operator": "Anthropic",
+      "name": "Claude-User",
+      "ua_tokens": [
+        "Claude-User"
+      ],
+      "purpose": "agent",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [
+        "203.0.113.64/26"
+      ],
+      "ip_ranges_url": null,
+      "doc_url": "https://support.anthropic.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler"
+    },
+    {
+      "id": "anthropic:claude-searchbot",
+      "operator": "Anthropic",
+      "name": "Claude-SearchBot",
+      "ua_tokens": [
+        "Claude-SearchBot"
+      ],
+      "purpose": "search",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [
+        "203.0.113.64/26"
+      ],
+      "ip_ranges_url": null,
+      "doc_url": "https://support.anthropic.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler"
+    },
+    {
+      "id": "google:google-extended",
+      "operator": "Google",
+      "name": "Google-Extended",
+      "ua_tokens": [
+        "Google-Extended"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers"
+    },
+    {
+      "id": "google:googleother",
+      "operator": "Google",
+      "name": "GoogleOther",
+      "ua_tokens": [
+        "GoogleOther"
+      ],
+      "purpose": "training",
+      "verify": [
+        "rdns",
+        "ip"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": "https://developers.google.com/static/search/apis/ipranges/googlebot.json",
+      "doc_url": "https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers"
+    },
+    {
+      "id": "google:google-cloudvertexbot",
+      "operator": "Google",
+      "name": "Google-CloudVertexBot",
+      "ua_tokens": [
+        "Google-CloudVertexBot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "rdns"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers"
+    },
+    {
+      "id": "microsoft:bingbot",
+      "operator": "Microsoft",
+      "name": "Bingbot",
+      "ua_tokens": [
+        "bingbot"
+      ],
+      "purpose": "search",
+      "verify": [
+        "rdns",
+        "ip"
+      ],
+      "ip_ranges": [
+        "198.51.100.128/26"
+      ],
+      "ip_ranges_url": "https://www.bing.com/toolbox/bingbot.json",
+      "doc_url": "https://www.bing.com/webmasters/help/which-crawlers-does-bing-use-8c184ec0"
+    },
+    {
+      "id": "microsoft:microsoftpreview",
+      "operator": "Microsoft",
+      "name": "MicrosoftPreview",
+      "ua_tokens": [
+        "MicrosoftPreview"
+      ],
+      "purpose": "search",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://www.bing.com/webmasters/help/which-crawlers-does-bing-use-8c184ec0"
+    },
+    {
+      "id": "perplexity:perplexitybot",
+      "operator": "Perplexity",
+      "name": "PerplexityBot",
+      "ua_tokens": [
+        "PerplexityBot"
+      ],
+      "purpose": "search",
+      "verify": [
+        "ip"
+      ],
+      "ip_ranges": [
+        "203.0.113.128/26"
+      ],
+      "ip_ranges_url": "https://www.perplexity.ai/perplexitybot.json",
+      "doc_url": "https://docs.perplexity.ai/guides/bots"
+    },
+    {
+      "id": "perplexity:perplexity-user",
+      "operator": "Perplexity",
+      "name": "Perplexity-User",
+      "ua_tokens": [
+        "Perplexity-User"
+      ],
+      "purpose": "agent",
+      "verify": [
+        "ip"
+      ],
+      "ip_ranges": [
+        "203.0.113.128/26"
+      ],
+      "ip_ranges_url": "https://www.perplexity.ai/perplexity-user.json",
+      "doc_url": "https://docs.perplexity.ai/guides/bots"
+    },
+    {
+      "id": "meta:meta-externalagent",
+      "operator": "Meta",
+      "name": "Meta-ExternalAgent",
+      "ua_tokens": [
+        "meta-externalagent"
+      ],
+      "purpose": "training",
+      "verify": [
+        "ip"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://developers.facebook.com/docs/sharing/webmasters/web-crawlers"
+    },
+    {
+      "id": "meta:meta-externalfetcher",
+      "operator": "Meta",
+      "name": "Meta-ExternalFetcher",
+      "ua_tokens": [
+        "meta-externalfetcher"
+      ],
+      "purpose": "agent",
+      "verify": [
+        "ip"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://developers.facebook.com/docs/sharing/webmasters/web-crawlers"
+    },
+    {
+      "id": "meta:facebookbot",
+      "operator": "Meta",
+      "name": "FacebookBot",
+      "ua_tokens": [
+        "FacebookBot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "ip"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://developers.facebook.com/docs/sharing/webmasters/web-crawlers"
+    },
+    {
+      "id": "amazon:amazonbot",
+      "operator": "Amazon",
+      "name": "Amazonbot",
+      "ua_tokens": [
+        "Amazonbot"
+      ],
+      "purpose": "search",
+      "verify": [
+        "rdns",
+        "ip"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://developer.amazon.com/amazonbot"
+    },
+    {
+      "id": "apple:applebot",
+      "operator": "Apple",
+      "name": "Applebot",
+      "ua_tokens": [
+        "Applebot"
+      ],
+      "purpose": "search",
+      "verify": [
+        "rdns"
+      ],
+      "ip_ranges": [
+        "192.0.2.0/26"
+      ],
+      "ip_ranges_url": null,
+      "doc_url": "https://support.apple.com/en-us/119829"
+    },
+    {
+      "id": "apple:applebot-extended",
+      "operator": "Apple",
+      "name": "Applebot-Extended",
+      "ua_tokens": [
+        "Applebot-Extended"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://support.apple.com/en-us/119829"
+    },
+    {
+      "id": "bytedance:bytespider",
+      "operator": "ByteDance",
+      "name": "Bytespider",
+      "ua_tokens": [
+        "Bytespider"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "bytedance:tiktokspider",
+      "operator": "ByteDance",
+      "name": "TikTokSpider",
+      "ua_tokens": [
+        "TikTokSpider"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "commoncrawl:ccbot",
+      "operator": "Common Crawl",
+      "name": "CCBot",
+      "ua_tokens": [
+        "CCBot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://commoncrawl.org/ccbot"
+    },
+    {
+      "id": "mistral:mistralai-user",
+      "operator": "Mistral AI",
+      "name": "MistralAI-User",
+      "ua_tokens": [
+        "MistralAI-User"
+      ],
+      "purpose": "agent",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "cohere:cohere-ai",
+      "operator": "Cohere",
+      "name": "cohere-ai",
+      "ua_tokens": [
+        "cohere-ai"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "cohere:cohere-training-data-crawler",
+      "operator": "Cohere",
+      "name": "cohere-training-data-crawler",
+      "ua_tokens": [
+        "cohere-training-data-crawler"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "duckduckgo:duckassistbot",
+      "operator": "DuckDuckGo",
+      "name": "DuckAssistBot",
+      "ua_tokens": [
+        "DuckAssistBot"
+      ],
+      "purpose": "search",
+      "verify": [
+        "ip"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://duckduckgo.com/duckduckgo-help-pages/results/duckassistbot/"
+    },
+    {
+      "id": "youcom:youbot",
+      "operator": "You.com",
+      "name": "YouBot",
+      "ua_tokens": [
+        "YouBot"
+      ],
+      "purpose": "search",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://about.you.com/youbot/"
+    },
+    {
+      "id": "diffbot:diffbot",
+      "operator": "Diffbot",
+      "name": "Diffbot",
+      "ua_tokens": [
+        "Diffbot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "timpi:timpibot",
+      "operator": "Timpi",
+      "name": "Timpibot",
+      "ua_tokens": [
+        "Timpibot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "webzio:omgili",
+      "operator": "Webz.io",
+      "name": "Omgili",
+      "ua_tokens": [
+        "omgili",
+        "omgilibot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "imagesift:imagesiftbot",
+      "operator": "ImageSift",
+      "name": "ImagesiftBot",
+      "ua_tokens": [
+        "ImagesiftBot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "huawei:pangubot",
+      "operator": "Huawei",
+      "name": "PanguBot",
+      "ua_tokens": [
+        "PanguBot"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "iask:iaskspider",
+      "operator": "iAsk",
+      "name": "iaskspider",
+      "ua_tokens": [
+        "iaskspider"
+      ],
+      "purpose": "training",
+      "verify": [
+        "none"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    }
+  ],
+  "search_engines": [
+    {
+      "id": "google:googlebot",
+      "operator": "Google",
+      "name": "Googlebot",
+      "ua_tokens": [
+        "Googlebot"
+      ],
+      "verify": [
+        "rdns",
+        "ip"
+      ],
+      "rdns_suffixes": [
+        ".googlebot.com",
+        ".google.com"
+      ],
+      "ip_ranges": [
+        "198.51.100.0/25"
+      ],
+      "ip_ranges_url": "https://developers.google.com/static/search/apis/ipranges/googlebot.json",
+      "doc_url": "https://developers.google.com/search/docs/crawling-indexing/overview-google-crawlers"
+    },
+    {
+      "id": "microsoft:bingbot",
+      "operator": "Microsoft",
+      "name": "Bingbot",
+      "ua_tokens": [
+        "bingbot"
+      ],
+      "verify": [
+        "rdns",
+        "ip"
+      ],
+      "rdns_suffixes": [
+        ".search.msn.com"
+      ],
+      "ip_ranges": [
+        "198.51.100.128/26"
+      ],
+      "ip_ranges_url": "https://www.bing.com/toolbox/bingbot.json",
+      "doc_url": "https://www.bing.com/webmasters/help/which-crawlers-does-bing-use-8c184ec0"
+    },
+    {
+      "id": "apple:applebot",
+      "operator": "Apple",
+      "name": "Applebot",
+      "ua_tokens": [
+        "Applebot"
+      ],
+      "verify": [
+        "rdns"
+      ],
+      "rdns_suffixes": [
+        ".applebot.apple.com"
+      ],
+      "ip_ranges": [
+        "192.0.2.0/26"
+      ],
+      "ip_ranges_url": null,
+      "doc_url": "https://support.apple.com/en-us/119829"
+    },
+    {
+      "id": "duckduckgo:duckduckbot",
+      "operator": "DuckDuckGo",
+      "name": "DuckDuckBot",
+      "ua_tokens": [
+        "DuckDuckBot"
+      ],
+      "verify": [
+        "ip"
+      ],
+      "rdns_suffixes": [],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": "https://duckduckgo.com/duckduckgo-help-pages/results/duckduckbot/"
+    },
+    {
+      "id": "yandex:yandexbot",
+      "operator": "Yandex",
+      "name": "YandexBot",
+      "ua_tokens": [
+        "YandexBot"
+      ],
+      "verify": [
+        "rdns"
+      ],
+      "rdns_suffixes": [
+        ".yandex.ru",
+        ".yandex.net",
+        ".yandex.com"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    },
+    {
+      "id": "seznam:seznambot",
+      "operator": "Seznam",
+      "name": "SeznamBot",
+      "ua_tokens": [
+        "SeznamBot"
+      ],
+      "verify": [
+        "rdns"
+      ],
+      "rdns_suffixes": [
+        ".seznam.cz"
+      ],
+      "ip_ranges": [],
+      "ip_ranges_url": null,
+      "doc_url": null
+    }
+  ],
+  "raw_tools": [
+    {
+      "id": "raw:scrapy",
+      "name": "Scrapy",
+      "ua_tokens": [
+        "Scrapy"
+      ]
+    },
+    {
+      "id": "raw:python-requests",
+      "name": "python-requests",
+      "ua_tokens": [
+        "python-requests"
+      ]
+    },
+    {
+      "id": "raw:python-httpx",
+      "name": "python-httpx",
+      "ua_tokens": [
+        "python-httpx"
+      ]
+    },
+    {
+      "id": "raw:go-http-client",
+      "name": "Go-http-client",
+      "ua_tokens": [
+        "Go-http-client"
+      ]
+    },
+    {
+      "id": "raw:curl",
+      "name": "curl",
+      "ua_tokens": [
+        "curl"
+      ]
+    },
+    {
+      "id": "raw:wget",
+      "name": "Wget",
+      "ua_tokens": [
+        "Wget"
+      ]
+    },
+    {
+      "id": "raw:axios",
+      "name": "axios",
+      "ua_tokens": [
+        "axios"
+      ]
+    },
+    {
+      "id": "raw:node-fetch",
+      "name": "node-fetch",
+      "ua_tokens": [
+        "node-fetch"
+      ]
+    }
+  ]
+}

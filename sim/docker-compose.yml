@@ -1,0 +1,163 @@
+# Fencepost SIMULATION LAB — full product loop in one stack:
+#   simulator -> decide (Go) -> ClickHouse -> control (FastAPI) -> dashboard (SvelteKit)
+# Run from this directory:  docker compose up --build
+name: fencepost-sim
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fencepost
+      POSTGRES_PASSWORD: fencepost
+      POSTGRES_DB: fencepost
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    networks: [simlab]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fencepost"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    networks: [simlab]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    environment:
+      CLICKHOUSE_USER: fencepost
+      CLICKHOUSE_PASSWORD: fencepost
+      CLICKHOUSE_DB: fencepost
+      # Lets the init script CREATE USER fp (SQL-managed service user whose
+      # default database is `fencepost`, so bare `INSERT INTO events` works).
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      # Init is idempotent (IF NOT EXISTS everywhere); run it on every boot.
+      CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS: "1"
+    volumes:
+      - ch-data:/var/lib/clickhouse
+      - ../infra/clickhouse/001_events.sql:/schema/001_events.sql:ro
+      - ./clickhouse/init-schema.sh:/docker-entrypoint-initdb.d/01-init-schema.sh:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    networks: [simlab]
+    healthcheck:
+      # Healthy only once the events schema exists in the fencepost database.
+      test:
+        [
+          "CMD-SHELL",
+          "clickhouse-client --user fencepost --password fencepost -q 'SELECT count() FROM fencepost.events' >/dev/null",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  control:
+    build:
+      context: ../apps/control
+    environment:
+      FENCEPOST_DATABASE_URL: postgresql+psycopg://fencepost:fencepost@postgres:5432/fencepost
+      FENCEPOST_INTERNAL_TOKEN: dev-internal-token
+      # Dashboard-compat API: no-auth lab mode + CORS for the static SPA.
+      FENCEPOST_OPEN_DASHBOARD: "1"
+      FENCEPOST_CORS_ORIGINS: http://localhost:8080
+      # Userinfo becomes basic auth; `fp` is the SQL user created by the
+      # ClickHouse init script whose default database is `fencepost`, so the
+      # bare `events` table resolves correctly.
+      FENCEPOST_CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
+      FENCEPOST_DASHBOARD_URL: http://localhost:8080
+    command: ["/bin/sh", "/sim/control-entrypoint.sh"]
+    volumes:
+      - ./control-entrypoint.sh:/sim/control-entrypoint.sh:ro
+    ports:
+      - "8000:8000"
+    networks: [simlab]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
+  decide:
+    build:
+      context: ../services/decide
+    environment:
+      CONTROL_URL: http://control:8000
+      INTERNAL_TOKEN: dev-internal-token
+      FENCEPOST_JWT_SECRET: dev-secret-change-me
+      # Go's net/http picks basic-auth up from the URL userinfo; `fp` is the
+      # SQL user created by the ClickHouse init script (default db fencepost).
+      CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
+      REDIS_URL: redis://redis:6379/0
+      BOTS_FILE: /data/bots.json
+      LOG_LEVEL: info
+    volumes:
+      - ./fixtures/bots-with-ranges.json:/data/bots.json:ro
+    ports:
+      - "8100:8080" # decide listens on :8080 in-container (ADDR default)
+    networks: [simlab]
+    # distroless image: no shell to healthcheck with; dependents retry instead.
+    depends_on:
+      control:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  dashboard:
+    build:
+      context: .. # repo root so the pnpm workspace resolves
+      dockerfile: sim/dashboard.Dockerfile
+      args:
+        # Baked into the static build ($env/dynamic/public is fixed at build
+        # time for adapter-static); must be the browser-facing control URL.
+        PUBLIC_CONTROL_URL: http://localhost:8000
+    ports:
+      - "8080:80"
+    networks: [simlab]
+    depends_on:
+      control:
+        condition: service_started
+
+  simulator:
+    build:
+      context: ./simulator
+    environment:
+      FENCEPOST_API: http://decide:8080
+      FENCEPOST_KEY: fp_test_dev
+      SIM_RPS: ${SIM_RPS:-8}
+      SIM_SCENARIO: ${SIM_SCENARIO:-mixed}
+      SIM_DURATION: ${SIM_DURATION:-}
+    restart: unless-stopped
+    networks: [simlab]
+    depends_on:
+      control:
+        condition: service_healthy
+      decide:
+        condition: service_started
+
+networks:
+  simlab:
+
+volumes:
+  pg-data:
+  ch-data:

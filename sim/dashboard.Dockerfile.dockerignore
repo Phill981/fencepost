@@ -1,0 +1,11 @@
+# Per-Dockerfile ignore (BuildKit) for sim/dashboard.Dockerfile with repo-root context.
+.git
+node_modules
+**/node_modules
+**/.svelte-kit
+apps/dashboard/build
+services
+infra
+docs
+sim/simulator
+*.pdf
