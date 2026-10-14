@@ -1,12 +1,13 @@
 <script lang="ts">
+	import BotMarquee from '$lib/marketing/BotMarquee.svelte';
 	import CountUp from '$lib/marketing/CountUp.svelte';
 	import GlobeHero from '$lib/marketing/GlobeHero.svelte';
 	import PolicyFlip from '$lib/marketing/PolicyFlip.svelte';
 	import Reveal from '$lib/marketing/Reveal.svelte';
 	import VerdictFeed from '$lib/marketing/VerdictFeed.svelte';
 	import VerdictStrip from '$lib/marketing/VerdictStrip.svelte';
-	import { FAMILIES } from '$lib/marketing/bots-data';
-	import { FAQ } from '$lib/marketing/pricing';
+	import { FAMILIES, RAW_TOOLS, SEARCH_ENGINES } from '$lib/marketing/bots-data';
+	import { FAQ, TIERS } from '$lib/marketing/pricing';
 	import { highlight } from '$lib/utils/highlight';
 
 	const SNIPPET = `import { fencepost } from "@fencepost/next";
@@ -22,35 +23,59 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 
 	const FEATURES = [
 		{
+			id: 'crawler',
 			title: 'Every crawler by name',
-			body: 'GPTBot, ClaudeBot, Bytespider and the long tail behind them, identified per request and verified against the operator where verification exists.'
+			body: 'GPTBot, ClaudeBot, Bytespider and the long tail behind them, identified per request and verified against the operator where verification exists.',
+			fact: 'verified via rDNS + published IP ranges'
 		},
 		{
+			id: 'routes',
 			title: 'Per-route policy in code, decided in a dashboard',
-			body: 'Route rules ship with your app. Which action each rule takes — allow, limit, block — is flipped in the dashboard without a redeploy.'
+			body: 'Route rules ship with your app. Which action each rule takes — allow, limit, block — is flipped in the dashboard without a redeploy.',
+			fact: 'actions: allow · limit · cache · tarpit · block'
 		},
 		{
+			id: 'search',
 			title: 'Verified search engines always allowed',
-			body: 'Googlebot and friends are verified by reverse DNS and always pass, whatever your other rules say. Your SEO is not an experiment.'
+			body: 'Googlebot and friends are verified by reverse DNS and always pass, whatever your other rules say. Your SEO is not an experiment.',
+			fact: `Googlebot, Bingbot, Applebot + ${SEARCH_ENGINES.length - 3} more`
 		},
 		{
+			id: 'failopen',
 			title: 'Fail-open by design',
-			body: 'No verdict in time means the request goes through. Your site never goes down because of us.'
+			body: 'No verdict in time means the request goes through. Your site never goes down because of us.',
+			fact: '25 ms hard timeout, then allow'
 		},
 		{
+			id: 'monitor',
 			title: 'Monitor first, enforce when sure',
-			body: 'Every rule starts in monitor mode and records what it would have done. You enforce with evidence, not guesses.'
+			body: 'Every rule starts in monitor mode and records what it would have done. You enforce with evidence, not guesses.',
+			fact: 'default for the first 7 days'
 		},
 		{
+			id: 'eu',
 			title: 'EU-hosted, GDPR-clean',
-			body: 'Processing in the EU. IPs truncated before storage, 30-day raw retention. Metadata only — never request bodies.'
+			body: 'Processing in the EU. IPs truncated before storage, 30-day raw retention. Metadata only — never request bodies.',
+			fact: 'Hetzner DE/FI · IPs truncated after 7 d'
 		}
 	];
 
-	const TEASER_BOTS = FAMILIES.slice(0, 8).map((f) => f.name);
+	/** One-line teaser per tier; names, prices and the highlight come from TIERS. */
+	const TIER_LINES: Record<string, string> = {
+		Free: '1 site · monitor + block known AI crawlers',
+		Starter: '3 sites · all actions · alerts',
+		Growth: '10 sites · behavioural layer · API',
+		Scale: 'unlimited sites · reputation · DPA'
+	};
 
-	// Two items on home; the rest live on the pricing page.
-	const HOME_FAQ = FAQ.filter((f) => f.q.includes('down') || f.q.includes('proxy'));
+	// Two items from the shared FAQ; the honesty question lives only on home.
+	const HOME_FAQ = [
+		...FAQ.filter((f) => f.q.includes('down') || f.q.includes('proxy')),
+		{
+			q: 'Will this stop every scraper?',
+			a: 'No. A determined scraper with residential proxies and a real browser can still get through. Fencepost identifies the large majority that never try that hard, makes the rest pay a real cost in time and effort, and records exactly who did what — which is what you need to act.'
+		}
+	];
 </script>
 
 <svelte:head>
@@ -163,62 +188,164 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 			{#each FEATURES as f, i (f.title)}
 				<Reveal delay={(i % 3) * 70}>
 					<article class="panel feature">
+						<div class="vignette" aria-hidden="true">
+							{#if f.id === 'crawler'}
+								<span class="vchip"
+									><span class="vdot" style:background="var(--cat-2)"></span>GPTBot</span
+								>
+								<span class="vchip"
+									><span class="vdot" style:background="var(--cat-2)"></span>ClaudeBot</span
+								>
+								<span class="vchip"
+									><span class="vdot" style:background="var(--cat-1)"></span>curl</span
+								>
+							{:else if f.id === 'routes'}
+								<div class="vlines">
+									<span class="vline"
+										><span class="vpath">/blog/*</span><span class="varrow">&rarr;</span><span
+											class="v-block">block</span
+										></span
+									>
+									<span class="vline"
+										><span class="vpath">/api/*</span><span class="varrow">&rarr;</span><span
+											class="v-allow">allow</span
+										></span
+									>
+								</div>
+							{:else if f.id === 'search'}
+								<div class="vlines">
+									<span class="vline"
+										><span class="vname">Googlebot</span><span
+											><span class="v-allow">&check;</span> rDNS verified</span
+										></span
+									>
+									<span class="vline vfaded"
+										><span class="vname">spoofed-Googlebot</span><span
+											><span class="v-block">&cross;</span> 95.216.&hellip;</span
+										></span
+									>
+								</div>
+							{:else if f.id === 'failopen'}
+								<span class="vtimeline"
+									><span>0 ms</span><span class="vrule"></span><span>25 ms</span><span
+										class="v-allow">&rarr; allow</span
+									></span
+								>
+							{:else if f.id === 'monitor'}
+								<span class="vghost">would have blocked &middot; 1.2k</span>
+							{:else if f.id === 'eu'}
+								<div class="vlines">
+									<span class="vline"
+										><span
+											>203.0.113.87 <span class="varrow">&rarr;</span> 203.0.113.0<span
+												class="v-allow">/24</span
+											></span
+										></span
+									>
+									<span class="vafter">after 7 days</span>
+								</div>
+							{/if}
+						</div>
 						<h3>{f.title}</h3>
-						<p>{f.body}</p>
+						<p class="body">{f.body}</p>
+						<p class="fact mono">{f.fact}</p>
 					</article>
 				</Reveal>
 			{/each}
 		</div>
 	</section>
 
-	<!-- ========================== Bots teaser ========================== -->
-	<section class="band">
-		<div class="wrap">
-			<h2>Who shows up</h2>
-			<p class="bot-teaser mono">
-				{TEASER_BOTS.join(' · ')} ·
-				<a href="/crawlers">all {FAMILIES.length} families &rarr;</a>
-			</p>
-			<p class="muted">The operator table is versioned, refreshed daily, and open source.</p>
-		</div>
+	<!-- ========================== Who shows up ========================== -->
+	<section class="band bots-band">
+		<Reveal>
+			<div class="wrap">
+				<h2>Who shows up</h2>
+			</div>
+			<BotMarquee />
+			<div class="wrap">
+				<div class="bots-footer">
+					<div class="legend mono" aria-label="Chip colors by crawler purpose">
+						<span class="legend-item"
+							><span class="ldot" style:background="var(--cat-2)"></span>training</span
+						>
+						<span class="legend-item"
+							><span class="ldot" style:background="var(--cat-3)"></span>search</span
+						>
+						<span class="legend-item"
+							><span class="ldot" style:background="var(--cat-1)"></span>agent</span
+						>
+					</div>
+					<div class="bots-cta">
+						<p class="stat-line mono">
+							<b>{FAMILIES.length} families</b> · {SEARCH_ENGINES.length} verified search engines ·
+							{RAW_TOOLS.length} raw tools
+						</p>
+						<a class="btn" href="/crawlers">Browse the directory &rarr;</a>
+					</div>
+				</div>
+				<p class="muted bots-caption">
+					The operator table is versioned, refreshed daily, and open source.
+				</p>
+			</div>
+		</Reveal>
 	</section>
 
 	<!-- ========================= Pricing teaser ========================= -->
 	<section class="section wrap">
 		<h2>Pricing</h2>
-		<Reveal>
-			<div class="panel price-teaser">
-				<p>Free monitors one site and blocks known AI crawlers — no card, no time limit.</p>
-				<p>
-					Paid tiers from <span class="mono">€19/mo</span> add sites, every action, alerts and
-					longer retention; most teams land on Growth at <span class="mono">€79/mo</span>.
-				</p>
-				<p>Overage is metered at €1 per 100k decisions, under a spend cap you set.</p>
-				<a class="btn" href="/pricing">Full pricing &rarr;</a>
-			</div>
-		</Reveal>
-	</section>
-
-	<!-- ======================= Honest positioning ======================= -->
-	<section class="band">
-		<div class="wrap">
-			<p class="honest">
-				Fencepost raises the cost of scraping and shows you who pays it. It is not a wall, a WAF, or
-				DDoS protection.
-			</p>
+		<div class="tiers">
+			{#each TIERS as tier, i (tier.name)}
+				<Reveal delay={i * 70}>
+					<a class="panel tier" class:hot={tier.highlight} href="/pricing">
+						{#if tier.highlight}
+							<span class="hot-label mono">Most teams</span>
+						{/if}
+						<span class="tier-name">{tier.name}</span>
+						<span class="tier-price mono"
+							>{tier.price}{#if tier.period}<span class="per">{tier.period}</span>{/if}</span
+						>
+						<p class="tier-line">{TIER_LINES[tier.name]}</p>
+					</a>
+				</Reveal>
+			{/each}
 		</div>
+		<Reveal delay={280}>
+			<p class="tiers-cta">
+				<a class="btn" href="/pricing">Full pricing &amp; comparison &rarr;</a>
+			</p>
+		</Reveal>
 	</section>
 
 	<!-- =============================== FAQ =============================== -->
 	<section class="section wrap faq">
 		<h2>Questions</h2>
-		{#each HOME_FAQ as item (item.q)}
-			<details>
-				<summary>{item.q}</summary>
-				<p>{item.a}</p>
-			</details>
-		{/each}
-		<p class="faq-more"><a href="/pricing#faq">All questions &rarr;</a></p>
+		<div class="faq-grid">
+			{#each HOME_FAQ as item, i (item.q)}
+				<Reveal delay={i * 70}>
+					<details class="faq-card">
+						<summary>
+							<span>{item.q}</span>
+							<span class="marker mono" aria-hidden="true">+</span>
+						</summary>
+						<p>{item.a}</p>
+					</details>
+				</Reveal>
+			{/each}
+			<Reveal delay={210}>
+				<a class="faq-ghost" href="/pricing#faq">All questions &rarr;</a>
+			</Reveal>
+		</div>
+	</section>
+
+	<!-- ============================ Closing CTA ============================ -->
+	<section class="band cta-band">
+		<Reveal>
+			<div class="wrap cta-inner">
+				<h2>See who's crawling you by tonight.</h2>
+				<p>Install in monitor mode over coffee. The dashboard fills within minutes.</p>
+				<a class="btn btn-primary" href="/overview">Open the dashboard &rarr;</a>
+			</div>
+		</Reveal>
 	</section>
 </main>
 
@@ -403,12 +530,17 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	/* ----------------------------- Features ----------------------------- */
 	.features {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-		gap: 12px;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 16px;
+	}
+	.features > :global(.reveal) {
+		display: flex;
 	}
 	.feature {
 		padding: 16px;
-		height: 100%;
+		width: 100%;
+		display: flex;
+		flex-direction: column;
 		transition:
 			border-color 0.15s ease,
 			transform 0.15s ease;
@@ -424,18 +556,108 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 			transition: none;
 		}
 	}
+	/* Micro-vignettes: the product's own language in miniature, never icons. */
+	.vignette {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 40px;
+		padding: 6px 10px;
+		margin-bottom: 12px;
+		background: var(--bg-inset);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		font-family: var(--font-mono);
+		font-size: var(--text-xs);
+		color: var(--ink);
+		white-space: nowrap;
+		overflow: hidden;
+	}
+	.vchip {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		padding: 2px 6px;
+		background: var(--bg);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+	}
+	.vdot {
+		flex: none;
+		width: 5px;
+		height: 5px;
+		border-radius: 1px;
+	}
+	.vlines {
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
+		min-width: 0;
+	}
+	.vline {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+	}
+	.vpath {
+		min-width: 7ch;
+	}
+	.vname {
+		min-width: 17ch;
+	}
+	.vfaded {
+		opacity: 0.55;
+	}
+	.varrow {
+		color: var(--ink-2);
+	}
+	.v-allow {
+		color: var(--accent);
+	}
+	.v-block {
+		color: var(--block);
+	}
+	.vtimeline {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		width: 100%;
+	}
+	.vrule {
+		flex: 1;
+		min-width: 20px;
+		height: 1px;
+		background: var(--rule);
+	}
+	.vghost {
+		padding: 4px 8px;
+		border: 1px dashed var(--ink-2);
+		border-radius: var(--radius);
+		color: var(--ink-2);
+	}
+	.vafter {
+		color: var(--ink-2);
+	}
 	.feature h3 {
 		font-size: var(--text-md);
 		margin-bottom: 6px;
 	}
-	.feature p {
+	.feature .body {
 		font-size: var(--text-sm);
 		color: var(--ink-2);
 		margin: 0;
+		flex: 1;
 	}
-	@media (max-width: 400px) {
+	.feature .fact {
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+		margin: 14px 0 0;
+		padding-top: 10px;
+		border-top: 1px solid var(--rule);
+	}
+	@media (max-width: 900px) {
 		.features {
-			grid-template-columns: 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 	}
 
@@ -451,58 +673,222 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		font-weight: 600;
 		margin: 0 0 14px;
 	}
-	.bot-teaser {
-		font-size: var(--text-sm);
-		margin: 0 0 10px;
-		line-height: 1.9;
-	}
 	.band .muted {
 		margin: 0;
 	}
-	.honest {
-		max-width: 56ch;
-		margin: 0 auto;
-		text-align: center;
-		font-size: var(--text-md);
+
+	/* -------------------------- Who shows up band -------------------------- */
+	.bots-band h2 {
+		margin-bottom: 20px;
+	}
+	.bots-footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 16px;
+		flex-wrap: wrap;
+		margin-top: 22px;
+	}
+	.legend {
+		display: flex;
+		gap: 16px;
+		font-size: var(--text-xs);
+	}
+	.legend-item {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 		color: var(--ink-2);
+	}
+	.ldot {
+		width: 7px;
+		height: 7px;
+		border-radius: 1px;
+	}
+	.bots-cta {
+		display: flex;
+		align-items: center;
+		gap: 14px;
+	}
+	.stat-line {
+		margin: 0;
+		color: var(--ink-2);
+	}
+	.stat-line b {
+		font-weight: 600;
+		color: var(--ink);
+	}
+	.bots-cta .btn {
+		text-decoration: none;
+	}
+	.bots-caption {
+		margin-top: 14px;
 	}
 
 	/* --------------------------- Pricing teaser --------------------------- */
-	.price-teaser {
-		padding: 20px;
-		max-width: 640px;
+	.tiers {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 12px;
 	}
-	.price-teaser p {
-		font-size: var(--text-md);
-		margin: 0 0 10px;
+	.tiers > :global(.reveal) {
+		display: flex;
 	}
-	.price-teaser .btn {
-		margin-top: 6px;
+	.tier {
+		position: relative;
+		width: 100%;
+		padding: 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		color: inherit;
 		text-decoration: none;
+		transition:
+			border-color 0.15s ease,
+			transform 0.15s ease;
+	}
+	.tier:hover {
+		border-color: var(--accent);
+		transform: translateY(-2px);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.tier,
+		.tier:hover {
+			transform: none;
+			transition: none;
+		}
+	}
+	.tier.hot {
+		border-color: var(--accent);
+	}
+	.hot-label {
+		position: absolute;
+		top: 10px;
+		right: 12px;
+		font-size: var(--text-xs);
+		color: var(--accent);
+	}
+	.tier-name {
+		font-size: var(--text-sm);
+		font-weight: 600;
+	}
+	.tier-price {
+		font-size: var(--text-lg);
+	}
+	.tier-price .per {
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+	}
+	.tier-line {
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+		margin: 0;
+	}
+	.tiers-cta {
+		text-align: center;
+		margin: 24px 0 0;
+	}
+	.tiers-cta .btn {
+		text-decoration: none;
+	}
+	@media (max-width: 900px) {
+		.tiers {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
 	}
 
 	/* ------------------------------- FAQ ------------------------------- */
-	.faq {
-		max-width: 720px;
+	.faq-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 12px;
+		align-items: start;
 	}
-	.faq details {
-		border-bottom: 1px solid var(--rule);
+	.faq-card {
+		background: var(--bg-inset);
+		border: 1px solid var(--rule);
+		border-left-width: 2px;
+		border-radius: var(--radius);
 	}
-	.faq summary {
-		padding: 14px 0;
-		font-weight: 500;
+	.faq-card[open] {
+		border-left-color: var(--accent);
+	}
+	.faq-card summary {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 14px;
 		font-size: var(--text-md);
+		font-weight: 500;
 		cursor: pointer;
+		list-style: none;
 	}
-	.faq details p {
-		padding: 0 0 16px;
+	.faq-card summary::-webkit-details-marker {
+		display: none;
+	}
+	.faq-card summary::marker {
+		content: '';
+	}
+	.marker {
+		flex: none;
+		font-size: var(--text-md);
+		color: var(--ink-2);
+		transition:
+			transform 0.2s ease,
+			color 0.2s ease;
+	}
+	.faq-card[open] .marker {
+		transform: rotate(45deg);
+		color: var(--accent);
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.marker {
+			transition: none;
+		}
+	}
+	.faq-card p {
 		margin: 0;
+		padding: 0 14px 14px;
 		font-size: var(--text-sm);
 		color: var(--ink-2);
 		max-width: 62ch;
 	}
-	.faq-more {
-		margin: 16px 0 0;
+	.faq-ghost {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		min-height: 51px;
+		border: 1px dashed var(--rule);
+		border-radius: var(--radius);
 		font-size: var(--text-sm);
+		color: var(--ink-2);
+		text-decoration: none;
+		transition:
+			border-color 0.15s ease,
+			color 0.15s ease;
+	}
+	.faq-ghost:hover {
+		border-color: var(--accent);
+		color: var(--ink);
+	}
+
+	/* ---------------------------- Closing CTA ---------------------------- */
+	.cta-band {
+		padding: 48px 0;
+	}
+	.cta-inner {
+		text-align: center;
+	}
+	.cta-inner h2 {
+		margin: 0 0 8px;
+	}
+	.cta-inner p {
+		font-size: var(--text-sm);
+		color: var(--ink-2);
+		margin: 0 0 20px;
+	}
+	.cta-inner .btn {
+		text-decoration: none;
 	}
 </style>
