@@ -1,0 +1,258 @@
+"""Pydantic request/response schemas."""
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, EmailStr, Field
+
+Action = Literal["allow", "limit", "cache", "tarpit", "block"]
+Mode = Literal["monitor", "enforce"]
+Plan = Literal["free", "starter", "growth", "scale"]
+Role = Literal["owner", "admin", "member"]
+AllowlistKind = Literal["ip", "asn", "ua", "agent_key"]
+AlertKind = Literal["new_family", "spike", "block_rate"]
+
+
+# --- auth ---
+class MagicLinkRequest(BaseModel):
+    email: EmailStr
+
+
+class MeOut(BaseModel):
+    id: str
+    email: str
+    orgs: list[dict[str, Any]]
+
+
+# --- orgs / members ---
+class OrgCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    region: str = "eu"
+
+
+class OrgUpdate(BaseModel):
+    name: str | None = None
+    region: str | None = None
+
+
+class OrgOut(BaseModel):
+    id: str
+    name: str
+    plan: str
+    region: str
+    trial_ends_at: datetime | None
+    grace_until: datetime | None
+    spend_cap_cents: int | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class MemberInvite(BaseModel):
+    email: EmailStr
+    role: Role = "member"
+
+
+class MemberOut(BaseModel):
+    user_id: str
+    email: str
+    role: str
+
+
+class MgmtTokenCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class MgmtTokenOut(BaseModel):
+    id: str
+    name: str
+    prefix: str
+    created_at: datetime
+    last_used_at: datetime | None
+
+    model_config = {"from_attributes": True}
+
+
+# --- sites ---
+class SiteCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    domains: list[str] = Field(default_factory=list)
+    default_mode: Mode = "monitor"
+    data_region: str = "eu"
+
+
+class SiteUpdate(BaseModel):
+    name: str | None = None
+    domains: list[str] | None = None
+    default_mode: Mode | None = None
+    status: Literal["active", "suspended"] | None = None
+
+
+class SiteOut(BaseModel):
+    id: str
+    org_id: str
+    name: str
+    domains: list[str]
+    default_mode: str
+    data_region: str
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# --- api keys ---
+class ApiKeyCreate(BaseModel):
+    type: Literal["live", "test"] = "live"
+
+
+class ApiKeyOut(BaseModel):
+    id: str
+    site_id: str
+    prefix: str
+    type: str
+    rotated_from: str | None
+    expires_at: datetime | None
+    last_seen_at: datetime | None
+    last_seen_host: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class ApiKeyWithSecret(ApiKeyOut):
+    secret: str  # returned exactly once, at creation/rotation
+
+
+# --- policies ---
+class RouteRuleIn(BaseModel):
+    pattern: str = Field(min_length=1, max_length=500)
+    mode: Mode | None = None
+    actions: dict[str, Action] = Field(default_factory=dict)
+
+
+class PolicyAllowlistIn(BaseModel):
+    kind: AllowlistKind
+    value: str
+
+
+class PolicyDraft(BaseModel):
+    default_mode: Mode = "monitor"
+    default_actions: dict[str, Action] = Field(default_factory=dict)
+    routes: list[RouteRuleIn] = Field(default_factory=list)
+    allowlist: list[PolicyAllowlistIn] = Field(default_factory=list)
+
+
+class PolicyOut(BaseModel):
+    id: str
+    site_id: str
+    version: int
+    compiled_json: dict[str, Any] | None
+    created_by: str | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# --- allowlist ---
+class AllowlistCreate(BaseModel):
+    kind: AllowlistKind
+    value: str = Field(min_length=1, max_length=500)
+    note: str | None = None
+    expires_at: datetime | None = None
+
+
+class AllowlistOut(BaseModel):
+    id: str
+    site_id: str
+    kind: str
+    value: str
+    note: str | None
+    expires_at: datetime | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# --- bot families ---
+class BotFamilyOut(BaseModel):
+    id: str
+    operator: str
+    purpose: str
+    ua_tokens: list[str]
+    ip_ranges: list[str]
+    verify_method: str
+    doc_url: str | None
+    updated_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# --- usage ---
+class UsageRowOut(BaseModel):
+    site_id: str
+    hour: datetime
+    decisions: int
+    fastpath: int
+    blocked: int
+    limited: int
+    cached: int
+
+    model_config = {"from_attributes": True}
+
+
+class UsageCounterIn(BaseModel):
+    site_id: str
+    hour: datetime
+    decisions: int = 0
+    fastpath: int = 0
+    blocked: int = 0
+    limited: int = 0
+    cached: int = 0
+
+
+# --- alerts ---
+class AlertRuleCreate(BaseModel):
+    kind: AlertKind
+    threshold: float | None = None
+    destinations: list[dict[str, Any]] = Field(default_factory=list)
+    enabled: bool = True
+
+
+class AlertRuleUpdate(BaseModel):
+    threshold: float | None = None
+    destinations: list[dict[str, Any]] | None = None
+    enabled: bool | None = None
+
+
+class AlertRuleOut(BaseModel):
+    id: str
+    site_id: str
+    kind: str
+    threshold: float | None
+    destinations: list[dict[str, Any]]
+    enabled: bool
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class AlertEventOut(BaseModel):
+    id: str
+    rule_id: str
+    site_id: str
+    kind: str
+    message: str
+    payload: dict[str, Any]
+    fired_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+# --- billing ---
+class CheckoutRequest(BaseModel):
+    plan: Literal["starter", "growth", "scale"]
+
+
+class SpendCapRequest(BaseModel):
+    spend_cap_cents: int | None = Field(default=None, ge=0)

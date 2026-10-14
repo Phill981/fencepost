@@ -1,0 +1,90 @@
+import httpx
+import pytest
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import StaticPool
+
+from fencepost_control.config import Settings
+from fencepost_control.db import Base
+from fencepost_control.main import create_app
+from fencepost_control.seed import seed_bot_families
+from fencepost_control.services.alerts import RecordingNotifier
+from fencepost_control.services.billing import FakeStripe
+from fencepost_control.services.emailer import ConsoleEmailer
+
+
+@pytest.fixture
+def settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        environment="test",
+        database_url="sqlite+aiosqlite://",
+        secret_key="test-secret",
+        internal_token="dev-internal-token",
+        auto_create_db=False,
+        enable_scheduler=False,
+        resend_api_key=None,
+        github_client_id=None,
+        github_client_secret=None,
+        stripe_secret_key=None,
+        clickhouse_url=None,
+    )
+
+
+@pytest.fixture
+async def app(settings):
+    engine = create_async_engine(
+        "sqlite+aiosqlite://",
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    application = create_app(settings=settings, engine=engine)
+    application.state.emailer = ConsoleEmailer()
+    application.state.stripe = FakeStripe()
+    application.state.notifier = RecordingNotifier()
+    async with application.state.sessionmaker() as session:
+        await seed_bot_families(session)
+        await session.commit()
+    yield application
+    await engine.dispose()
+
+
+@pytest.fixture
+async def client(app):
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+async def login(client: httpx.AsyncClient, app, email: str = "owner@example.com") -> dict:
+    """Run the magic-link flow and return /auth/me."""
+    resp = await client.post("/auth/magic-link", json={"email": email})
+    assert resp.status_code == 200, resp.text
+    body = app.state.emailer.sent[-1]["body"]
+    token = body.split("token=", 1)[1].strip()
+    resp = await client.get("/auth/callback", params={"token": token}, follow_redirects=False)
+    assert resp.status_code == 302, resp.text
+    me = await client.get("/auth/me")
+    assert me.status_code == 200, me.text
+    return me.json()
+
+
+@pytest.fixture
+async def session_user(client, app):
+    """Logged-in owner with their auto-created trial org."""
+    me = await login(client, app)
+    return {"me": me, "org_id": me["orgs"][0]["id"]}
+
+
+@pytest.fixture
+async def site(client, session_user):
+    resp = await client.post(
+        f"/api/v1/orgs/{session_user['org_id']}/sites",
+        json={"name": "Test Site", "domains": ["example.com"]},
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+INTERNAL = {"X-Internal-Token": "dev-internal-token"}

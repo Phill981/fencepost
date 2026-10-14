@@ -1,0 +1,44 @@
+"""Application settings (env-prefixed FENCEPOST_)."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="FENCEPOST_", env_file=".env", extra="ignore")
+
+    environment: str = "dev"
+    base_url: str = "http://localhost:8000"
+    dashboard_url: str = "http://localhost:5173"
+
+    database_url: str = "sqlite+aiosqlite:///./dev.db"
+    auto_create_db: bool = True  # create tables at startup (dev/sqlite convenience)
+
+    secret_key: str = "dev-secret-change-me"
+    session_cookie: str = "fp_session"
+    session_max_age: int = 60 * 60 * 24 * 14  # 14 days
+    magic_link_max_age: int = 60 * 15  # 15 minutes
+
+    internal_token: str = "dev-internal-token"
+
+    resend_api_key: str | None = None
+    email_from: str = "Fencepost <login@fencepost.dev>"
+
+    github_client_id: str | None = None
+    github_client_secret: str | None = None
+
+    stripe_secret_key: str | None = None
+    stripe_webhook_secret: str | None = None
+
+    clickhouse_url: str | None = None
+
+    enable_scheduler: bool = False
+    trial_days: int = 14
+    grace_days: int = 7
+    key_rotation_overlap_hours: int = 24
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

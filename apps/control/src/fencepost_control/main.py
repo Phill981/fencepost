@@ -1,0 +1,100 @@
+"""FastAPI app factory for the Fencepost control plane."""
+
+import contextlib
+import logging
+from collections.abc import AsyncIterator
+
+from fastapi import FastAPI, Request
+from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.middleware.base import BaseHTTPMiddleware
+
+from fencepost_control.api import (
+    alerts,
+    allowlist,
+    auth,
+    billing,
+    bots,
+    events,
+    internal,
+    keys,
+    orgs,
+    policies,
+    sites,
+    usage,
+)
+from fencepost_control.config import Settings, get_settings
+from fencepost_control.db import Base, make_engine, make_sessionmaker
+from fencepost_control.services.alerts import HttpxNotifier
+from fencepost_control.services.billing import make_stripe
+from fencepost_control.services.emailer import make_emailer
+from fencepost_control.services.jobs import start_scheduler
+from fencepost_control.services.security import read_session
+
+logging.basicConfig(level=logging.INFO)
+
+
+class SessionMiddleware(BaseHTTPMiddleware):
+    """Parses the itsdangerous-signed session cookie into request.state.session."""
+
+    async def dispatch(self, request: Request, call_next):
+        settings: Settings = request.app.state.settings
+        cookie = request.cookies.get(settings.session_cookie)
+        request.state.session = read_session(
+            settings.secret_key, cookie, settings.session_max_age
+        )
+        return await call_next(request)
+
+
+def create_app(settings: Settings | None = None, engine: AsyncEngine | None = None) -> FastAPI:
+    settings = settings or get_settings()
+    engine = engine or make_engine(settings.database_url)
+    sessionmaker = make_sessionmaker(engine)
+
+    @contextlib.asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if settings.auto_create_db:
+            async with engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+        task = start_scheduler(app.state, settings)
+        yield
+        if task:
+            task.cancel()
+        await engine.dispose()
+
+    app = FastAPI(title="Fencepost Control Plane", version="0.1.0", lifespan=lifespan)
+    app.state.settings = settings
+    app.state.engine = engine
+    app.state.sessionmaker = sessionmaker
+    app.state.emailer = make_emailer(settings)
+    app.state.stripe = make_stripe(settings)
+    app.state.notifier = HttpxNotifier()
+
+    app.add_middleware(SessionMiddleware)
+
+    @app.get("/healthz")
+    async def healthz():
+        return {"ok": True, "service": "fencepost-control"}
+
+    app.include_router(auth.router)
+    app.include_router(internal.router)
+    app.include_router(billing.webhook_router)
+
+    api_v1_routers = (
+        orgs.router,
+        sites.router,
+        keys.router,
+        policies.router,
+        allowlist.router,
+        bots.router,
+        usage.router,
+        events.router,
+        alerts.router,
+        billing.router,
+    )
+    for router in api_v1_routers:
+        app.include_router(router, prefix="/api/v1")
+
+    return app
+
+
+app = create_app()

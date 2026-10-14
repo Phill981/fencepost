@@ -1,0 +1,192 @@
+"""Org lifecycle (trial/grace/suspension), Stripe webhook application, and the daily job."""
+
+import asyncio
+import logging
+from datetime import datetime, timedelta
+from typing import Any
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from fencepost_control.config import Settings
+from fencepost_control.db import utcnow
+from fencepost_control.models import Org, Site
+from fencepost_control.services.alerts import Notifier, evaluate_alerts
+from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
+from fencepost_control.services.emailer import EmailSender
+from fencepost_control.services.security import audit
+from fencepost_control.services.usage import (
+    org_decisions_between,
+    org_decisions_month_to_date,
+)
+
+log = logging.getLogger("fencepost.jobs")
+
+
+async def set_sites_status(session: AsyncSession, org_id: str, status: str) -> None:
+    await session.execute(update(Site).where(Site.org_id == org_id).values(status=status))
+
+
+async def activate_plan(session: AsyncSession, org: Org, plan: str, subscription_id: str | None):
+    before = org.plan
+    org.plan = plan
+    org.trial_ends_at = None
+    org.grace_until = None
+    if subscription_id:
+        org.stripe_subscription_id = subscription_id
+    await set_sites_status(session, org.id, "active")
+    audit(session, org.id, "stripe", "billing.plan_activated", org.id, {"from": before, "to": plan})
+
+
+async def start_grace(session: AsyncSession, org: Org, grace_days: int, now: datetime) -> None:
+    org.grace_until = now + timedelta(days=grace_days)
+    audit(
+        session,
+        org.id,
+        "stripe",
+        "billing.payment_failed",
+        org.id,
+        {"grace_until": org.grace_until.isoformat()},
+    )
+
+
+async def downgrade_to_free(session: AsyncSession, org: Org, reason: str) -> None:
+    before = org.plan
+    org.plan = "free"
+    org.stripe_subscription_id = None
+    org.trial_ends_at = None
+    org.grace_until = None
+    audit(
+        session,
+        org.id,
+        "system",
+        "billing.downgraded",
+        org.id,
+        {"from": before, "to": "free", "reason": reason},
+    )
+
+
+async def apply_stripe_event(session: AsyncSession, event: dict[str, Any]) -> str:
+    """Apply a Stripe webhook event. Returns a short description of what happened."""
+    etype = event.get("type", "")
+    obj = (event.get("data") or {}).get("object") or {}
+
+    async def org_for(customer_id: str | None, org_id: str | None) -> Org | None:
+        if org_id:
+            found = await session.get(Org, org_id)
+            if found:
+                return found
+        if customer_id:
+            return await session.scalar(select(Org).where(Org.stripe_customer_id == customer_id))
+        return None
+
+    metadata = obj.get("metadata") or {}
+    org = await org_for(obj.get("customer"), metadata.get("org_id"))
+    if org is None:
+        return f"ignored {etype}: no matching org"
+
+    if etype == "checkout.session.completed":
+        plan = metadata.get("plan", "starter")
+        if plan not in PLANS:
+            return f"ignored {etype}: unknown plan {plan}"
+        if obj.get("customer") and not org.stripe_customer_id:
+            org.stripe_customer_id = obj["customer"]
+        await activate_plan(session, org, plan, obj.get("subscription"))
+        return f"activated {plan} for {org.id}"
+    if etype == "invoice.payment_failed":
+        await start_grace(session, org, 7, utcnow())
+        return f"grace started for {org.id}"
+    if etype == "customer.subscription.deleted":
+        await downgrade_to_free(session, org, "subscription deleted")
+        return f"downgraded {org.id} to free"
+    return f"ignored {etype}"
+
+
+async def run_daily_tasks(
+    session: AsyncSession,
+    stripe: StripeGateway,
+    emailer: EmailSender,
+    notifier: Notifier,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """The daily job: trial expiry, grace enforcement, spend caps, metering, alerts.
+
+    Callable directly (tests, one-off CLI) or from the periodic scheduler task.
+    """
+    now = now or utcnow()
+    report: dict[str, Any] = {"trials_expired": 0, "orgs_suspended": 0, "usage_reports": 0}
+
+    orgs = (await session.scalars(select(Org))).all()
+    for org in orgs:
+        # Trial expiry: trial over and no active subscription -> free.
+        if org.trial_ends_at and org.trial_ends_at <= now and not org.stripe_subscription_id:
+            await downgrade_to_free(session, org, "trial expired")
+            report["trials_expired"] += 1
+
+        # Grace expiry: payment still failing after the grace window -> suspend sites.
+        if org.grace_until and org.grace_until <= now:
+            await set_sites_status(session, org.id, "suspended")
+            audit(session, org.id, "system", "billing.suspended", org.id, {"reason": "grace over"})
+            report["orgs_suspended"] += 1
+
+        # Spend cap: suspend when month-to-date overage cost exceeds the customer-set cap.
+        if org.spend_cap_cents is not None:
+            mtd = await org_decisions_month_to_date(session, org, now)
+            cost = overage_cost_cents(org.plan, mtd)
+            if cost > org.spend_cap_cents:
+                await set_sites_status(session, org.id, "suspended")
+                audit(
+                    session,
+                    org.id,
+                    "system",
+                    "billing.spend_cap_hit",
+                    org.id,
+                    {"overage_cents": cost, "cap_cents": org.spend_cap_cents},
+                )
+                report["orgs_suspended"] += 1
+
+        # Metered usage: report yesterday's decisions to Stripe.
+        if org.stripe_customer_id:
+            day_start = (now - timedelta(days=1)).replace(
+                hour=0, minute=0, second=0, microsecond=0
+            )
+            day_end = day_start + timedelta(days=1)
+            decisions = await org_decisions_between(session, org.id, day_start, day_end)
+            if decisions:
+                await stripe.report_usage(
+                    org.stripe_customer_id, decisions, day_start.date().isoformat()
+                )
+                report["usage_reports"] += 1
+
+    fired = await evaluate_alerts(session, emailer, notifier, now)
+    report["alerts_fired"] = len(fired)
+    await session.commit()
+    log.info("daily job: %s", report)
+    return report
+
+
+async def scheduler_loop(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    stripe: StripeGateway,
+    emailer: EmailSender,
+    notifier: Notifier,
+    interval_seconds: int = 24 * 3600,
+) -> None:
+    """Simple asyncio periodic task (enable with FENCEPOST_ENABLE_SCHEDULER=1)."""
+    while True:
+        try:
+            async with sessionmaker() as session:
+                await run_daily_tasks(session, stripe, emailer, notifier)
+        except Exception:
+            log.exception("daily job failed")
+        await asyncio.sleep(interval_seconds)
+
+
+def start_scheduler(app_state: Any, settings: Settings) -> asyncio.Task | None:
+    if not settings.enable_scheduler:
+        return None
+    return asyncio.create_task(
+        scheduler_loop(
+            app_state.sessionmaker, app_state.stripe, app_state.emailer, app_state.notifier
+        )
+    )

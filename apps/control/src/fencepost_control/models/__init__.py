@@ -1,0 +1,234 @@
+"""SQLAlchemy 2.0 typed models.
+
+Designed for Postgres but portable to SQLite (JSON columns instead of arrays,
+naive-UTC datetimes, string enums as plain strings with app-level validation).
+"""
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from fencepost_control.db import Base, new_id, utcnow
+
+PLAN_NAMES = ("free", "starter", "growth", "scale")
+ROLES = ("owner", "admin", "member")
+SITE_MODES = ("monitor", "enforce")
+SITE_STATUSES = ("active", "suspended")
+KEY_TYPES = ("live", "test")
+ALLOWLIST_KINDS = ("ip", "asn", "ua", "agent_key")
+ALERT_KINDS = ("new_family", "spike", "block_rate")
+
+
+class Org(Base):
+    __tablename__ = "orgs"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("org"))
+    name: Mapped[str] = mapped_column(String(200))
+    plan: Mapped[str] = mapped_column(String(20), default="free")
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(100))
+    stripe_subscription_id: Mapped[str | None] = mapped_column(String(100))
+    region: Mapped[str] = mapped_column(String(20), default="eu")
+    trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime())
+    grace_until: Mapped[datetime | None] = mapped_column(DateTime())
+    spend_cap_cents: Mapped[int | None] = mapped_column(Integer())
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+    sites: Mapped[list["Site"]] = relationship(back_populates="org")
+    memberships: Mapped[list["Membership"]] = relationship(back_populates="org")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("usr"))
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+    memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
+
+
+class Membership(Base):
+    __tablename__ = "memberships"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    org_id: Mapped[str] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(20), default="member")
+
+    user: Mapped[User] = relationship(back_populates="memberships")
+    org: Mapped[Org] = relationship(back_populates="memberships")
+
+
+class Site(Base):
+    __tablename__ = "sites"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("site"))
+    org_id: Mapped[str] = mapped_column(ForeignKey("orgs.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+    domains: Mapped[list[str]] = mapped_column(JSON, default=list)
+    default_mode: Mapped[str] = mapped_column(String(20), default="monitor")
+    data_region: Mapped[str] = mapped_column(String(20), default="eu")
+    status: Mapped[str] = mapped_column(String(20), default="active")
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+    org: Mapped[Org] = relationship(back_populates="sites")
+    api_keys: Mapped[list["ApiKey"]] = relationship(back_populates="site")
+
+
+class ApiKey(Base):
+    __tablename__ = "api_keys"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("key"))
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+    prefix: Mapped[str] = mapped_column(String(12))
+    hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    type: Mapped[str] = mapped_column(String(10), default="live")
+    rotated_from: Mapped[str | None] = mapped_column(String(40))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime())
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime())
+    last_seen_host: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+    site: Mapped[Site] = relationship(back_populates="api_keys")
+
+
+class Policy(Base):
+    __tablename__ = "policies"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("pol"))
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+    version: Mapped[int] = mapped_column(Integer(), default=0)
+    is_draft: Mapped[bool] = mapped_column(default=False)
+    compiled_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    created_by: Mapped[str | None] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+    route_rules: Mapped[list["RouteRule"]] = relationship(back_populates="policy")
+
+
+class RouteRule(Base):
+    __tablename__ = "route_rules"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("rr"))
+    policy_id: Mapped[str] = mapped_column(ForeignKey("policies.id"), index=True)
+    pattern: Mapped[str] = mapped_column(String(500))
+    order: Mapped[int] = mapped_column(Integer(), default=0)
+    actions_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    mode: Mapped[str] = mapped_column(String(20), default="monitor")
+
+    policy: Mapped[Policy] = relationship(back_populates="route_rules")
+
+
+class AllowlistEntry(Base):
+    __tablename__ = "allowlist"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("al"))
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    value: Mapped[str] = mapped_column(String(500))
+    note: Mapped[str | None] = mapped_column(Text())
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime())
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+
+class BotFamily(Base):
+    __tablename__ = "bot_families"
+
+    id: Mapped[str] = mapped_column(String(60), primary_key=True)  # slug, e.g. "gptbot"
+    operator: Mapped[str] = mapped_column(String(120))
+    purpose: Mapped[str] = mapped_column(String(40))  # search_engine/ai_training/ai_search/ai_agent
+    ua_tokens: Mapped[list[str]] = mapped_column(JSON, default=list)
+    ip_ranges: Mapped[list[str]] = mapped_column(JSON, default=list)
+    verify_method: Mapped[str] = mapped_column(String(40), default="ua")
+    doc_url: Mapped[str | None] = mapped_column(String(500))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, onupdate=utcnow)
+
+
+class UsageHourly(Base):
+    __tablename__ = "usage_hourly"
+
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), primary_key=True)
+    hour: Mapped[datetime] = mapped_column(DateTime(), primary_key=True)
+    decisions: Mapped[int] = mapped_column(Integer(), default=0)
+    fastpath: Mapped[int] = mapped_column(Integer(), default=0)
+    blocked: Mapped[int] = mapped_column(Integer(), default=0)
+    limited: Mapped[int] = mapped_column(Integer(), default=0)
+    cached: Mapped[int] = mapped_column(Integer(), default=0)
+
+    __table_args__ = (Index("ix_usage_hourly_hour", "hour"),)
+
+
+class AlertRule(Base):
+    __tablename__ = "alert_rules"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("alr"))
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # new_family / spike / block_rate
+    threshold: Mapped[float | None] = mapped_column()  # multiplier / rate, kind-dependent
+    destinations: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    enabled: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+
+class AlertEvent(Base):
+    __tablename__ = "alert_events"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("ale"))
+    rule_id: Mapped[str] = mapped_column(ForeignKey("alert_rules.id"), index=True)
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    message: Mapped[str] = mapped_column(Text())
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    fired_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("aud"))
+    org_id: Mapped[str] = mapped_column(ForeignKey("orgs.id"), index=True)
+    actor: Mapped[str] = mapped_column(String(320))  # user id/email or "system"/"mgmt-token"
+    action: Mapped[str] = mapped_column(String(100))
+    target: Mapped[str] = mapped_column(String(200))
+    diff_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+
+class MgmtToken(Base):
+    __tablename__ = "mgmt_tokens"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("mgt"))
+    org_id: Mapped[str] = mapped_column(ForeignKey("orgs.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200), default="token")
+    prefix: Mapped[str] = mapped_column(String(12))
+    hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+    __table_args__ = (UniqueConstraint("org_id", "name", name="uq_mgmt_tokens_org_name"),)
+
+
+__all__ = [
+    "ALERT_KINDS",
+    "ALLOWLIST_KINDS",
+    "KEY_TYPES",
+    "PLAN_NAMES",
+    "ROLES",
+    "SITE_MODES",
+    "SITE_STATUSES",
+    "AlertEvent",
+    "AlertRule",
+    "AllowlistEntry",
+    "ApiKey",
+    "AuditLog",
+    "BotFamily",
+    "Membership",
+    "MgmtToken",
+    "Org",
+    "Policy",
+    "RouteRule",
+    "Site",
+    "UsageHourly",
+    "User",
+]
