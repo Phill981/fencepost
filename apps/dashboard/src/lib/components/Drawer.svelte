@@ -64,5 +64,8 @@
 	.body {
 		padding: var(--gutter);
 		overflow-y: auto;
+		/* Wide children (nowrap tables, long mono ids) must scroll inside their
+		   own insets, never widen the drawer and clip its left edge. */
+		overflow-x: hidden;
 	}
 </style>

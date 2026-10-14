@@ -119,6 +119,7 @@ small,
 
 .input,
 select.input {
+	box-sizing: border-box; /* width:100% inputs must not overflow their container */
 	height: 28px;
 	padding: 0 8px;
 	font-size: var(--text-sm);

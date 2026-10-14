@@ -282,7 +282,7 @@
 		</p>
 
 		<h2 style="margin: 16px 0 8px;">Signals</h2>
-		<div class="panel-inset">
+		<div class="panel-inset" style="overflow-x: auto;">
 			<table class="data">
 				<thead>
 					<tr><th>Signal</th><th>Value</th><th class="num">Weight</th></tr>
@@ -355,6 +355,11 @@
 	}
 	.meta dt {
 		color: var(--ink-2);
+	}
+	.meta dd {
+		margin: 0;
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.flag-cell {
 		width: 28px;
