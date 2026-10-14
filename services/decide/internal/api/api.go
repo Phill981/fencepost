@@ -243,7 +243,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		Headers: headerMap(req.Hdr), RatePM: ratePM, Match: match,
 	})
 
-	dec := pol.Decide(req.Path, res.Group)
+	dec := pol.Decide(req.Path, res.Group, res.Family)
 
 	resp := DecideResponse{
 		Verdict:  dec.Action,

@@ -24,8 +24,12 @@ type Policy struct {
 	Version        int               `json:"version"`
 	DefaultMode    string            `json:"default_mode"` // monitor | enforce
 	DefaultActions map[string]string `json:"default_actions"`
-	Routes         []Route           `json:"routes"`
-	Allowlist      []AllowEntry      `json:"allowlist"`
+	// FamilyActions are per-family overrides keyed by the decided family id
+	// (e.g. "openai:gptbot"). They beat route rules and defaults; only the
+	// allowlist ranks higher. "spoofed:*" families never match an override.
+	FamilyActions map[string]string `json:"family_actions,omitempty"`
+	Routes        []Route           `json:"routes"`
+	Allowlist     []AllowEntry      `json:"allowlist"`
 }
 
 // Route is a per-route override. Pattern supports a trailing /* wildcard.
@@ -114,10 +118,32 @@ func (p *Policy) Allowlisted(ua string, ip netip.Addr) (string, bool) {
 	return "", false
 }
 
-// Decide resolves the action and mode for a path and family group.
+// familyOverride returns the per-family override action for a decided family
+// id, if one applies. Matching is case-insensitive on the exact family id;
+// "spoofed:*" families never match (an impersonator must not inherit the real
+// bot's override), and empty/unknown families carry no override.
+func (p *Policy) familyOverride(family string) (string, bool) {
+	if len(p.FamilyActions) == 0 {
+		return "", false
+	}
+	key := strings.ToLower(strings.TrimSpace(family))
+	if key == "" || key == "unknown" || strings.HasPrefix(key, "spoofed:") {
+		return "", false
+	}
+	for fam, action := range p.FamilyActions {
+		if strings.ToLower(fam) == key && action != "" {
+			return action, true
+		}
+	}
+	return "", false
+}
+
+// Decide resolves the action and mode for a path, family group and decided
+// family id. Precedence: allowlist (checked by the caller before Decide) >
+// family_actions override > route-rule group action > default group action.
 // The first matching route wins: its mode (if set) applies, and its action
 // for the group (if set) overrides the site default.
-func (p *Policy) Decide(path, group string) Decision {
+func (p *Policy) Decide(path, group, family string) Decision {
 	d := Decision{
 		Action: p.DefaultActions[group],
 		Mode:   p.DefaultMode,
@@ -145,6 +171,10 @@ func (p *Policy) Decide(path, group string) Decision {
 			d.Rule = "route:" + r.Pattern + ":" + group
 		}
 		break
+	}
+	if action, ok := p.familyOverride(family); ok {
+		d.Action = action
+		d.Rule = "family_override:" + strings.ToLower(strings.TrimSpace(family))
 	}
 	return d
 }
