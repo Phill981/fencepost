@@ -34,8 +34,15 @@
 			requests: points.map(totalOf),
 			automatedPct: points.map((p) => (totalOf(p) === 0 ? 0 : automatedOf(p) / totalOf(p))),
 			blocked: points.map((p) => automatedOf(p) * 0.31),
-			verifiedPct: points.map((p) => (automatedOf(p) === 0 ? 0 : verifiedOf(p) / automatedOf(p)))
+			unverified: points.map((p) => p.counts.unverified_automation)
 		};
+	}
+
+	const sumUnverified = (pts: UsagePoint[]) =>
+		pts.reduce((s, p) => s + p.counts.unverified_automation, 0);
+	function unverifiedDelta(current: UsagePoint[], previous: UsagePoint[]): number {
+		const prev = sumUnverified(previous);
+		return prev === 0 ? 0 : Math.round(((sumUnverified(current) - prev) / prev) * 1000) / 10;
 	}
 
 	function bucketLabels(points: UsagePoint[]): string[] {
@@ -103,11 +110,12 @@
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
-				label="Verified share of automation"
-				value={fmtPct(s.verifiedPct)}
-				delta={s.deltas.verifiedPct}
+				label="Unverified automation"
+				value={fmtNum(sumUnverified(series.current))}
+				delta={unverifiedDelta(series.current, series.previous)}
+				deltaGood={false}
 				deltaLabel="vs prev {ui.range}"
-				trend={trends.verifiedPct}
+				trend={trends.unverified}
 			/>
 		</div>
 	{/await}
