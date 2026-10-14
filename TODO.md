@@ -23,7 +23,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] `services/decide`: in-memory versioned tables with hot reload; Redis rate counters
 - [x] `packages/sdk-node`: feature extraction, local fast-path, decision call with 25 ms timeout, fail-open, async events, license cache
 - [x] `packages/sdk-node`: `@fencepost/next` middleware wrapper (5-line install)
-- [x] ClickHouse events schema + ingest from event stream
+- [x] ClickHouse events schema (`infra/clickhouse/001_events.sql`) + direct ingest from the decision API (`CLICKHOUSE_URL`); Redpanda consumer path still open
+- [ ] packages/bots: hydrate `ip_ranges` by running the updater before enforcement relies on IP verification (table ships with range URLs, empty ranges)
 - [ ] Run our own site in monitor mode; Overview shows real families (exit criterion)
 
 ## Phase 2 · Control
@@ -51,7 +52,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 
 ## Phase 4 · Behaviour + launch
 
-- [x] Behaviour layer: rate counters, header-order heuristic, HTML/asset ratio, honeypot URLs
+- [x] Behaviour layer (partial): rate counters, header-presence heuristics, datacenter ASN seed list
+- [ ] Behaviour layer: HTML/asset ratio, honeypot URLs, inter-request timing regularity
 - [x] Alerts: new family seen, traffic spike, block-rate change → email/Slack
 - [x] Alerts screen + Settings screen (members, sites, data region, retention, API tokens)
 - [x] robots.txt generator mirroring active policy
