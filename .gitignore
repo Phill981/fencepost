@@ -1,0 +1,35 @@
+# Node
+node_modules/
+dist/
+.svelte-kit/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Go
+services/decide/bin/
+*.test
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Build artifacts
+coverage/
+htmlcov/
+.coverage
+
+# The source plan stays local; repo carries docs/ instead
+Fencepost_Build_Plan.pdf

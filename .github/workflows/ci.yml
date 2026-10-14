@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  node:
+    name: Node (dashboard + sdk-node)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r lint
+      - run: pnpm -r test
+      - run: pnpm -r build
+
+  go:
+    name: Go (decision API)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/decide
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+          cache-dependency-path: services/decide/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build ./...
+
+  python:
+    name: Python (control plane + sdk-python + bots)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [apps/control, packages/sdk-python, packages/bots]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+      - run: uv sync --all-extras
+      - run: uv run ruff check .
+      - run: uv run pytest

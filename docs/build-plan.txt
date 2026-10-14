@@ -1,0 +1,915 @@
+Fencepost
+Dev-first AI scraper filtering for small teams
+
+
+
+
+Build Plan
+
+Positioning, naming, detection design, architecture, tech stack,
+integration SDKs, paid-only gating, UI specification, roadmap and pricing.
+
+Version 1.0 · 14 October 2026 · Vienna
+
+
+
+
+Internal planning document. Names, prices and timelines are proposals to be validated.
+Contents
+Contents                                                                                                                                 2
+1. Summary                                                                                                                               3
+   Who it is for   . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .3
+   Why now . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
+   Headline decisions . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 3
+
+2. Market and positioning                                                                                                                4
+   Ideal customer profile . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 4
+   What Fencepost deliberately does not do in v1 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 4
+3. Name and brand                                                                                                                        5
+   Recommended: Fencepost . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 5
+   Brand voice     . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .5
+
+4. Product scope (v1)                                                                                                                    6
+5. Detection design                                                                                                                      7
+   Score and verdict    . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . .7
+   False-positive controls . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 7
+   Maintaining the AI operator list . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 7
+
+6. Architecture                                                                                                                          8
+   Request flow . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8
+   Components . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8
+   Non-functional requirements . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 9
+
+7. Tech stack decision                                                                                                                 10
+   Why Go for the hot path . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 10
+   Why FastAPI is right for the control plane . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 10
+   Why SvelteKit . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 10
+
+8. Integration and paid-only gating                                                                                                    11
+   SDK contract . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 11
+   Rollout path every customer follows . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 11
+   Making it paid-only . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 11
+
+9. Dashboard and UI specification                                                                                                      13
+   Design tokens     . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 13
+   Data model (control plane, Postgres) . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 15
+
+10. Roadmap                                                                                                                            16
+11. Pricing                                                                                                                            17
+12. Risks, legal and metrics                                                                                                           18
+Appendix A · Initial AI crawler families                                                                                               19
+Appendix B · Decision API contract                                                                                                     19
+Appendix C · Sources consulted                                                                                                         19
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                    2
+1. Summary
+Fencepost is a hosted service plus a set of thin SDKs that lets a small engineering team see and control which AI
+crawlers and scrapers hit their backend, with one package install and no DNS change. It scores every request
+server-side, returns a verdict in a few milliseconds, and lets the customer decide per bot family whether to allow,
+rate-limit, serve a cached copy, or block. The dashboard is deliberately minimal: an off-white canvas, charcoal
+type, one accent colour, and no more screens than a two-person team needs.
+
+
+Who it is for
+Startups and small SaaS/content companies with 1–10 developers, a site or API they care about, and no appetite
+for an enterprise bot-management contract. They already run on Vercel, Fly, Hetzner, Render or a plain VPS.
+They want to install something in an afternoon, watch it in monitor mode for a week, and then flip a switch.
+Microsoft is not the customer; the startup next door is.
+
+
+Why now
+Automated traffic now exceeds human traffic on the open web according to Cloudflare's mid-2026 reporting, and
+AI-driven crawling is the fastest-growing part of it. Large CDNs sell blocking and pay-per-crawl, but only to sites
+that route through them. Everyone else has robots.txt, a user-agent list copied from a blog post, and nginx rate
+limits. That gap is the product.
+
+
+Headline decisions
+– Name: Fencepost (fencepost.dev / getfencepost.com). Backups: Stile, Wicket. See §3.
+– Integration: SDK middleware first (Node/Next.js, Python ASGI), edge worker second. No reverse-proxy
+  product in v1.
+– Stack: SvelteKit dashboard, FastAPI control plane, Go for the hot-path decision API, Postgres, Redis,
+  ClickHouse, Redpanda, Stripe, hosted on Hetzner (EU) with regional PoPs on Fly.io. See §6 for why not
+  FastAPI on the hot path.
+– Paid-only: the SDK is an empty shell without a live key; all intelligence is server-side and metered. See §8.
+– Default posture: fail-open, monitor-first, verified search engines always allowed.
+– MVP target: 8 weeks to a paid beta with ten design-partner customers.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                 3
+2. Market and positioning
+Fencepost does not win on raw detection against incumbents with a decade of fingerprint data. It wins on fit for
+small teams: install path, transparency, price, and EU data handling. The table shows where the competition sits
+and where the gap is.
+ Vendor                                   How you integrate           Target customer          Where Fencepost differs
+
+ Cloudflare Bot Mgmt / AI Crawl Control   Route DNS through           Everyone on Cloudflare   Works without changing DNS or
+ / Pay-per-Crawl                          Cloudflare                                           CDN; per-route policy in code
+
+ Vercel BotID, Netlify / Launch edge      Platform-specific edge      Teams on that platform   Platform-agnostic; same SDK on
+ functions                                function                                             a VPS
+
+ DataDome, HUMAN, Kasada, Akamai,         Enterprise contract, JS +   Enterprises, from        Self-serve, from €0; no sales call
+ Radware                                  edge                        ~$3–4k/month
+
+ Arcjet                                   SDK for Node/Next.js,       Dev-first startups       Closest competitor. Differentiate
+                                          rate-limit + bot rules                               on AI-crawler depth, EU hosting,
+                                                                                               Python SDK, shared reputation
+
+ TollBit, agent402-tollbooth, Skyfire     Pay-per-crawl gate /        Publishers               Fencepost is control first;
+                                          marketplace                                          monetisation is a later add-on
+
+ robots.txt generators, trustmyip-style   Copy a config               Hobbyists                Live, verified, behavioural; a list
+ lists                                                                                         is a request, not a control
+
+
+Ideal customer profile
+– SaaS or content startup, 1–10 engineers, 100k–50M requests/month.
+– Hosts on Vercel, Fly.io, Hetzner, Render, Railway or a plain VPS; may or may not use a CDN.
+– Has a concrete pain: inflated hosting bill, scraped docs or pricing, API abuse, skewed analytics.
+– Buys with a credit card after a free trial; nobody signs a procurement form.
+– EU/DACH companies that need a GDPR-clean vendor are a natural first segment from Vienna.
+
+What Fencepost deliberately does not do in v1
+– No DDoS mitigation, no WAF, no CAPTCHA product. Say so on the homepage.
+– No CDN or DNS-level proxy. The customer's traffic never routes through us; only metadata does.
+– No marketplace for selling crawl access. Possible phase 4 feature, not a launch feature.
+– No promise of stopping a determined adversary with residential proxies and real browsers. Fencepost raises
+  the cost of scraping and gives visibility; it is not a wall.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                4
+3. Name and brand
+Recommended: Fencepost
+A fencepost marks a boundary without being a wall. It is a plain, physical, slightly rural word that reads well next to
+developer tooling (fencepost error is a term every engineer knows, which gives it a wink). It is short, spellable,
+pronounceable in German and English, and the verb form works in copy: "Fencepost your API." A search against
+the bot-protection and AI-security space found no product using the name as of October 2026; hedgerow.dev (AI
+security scanning) and the several "tollbooth" products (TollBit, agent402-tollbooth) were ruled out for collision.
+
+Taglines (pick one for launch)
+– Know what's crawling you. Then decide.
+– AI scraper control for teams without a security department.
+– One middleware. Every AI crawler, by name.
+
+Naming artefacts
+ Item                            Proposal
+
+ Domains to check                fencepost.dev (primary), getfencepost.com, fencepost.io, fencepost.at
+
+ npm / PyPI                      @fencepost/next, @fencepost/node, fencepost (PyPI), fencepost-asgi
+
+ GitHub org                      github.com/fencepost-dev
+
+ Product vocabulary              Posts = protected routes · Verdicts = allow/limit/cache/block · Families = bot operators (OpenAI,
+                                 Anthropic, …)
+
+ Legal                           Register the Austrian GmbH or e.U. as the operator; trademark search in EUIPO class 42 before
+                                 launch
+
+Alternatives if Fencepost is unavailable
+ Name                  Why                                                                        Risk
+
+ Stile                 A stile is a step over a fence that lets people through but keeps          Collides with Stile Education (AU);
+                       livestock out — exactly the product metaphor                               check trademark
+
+ Wicket                A small gate in a larger gate; short and friendly                          Cricket connotation; wicket.dev
+                                                                                                  availability unknown
+
+ Palings               Fence slats; distinctive, unused                                           Less obvious meaning outside
+                                                                                                  English
+
+
+Brand voice
+Plain, exact, slightly dry. No shields, no fortresses, no red threat maps. Copy talks about requests, operators and
+costs, not "attacks". The visual identity is the same as the product UI (§9): off-white, charcoal, one sage accent, a
+mono typeface for anything that is a number or a bot name.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                   5
+4. Product scope (v1)
+Everything below is in the first paid release. Anything not listed is a later phase (§10).
+ Area                       v1 capability
+
+ Visibility                 Per-request classification into human / verified search / verified AI crawler (by operator) / unverified
+                            automation / unknown. Dashboard by bot family, route, time, and estimated cost.
+
+ Policy                     Per-site default plus per-route overrides. Actions: allow, rate-limit (n/min), serve-cached (return a static
+                            snapshot), tarpit (slow response), block (403 or 402). Monitor mode records what would have happened.
+
+ Verified bots              Googlebot, Bingbot, Applebot and other search engines are verified by reverse DNS / published ranges
+                            and always allowed unless the customer opts out.
+
+ AI operators               Maintained list of ~40 AI crawler user-agents with operator, purpose (training / search / user-triggered
+                            agent) and published IP ranges, refreshed daily. Web Bot Auth signatures honoured when present.
+
+ Install                    npm/pip package, one env var, five lines of code. Edge worker templates for Cloudflare Workers and
+                            Vercel Middleware.
+
+ robots.txt                 Generator that mirrors the active policy, so the polite crawlers get a consistent answer.
+
+ Alerts                     Email/Slack on new bot family seen, traffic spike, or policy misfire (block rate on a route jumps).
+
+ Billing                    Stripe: free tier, metered paid tiers, trial, cancel → key disabled.
+
+ Accounts                   Email + magic link, GitHub OAuth, one org with multiple members and multiple sites.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                      6
+5. Detection design
+Detection is a layered score, not a single rule. Each layer contributes evidence; the decision API sums weighted
+evidence into a 0–100 automation score and a best-guess family label, then applies the customer's policy. Layers
+are ordered by cost: cheap layers run on every request, expensive ones only when the cheap ones are
+inconclusive.
+ Layer                  Signals                                                        Cost           Catches
+
+ 1. Declared identity   User-Agent token match; published operator IP ranges           Local, µs      Polite crawlers; impersonators
+                        (OpenAI, Anthropic, Google, Perplexity, ByteDance…);                          (UA says Googlebot, IP says
+                        forward-confirmed reverse DNS; Web Bot Auth / HTTP                            Hetzner)
+                        message signatures
+
+ 2. Network             ASN type (datacenter / residential / mobile), known proxy      Local lookup   Python requests, Go http, curl,
+                        ranges, TLS fingerprint (JA4) and HTTP/2 SETTINGS                             headless Chrome
+                        fingerprint when the proxy forwards them, header order
+                        and casing
+
+ 3. Behaviour           Request rate per key (IP, fingerprint, token); ratio of HTML   Redis          Unlabelled scrapers, UA-rotating
+                        to assets; absence of Referer/Accept-Language;                 counters, ms   crawlers
+                        breadth-first link traversal; hits on honeypot URLs;
+                        inter-request timing regularity
+
+ 4. Client challenge    Tiny JS proof-of-work on HTML routes issues a signed,          Client CPU     Non-browser clients; raises cost
+ (opt-in)               short-lived token; SDK verifies it                                            for headless
+
+ 5. Shared reputation   Cross-customer score per IP / fingerprint / ASN, decayed       Table lookup   Anything seen misbehaving
+                        over hours; only aggregates, never raw logs                                   elsewhere first
+
+
+Score and verdict
+score   = clamp(0, 100, sum(weight_i * evidence_i))
+family = argmax(evidence by operator) if score > 60 else "unknown"
+verdict = policy[route].action_for(family, score)   # allow | limit | cache | tarpit | block
+confidence bands: 0-20 human · 20-60 unsure · 60-85 likely automation · 85-100 confirmed
+
+Rules first, model later. Phase 1 ships hand-tuned weights with a feature-flagged logging path that records every
+feature vector plus the final verdict. After roughly 50M labelled events a gradient-boosted tree replaces the
+weights; the API contract does not change.
+
+
+False-positive controls
+– Monitor mode is the default for the first 7 days of every site; the dashboard shows what would have been
+  blocked.
+– Verified search engines are never blocked by default; the customer must explicitly opt out per engine.
+– Policies apply per route; a customer can block AI training crawlers on /blog and allow everything on
+  /api/webhooks.
+– Every block response carries a short request-id; a support form lets an end user report a wrong block, which
+  lands in the customer's dashboard.
+– Allowlist by IP, ASN, UA, or signed-agent key, with notes and expiry.
+
+Maintaining the AI operator list
+A small scheduled job pulls published ranges and UA strings from the operators' own documentation daily, diffs
+them, and ships the result to every PoP as a versioned table. New or changed entries show up in a "recently
+added families" panel in the dashboard, which doubles as content marketing.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                    7
+6. Architecture
+Three planes, two of which are latency-insensitive. Only the decision call sits in the customer's request path, and
+it is designed to be skipped entirely when the local fast-path already knows the answer.
+CUSTOMER                                             DATA PLANE (hot path, Go)                              CONTROL + ANALYTICS (FastAPI, SvelteKit)
+
+
+       Customer app               POST /v1/decide       Decision API (regional PoP)                                  Control plane (FastAPI)
+   Next.js / FastAPI / Rails …                             rules + score · p99 < 10 ms        policy sync            tenants · keys · policies · billing
+  Fencepost SDK middleware                               local caches: UA/IP lists, policy,                         license tokens · usage metering
+                                                         reputation, rate counters (Redis)                                 Postgres + Stripe
+                                   verdict + score
+
+                                                                            async
+  Edge worker (optional)
+      Cloudflare / Vercel
+      same decision call                                              Event stream                                    Dashboard (SvelteKit)
+                                                         tables
+                                                                    Redpanda / Kafka                                     off-white / charcoal UI
+                                                                  sampled request events                              traffic, bots, policies, install
+
+                                                                                                                                  queries
+
+      Visitor / crawler
+ browser, GPTBot, headless…                              Scorer / reputation builder                                       Analytics store
+                                                            rules → later GBDT model                                          ClickHouse
+                                                              pushes tables to PoPs                                     events, rollups, retention
+
+
+
+
+Request flow
+1 The SDK extracts a compact feature set from the inbound request: IP, UA, selected headers in order, path,
+  method, TLS/HTTP fingerprint if the platform exposes one, and the Fencepost cookie/token if present.
+2 Local fast-path: UA + IP are checked against the cached operator and search-engine tables. A confident
+  match returns a verdict without a network call (~60–70% of bot traffic).
+3 Otherwise the SDK sends the feature set to the nearest PoP with the site key and a request id. Timeout is 25
+  ms; on timeout or error the SDK applies the configured fallback (default: allow, flagged).
+4 The decision API evaluates layers 1–5 using in-memory tables and Redis counters, applies the tenant policy
+  for that route, and returns {verdict, score, family, ttl, cache_hint}.
+5 The SDK enforces: pass through, add rate-limit headers, serve the cached snapshot, delay, or return 403/402
+  with a short body. The verdict is cached per IP+UA for ttl seconds.
+6 A sampled event (1 in n for allows, 1 in 1 for everything else) is sent asynchronously to the event stream.
+  Nothing blocks on this.
+7 The scorer consumes events, updates reputation, and publishes new tables to PoPs every few minutes.
+  ClickHouse keeps the events for the dashboard.
+
+
+Components
+ Component                       Responsibility                                                             Scale notes
+
+ SDK (Node, Python,              Feature extraction, fast-path, decision call, enforcement, async           Stateless; < 1 ms overhead on fast-path
+ edge)                           events, license cache
+
+ Decision API                    Scoring, policy evaluation, rate counters, reputation lookup,              Go, one process per PoP, horizontally
+                                 usage counting                                                             scaled; target 20k req/s per node
+
+ Table publisher                 Builds versioned UA/IP/reputation/policy tables, pushes to                 Runs every 5 min; PoPs hot-reload
+                                 PoPs via object storage + pub/sub
+
+ Event stream                    Buffers request events between PoPs and analytics                          Redpanda single-node is enough until
+                                                                                                            ~50k events/s
+
+ Scorer                          Reputation decay, anomaly detection, later ML inference                    Batch every minute; Python is fine here
+
+ Control plane                   Tenants, sites, keys, policies, license tokens, Stripe webhooks,           FastAPI; low traffic; Postgres
+                                 alerts
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                                      8
+ Component                    Responsibility                                                Scale notes
+
+ Dashboard                    Everything the customer sees                                  SvelteKit, SSR, talks only to the control
+                                                                                            plane
+
+ Analytics store              Events, hourly rollups, retention policy                      ClickHouse; 30 days raw, 13 months
+                                                                                            rollups
+
+
+Non-functional requirements
+ Requirement                       Target                                      How
+
+ Added latency                     p50 < 3 ms, p99 < 15 ms including network   Regional PoPs; fast-path; 25 ms hard timeout
+                                   from the customer's region
+
+ Availability of protection        99.9% monthly                               Multi-PoP; SDK retries once to a secondary PoP
+
+ Availability of the customer's    100% attributable to Fencepost              Fail-open always; the SDK can never raise on the
+ site                                                                          request path
+
+ Data residency                    EU by default; US PoP optional              Hetzner (DE/FI) primary; Fly.io PoPs in
+                                                                               FRA/AMS/LHR; IAD opt-in
+
+ Raw log retention                 30 days, IPs truncated after 7              ClickHouse TTL; hashed fingerprints
+
+ Multi-tenancy                     Strict                                      Tenant id on every row; row-level security in
+                                                                               Postgres; per-tenant tables keyed by site id
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                   9
+7. Tech stack decision
+Your proposal was Svelte for the frontend and FastAPI for the backend. Both are kept, with one deliberate
+change: the decision API — the only latency-critical component — is written in Go rather than Python.
+
+
+Why Go for the hot path
+– The decision call is in the customer's request path. Every millisecond is theirs, not ours. A Go service with
+  in-memory tables answers in well under a millisecond; FastAPI with uvicorn is closer to 2–5 ms under load and
+  needs more instances for the same throughput, which costs money on every PoP.
+– Go produces a single static binary, which makes PoP deployment on Fly.io trivial and keeps memory
+  predictable.
+– The logic is small and stable: lookups, counters, weighted sums. It does not need Python's ecosystem.
+– Rust was considered and rejected for v1: it would be faster still, but hiring, iteration speed and the lack of a real
+  performance ceiling at this scale make Go the better trade.
+– If you strongly prefer one language, Python with a Rust extension for the scoring core is the fallback; it costs
+  roughly 2× the PoP capacity.
+
+
+Why FastAPI is right for the control plane
+The control plane is CRUD, billing webhooks, policy compilation and scheduled jobs. It sees hundreds of requests
+per hour, not thousands per second. FastAPI with SQLAlchemy and Pydantic gives typed schemas that generate
+the OpenAPI spec the SvelteKit app and the SDKs consume, and the scorer and table publisher can share its
+models. Python is also the natural home for the eventual ML model.
+
+
+Why SvelteKit
+Small bundle, fast to build, server-side rendering out of the box, and a component model that suits a minimal UI
+with few dependencies. Use SvelteKit with TypeScript, Tailwind for layout only (design tokens in §9), and a single
+chart library (uPlot or LayerCake) rather than a heavy dashboard kit.
+ Layer                 Choice                                      Alternative considered   Reason
+
+ Dashboard             SvelteKit + TypeScript + Tailwind           Next.js                  Your preference; lighter; SSR
+
+ Control plane API     FastAPI, SQLAlchemy 2, Pydantic v2,         Django                   Your preference; typed OpenAPI
+                       Alembic
+
+ Decision API          Go 1.23, net/http, chi router               FastAPI, Rust            Latency, deploy simplicity
+
+ Primary DB            Postgres 16                                 —                        Boring, correct, RLS for tenancy
+
+ Counters / cache      Redis 7 (Valkey) per PoP                    Dragonfly                Rate limits, verdict cache
+
+ Analytics             ClickHouse                                  TimescaleDB, Tinybird    Columnar; cheap at event volume
+
+ Event stream          Redpanda                                    NATS JetStream, Kafka    Kafka API, single binary
+
+ Object storage        Hetzner Object Storage (S3 API)             Cloudflare R2            Table distribution to PoPs
+
+ Hosting               Hetzner Cloud (core) + Fly.io (PoPs)        AWS                      EU, cost; ~€150/month at launch
+
+ Auth                  Email magic link + GitHub OAuth; Lucia or   Auth0, Clerk             Few users; avoid vendor cost
+                       hand-rolled
+
+ Billing               Stripe Billing, metered usage               Paddle (merchant of      Paddle if VAT handling becomes a
+                                                                   record)                  burden
+
+ Email / alerts        Resend or Postmark; Slack webhooks          —                        Transactional only
+
+ Observability         OpenTelemetry → Grafana Cloud free tier     Datadog                  Cost
+
+ CI/CD                 GitHub Actions; Docker images; Fly deploy   —                        Standard
+
+ Monorepo              pnpm workspaces + uv for Python + Go        Nx                       Keep it simple
+                       modules
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                          10
+8. Integration and paid-only gating
+SDK contract
+Every SDK implements the same six behaviours so the docs and the dashboard install page can stay uniform:
+extract, fast-path, decide, enforce, report, refresh-license. The public API is intentionally tiny.
+
+Next.js (middleware.ts)
+import { fencepost } from "@fencepost/next";
+
+export default fencepost({
+  key: process.env.FENCEPOST_KEY,       // fp_live_... (server-side only)
+  mode: "monitor",                     // "monitor" | "enforce"
+  routes: ["/blog/:path*", "/docs/:path*", "/api/public/:path*"],
+  onError: "allow",                    // fail-open; "allow" | "allow-flagged"
+});
+
+export const config = { matcher: ["/((?!_next|static).*)"] };
+
+FastAPI / any ASGI app
+from fencepost.asgi import FencepostMiddleware
+
+app.add_middleware(
+    FencepostMiddleware,
+    key=os.environ["FENCEPOST_KEY"],
+    mode="enforce",
+    routes=["/blog/*", "/docs/*"],
+)
+
+Cloudflare Worker (for customers without a code path to change)
+import { handle } from "@fencepost/worker";
+export default { fetch: (req, env) => handle(req, env, { key: env.FENCEPOST_KEY, origin: env.ORIGIN }) };
+
+
+Rollout path every customer follows
+1 Install the package, set the key, deploy in monitor mode. Dashboard fills within minutes.
+2 After a few days, review the "what would have been blocked" view, allowlist anything surprising.
+3 Switch individual routes to enforce, starting with /blog or /docs. Watch the block-rate chart.
+4 Switch the site default to enforce. Optionally turn on the client challenge for HTML routes.
+
+Making it paid-only
+The SDK is open source and does nothing useful without the service. There is no detection logic to pirate: the
+fast-path tables, scoring weights, reputation and policy all come from the API, signed and short-lived.
+Enforcement of payment is therefore a server-side question, which is the only kind that holds.
+ Mechanism                  How it works
+
+ Keys                       Each site gets a public site id and a secret key (fp_live_…, fp_test_…). The secret is used server-side only
+                            and is hashed at rest. Keys are scoped to a site and can be rotated with an overlap window.
+
+ License token              On boot and every 6 hours the SDK calls /v1/license with its key and receives a JWT (plan, site id, quotas,
+                            feature flags, table version, expiry 24 h). The SDK caches it on disk/memory. Fast-path tables are only
+                            served to holders of a valid token.
+
+ Entitlement check          The decision API validates the JWT signature and expiry on every call (no DB hit) and checks a per-site
+                            entitlement cache (plan status, refreshed every 60 s from Postgres via Stripe webhooks).
+
+ Metering                   Every decision increments a per-site counter in Redis; counters are flushed to Postgres hourly and
+                            reported to Stripe as metered usage daily. Fast-path decisions are counted by the SDK and reported in the
+                            heartbeat so they are billable too.
+
+ Quota behaviour            Free tier: hard cap, then monitor-only. Paid tiers: soft overage billed per 100k decisions, with an optional
+                            spend cap the customer sets.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                      11
+ Mechanism                  How it works
+
+ Trial                      14 days of the Growth tier on signup, no card. Day 11 and 13 emails. On expiry without a card the site
+                            drops to Free.
+
+ Non-payment                Stripe invoice.payment_failed → 7-day grace with dashboard banner → key marked suspended →
+                            /v1/license returns 402 → SDK becomes a no-op (fail-open, logs a warning once per hour). Site traffic is
+                            never affected.
+
+ Abuse                      Key leaked in a public repo: the heartbeat reports the SDK's host; multiple unrelated hosts on one key
+                            trigger an alert and a one-click rotate.
+
+Offline behaviour
+If the PoP is unreachable the SDK keeps using its cached fast-path tables and license token until expiry (24 h), so
+a Fencepost outage degrades to "known bots only" rather than to nothing. After expiry the SDK is a no-op. Both
+states are visible on the dashboard's status page and in the SDK's structured logs.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                  12
+9. Dashboard and UI specification
+The dashboard is where the product is felt. The brief is minimal: off-white and charcoal, few screens, dense but
+calm, and every number traceable to a request. Think of a well-set technical report, not a security operations
+centre.
+
+
+Design tokens
+ Token               Value                                                          Use
+
+ --bg                #F6F4EF                                                        Page background (off-white)
+
+ --bg-panel          #EDEAE2                                                        Cards, table headers, code blocks
+
+ --bg-inset          #FFFFFF                                                        Inputs, active rows
+
+ --ink               #2B2B2B                                                        Primary text (charcoal)
+
+ --ink-2             #5A5A57                                                        Secondary text, axis labels
+
+ --rule              #D9D5CC                                                        Borders, dividers, grid lines
+
+ --accent            #6B7F6A                                                        The one accent: active nav, primary button, allow
+                                                                                    state
+
+ --warn              #A66A2C                                                        Limit / cache / tarpit states
+
+ --block             #8A3B3B                                                        Block state only; used sparingly
+
+ Type                Inter (UI) · JetBrains Mono (numbers, bot names, keys)         Mono for anything that is data
+
+ Scale               12 / 13 / 15 / 20 / 28 px                                      Five sizes, no more
+
+ Radius              4 px                                                           Everywhere; no pills
+
+ Shadow              none                                                           Depth comes from --rule borders and --bg-panel fills
+
+ Density             32 px row height, 16 px gutter, 8 px grid                      Dense tables, generous margins
+
+ Dark mode           Inverted set: #1E1E1C bg, #ECE9E1 ink                          Same tokens, swapped; ship in phase 2
+
+
+Layout
+A fixed left rail (200 px) with the site switcher at the top, seven navigation items, and the org/user menu at the
+bottom. Content area has a 72 px header carrying the page title, the time-range picker (1 h · 24 h · 7 d · 30 d) and
+the single page-level action. Below it, a 12-column grid. No modals for primary flows; drawers slide in from the
+right for details. Charts are monochrome line or bar in --ink with --accent for the selected series; no gradients.
+
+
+Screens
+ Screen           Purpose                           Content
+
+ Overview         The 10-second answer: who is Four stat tiles (requests, automated %, blocked, est. cost saved) · stacked bar of
+                  crawling, what it costs, what we verdicts over time · top 10 families table · recently seen families
+                  did
+
+ Traffic          Explore requests                  Filterable table (family, verdict, route, ASN, country, score) with sparkline per row ·
+                                                    request drawer with every signal and the policy that fired · export CSV
+
+ Bots             One row per operator family       Operator, purpose (training / search / agent), verified?, requests, trend, current
+                                                    action, link to operator docs · per-family action dropdown
+
+ Policies         Decide                            Site default action matrix (family group × action) · route rules list with drag order ·
+                                                    monitor/enforce toggle per rule · diff preview before save · allowlist tab
+
+ Install          Get running                       Framework tabs with copyable snippets, the site key (masked, reveal, rotate), SDK
+                                                    heartbeat status, last-seen version, fast-path table version
+
+ Alerts           Know when something               Rule list (new family, spike, block-rate change) · Slack/email destinations · event
+                  changes                           log
+
+ Billing          Pay                               Plan, usage meter for the month, spend cap, invoices (Stripe portal link), trial
+                                                    countdown
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                         13
+ Screen           Purpose                   Content
+
+ Settings         Org                       Members, sites, data region, retention, API tokens for the management API, delete
+                                            org
+
+
+Interaction rules
+– Every destructive or enforcing change shows a one-line plain-language summary before commit ("Block
+  OpenAI training crawler on 3 routes, ~41k requests/day affected").
+– Monitor mode is visually distinct: a thin dashed border on policy cards and a "would have" label on counts.
+– Empty states explain the next step and link to Install; never a blank chart.
+– Keyboard: / focuses search, g then o/t/b/p jumps to screens, Esc closes drawers.
+– Accessibility: WCAG AA contrast on all token pairs (checked: #2B2B2B on #F6F4EF is 12.4:1), focus rings in
+  --accent.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                      14
+Data model (control plane, Postgres)
+ Table                          Key columns
+
+ orgs                           id, name, plan, stripe_customer_id, region, created_at
+
+ users / memberships            id, email, role (owner, admin, member)
+
+ sites                          id, org_id, name, domains[], default_mode, data_region, status (active, suspended)
+
+ api_keys                       id, site_id, prefix, hash, type (live, test), rotated_from, expires_at, last_seen_at, last_seen_host
+
+ policies                       id, site_id, version, compiled_json, created_by, created_at
+
+ route_rules                    id, policy_id, pattern, order, actions_json, mode
+
+ allowlist                      id, site_id, kind (ip, asn, ua, agent_key), value, note, expires_at
+
+ bot_families                   id, operator, purpose, ua_tokens[], ip_ranges[], verify_method, doc_url, updated_at
+
+ usage_hourly                   site_id, hour, decisions, fastpath, blocked, limited, cached
+
+ alerts / alert_events          rule definition and fired events
+
+ audit_log                      org_id, actor, action, target, diff_json, at
+
+Events (ClickHouse)
+CREATE TABLE events (
+  ts DateTime64(3), site_id UUID, request_id String,
+  route String, method LowCardinality(String), status UInt16,
+  family LowCardinality(String), verified UInt8, score UInt8,
+  verdict LowCardinality(String), mode LowCardinality(String),
+  ip_prefix String,          -- /24 or /48, raw IP dropped after 7 days
+  asn UInt32, country LowCardinality(String), ja4 String,
+  ua_hash UInt64, latency_us UInt32, fastpath UInt8
+) ENGINE = MergeTree PARTITION BY toDate(ts) ORDER BY (site_id, ts) TTL ts + INTERVAL 30 DAY;
+
+Management API
+Everything the dashboard does is also available at /api/v1 with org-scoped tokens, so customers can manage
+policies from CI. Endpoints: sites, keys, policies (get/put/compile), rules, allowlist, bots, usage, events (query with
+the same filters as the Traffic screen).
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                  15
+10. Roadmap
+Eight weeks to a paid beta for one founder-engineer working full time, or two people part time. Weeks are
+indicative; the order is the point.
+ Phase                   Weeks      Deliverables                                                       Exit criterion
+
+ 0 · Foundations         1          Monorepo, CI, Hetzner + Fly accounts,                              Hello-world of all four services
+                                    Postgres/Redis/ClickHouse up, OpenTelemetry, design tokens,        deployed
+                                    domain and brand
+
+ 1 · Detect (layer 1 +   2–3        Bot-family list and daily updater; decision API with               Your own site runs in monitor
+ 2)                                 UA/IP/rDNS/ASN; Next.js SDK with fast-path, fail-open, events;     mode and the Overview page
+                                    license endpoint; ClickHouse ingest                                shows real families
+
+ 2 · Control             4–5        Policies, route rules, enforce mode, allowlist, Traffic and Bots   A design partner blocks a
+                                    screens, Install screen with key management, Python ASGI           crawler on one route and nothing
+                                    SDK                                                                else changes
+
+ 3 · Pay                 6          Stripe plans, metered usage, trial, grace and suspension flow,     A test card moves a site from
+                                    Billing screen, spend cap, invoices                                trial to paid to suspended and
+                                                                                                       the SDK follows
+
+ 4 · Behaviour +         7–8        Rate counters, header-order and asset-ratio heuristics,            10 design partners installed, 3
+ launch                             honeypots, alerts, Slack, docs site, landing page, Cloudflare      paying
+                                    Worker template, status page
+
+ 5 · Depth               9–16       JA4 / HTTP2 fingerprints, shared reputation, client challenge,     Churn < 5%/month; p99 under
+ (post-launch)                      Go/Rails/PHP SDKs, dark mode, management API tokens,               target in EU
+                                    SOC2-lite docs, DPA template
+
+ 6 · Model + monetise    17+        GBDT scorer trained on logged features, pay-per-crawl (402 +       Decided by customer demand
+                                    signed agent payment), agency/white-label multi-site view, US
+                                    PoP
+
+
+Week-1 checklist
+– Register domain and trademark search; create GitHub org, npm and PyPI names.
+– Hetzner project (DE), one CX32 for core, managed-ish Postgres via docker + backups to object storage; Fly.io
+  app skeleton in FRA.
+– Monorepo: apps/dashboard (SvelteKit), apps/control (FastAPI), services/decide (Go), packages/sdk-node,
+  packages/sdk-python, packages/bots (the family list as JSON, versioned).
+– Write the bot-family JSON by hand for the top 40 operators with doc links; this file is also a public repo and your
+  first marketing asset.
+– Design tokens in a single CSS file; one Figma page with the eight screens as wireframes, no more.
+– Set up Stripe in test mode with three products and one metered price so billing is never bolted on later.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                     16
+11. Pricing
+Priced for a credit card and a Slack message, not a procurement cycle. Decisions are the unit (every request that
+was evaluated, fast-path or API); sites are the second axis so agencies can grow.
+ Tier             Price                 Included                                                              Who
+
+ Free             €0                    1 site · 500k decisions/month · monitor + block on known AI           Side projects; the funnel
+                                        crawlers · 7-day data · community support
+
+ Starter          €19/month             3 sites · 5M decisions · all actions · alerts · 30-day data · email   Solo founder, small startup
+                                        support
+
+ Growth           €79/month             10 sites · 30M decisions · behavioural layer · client challenge ·     Funded startup, SMB SaaS
+                                        management API · Slack alerts · 13-month rollups
+
+ Scale            €249/month            Unlimited sites · 150M decisions · shared reputation · priority       Larger SMB, agencies
+                                        support · DPA · US PoP
+
+ Overage          €1 per 100k           All paid tiers; customer-set spend cap                                —
+                  decisions
+
+
+Unit economics sanity check
+A Growth customer at 30M decisions/month with ~65% on the fast-path sends ~10M API calls. At 20k req/s per
+Go node that is noise; the real cost is ClickHouse storage and egress, roughly €2–4 per such customer per month
+at Hetzner prices. Gross margin above 85% is realistic from the first paying customers. The fixed cost floor (core
+server, three PoPs, object storage, Stripe, email) is about €150–250/month before any salary.
+
+
+Go-to-market in the first six months
+– The open bot-family list repo and a free "who is crawling me" log analyser CLI (reads nginx/Vercel logs, prints
+  families) as top-of-funnel.
+– A public, monthly "AI crawler index" built from aggregated (consented) data: which operators crawl most, who
+  respects robots.txt. This is the content moat.
+– Launch on Hacker News and Product Hunt with the monitor-mode story and a 3-minute install video.
+– DACH angle: GDPR-clean, EU-hosted, German-language docs. Partner with two Vienna/Berlin agencies for
+  the Scale tier.
+– Integrations marketplace listings: Vercel, Cloudflare Workers templates, Fly.io docs.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                       17
+12. Risks, legal and metrics
+Risks
+ Risk                           Impact              Mitigation
+
+ False positives block real     Churn, reputation   Monitor-first default; per-route policy; never block verified search engines;
+ users                                              request-id on every 403; weekly false-positive review of reports
+
+ Added latency                  Churn               Fast-path, regional PoPs, 25 ms timeout, publish p99 per region on the status
+                                                    page
+
+ Fencepost outage takes a       Existential         SDK can never raise; verdict cache; cached license; chaos test in CI that kills the
+ customer down                                      PoP mid-request
+
+ Crawlers adapt (UA rotation,   Detection decays    Behavioural and reputation layers; be honest in marketing that this raises cost
+ residential proxies, real                          rather than guaranteeing a wall; ship the pay-per-crawl path as the long-term
+ browsers)                                          answer
+
+ Arcjet or a CDN ships the      Growth stalls       Platform-agnostic Python/Go SDKs, EU posture, AI-operator depth, agency
+ same thing cheaper                                 features; stay small and profitable rather than venture-scaled
+
+ Operator IP lists change       Misclassification   Daily diff job with alerts; keep rDNS verification as the primary check for search
+ silently                                           engines
+
+ Key leakage                    Fraudulent usage    Host fingerprint on heartbeat, anomaly alert, one-click rotate, spend caps
+
+
+Legal and GDPR
+– IP addresses and fingerprints are personal data under GDPR. Fencepost acts as a processor for customers;
+  publish a DPA (template from a Vienna IT-law firm, one-off cost) and a sub-processor list (Hetzner, Fly.io,
+  Stripe, email provider).
+– Lawful basis for customers is legitimate interest (protecting their service); provide them a one-paragraph
+  privacy-policy snippet to paste.
+– Data minimisation by design: IP truncated to /24 after 7 days, UA stored as hash plus family, no cookies on end
+  users unless the client challenge is enabled (then a strictly necessary token, no consent banner required).
+– Shared reputation uses only aggregated scores per network identifier; no customer can see another customer's
+  traffic.
+– Cross-border: keep US PoP opt-in and document it; EU customers' events never leave the EU unless they
+  enable it.
+– Terms must say clearly that detection is best-effort and that Fencepost is not a security guarantee.
+– Blocking is lawful; be careful with the tarpit action against operators that might claim interference — keep tarpit
+  delays modest (≤ 5 s) and documented.
+
+
+Metrics to watch from day one
+ Metric                                                          Target by month 6
+
+ Install-to-first-event time                                     < 10 minutes median
+
+ Monitor → enforce conversion                                    > 60% of active sites within 14 days
+
+ Added latency p99 (EU)                                          < 15 ms
+
+ False-positive reports per 1M blocks                            <5
+
+ Trial → paid                                                    > 12%
+
+ Monthly logo churn                                              < 5%
+
+ Paying sites                                                    50
+
+ MRR                                                             €2–3k, growing 15%/month
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                    18
+Appendix A · Initial AI crawler families
+Seed list for packages/bots. Purpose: T = training, S = AI search index, A = user-triggered agent fetch. Verify
+method: IP = published ranges, R = reverse DNS, WBA = Web Bot Auth signature. Confirm each against the
+operator's current documentation before shipping; this table is a starting point, not a source of truth.
+ Operator                   User-Agent tokens                                              Purpose            Verify
+
+ OpenAI                     GPTBot · ChatGPT-User · OAI-SearchBot                          T·A·S              IP, WBA
+
+ Anthropic                  ClaudeBot · Claude-User · Claude-SearchBot                     T·A·S              IP
+
+ Google                     Google-Extended (opt-out token) · GoogleOther ·                T                  R, IP
+                            Google-CloudVertexBot
+
+ Microsoft / OpenAI via     Bingbot (search) · MicrosoftPreview                            S                  R, IP
+ Bing
+
+ Perplexity                 PerplexityBot · Perplexity-User                                S·A                IP
+
+ Meta                       Meta-ExternalAgent · Meta-ExternalFetcher · FacebookBot        T·A                IP
+
+ Amazon                     Amazonbot                                                      T·S                IP
+
+ Apple                      Applebot · Applebot-Extended                                   S·T                R
+
+ ByteDance                  Bytespider · TikTokSpider                                      T                  none reliable
+
+ Common Crawl               CCBot                                                          T                  IP
+
+ Mistral                    MistralAI-User                                                 A                  IP
+
+ Cohere                     cohere-ai · cohere-training-data-crawler                       T                  none reliable
+
+ DuckDuckGo                 DuckAssistBot                                                  S                  IP
+
+ You.com                    YouBot                                                         S                  —
+
+ Diffbot                    Diffbot                                                        T                  —
+
+ Timpi, Omgili,             various                                                        T / unknown        behavioural
+ ImagesiftBot, PanguBot,
+ iaskspider, Scrapy
+ default UA,
+ python-requests,
+ Go-http-client, curl
+
+
+
+Appendix B · Decision API contract
+POST /v1/decide            Authorization: Bearer <license-jwt>
+{ "site": "site_...", "rid": "01J...", "ip": "203.0.113.9", "method": "GET", "path": "/blog/x",
+  "ua": "...", "hdr": [["accept","..."],["accept-language","..."]], "ja4": "t13d...", "tok": null }
+
+200 { "verdict": "block", "score": 92, "family": "openai:gptbot", "verified": true,
+      "ttl": 60, "reason": "policy:blog-no-training", "status": 403 }
+
+GET /v1/license                       Authorization: Bearer <secret-key>             ->   { "jwt": "...", "tables": "v2026.10.14.3" }
+GET /v1/tables/<version>              Authorization: Bearer <license-jwt>            ->   gzip JSON of UA/IP/search-engine tables
+POST /v1/events                       Authorization: Bearer <license-jwt>            ->   202 (batched, fire-and-forget)
+
+
+Appendix C · Sources consulted
+TechCrunch, "Bot-detection startup Spur nabs $200M from Insight" (2026), citing Cloudflare's report that automated traffic has passed
+human traffic. Cloudflare Pay-per-Crawl documentation and press coverage. Akamai / TollBit / Skyfire press release on crawl
+monetisation. agent402-tollbooth and Edge Shield product pages for the state of dev-first alternatives. hedgerow.dev for name collision.
+Operator crawler documentation for the appendix list.
+
+
+
+
+Fencepost — Build Plan · October 2026                                                                                                 19
+

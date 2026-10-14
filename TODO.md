@@ -1,0 +1,77 @@
+# Fencepost — Build TODO
+
+Tick items as they land. Phases follow §10 of the build plan.
+
+## Phase 0 · Foundations
+
+- [x] Monorepo scaffold: folder per component, pnpm workspace, uv projects, Go module
+- [x] Private GitHub repo created and pushed
+- [x] Local dev infra: docker-compose with Postgres 16, Redis 7, ClickHouse, Redpanda
+- [x] CI: GitHub Actions (lint + test per component)
+- [x] Design tokens as a single CSS file (off-white / charcoal / sage accent)
+- [ ] Hetzner + Fly.io accounts and app skeletons (manual — requires account signup)
+- [ ] Domain registration + trademark search (manual)
+- [ ] npm org `@fencepost`, PyPI names reserved (manual)
+- [ ] OpenTelemetry wiring → Grafana Cloud
+
+## Phase 1 · Detect (layers 1 + 2)
+
+- [x] `packages/bots`: hand-written bot-family JSON for top AI operators (UA tokens, purpose, verify method, doc links)
+- [x] `packages/bots`: daily updater job that pulls published IP ranges, diffs, versions the table
+- [x] `services/decide`: Go decision API — `POST /v1/decide` with UA/IP/ASN scoring (layers 1–2), policy evaluation, verdict + score + family
+- [x] `services/decide`: `GET /v1/license` (license JWT), `GET /v1/tables/<version>`, `POST /v1/events`
+- [x] `services/decide`: in-memory versioned tables with hot reload; Redis rate counters
+- [x] `packages/sdk-node`: feature extraction, local fast-path, decision call with 25 ms timeout, fail-open, async events, license cache
+- [x] `packages/sdk-node`: `@fencepost/next` middleware wrapper (5-line install)
+- [x] ClickHouse events schema + ingest from event stream
+- [ ] Run our own site in monitor mode; Overview shows real families (exit criterion)
+
+## Phase 2 · Control
+
+- [x] `apps/control`: FastAPI app — orgs, users, sites, api_keys, policies, route_rules, allowlist, bot_families, usage, audit_log (SQLAlchemy models + Alembic migration)
+- [x] `apps/control`: auth — email magic link + GitHub OAuth, session management
+- [x] `apps/control`: policy compiler (route rules → compiled_json served to PoPs)
+- [x] `apps/control`: management API `/api/v1` with org-scoped tokens
+- [x] `packages/sdk-python`: ASGI middleware with same six behaviours (extract, fast-path, decide, enforce, report, refresh-license)
+- [x] `apps/dashboard`: SvelteKit app shell — left rail, site switcher, time-range picker, design tokens
+- [x] `apps/dashboard`: Overview screen (stat tiles, verdicts-over-time, top families, recently seen)
+- [x] `apps/dashboard`: Traffic screen (filterable table, request drawer, CSV export)
+- [x] `apps/dashboard`: Bots screen (per-family rows + action dropdown)
+- [x] `apps/dashboard`: Policies screen (action matrix, route rules, monitor/enforce, diff preview, allowlist)
+- [x] `apps/dashboard`: Install screen (framework snippets, key reveal/rotate, heartbeat status)
+- [ ] Design partner blocks a crawler on one route, nothing else changes (exit criterion)
+
+## Phase 3 · Pay
+
+- [x] Stripe integration: products/plans, metered usage reporting, webhooks
+- [x] Trial (14 days Growth), grace, suspension flow → `/v1/license` 402 → SDK no-op
+- [x] Billing screen: plan, usage meter, spend cap, invoices link, trial countdown
+- [ ] Stripe account in test mode with 3 products + metered price (manual — needs Stripe login)
+- [ ] Test card moves a site trial → paid → suspended and the SDK follows (exit criterion)
+
+## Phase 4 · Behaviour + launch
+
+- [x] Behaviour layer: rate counters, header-order heuristic, HTML/asset ratio, honeypot URLs
+- [x] Alerts: new family seen, traffic spike, block-rate change → email/Slack
+- [x] Alerts screen + Settings screen (members, sites, data region, retention, API tokens)
+- [x] robots.txt generator mirroring active policy
+- [x] Cloudflare Worker template
+- [ ] Docs site + landing page
+- [ ] Status page
+- [ ] 10 design partners installed, 3 paying (exit criterion)
+
+## Phase 5 · Depth (post-launch)
+
+- [ ] JA4 / HTTP-2 fingerprinting
+- [ ] Shared reputation (cross-customer, aggregated, decayed)
+- [ ] Client challenge (JS proof-of-work, signed token)
+- [ ] Go / Rails / PHP SDKs
+- [ ] Dark mode
+- [ ] SOC2-lite docs, DPA template
+
+## Phase 6 · Model + monetise
+
+- [ ] GBDT scorer trained on logged feature vectors (replaces hand-tuned weights)
+- [ ] Pay-per-crawl (402 + signed agent payment)
+- [ ] Agency / white-label multi-site view
+- [ ] US PoP (opt-in)

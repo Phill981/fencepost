@@ -1,0 +1,65 @@
+# Fencepost
+
+Dev-first AI scraper filtering for small teams. Fencepost is a hosted service plus thin
+SDKs that lets a small engineering team see and control which AI crawlers and scrapers
+hit their backend — one package install, no DNS change.
+
+Every request is scored server-side, a verdict comes back in a few milliseconds, and the
+customer decides per bot family whether to **allow**, **rate-limit**, **serve-cached**,
+**tarpit**, or **block**. Monitor-first, fail-open, verified search engines always allowed.
+
+> Built from `Fencepost_Build_Plan.pdf` (v1.0, 14 Oct 2026). See [TODO.md](TODO.md) for
+> build progress.
+
+## Monorepo layout
+
+| Path | Component | Stack |
+|---|---|---|
+| [`apps/dashboard`](apps/dashboard/) | Customer dashboard (Overview, Traffic, Bots, Policies, Install, Alerts, Billing, Settings) | SvelteKit + TypeScript + Tailwind |
+| [`apps/control`](apps/control/) | Control plane: tenants, sites, keys, policies, license tokens, billing, management API | FastAPI + SQLAlchemy 2 + Pydantic v2 + Alembic |
+| [`services/decide`](services/decide/) | Hot-path decision API (`POST /v1/decide`), p99 < 10 ms, regional PoPs | Go 1.23 + chi |
+| [`packages/sdk-node`](packages/sdk-node/) | `@fencepost/node` + `@fencepost/next` middleware SDK | TypeScript |
+| [`packages/sdk-python`](packages/sdk-python/) | `fencepost` ASGI middleware SDK (FastAPI, Starlette, Django ASGI) | Python |
+| [`packages/bots`](packages/bots/) | Versioned AI crawler family list (~40 operators) + daily updater | JSON + Python |
+| [`infra`](infra/) | Local dev stack: Postgres, Redis, ClickHouse, Redpanda | Docker Compose |
+| [`docs`](docs/) | Build plan, architecture decision records | — |
+
+## Architecture (three planes)
+
+```
+Customer app ──SDK middleware──► Decision API (Go, regional PoP)   ← policy sync ─ Control plane (FastAPI)
+      │           fast-path:        rules + score, p99 < 10ms            │          tenants · keys · policies
+      │           cached UA/IP      local caches, Redis counters         │          billing · license tokens
+      ▼           tables                    │ async                      ▼          Postgres + Stripe
+Visitor/crawler                      Event stream (Redpanda)      Dashboard (SvelteKit)
+                                            │                            ▲
+                                     Scorer / reputation ──► ClickHouse ─┘
+```
+
+Only the decision call sits in the customer's request path, and the SDK fast-path skips
+it entirely for ~60–70 % of bot traffic. The SDK **never raises** on the request path:
+on timeout (25 ms) or error it fails open.
+
+## Local development
+
+```sh
+# Infra (Postgres 16, Redis 7, ClickHouse, Redpanda)
+docker compose -f infra/docker-compose.dev.yml up -d
+
+# Control plane
+cd apps/control && uv sync && uv run uvicorn fencepost_control.main:app --reload --port 8000
+
+# Decision API
+cd services/decide && go run ./cmd/decide
+
+# Dashboard
+pnpm install && pnpm --filter dashboard dev
+```
+
+## Principles
+
+- **Fail-open always.** A Fencepost outage can never take a customer's site down.
+- **Paid-only by design.** The SDKs are open shells; tables, weights, reputation and
+  policy are all served server-side against a signed, short-lived license JWT.
+- **EU data handling.** IPs truncated after 7 days, UA stored hashed, 30-day raw retention.
+- **Monitor-first.** Every new site spends its first 7 days in monitor mode.
