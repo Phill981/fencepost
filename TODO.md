@@ -65,7 +65,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] Low-confidence email: when a request scores in the unsure band (20–60) on an enforced route, email the site owner with the signals and one-click block/allow actions
 - [ ] Blocked list view in the dashboard: everything currently blocked (families, IPs, rules that fired, counts), with one-click block/unblock per entry — the customer manages blocks themselves without editing policy JSON
 - [ ] In-depth analytics: drill-down from every chart to the underlying requests, breakdowns by route × family × ASN × country, score distributions, latency percentiles, fast-path ratio, saved filters — the customer must be able to see exactly what is happening and why
-- [ ] Monitor→Enforce wizard with auto-suggested policies from discovered routes (time-to-value < 5 min)
+- [x] Monitor→Enforce wizard with rule-based auto-suggested policies from observed routes (evidence lines, diff preview, keep-monitor default)
 - [ ] Weekly "Your week in bots" digest email (3 numbers, 1 recommendation)
 - [ ] Marketing landing page at `/` (globe hero with caught/passing signals, features, pricing, straight into the tool without login)
 - [x] Analytics overhaul: validated earthy palette, hover tooltips + legends + table views on every chart, period deltas, verified-share and HTTP/status/mode sections, per-route breakdowns, score distribution, SDK health, geo/ASN/JA4 metadata sections, URL-synced Traffic filters
