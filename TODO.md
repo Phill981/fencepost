@@ -64,7 +64,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] Blocked list view in the dashboard: everything currently blocked (families, IPs, rules that fired, counts), with one-click block/unblock per entry — the customer manages blocks themselves without editing policy JSON
 - [ ] In-depth analytics: drill-down from every chart to the underlying requests, breakdowns by route × family × ASN × country, score distributions, latency percentiles, fast-path ratio, saved filters — the customer must be able to see exactly what is happening and why
 - [ ] Marketing landing page at `/` (globe hero with caught/passing signals, features, pricing, straight into the tool without login)
-- [ ] Analytics overhaul: readable multi-hue charts (validated palette), hover tooltips everywhere, would-have-enforced panel, per-route breakdowns, score distribution, SDK health
+- [x] Analytics overhaul: validated earthy palette, hover tooltips + legends + table views on every chart, period deltas, verified-share and HTTP/status/mode sections, per-route breakdowns, score distribution, SDK health, geo/ASN/JA4 metadata sections, URL-synced Traffic filters
 - [ ] Docs site
 - [ ] Status page
 - [ ] 10 design partners installed, 3 paying (exit criterion)
