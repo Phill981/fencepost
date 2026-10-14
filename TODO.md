@@ -62,8 +62,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Alerts screen + Settings screen (members, sites, data region, retention, API tokens)
 - [x] robots.txt generator mirroring active policy
 - [x] Cloudflare Worker template
-- [ ] Low-confidence email: when a request scores in the unsure band (20–60) on an enforced route, email the site owner with the signals and one-click block/allow actions
-- [ ] Blocked list view in the dashboard: everything currently blocked (families, IPs, rules that fired, counts), with one-click block/unblock per entry — the customer manages blocks themselves without editing policy JSON
+- [x] Low-confidence email: hourly scan of the unsure band (20–60) on enforced routes, owner email with signals and signed one-click block/allow links — console-only until FENCEPOST_RESEND_API_KEY + FENCEPOST_ALERT_FROM are set (both empty)
+- [x] Blocked list view in the dashboard (g k): blocked/limited families with counts and source explanation, one-click Allow/Limit/Block/Clear via per-family policy overrides (allowlist > override > route rule > default; spoofed never inherits)
 - [ ] In-depth analytics: drill-down from every chart to the underlying requests, breakdowns by route × family × ASN × country, score distributions, latency percentiles, fast-path ratio, saved filters — the customer must be able to see exactly what is happening and why
 - [x] Monitor→Enforce wizard with rule-based auto-suggested policies from observed routes (evidence lines, diff preview, keep-monitor default)
 - [ ] Weekly "Your week in bots" digest email (3 numbers, 1 recommendation)
