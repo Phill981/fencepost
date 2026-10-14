@@ -14,6 +14,7 @@ from fencepost_control.models import Org, Site
 from fencepost_control.services.alerts import Notifier, evaluate_alerts
 from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
 from fencepost_control.services.clickhouse import ClickHouse
+from fencepost_control.services.digest import send_weekly_digests
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import scan_low_confidence
 from fencepost_control.services.security import audit
@@ -188,6 +189,39 @@ async def run_hourly_tasks(
     return report
 
 
+async def run_weekly_digest(
+    session: AsyncSession,
+    clickhouse: ClickHouse | None,
+    emailer: EmailSender,
+    settings: Settings,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """The weekly job: the "Your week in bots" owner digest.
+
+    Callable directly (tests, one-off CLI) or from the scheduler loop — the
+    loop may invoke it as often as it likes: it only fires when ``now`` falls
+    on ``FENCEPOST_DIGEST_WEEKDAY`` (default "monday"; empty disables it), and
+    :func:`send_weekly_digests` skips every site that already has a
+    ``weekly_digest`` alert_events row for the current ISO calendar week.
+    ``emailer`` should be the alert emailer (console unless both
+    FENCEPOST_RESEND_API_KEY and FENCEPOST_ALERT_FROM are set).
+    """
+    now = now or utcnow()
+    weekday = settings.digest_weekday.strip().lower()
+    if not weekday:
+        return {"weekly_digests": 0, "skipped": "disabled"}
+    if now.strftime("%A").lower() != weekday:
+        return {"weekly_digests": 0, "skipped": f"not {weekday}"}
+    if clickhouse is None:
+        log.info("weekly digest skipped: no ClickHouse configured, nothing to report")
+        return {"weekly_digests": 0, "skipped": "no clickhouse"}
+    fired = await send_weekly_digests(session, clickhouse, emailer, settings, now)
+    await session.commit()
+    report = {"weekly_digests": len(fired)}
+    log.info("weekly digest job: %s", report)
+    return report
+
+
 async def scheduler_loop(
     sessionmaker: async_sessionmaker[AsyncSession],
     stripe: StripeGateway,
@@ -211,12 +245,19 @@ async def hourly_scheduler_loop(
     emailer: EmailSender,
     interval_seconds: int = 3600,
 ) -> None:
-    """Hourly companion to :func:`scheduler_loop` (same FENCEPOST_ENABLE_SCHEDULER flag)."""
+    """Hourly companion to :func:`scheduler_loop` (same FENCEPOST_ENABLE_SCHEDULER flag).
+
+    Also drives the weekly digest: calling :func:`run_weekly_digest` every hour
+    is safe because it gates on the configured weekday and the per-site
+    per-week alert_events marker.
+    """
     while True:
         try:
             ch = ClickHouse(settings.clickhouse_url) if settings.clickhouse_url else None
             async with sessionmaker() as session:
                 await run_hourly_tasks(session, ch, emailer, settings)
+            async with sessionmaker() as session:
+                await run_weekly_digest(session, ch, emailer, settings)
         except Exception:
             log.exception("hourly job failed")
         await asyncio.sleep(interval_seconds)

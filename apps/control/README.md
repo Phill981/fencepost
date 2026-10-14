@@ -57,6 +57,7 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs); set → Resend |
 | `FENCEPOST_ALERT_FROM` | `""` | From address for low-confidence alert emails. Sending stays OFF (console logging) until **both** `FENCEPOST_RESEND_API_KEY` and `FENCEPOST_ALERT_FROM` are set |
 | `FENCEPOST_LOWCONF_MIN` | `50` | unsure-band (score 20–60) events per family×route per hour on enforced traffic before a low-confidence email is composed |
+| `FENCEPOST_DIGEST_WEEKDAY` | `monday` | Weekday the "Your week in bots" digest goes out (English day name, case-insensitive). Empty string disables the digest |
 | `FENCEPOST_GITHUB_CLIENT_ID/SECRET` | unset | unset → `/auth/github` returns 503 |
 | `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests) |
 | `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification |
@@ -155,6 +156,16 @@ block or allow the family through the same `family_actions` mechanism, and
 records an `alert_events` row (kind `low_confidence`). Emails go through the
 Emailer abstraction: with the default empty `FENCEPOST_RESEND_API_KEY` /
 `FENCEPOST_ALERT_FROM` they are only logged to the console.
+
+Weekly digest: `run_weekly_digest` (same scheduler loop) sends each org owner a
+"Your week in bots" summary — the week's requests and automated share with
+deltas, the top families, anything seen for the first time, and exactly one
+recommendation (enforce after enough monitor data → an unsure family → a rising
+unverified share → or "nothing needs your attention"). It fires only on
+`FENCEPOST_DIGEST_WEEKDAY` (default `monday`, empty disables it) and writes a
+`weekly_digest` alert_events row per site and ISO week, so re-runs never
+double-send. Without ClickHouse the digest is skipped rather than guessed, and
+delivery is gated exactly like the low-confidence mail.
 
 Stats are aggregated from the ClickHouse `events` table (see
 `infra/clickhouse/001_events.sql`) with parameterized HTTP queries. When

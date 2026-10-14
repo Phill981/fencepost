@@ -68,6 +68,7 @@ ALERT_LABELS = {
     "spike": "Traffic spike",
     "block_rate": "Block-rate change",
     "low_confidence": "Low-confidence traffic",
+    "weekly_digest": "Weekly digest",
 }
 ALERT_KIND_OUT = {"block_rate": "block_rate_change"}  # dashboard naming
 

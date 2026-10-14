@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # Minimum unsure-band (score 20–60) events per family×route per hour on
     # enforced traffic before a low-confidence email is composed.
     lowconf_min: int = 50
+    # Weekly "Your week in bots" digest: the weekday it goes out, as an English
+    # day name, case-insensitive ("monday"). Empty string disables the digest.
+    # Delivery uses the same gated alert emailer as the low-confidence flow.
+    digest_weekday: str = "monday"
 
     github_client_id: str | None = None
     github_client_secret: str | None = None
