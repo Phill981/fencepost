@@ -4,6 +4,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import type { SdkStatus } from '$lib/types';
 	import { timeAgo } from '$lib/utils/format';
+	import { highlight, type Lang } from '$lib/utils/highlight';
 
 	let status: SdkStatus | null = $state(null);
 	$effect(() => {
@@ -17,9 +18,10 @@
 	type Fw = 'nextjs' | 'fastapi' | 'worker';
 	let fw: Fw = $state('nextjs');
 
-	const SNIPPETS: Record<Fw, { label: string; code: string }> = {
+	const SNIPPETS: Record<Fw, { label: string; code: string; lang: Lang }> = {
 		nextjs: {
 			label: 'Next.js',
+			lang: 'ts',
 			code: `// middleware.ts
 import { fencepost } from '@fencepost/next';
 
@@ -33,6 +35,7 @@ export const config = { matcher: '/((?!_next/static).*)' };`
 		},
 		fastapi: {
 			label: 'FastAPI / ASGI',
+			lang: 'python',
 			code: `# main.py
 from fastapi import FastAPI
 from fencepost.asgi import FencepostMiddleware
@@ -45,6 +48,7 @@ app.add_middleware(
 		},
 		worker: {
 			label: 'Cloudflare Worker',
+			lang: 'ts',
 			code: `// worker.ts
 import { withFencepost } from '@fencepost/worker';
 
@@ -102,7 +106,8 @@ export default withFencepost(
 			{/each}
 		</div>
 		<div class="code panel">
-			<pre>{SNIPPETS[fw].code}</pre>
+			<!-- eslint-disable-next-line svelte/no-at-html-tags -- static snippets, highlighter escapes all input -->
+			<pre>{@html highlight(SNIPPETS[fw].code, SNIPPETS[fw].lang)}</pre>
 			<button class="btn copy" onclick={() => copy(SNIPPETS[fw].code, fw)}>
 				{copied === fw ? 'Copied' : 'Copy'}
 			</button>
@@ -194,6 +199,17 @@ export default withFencepost(
 	.code pre {
 		font-size: var(--text-sm);
 		line-height: 1.5;
+	}
+	/* Highlighter tokens come in via {@html}, so they need :global. */
+	.code pre :global(.tok-comment) {
+		color: var(--ink-2);
+		font-style: italic;
+	}
+	.code pre :global(.tok-string) {
+		color: var(--accent);
+	}
+	.code pre :global(.tok-keyword) {
+		font-weight: 600;
 	}
 	.copy {
 		position: absolute;

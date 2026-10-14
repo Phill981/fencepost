@@ -15,6 +15,7 @@ import type {
 	Family,
 	FamilyGroup,
 	Member,
+	ObservedRoute,
 	OrgSettings,
 	OverviewStats,
 	PolicyDoc,
@@ -81,6 +82,8 @@ export const api = {
 		get(`/traffic?range=${range}`, () => mock.getTraffic(range)),
 
 	policy: (): Promise<PolicyDoc> => get('/policy', mock.getPolicy),
+
+	observedRoutes: (): Promise<ObservedRoute[]> => get('/routes/observed', mock.getObservedRoutes),
 
 	savePolicy: (next: PolicyDoc): Promise<PolicyDoc> =>
 		send('PUT', '/policy', next, () => ({ ...next, version: next.version + 1 })),

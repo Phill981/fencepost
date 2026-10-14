@@ -103,6 +103,13 @@ export interface TrafficEntry {
 	policyFired: string; // human-readable description of the rule that matched
 }
 
+/** A route pattern discovered from observed traffic, offered when adding rules. */
+export interface ObservedRoute {
+	pattern: string;
+	requestsPerDay: number;
+	lastSeen: string;
+}
+
 /** A route rule inside the compiled policy. */
 export interface RouteRule {
 	pattern: string;

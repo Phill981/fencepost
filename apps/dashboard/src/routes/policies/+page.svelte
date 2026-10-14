@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { api } from '$lib/api';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import type { Action, AllowlistEntry, FamilyGroup, PolicyDoc } from '$lib/types';
+	import type { Action, AllowlistEntry, FamilyGroup, ObservedRoute, PolicyDoc } from '$lib/types';
 	import { ACTIONS, FAMILY_GROUPS, GROUP_LABELS } from '$lib/types';
+	import { fmtNum } from '$lib/utils/format';
 	import { diffPolicy } from '$lib/utils/diff';
 
 	let saved: PolicyDoc | null = $state(null);
 	let draft: PolicyDoc | null = $state(null);
 	let volumes: Partial<Record<FamilyGroup, number>> = $state({});
+	let observed: ObservedRoute[] = $state([]);
 	let tab: 'defaults' | 'routes' | 'allowlist' = $state('defaults');
 	let savedNotice = $state('');
 
@@ -17,6 +19,7 @@
 			draft = structuredClone(p);
 		});
 		api.groupVolumes().then((v) => (volumes = v));
+		api.observedRoutes().then((r) => (observed = r));
 	});
 
 	const changes = $derived(saved && draft ? diffPolicy(saved, draft, volumes) : []);
@@ -34,6 +37,22 @@
 
 	function removeRoute(i: number) {
 		draft?.routes.splice(i, 1);
+	}
+
+	// Routes seen in traffic that no rule covers yet — the add-rule picker.
+	let adding = $state(false);
+	let addPattern = $state('');
+	const uncoveredRoutes = $derived(
+		observed.filter((r) => !draft?.routes.some((rule) => rule.pattern === r.pattern))
+	);
+
+	function addRoute() {
+		const pattern = addPattern.trim();
+		if (!draft || !pattern) return;
+		if (draft.routes.some((r) => r.pattern === pattern)) return; // one rule per pattern
+		draft.routes.push({ pattern, mode: 'monitor', actions: {} });
+		adding = false;
+		addPattern = '';
 	}
 
 	let newAllowKind: AllowlistEntry['kind'] = $state('ua');
@@ -137,10 +156,18 @@
 			</div>
 		{:else if tab === 'routes'}
 			<div class="rules">
-				{#each draft.routes as rule, i (rule.pattern)}
+				{#each draft.routes as rule, i (i)}
 					<div class="rule panel" class:monitor={rule.mode === 'monitor'}>
 						<div class="rule-head">
-							<span class="mono pattern">{i + 1}. {rule.pattern}</span>
+							<span class="pattern-edit">
+								<span class="mono pattern">{i + 1}.</span>
+								<input
+									class="input mono pattern"
+									bind:value={rule.pattern}
+									aria-label={`Route pattern for rule ${i + 1}`}
+									placeholder="/blog/*"
+								/>
+							</span>
 							<div class="rule-actions">
 								<label class="mono mode-label">
 									{rule.mode}
@@ -188,12 +215,55 @@
 						</div>
 					</div>
 				{/each}
-				<button
-					class="btn"
-					onclick={() =>
-						draft && draft.routes.push({ pattern: '/new-route/*', mode: 'monitor', actions: {} })}
-					>Add route rule</button
-				>
+				{#if adding}
+					<div class="panel add-rule">
+						<p class="muted" style="margin-bottom: 8px;">
+							Routes seen in your traffic without a rule yet — pick one, or type a pattern.
+						</p>
+						{#if uncoveredRoutes.length > 0}
+							<table class="data" style="background: var(--bg-inset); margin-bottom: 12px;">
+								<thead><tr><th>Route</th><th>Requests/day</th><th></th></tr></thead>
+								<tbody>
+									{#each uncoveredRoutes as r (r.pattern)}
+										<tr>
+											<td class="mono">{r.pattern}</td>
+											<td class="mono">{fmtNum(r.requestsPerDay)}</td>
+											<td style="text-align: right;">
+												<button
+													class="btn"
+													onclick={() => {
+														addPattern = r.pattern;
+														addRoute();
+													}}>Add rule</button
+												>
+											</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						{/if}
+						<div style="display: flex; gap: 8px;">
+							<input
+								class="input mono"
+								style="flex: 1;"
+								placeholder="/custom/path/*"
+								bind:value={addPattern}
+								onkeydown={(e) => e.key === 'Enter' && addRoute()}
+								aria-label="Custom route pattern"
+							/>
+							<button class="btn" onclick={addRoute} disabled={!addPattern.trim()}>Add</button>
+							<button
+								class="btn"
+								onclick={() => {
+									adding = false;
+									addPattern = '';
+								}}>Cancel</button
+							>
+						</div>
+					</div>
+				{:else}
+					<button class="btn" onclick={() => (adding = true)}>Add route rule</button>
+				{/if}
 			</div>
 		{:else}
 			<div class="panel" style="padding: var(--gutter); max-width: 560px;">
@@ -306,6 +376,20 @@
 	}
 	.pattern {
 		font-size: var(--text-md);
+	}
+	.pattern-edit {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		flex: 1;
+	}
+	.pattern-edit input {
+		max-width: 320px;
+	}
+	.add-rule {
+		padding: var(--gutter);
+		width: 100%;
+		max-width: 560px;
 	}
 	.rule-actions {
 		display: flex;

@@ -14,6 +14,7 @@ import type {
 	Family,
 	FamilyGroup,
 	Member,
+	ObservedRoute,
 	OrgSettings,
 	OverviewStats,
 	PolicyDoc,
@@ -394,6 +395,31 @@ export function getPolicy(): PolicyDoc {
 			{ kind: 'asn', value: 'AS13335' }
 		]
 	};
+}
+
+/**
+ * Route patterns inferred from observed traffic (variable segments collapsed),
+ * ranked by volume. In production the control plane derives these from
+ * ClickHouse events; new patterns appear here as soon as they are seen.
+ */
+export function getObservedRoutes(): ObservedRoute[] {
+	const rand = rng(77);
+	const patterns = [
+		'/blog/*',
+		'/docs/*',
+		'/api/public/*',
+		'/pricing',
+		'/',
+		'/changelog/*',
+		'/customers/*',
+		'/api/v2/search',
+		'/sitemap.xml'
+	];
+	return patterns.map((pattern, i) => ({
+		pattern,
+		requestsPerDay: Math.round(42000 / (i + 1) + rand() * 900),
+		lastSeen: new Date(ANCHOR - Math.floor(rand() * 3_600_000)).toISOString()
+	}));
 }
 
 /** Approximate requests/day per family group — used for diff previews. */
