@@ -28,8 +28,12 @@ type Policy struct {
 	// (e.g. "openai:gptbot"). They beat route rules and defaults; only the
 	// allowlist ranks higher. "spoofed:*" families never match an override.
 	FamilyActions map[string]string `json:"family_actions,omitempty"`
-	Routes        []Route           `json:"routes"`
-	Allowlist     []AllowEntry      `json:"allowlist"`
+	// Honeypots are paths no legitimate visitor requests; hitting one is
+	// strong automation evidence. Optional — the control plane does not send
+	// the key yet, and nil means the embedded default list.
+	Honeypots []string     `json:"honeypots,omitempty"`
+	Routes    []Route      `json:"routes"`
+	Allowlist []AllowEntry `json:"allowlist"`
 }
 
 // Route is a per-route override. Pattern supports a trailing /* wildcard.

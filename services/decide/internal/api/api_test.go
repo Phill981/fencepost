@@ -3,16 +3,22 @@ package api
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
 )
 
@@ -258,5 +264,95 @@ func TestEventsAccepted(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusAccepted {
 		t.Errorf("code = %d, want 202", resp.StatusCode)
+	}
+}
+
+// ---- layer 4-5 wiring -------------------------------------------------
+
+// fakeRepKV serves a fixed reputation for every key.
+type fakeRepKV struct{ value string }
+
+func (f fakeRepKV) Get(context.Context, string) (string, bool, error) {
+	return f.value, f.value != "", nil
+}
+
+func TestDecideHoneypotHitRaisesScore(t *testing.T) {
+	ts, s := testServer(t)
+	s.Behaviour = behaviour.NewMemory()
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+
+	body := map[string]any{
+		"site": "site_dev", "ip": "84.112.33.9", "method": "GET", "path": "/.env",
+		"ua":  "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/128.0 Safari/537.36",
+		"hdr": [][]string{{"accept", "text/html"}, {"accept-language", "de-AT"}},
+	}
+	out, code := postDecide(t, ts, jwt, body)
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if out.Score < score.WHoneypot {
+		t.Errorf("honeypot hit scored %d, want >= %d", out.Score, score.WHoneypot)
+	}
+}
+
+func TestDecideJA4RotationRaisesScore(t *testing.T) {
+	ts, s := testServer(t)
+	s.JA4 = ja4.NewMemory()
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+
+	fp := "t13d1516h2_rotating_aaaaaaaaaaaa"
+	newBody := func(ua string) map[string]any {
+		return map[string]any{
+			"site": "site_dev", "ip": "84.112.33.10", "method": "GET", "path": "/blog/x",
+			"ua": ua, "ja4": fp,
+			"hdr": [][]string{{"accept", "text/html"}, {"accept-language", "de-AT"}},
+		}
+	}
+	var out DecideResponse
+	for i := range ja4.RotationThreshold + 2 {
+		out, _ = postDecide(t, ts, jwt, newBody(fmt.Sprintf("Mozilla/5.0 Chrome/%d.0 Safari/537.36", 120+i)))
+	}
+	if out.Score < score.WJA4Rotation {
+		t.Errorf("rotating UAs on one ja4 scored %d, want >= %d", out.Score, score.WJA4Rotation)
+	}
+}
+
+func TestDecideReputationRaisesScoreAndStaysOptional(t *testing.T) {
+	jwt := ""
+	body := map[string]any{
+		"site": "site_dev", "ip": "84.112.33.11", "method": "GET", "path": "/blog/x",
+		"ua":  "Mozilla/5.0 (Macintosh) AppleWebKit/537.36 Chrome/128.0 Safari/537.36",
+		"hdr": [][]string{{"accept", "text/html"}, {"accept-language", "de-AT"}},
+	}
+
+	// Baseline: no reputation client at all.
+	tsPlain, _ := testServer(t)
+	jwt, _ = getLicense(t, tsPlain, "fp_test_dev")
+	plain, _ := postDecide(t, tsPlain, jwt, body)
+
+	// Same request with a bad-reputation prefix scores higher.
+	tsRep, sRep := testServer(t)
+	sRep.Reputation = reputation.New(fakeRepKV{value: "90"})
+	jwt, _ = getLicense(t, tsRep, "fp_test_dev")
+	bad, _ := postDecide(t, tsRep, jwt, body)
+
+	if bad.Score <= plain.Score {
+		t.Errorf("bad reputation scored %d, want more than the %d baseline", bad.Score, plain.Score)
+	}
+}
+
+func TestDecideLateLayersSkippedForIdentifiedBots(t *testing.T) {
+	ts, s := testServer(t)
+	s.Behaviour = behaviour.NewMemory()
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+
+	// A verified Googlebot resolves at layer 1, so the honeypot path must not
+	// change its identity or verdict: cost ordering means later layers never run.
+	out, _ := postDecide(t, ts, jwt, map[string]any{
+		"site": "site_dev", "ip": "66.249.66.1", "method": "GET", "path": "/.env",
+		"ua": "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+	})
+	if out.Family != "google:googlebot" || !out.Verified {
+		t.Errorf("identified bot changed identity: %+v", out)
 	}
 }

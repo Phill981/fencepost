@@ -15,10 +15,13 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/api"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
 )
 
@@ -83,14 +86,32 @@ func main() {
 	meter := events.NewMeter(rdb)
 	go meter.Run(ctx, time.Minute)
 
+	// Layer 4-5 detectors. Behaviour and JA4 state lives in Redis when it is
+	// available so every PoP node shares it, and in process memory otherwise.
+	// Shared reputation needs Redis (the scorer writes the keys); without it
+	// the layer stays nil and simply contributes nothing.
+	var (
+		behaviourTracker behaviour.Tracker = behaviour.NewMemory()
+		ja4Tracker       ja4.Tracker       = ja4.NewMemory()
+		repClient        *reputation.Client
+	)
+	if rdb != nil {
+		behaviourTracker = behaviour.NewRedis(rdb)
+		ja4Tracker = ja4.NewRedis(rdb)
+		repClient = reputation.New(reputation.NewRedisKV(rdb))
+	}
+
 	srv := &api.Server{
-		JWTSecret: []byte(jwtSecret),
-		Tables:    store,
-		Policies:  policy.NewProvider(controlURL, internalToken),
-		Keys:      license.NewKeyValidator(controlURL, internalToken),
-		Limiter:   limiter,
-		Sink:      sink,
-		Meter:     meter,
+		JWTSecret:  []byte(jwtSecret),
+		Tables:     store,
+		Policies:   policy.NewProvider(controlURL, internalToken),
+		Keys:       license.NewKeyValidator(controlURL, internalToken),
+		Limiter:    limiter,
+		Sink:       sink,
+		Meter:      meter,
+		Behaviour:  behaviourTracker,
+		JA4:        ja4Tracker,
+		Reputation: repClient,
 	}
 
 	httpSrv := &http.Server{

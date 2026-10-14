@@ -18,10 +18,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
 )
@@ -35,6 +38,13 @@ type Server struct {
 	Limiter   ratelimit.Counter
 	Sink      *events.Sink
 	Meter     *events.Meter
+
+	// Later-layer detectors. All optional: a nil detector contributes no
+	// signals, which keeps the hot path working when Redis is absent or a
+	// layer is switched off.
+	Behaviour  behaviour.Tracker
+	JA4        ja4.Tracker
+	Reputation *reputation.Client
 }
 
 // Router builds the chi router.
@@ -243,6 +253,12 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		Headers: headerMap(req.Hdr), RatePM: ratePM, Match: match,
 	})
 
+	// Layers 4-5 cost more than the table lookups above, so they only run
+	// when the cheap layers left the request unresolved.
+	if res.Inconclusive() {
+		res = score.Apply(res, s.lateSignals(ctx, site, ip, req, pol))
+	}
+
 	dec := pol.Decide(req.Path, res.Group, res.Family)
 
 	resp := DecideResponse{
@@ -260,6 +276,25 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		resp.Status = http.StatusOK
 	}
 	return resp
+}
+
+// lateSignals gathers the layer 4-5 evidence: behavioural heuristics, JA4
+// fingerprint patterns and shared reputation. Each detector is optional and
+// each returns nil rather than an error, so this never fails the request.
+func (s *Server) lateSignals(
+	ctx context.Context, site string, ip netip.Addr, req *DecideRequest, pol *policy.Policy,
+) []score.Signal {
+	var sigs []score.Signal
+	if s.Behaviour != nil && ip.IsValid() {
+		sigs = append(sigs, s.Behaviour.Observe(ctx, site+":"+ip.String(), req.Path, pol.Honeypots)...)
+	}
+	if s.JA4 != nil && req.JA4 != "" {
+		sigs = append(sigs, ja4.Signals(req.JA4, s.JA4.Observe(ctx, req.JA4, req.UA))...)
+	}
+	if s.Reputation != nil {
+		sigs = append(sigs, s.Reputation.Signals(ctx, ip, req.JA4)...)
+	}
+	return sigs
 }
 
 func headerMap(hdr [][2]string) map[string]string {

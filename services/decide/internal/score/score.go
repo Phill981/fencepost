@@ -25,6 +25,23 @@ const (
 	WNoReferer     = 5  // no Referer header
 	WRateHigh      = 20 // >= RateHighPerMin requests/min from one IP
 	WRateMedium    = 10 // >= RateMediumPerMin requests/min from one IP
+
+	// Layer 4a: behavioural heuristics (internal/behaviour). Engaged only
+	// when the cheaper layers were inconclusive (see Result.Inconclusive).
+	WHoneypot        = 40 // request path matched a honeypot pattern
+	WHoneypotRepeat  = 20 // source IP hit a honeypot within the last hour
+	WAssetStarvation = 15 // >= 10 requests, near-zero asset fetches (scrapers skip js/css/img)
+	WMetronomic      = 15 // inter-request gaps too regular (CV < 0.15, mean < 10s, >= 8 gaps)
+
+	// Layer 4b: JA4 TLS-fingerprint heuristics (internal/ja4).
+	WJA4Rotation = 25 // one ja4 seen with > 5 distinct UA strings in 10 min
+	WJA4RawTool  = 20 // ja4 matches a known raw-tool TLS shape (seed list)
+
+	// Layer 5: shared reputation (internal/reputation, read-only Redis keys
+	// written by the scorer service). Engaged only while still in the unsure
+	// band after layers 1-4.
+	WRepHigh   = 20 // reputation >= 70
+	WRepMedium = 10 // reputation 40-69
 )
 
 const (
@@ -83,6 +100,51 @@ type Result struct {
 	Group    string // policy group: search_engine | ai_training | ai_search | ai_agent | unverified_automation | unknown
 	Band     string // human | unsure | likely_automation | confirmed
 	Evidence []string
+}
+
+// Signal is one extra evidence contribution from a later layer (behaviour,
+// JA4, reputation). Weight adds to the score; Evidence lands in the signal
+// trail exactly like the layer 1-3 evidence strings.
+type Signal struct {
+	Weight   int
+	Evidence string
+}
+
+// Inconclusive reports whether the cheaper layers (1-3) failed to reach a
+// conclusion: no declared identity and a score still below the
+// likely_automation band. Only then do the costlier layers (behaviour, JA4,
+// reputation) engage — this keeps the cost ordering of the pipeline.
+func (r Result) Inconclusive() bool {
+	return r.Family == "unknown" && r.Score < 60
+}
+
+// Apply folds later-layer signals into a result: weights are summed and
+// re-clamped, evidence is appended and the band recomputed. Identity never
+// changes — the extra layers carry no declared identity — but an unknown
+// family's group is promoted to unverified_automation when the total crosses
+// the 60 band edge (mirroring Evaluate).
+func Apply(r Result, signals []Signal) Result {
+	if len(signals) == 0 {
+		return r
+	}
+	sum := r.Score
+	for _, sig := range signals {
+		if sig.Weight == 0 {
+			continue
+		}
+		sum += sig.Weight
+		r.Evidence = append(r.Evidence, sig.Evidence)
+	}
+	r.Score = clamp(sum)
+	r.Band = band(r.Score)
+	if r.Family == "unknown" {
+		if r.Score > 60 {
+			r.Group = "unverified_automation"
+		} else {
+			r.Group = "unknown"
+		}
+	}
+	return r
 }
 
 // GroupForPurpose maps a bot-family purpose to a policy family group.
