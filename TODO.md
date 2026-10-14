@@ -25,6 +25,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] `packages/sdk-node`: `@fencepost/next` middleware wrapper (5-line install)
 - [x] ClickHouse events schema (`infra/clickhouse/001_events.sql`) + direct ingest from the decision API (`CLICKHOUSE_URL`); Redpanda consumer path still open
 - [ ] packages/bots: hydrate `ip_ranges` by running the updater before enforcement relies on IP verification (table ships with range URLs, empty ranges)
+- [ ] `sim/`: Docker simulation lab — full stack (Postgres, Redis, ClickHouse, control, decide, dashboard) plus a traffic simulator with crawler/human/impersonator/attack profiles; real traffic in the dashboard, live policy changes
+- [ ] `apps/control`: dashboard-compat API — serve the dashboard's exact endpoints from ClickHouse/Postgres (stats, traffic, families, policy GET/PUT, geo/ASN/JA4), CORS, open-dashboard lab mode
 - [ ] Run our own site in monitor mode; Overview shows real families (exit criterion)
 
 ## Phase 2 · Control
