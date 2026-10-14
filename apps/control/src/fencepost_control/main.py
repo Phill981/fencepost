@@ -5,6 +5,7 @@ import logging
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -14,6 +15,7 @@ from fencepost_control.api import (
     auth,
     billing,
     bots,
+    dashboard,
     events,
     internal,
     keys,
@@ -68,8 +70,18 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.state.emailer = make_emailer(settings)
     app.state.stripe = make_stripe(settings)
     app.state.notifier = HttpxNotifier()
+    # Tests may inject an httpx.AsyncClient (MockTransport) for ClickHouse here.
+    app.state.clickhouse_client = None
 
     app.add_middleware(SessionMiddleware)
+    # Added last → runs first, so CORS headers are set even on auth failures.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origin_list,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
 
     @app.get("/healthz")
     async def healthz():
@@ -90,6 +102,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         events.router,
         alerts.router,
         billing.router,
+        dashboard.router,
     )
     for router in api_v1_routers:
         app.include_router(router, prefix="/api/v1")

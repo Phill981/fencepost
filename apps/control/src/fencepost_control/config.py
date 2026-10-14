@@ -33,6 +33,14 @@ class Settings(BaseSettings):
 
     clickhouse_url: str | None = None
 
+    # Dashboard-compat API (/api/v1 as the SvelteKit dashboard calls it)
+    open_dashboard: bool = False  # 1 → no auth; resolve to the first active site (lab mode)
+    cors_origins: str = "http://localhost:5173,http://localhost:8080"
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
     enable_scheduler: bool = False
     trial_days: int = 14
     grace_days: int = 7

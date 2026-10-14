@@ -58,7 +58,9 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_GITHUB_CLIENT_ID/SECRET` | unset | unset → `/auth/github` returns 503 |
 | `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests) |
 | `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification |
-| `FENCEPOST_CLICKHOUSE_URL` | unset | unset → events endpoint returns demo data |
+| `FENCEPOST_CLICKHOUSE_URL` | unset | ClickHouse HTTP URL (e.g. `http://fencepost:fencepost@clickhouse:8123/?database=fencepost`); unset → events + dashboard stats return demo data |
+| `FENCEPOST_OPEN_DASHBOARD` | `false` | `1` → the dashboard-compat API needs no session and resolves to the first active site (lab mode) |
+| `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed) |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
 | `FENCEPOST_AUTO_CREATE_DB` | `true` | create tables at startup (use alembic in prod) |
 
@@ -85,6 +87,60 @@ Bearer <mgmt token>`, org-scoped):
   or deterministic demo data (`"demo": true`) when `CLICKHOUSE_URL` is unset
 - `sites/{id}/alert-rules` + `alert-events` — alert rules CRUD and fired events
 - `orgs/{id}/billing` — summary, `…/checkout`, `…/spend-cap`; `GET /api/v1/billing/plans`
+
+## Serving the dashboard
+
+The SvelteKit dashboard (apps/dashboard) talks to a flat **dashboard-compat
+API** under `/api/v1` whose paths, query params and response shapes mirror its
+client (`src/lib/api/index.ts` + `metadata.ts`) exactly — a wrong shape makes
+the dashboard silently fall back to its built-in mock. To run it against real
+data:
+
+```bash
+export FENCEPOST_OPEN_DASHBOARD=1                     # lab mode: no session needed
+export FENCEPOST_CLICKHOUSE_URL='http://fencepost:fencepost@localhost:8123/?database=fencepost'
+uv run python -m fencepost_control.seed               # demo org/site/key/policy
+uv run uvicorn fencepost_control.main:app --port 8000
+# dashboard: PUBLIC_CONTROL_URL=http://localhost:8000 pnpm dev
+```
+
+With `FENCEPOST_OPEN_DASHBOARD=1` the compat API requires no auth and resolves
+every call to the first active site (the seeded demo site); without it the
+regular session/mgmt-token auth applies and the site comes from the caller's
+orgs (optional `?site=<id>` to pick one). CORS is enabled for
+`FENCEPOST_CORS_ORIGINS` with credentials.
+
+Endpoints (all `GET` unless noted; `range` ∈ `1h|24h|7d|30d`):
+
+- `/sites` — visible sites (`{id, name, domain}`)
+- `/stats/overview?range=` — headline numbers + previous period + % deltas
+- `/stats/verdicts?range=`, `/stats/classification?range=` — bucketed
+  per-class series (current, and current+previous); classes are
+  `human | verified_search | verified_ai_crawler | unverified_automation | unknown`,
+  derived from family+verified+score in one documented function
+  (`services/classification.py::classify_event`)
+- `/stats/http?range=`, `/stats/routes?range=`, `/stats/scores?range=` —
+  method/status/mode mix, per-route class mix, 20-bin score distribution
+- `/stats/group-volumes` — requests/day per policy family group
+- `/stats/geo?range=`, `/stats/asns?range=`, `/stats/ja4?range=` — metadata
+  breakdowns (country, origin network with 16-point trend, TLS fingerprint)
+- `/families`, `/families/recent` — per-family aggregates joined with the bot
+  catalog and the current policy's action
+- `/traffic?range=` — latest 60 sampled requests with sparkline + signals
+- `/routes/observed` — observed route patterns by volume
+- `/policy` (GET) / `/policy` (PUT) — the compiled PolicyDoc; PUT validates,
+  compiles (same compiler as `POST /sites/{id}/policy/compile`), bumps the
+  version and writes the audit log, so dashboard edits reach
+  `GET /internal/v1/policies/{site}` for the decision API
+- `/sdk/health`, `/sdk/status`, `POST /sdk/rotate-key`
+- `/alerts/rules`, `/alerts/destinations`, `/alerts/events`
+- `/billing`, `/org/members`, `/org/tokens`, `/org/settings`
+
+Stats are aggregated from the ClickHouse `events` table (see
+`infra/clickhouse/001_events.sql`) with parameterized HTTP queries. When
+`FENCEPOST_CLICKHOUSE_URL` is unset or ClickHouse errors, every stats endpoint
+serves deterministic demo payloads (`"demo": true` where the shape allows an
+extra field) and never 500s.
 
 Internal API (`/internal/v1/*`, header `X-Internal-Token`):
 
