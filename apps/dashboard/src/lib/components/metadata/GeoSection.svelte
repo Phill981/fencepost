@@ -1,0 +1,99 @@
+<script lang="ts">
+	import { metadataApi } from '$lib/api/metadata';
+	import type { TimeRange } from '$lib/types';
+	import { fmtNum } from '$lib/utils/format';
+
+	let { range }: { range: TimeRange } = $props();
+
+	const rowsP = $derived(metadataApi.geo(range));
+</script>
+
+<section class="panel section">
+	<h2>Where it comes from</h2>
+	{#await rowsP}
+		<p class="muted">Loading…</p>
+	{:then rows}
+		{@const maxShare = Math.max(...rows.map((r) => r.sharePct), 1)}
+		<div class="table-wrap panel-inset">
+			<table class="data">
+				<thead>
+					<tr>
+						<th>Country</th>
+						<th class="num">Requests</th>
+						<th>Share</th>
+						<th class="num">Automated</th>
+						<th>Top family</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each rows as r (r.code)}
+						<tr>
+							<td><span class="mono code">{r.code}</span> <span class="name">{r.name}</span></td>
+							<td class="num">{fmtNum(r.requests)}</td>
+							<td>
+								<span class="share">
+									<span class="bar-track" aria-hidden="true">
+										<span class="bar-fill" style:width="{(r.sharePct / maxShare) * 100}%"></span>
+									</span>
+									<span class="mono share-num">{r.sharePct}%</span>
+								</span>
+							</td>
+							<td class="num">{r.automatedPct}%</td>
+							<td class="mono">{r.topFamily}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+		<p class="muted footnote">
+			IPs are truncated to /24 before storage; country and ASN come from the prefix.
+		</p>
+	{/await}
+</section>
+
+<style>
+	.section {
+		padding: var(--gutter);
+	}
+	.section h2 {
+		margin-bottom: 12px;
+	}
+	.table-wrap {
+		overflow-x: auto;
+	}
+	.code {
+		color: var(--ink);
+	}
+	.name {
+		color: var(--ink-2);
+		font-size: var(--text-sm);
+	}
+	.share {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.bar-track {
+		display: inline-block;
+		width: 96px;
+		height: 4px;
+		background: var(--bg-panel);
+		border-radius: 1px;
+	}
+	.bar-fill {
+		display: block;
+		height: 4px;
+		background: var(--cat-1);
+		border-radius: 1px;
+	}
+	.share-num {
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+		font-variant-numeric: tabular-nums;
+		min-width: 44px;
+		text-align: right;
+	}
+	.footnote {
+		margin-top: 8px;
+	}
+</style>
