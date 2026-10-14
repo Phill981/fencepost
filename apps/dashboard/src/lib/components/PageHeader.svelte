@@ -68,4 +68,18 @@
 		background: var(--accent);
 		color: #fff;
 	}
+	/* Phone width: let the header wrap instead of forcing horizontal scroll. */
+	@media (max-width: 760px) {
+		.page-header {
+			height: auto;
+			min-height: var(--header-h);
+			flex-wrap: wrap;
+			gap: 8px;
+			padding: 10px var(--gutter);
+		}
+		.right {
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+	}
 </style>

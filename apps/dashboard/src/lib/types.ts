@@ -43,6 +43,38 @@ export const GROUP_LABELS: Record<FamilyGroup, string> = {
 	unknown: 'Unknown'
 };
 
+/** Human-readable labels for verdicts (chart legends, tooltips, tables). */
+export const VERDICT_LABELS: Record<Verdict, string> = {
+	human: 'human',
+	verified_search: 'verified search',
+	verified_ai_crawler: 'verified AI crawler',
+	unverified_automation: 'unverified automation',
+	unknown: 'unknown'
+};
+
+/**
+ * Fixed verdict → chart color mapping. Color follows the entity, never the
+ * rank; the palette is validated for CVD-safe adjacency in VERDICTS order on
+ * --bg-panel (see tokens.css).
+ */
+export const VERDICT_COLORS: Record<Verdict, string> = {
+	human: 'var(--cat-1)',
+	verified_search: 'var(--cat-2)',
+	verified_ai_crawler: 'var(--cat-3)',
+	unverified_automation: 'var(--cat-4)',
+	unknown: 'var(--cat-5)'
+};
+
+/** The verdict a family group's traffic classifies as. */
+export const GROUP_VERDICT: Record<FamilyGroup, Verdict> = {
+	search_engine: 'verified_search',
+	ai_training: 'verified_ai_crawler',
+	ai_search: 'verified_ai_crawler',
+	ai_agent: 'verified_ai_crawler',
+	unverified_automation: 'unverified_automation',
+	unknown: 'unknown'
+};
+
 export type Purpose = 'training' | 'search' | 'agent';
 
 export interface Site {
@@ -59,6 +91,8 @@ export interface Family {
 	purpose: Purpose;
 	group: FamilyGroup;
 	verified: boolean;
+	/** share of this family's requests that passed rdns/ip verification, 0..100 */
+	verifiedPct: number;
 	docsUrl: string;
 	requests: number;
 	trend: number[];
@@ -72,12 +106,56 @@ export interface UsagePoint {
 	counts: Record<Verdict, number>;
 }
 
-export interface OverviewStats {
+/** The headline numbers for one period. */
+export interface StatSnapshot {
 	requests: number;
 	automatedPct: number;
 	blocked: number;
-	costSavedUsd: number;
-	deltas: { requests: number; automatedPct: number; blocked: number; costSavedUsd: number };
+	/** share of automated traffic that passed operator verification, 0..100 */
+	verifiedPct: number;
+}
+
+export interface OverviewStats extends StatSnapshot {
+	/** The same numbers for the immediately preceding period of equal length. */
+	previous: StatSnapshot;
+	/** % change vs `previous`, one decimal. */
+	deltas: { requests: number; automatedPct: number; blocked: number; verifiedPct: number };
+}
+
+/** Current + previous period of the per-verdict bucketed series. */
+export interface ClassificationSeries {
+	current: UsagePoint[];
+	previous: UsagePoint[];
+}
+
+/** Method / status-class / decision-mode mix of the sampled events. */
+export interface HttpMix {
+	methods: Array<{ method: string; requests: number }>;
+	statuses: Array<{ klass: '2xx' | '3xx' | '4xx' | '5xx'; requests: number }>;
+	/** policy decisions by mode */
+	modes: { monitor: number; enforce: number };
+}
+
+/** Per-route traffic with its classification mix. */
+export interface RouteBreakdown {
+	pattern: string;
+	requests: number;
+	counts: Record<Verdict, number>;
+}
+
+/** One bin of the automation-score distribution (score is 0..100 here). */
+export interface ScoreBucket {
+	from: number;
+	to: number;
+	count: number;
+}
+
+export interface SdkHealth {
+	decisionP50Ms: number;
+	decisionP99Ms: number;
+	fastPathRatio: number; // 0..1 share of decisions answered from the fast path
+	eventsSampled: number;
+	latency: Array<{ ts: string; p50: number; p99: number }>;
 }
 
 export interface Signal {

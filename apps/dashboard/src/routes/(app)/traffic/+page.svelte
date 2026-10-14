@@ -1,37 +1,58 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 	import { api } from '$lib/api';
 	import Badge from '$lib/components/Badge.svelte';
 	import Drawer from '$lib/components/Drawer.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
-	import type { TrafficEntry, Verdict } from '$lib/types';
-	import { VERDICTS } from '$lib/types';
+	import type { TrafficEntry } from '$lib/types';
+	import { VERDICTS, VERDICT_LABELS } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
 	import { downloadCsv, toCsv } from '$lib/utils/csv';
 	import { timeAgo } from '$lib/utils/format';
+	import {
+		applyFilters,
+		buildQuery,
+		parseFilters,
+		sortRows,
+		type SortKey,
+		type TrafficFilters
+	} from '$lib/utils/trafficFilters';
 
 	let rows: TrafficEntry[] = $state([]);
-	let query = $state('');
-	let verdictFilter: Verdict | 'all' = $state('all');
 
 	$effect(() => {
 		api.traffic(ui.range).then((r) => (rows = r));
 	});
 
-	const filtered = $derived(
-		rows.filter((r) => {
-			if (verdictFilter !== 'all' && r.verdict !== verdictFilter) return false;
-			if (!query) return true;
-			const q = query.toLowerCase();
-			return (
-				r.family.toLowerCase().includes(q) ||
-				r.route.toLowerCase().includes(q) ||
-				r.asn.toLowerCase().includes(q) ||
-				r.country.toLowerCase().includes(q)
-			);
-		})
-	);
+	/* The URL is the single source of truth, so overview deep-links work and
+	   filter state survives reload/share. */
+	const filters = $derived(parseFilters(page.url.searchParams));
+
+	function update(patch: Partial<TrafficFilters>) {
+		const qs = buildQuery({ ...filters, ...patch });
+		goto(qs ? `/traffic?${qs}` : '/traffic', {
+			replaceState: true,
+			keepFocus: true,
+			noScroll: true
+		});
+	}
+
+	function sortBy(key: SortKey) {
+		if (filters.sort === key) {
+			update({ dir: filters.dir === 'asc' ? 'desc' : 'asc' });
+		} else {
+			update({ sort: key, dir: key === 'ts' || key === 'score' ? 'desc' : 'asc' });
+		}
+	}
+
+	const families = $derived([...new Set(rows.map((r) => r.family))].sort());
+	const routes = $derived([...new Set(rows.map((r) => r.route))].sort());
+	const countries = $derived([...new Set(rows.map((r) => r.country))].sort());
+
+	const filtered = $derived(sortRows(applyFilters(rows, filters), filters.sort, filters.dir));
 
 	let selected: TrafficEntry | null = $state(null);
 	let drawerOpen = $state(false);
@@ -56,6 +77,20 @@
 			])
 		);
 	}
+
+	const COLS: Array<{ key: SortKey; label: string; num?: boolean }> = [
+		{ key: 'ts', label: 'Seen' },
+		{ key: 'family', label: 'Family' },
+		{ key: 'verdict', label: 'Verdict' },
+		{ key: 'route', label: 'Route' },
+		{ key: 'country', label: 'Cty' },
+		{ key: 'score', label: 'Score', num: true },
+		{ key: 'action', label: 'Action' }
+	];
+
+	const hasFilters = $derived(
+		!!(filters.family || filters.verdict || filters.route || filters.country || filters.q)
+	);
 </script>
 
 <PageHeader title="Traffic">
@@ -68,18 +103,68 @@
 	<div class="filters">
 		<input
 			class="input mono"
-			style="width: 280px;"
+			style="width: 240px;"
 			type="search"
-			placeholder="/ filter by family, route, ASN, country"
+			placeholder="/ search route or ASN"
 			data-search
-			bind:value={query}
+			value={filters.q}
+			oninput={(e) => update({ q: (e.currentTarget as HTMLInputElement).value })}
 		/>
-		<select class="input" bind:value={verdictFilter} aria-label="Verdict filter">
-			<option value="all">all verdicts</option>
-			{#each VERDICTS as v (v)}
-				<option value={v}>{v.replaceAll('_', ' ')}</option>
+		<select
+			class="input"
+			aria-label="Family filter"
+			value={filters.family}
+			onchange={(e) => update({ family: (e.currentTarget as HTMLSelectElement).value })}
+		>
+			<option value="">all families</option>
+			{#each families as f (f)}
+				<option value={f}>{f}</option>
 			{/each}
 		</select>
+		<select
+			class="input"
+			aria-label="Verdict filter"
+			value={filters.verdict}
+			onchange={(e) =>
+				update({
+					verdict: (e.currentTarget as HTMLSelectElement).value as TrafficFilters['verdict']
+				})}
+		>
+			<option value="">all verdicts</option>
+			{#each VERDICTS as v (v)}
+				<option value={v}>{VERDICT_LABELS[v]}</option>
+			{/each}
+		</select>
+		<select
+			class="input mono"
+			aria-label="Route filter"
+			value={filters.route}
+			onchange={(e) => update({ route: (e.currentTarget as HTMLSelectElement).value })}
+		>
+			<option value="">all routes</option>
+			{#each routes as r (r)}
+				<option value={r}>{r}</option>
+			{/each}
+		</select>
+		<select
+			class="input"
+			aria-label="Country filter"
+			value={filters.country}
+			onchange={(e) => update({ country: (e.currentTarget as HTMLSelectElement).value })}
+		>
+			<option value="">all countries</option>
+			{#each countries as c (c)}
+				<option value={c}>{c}</option>
+			{/each}
+		</select>
+		{#if hasFilters}
+			<button
+				class="btn"
+				onclick={() => update({ family: '', verdict: '', route: '', country: '', q: '' })}
+			>
+				Clear
+			</button>
+		{/if}
 		<small>{filtered.length} of {rows.length} sampled requests</small>
 	</div>
 
@@ -93,15 +178,29 @@
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Seen</th>
-						<th>Family</th>
-						<th>Verdict</th>
-						<th>Route</th>
-						<th>ASN</th>
-						<th>Cty</th>
-						<th class="num">Score</th>
-						<th>Rate</th>
-						<th>Action</th>
+						{#each COLS as c (c.key)}
+							<th
+								class:num={c.num}
+								aria-sort={filters.sort === c.key
+									? filters.dir === 'asc'
+										? 'ascending'
+										: 'descending'
+									: undefined}
+							>
+								<button type="button" class="th-sort" onclick={() => sortBy(c.key)}>
+									{c.label}
+									<span class="sort-mark" class:on={filters.sort === c.key}>
+										{filters.sort === c.key ? (filters.dir === 'asc' ? '▲' : '▼') : '↕'}
+									</span>
+								</button>
+							</th>
+							{#if c.key === 'route'}
+								<th>ASN</th>
+							{/if}
+							{#if c.key === 'score'}
+								<th>Rate</th>
+							{/if}
+						{/each}
 					</tr>
 				</thead>
 				<tbody>
@@ -120,6 +219,12 @@
 							<td class="num">{r.score.toFixed(2)}</td>
 							<td><Sparkline data={r.sparkline} width={72} height={16} /></td>
 							<td><Badge action={r.action} wouldHave={r.monitor} /></td>
+						</tr>
+					{:else}
+						<tr>
+							<td colspan="9" class="muted" style="text-align: center;">
+								No sampled requests match these filters.
+							</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -175,8 +280,27 @@
 	.filters {
 		display: flex;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: 8px;
 		margin-bottom: var(--gutter);
+	}
+	.th-sort {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		background: none;
+		border: none;
+		padding: 0;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+	.sort-mark {
+		font-size: 9px;
+		color: var(--rule);
+	}
+	.sort-mark.on {
+		color: var(--ink-2);
 	}
 	.policy {
 		padding: 8px 12px;

@@ -207,4 +207,34 @@
 		display: flex;
 		flex-direction: column;
 	}
+	/* Phone width: the rail collapses to a horizontal bar above the content. */
+	@media (max-width: 760px) {
+		.shell {
+			flex-direction: column;
+		}
+		.rail {
+			width: 100%;
+			height: auto;
+			position: static;
+			border-right: none;
+			border-bottom: 1px solid var(--rule);
+		}
+		.rail ul {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 2px;
+			padding: 6px 8px;
+		}
+		li a kbd {
+			display: none;
+		}
+		li.settings {
+			margin-top: 0;
+			border-top: none;
+			padding-top: 0;
+		}
+		.org-menu {
+			display: none;
+		}
+	}
 </style>

@@ -1,18 +1,40 @@
 <script lang="ts">
+	import Sparkline from './Sparkline.svelte';
+
 	let {
 		label,
 		value,
 		delta,
-		deltaGood = true
-	}: { label: string; value: string; delta?: number; deltaGood?: boolean } = $props();
+		deltaGood = true,
+		deltaLabel = 'vs prev',
+		trend
+	}: {
+		label: string;
+		value: string;
+		delta?: number;
+		deltaGood?: boolean;
+		deltaLabel?: string;
+		trend?: number[];
+	} = $props();
+
+	const deltaColor = $derived.by(() => {
+		if (delta === undefined || delta === 0) return 'var(--ink-2)';
+		const up = delta > 0;
+		return up === deltaGood ? 'var(--accent)' : 'var(--warn)';
+	});
 </script>
 
 <div class="tile panel">
 	<div class="label">{label}</div>
-	<div class="value mono">{value}</div>
+	<div class="row">
+		<div class="value mono">{value}</div>
+		{#if trend && trend.length > 1}
+			<Sparkline data={trend} width={72} height={22} />
+		{/if}
+	</div>
 	{#if delta !== undefined}
-		<div class="delta mono" style:color={deltaGood ? 'var(--accent)' : 'var(--warn)'}>
-			{delta >= 0 ? '+' : ''}{delta}% vs prev
+		<div class="delta mono" style:color={deltaColor}>
+			{delta >= 0 ? '+' : ''}{delta}% {deltaLabel}
 		</div>
 	{/if}
 </div>
@@ -25,6 +47,12 @@
 		font-size: var(--text-xs);
 		color: var(--ink-2);
 		margin-bottom: 4px;
+	}
+	.row {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 8px;
 	}
 	.value {
 		font-size: var(--text-xl);

@@ -1,0 +1,308 @@
+<script module lang="ts">
+	export interface HistogramBand {
+		from: number;
+		to: number;
+		label: string;
+	}
+</script>
+
+<script lang="ts">
+	import type { ScoreBucket } from '$lib/types';
+	import { clampTooltip, niceMax } from '$lib/utils/chart';
+	import { fmtNum } from '$lib/utils/format';
+
+	let {
+		title,
+		bins,
+		bands = [],
+		height = 180
+	}: {
+		title: string;
+		bins: ScoreBucket[];
+		bands?: HistogramBand[];
+		height?: number;
+	} = $props();
+
+	let cw = $state(640);
+	const padL = 40;
+	const padR = 8;
+	const padT = 20; // room for band labels
+	const padB = 22;
+	const plotW = $derived(Math.max(cw - padL - padR, 40));
+	const plotH = $derived(height - padT - padB);
+
+	const domainMin = $derived(bins.length ? bins[0].from : 0);
+	const domainMax = $derived(bins.length ? bins[bins.length - 1].to : 100);
+	const span = $derived(Math.max(domainMax - domainMin, 1));
+	const total = $derived(bins.reduce((s, b) => s + b.count, 0));
+	const maxY = $derived(niceMax(Math.max(...bins.map((b) => b.count), 1)));
+
+	const xOf = (v: number) => padL + ((v - domainMin) / span) * plotW;
+	const binW = $derived(bins.length ? ((bins[0].to - bins[0].from) / span) * plotW : 0);
+	const barW = $derived(Math.max(binW - 2, 1)); // 2px surface gap between bars
+	const hOf = (b: ScoreBucket) => (b.count / maxY) * plotH;
+
+	/** rounded data-end: top corners only, square at the baseline */
+	function topPath(x: number, y: number, w: number, h: number): string {
+		const r = Math.min(4, h / 2, w / 2);
+		return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+	}
+
+	/* --- hover / focus tooltip --------------------------------------------- */
+	let hoverI: number | null = $state(null);
+	let pointer = $state({ x: 0, y: 0 });
+	let tipEl: HTMLDivElement | undefined = $state();
+
+	const tipPos = $derived.by(() => {
+		if (hoverI === null) return { left: 0, top: 0 };
+		const w = tipEl?.offsetWidth ?? 160;
+		const h = tipEl?.offsetHeight ?? 70;
+		return clampTooltip(pointer.x, pointer.y, w, h, cw, height, 12);
+	});
+
+	function onmove(e: PointerEvent) {
+		const rect = (e.currentTarget as SVGElement).getBoundingClientRect();
+		const x = e.clientX - rect.left;
+		if (x < padL || x > padL + plotW || bins.length === 0) {
+			hoverI = null;
+			return;
+		}
+		hoverI = Math.min(Math.max(Math.floor(((x - padL) / plotW) * bins.length), 0), bins.length - 1);
+		pointer = { x, y: e.clientY - rect.top };
+	}
+	function onleave() {
+		hoverI = null;
+	}
+	function onBinFocus(i: number) {
+		hoverI = i;
+		pointer = { x: xOf(bins[i].from) + binW / 2, y: padT + plotH / 2 };
+	}
+	const pctOf = (b: ScoreBucket) => (total === 0 ? 0 : Math.round((b.count / total) * 1000) / 10);
+	const bandOf = (b: ScoreBucket) => {
+		const mid = (b.from + b.to) / 2;
+		return bands.find((band) => mid >= band.from && mid < band.to)?.label ?? '';
+	};
+
+	let showTable = $state(false);
+</script>
+
+<figure class="chart">
+	<div class="chart-head">
+		<h3>{title}</h3>
+		<button type="button" class="btn table-toggle" onclick={() => (showTable = !showTable)}>
+			{showTable ? 'View as chart' : 'View as table'}
+		</button>
+	</div>
+
+	{#if showTable}
+		<div class="panel-inset table-wrap">
+			<table class="data">
+				<thead>
+					<tr>
+						<th>Score</th>
+						<th>Band</th>
+						<th class="num">Requests</th>
+						<th class="num">Share</th>
+					</tr>
+				</thead>
+				<tbody>
+					{#each bins as b (b.from)}
+						<tr>
+							<td class="mono">{b.from}–{b.to}</td>
+							<td>{bandOf(b)}</td>
+							<td class="num">{b.count.toLocaleString()}</td>
+							<td class="num">{pctOf(b)}%</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+	{:else}
+		<div class="plot" bind:clientWidth={cw}>
+			<svg
+				width={cw}
+				{height}
+				viewBox="0 0 {cw} {height}"
+				role="img"
+				aria-label={title}
+				onpointermove={onmove}
+				onpointerleave={onleave}
+			>
+				<!-- band annotations: labeled background spans -->
+				{#each bands as band, bi (band.label)}
+					<rect
+						x={xOf(band.from)}
+						y={padT}
+						width={xOf(band.to) - xOf(band.from)}
+						height={plotH}
+						fill={bi % 2 === 0 ? 'var(--bg-inset)' : 'transparent'}
+						opacity="0.55"
+					/>
+					{#if bi > 0}
+						<line
+							x1={xOf(band.from)}
+							x2={xOf(band.from)}
+							y1={padT - 4}
+							y2={padT + plotH}
+							stroke="var(--rule)"
+							stroke-width="1"
+						/>
+					{/if}
+					<text
+						x={(xOf(band.from) + xOf(band.to)) / 2}
+						y={padT - 7}
+						text-anchor="middle"
+						font-size="9"
+						fill="var(--ink-2)"
+						font-family="var(--font-mono)">{band.label}</text
+					>
+				{/each}
+
+				{#each [0, 0.5, 1] as f (f)}
+					<line
+						x1={padL}
+						x2={cw - padR}
+						y1={padT + plotH * (1 - f)}
+						y2={padT + plotH * (1 - f)}
+						stroke="var(--rule)"
+						stroke-width="1"
+					/>
+					<text
+						x={padL - 6}
+						y={padT + plotH * (1 - f) + 4}
+						text-anchor="end"
+						font-size="10"
+						fill="var(--ink-2)"
+						font-family="var(--font-mono)">{fmtNum(maxY * f)}</text
+					>
+				{/each}
+
+				{#each bins as b, i (b.from)}
+					{@const h = hOf(b)}
+					{#if h > 0}
+						<path
+							d={topPath(xOf(b.from) + 1, padT + plotH - h, barW, h)}
+							fill="var(--accent)"
+							stroke={hoverI === i ? 'var(--ink)' : 'none'}
+							stroke-width="1"
+						/>
+					{/if}
+					<!-- full-column hit target, keyboard reachable -->
+					<rect
+						x={xOf(b.from)}
+						y={padT}
+						width={binW}
+						height={plotH}
+						fill="transparent"
+						tabindex="0"
+						role="button"
+						aria-label="score {b.from}–{b.to} ({bandOf(
+							b
+						)}): {b.count.toLocaleString()} requests, {pctOf(b)}%"
+						onfocus={() => onBinFocus(i)}
+						onblur={onleave}
+						onclick={() => onBinFocus(i)}
+						onkeydown={(e) => {
+							if (e.key === 'Enter' || e.key === ' ') {
+								e.preventDefault();
+								onBinFocus(i);
+							}
+						}}
+					/>
+				{/each}
+
+				{#each [0, 20, 40, 60, 80, 100] as t (t)}
+					<text
+						x={xOf(t)}
+						y={height - 6}
+						text-anchor="middle"
+						font-size="10"
+						fill="var(--ink-2)"
+						font-family="var(--font-mono)">{t}</text
+					>
+				{/each}
+			</svg>
+
+			{#if hoverI !== null && bins[hoverI]}
+				{@const b = bins[hoverI]}
+				<div
+					class="tooltip mono"
+					bind:this={tipEl}
+					style:left="{tipPos.left}px"
+					style:top="{tipPos.top}px"
+				>
+					<div class="tip-title">score {b.from}–{b.to} · {bandOf(b)}</div>
+					<div class="tip-row">
+						<span class="tip-label">requests</span>
+						<span class="tip-val">{b.count.toLocaleString()}</span>
+					</div>
+					<div class="tip-row">
+						<span class="tip-label">share</span>
+						<span class="tip-val">{pctOf(b)}%</span>
+					</div>
+				</div>
+			{/if}
+		</div>
+	{/if}
+</figure>
+
+<style>
+	.chart-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 8px;
+	}
+	.chart-head h3 {
+		font-size: var(--text-md);
+		font-weight: 600;
+	}
+	.table-toggle {
+		height: 24px;
+		font-size: var(--text-xs);
+	}
+	.plot {
+		position: relative;
+		/* the svg is sized from a measured width; never let its initial render widen the page */
+		overflow: hidden;
+		min-width: 0;
+	}
+	.plot svg {
+		display: block;
+	}
+	.table-wrap {
+		overflow-x: auto;
+		max-height: 320px;
+		overflow-y: auto;
+	}
+	.tooltip {
+		position: absolute;
+		z-index: 5;
+		min-width: 150px;
+		padding: 8px 10px;
+		background: var(--bg-inset);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		font-size: var(--text-xs);
+		pointer-events: none;
+	}
+	.tip-title {
+		color: var(--ink-2);
+		margin-bottom: 4px;
+	}
+	.tip-row {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		line-height: 1.7;
+	}
+	.tip-label {
+		color: var(--ink-2);
+	}
+	.tip-val {
+		color: var(--ink);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+	}
+</style>

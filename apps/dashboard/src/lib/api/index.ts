@@ -12,13 +12,18 @@ import type {
 	AlertRule,
 	ApiToken,
 	BillingInfo,
+	ClassificationSeries,
 	Family,
 	FamilyGroup,
+	HttpMix,
 	Member,
 	ObservedRoute,
 	OrgSettings,
 	OverviewStats,
 	PolicyDoc,
+	RouteBreakdown,
+	ScoreBucket,
+	SdkHealth,
 	SdkStatus,
 	Site,
 	TimeRange,
@@ -73,6 +78,20 @@ export const api = {
 
 	verdictSeries: (range: TimeRange): Promise<UsagePoint[]> =>
 		get(`/stats/verdicts?range=${range}`, () => mock.getVerdictSeries(range)),
+
+	classificationSeries: (range: TimeRange): Promise<ClassificationSeries> =>
+		get(`/stats/classification?range=${range}`, () => mock.getClassificationSeries(range)),
+
+	httpMix: (range: TimeRange): Promise<HttpMix> =>
+		get(`/stats/http?range=${range}`, () => mock.getHttpMix(range)),
+
+	routeBreakdowns: (range: TimeRange): Promise<RouteBreakdown[]> =>
+		get(`/stats/routes?range=${range}`, () => mock.getRouteBreakdowns(range)),
+
+	scoreDistribution: (range: TimeRange): Promise<ScoreBucket[]> =>
+		get(`/stats/scores?range=${range}`, () => mock.getScoreDistribution(range)),
+
+	sdkHealth: (): Promise<SdkHealth> => get('/sdk/health', mock.getSdkHealth),
 
 	families: (): Promise<Family[]> => get('/families', mock.getFamilies),
 

@@ -22,11 +22,17 @@ import type {
 	Signal,
 	Site,
 	TimeRange,
+	ClassificationSeries,
+	HttpMix,
+	RouteBreakdown,
+	ScoreBucket,
+	SdkHealth,
+	StatSnapshot,
 	TrafficEntry,
 	UsagePoint,
 	Verdict
 } from '../types';
-import { VERDICTS } from '../types';
+import { GROUP_VERDICT, VERDICTS } from '../types';
 
 /** Fixed anchor so every series is deterministic. */
 export const ANCHOR = Date.parse('2026-10-14T12:00:00Z');
@@ -81,6 +87,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'search',
 		group: 'search_engine',
 		verified: true,
+		verifiedPct: 99.6,
 		docsUrl: 'https://developers.google.com/search/docs/crawling-indexing/googlebot',
 		action: 'allow',
 		base: 96000,
@@ -93,6 +100,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'training',
 		group: 'ai_training',
 		verified: true,
+		verifiedPct: 98.2,
 		docsUrl: 'https://platform.openai.com/docs/bots',
 		action: 'block',
 		base: 41200,
@@ -105,6 +113,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'training',
 		group: 'ai_training',
 		verified: true,
+		verifiedPct: 97.8,
 		docsUrl: 'https://support.anthropic.com/en/articles/8896518',
 		action: 'block',
 		base: 28400,
@@ -117,6 +126,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'search',
 		group: 'ai_search',
 		verified: true,
+		verifiedPct: 96.1,
 		docsUrl: 'https://docs.perplexity.ai/guides/bots',
 		action: 'limit',
 		base: 17800,
@@ -129,6 +139,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'training',
 		group: 'unverified_automation',
 		verified: false,
+		verifiedPct: 7.4,
 		docsUrl: 'https://www.bytedance.com',
 		action: 'tarpit',
 		base: 22600,
@@ -141,6 +152,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'search',
 		group: 'search_engine',
 		verified: true,
+		verifiedPct: 95.3,
 		docsUrl: 'https://developer.amazon.com/amazonbot',
 		action: 'allow',
 		base: 9400,
@@ -153,6 +165,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'agent',
 		group: 'ai_agent',
 		verified: true,
+		verifiedPct: 97.2,
 		docsUrl: 'https://platform.openai.com/docs/bots',
 		action: 'allow',
 		base: 6100,
@@ -165,6 +178,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'agent',
 		group: 'ai_agent',
 		verified: true,
+		verifiedPct: 96.8,
 		docsUrl: 'https://support.anthropic.com/en/articles/8896518',
 		action: 'allow',
 		base: 4300,
@@ -177,6 +191,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'training',
 		group: 'ai_training',
 		verified: false,
+		verifiedPct: 38.5,
 		docsUrl: 'https://commoncrawl.org/ccbot',
 		action: 'limit',
 		base: 7600,
@@ -189,6 +204,7 @@ const FAMILY_DEFS: Array<
 		purpose: 'training',
 		group: 'unverified_automation',
 		verified: false,
+		verifiedPct: 1.2,
 		docsUrl: 'https://scrapy.org',
 		action: 'tarpit',
 		base: 12900,
@@ -238,10 +254,17 @@ const VERDICT_SHARE: Record<Verdict, number> = {
 	unknown: 0.04
 };
 
-export function getVerdictSeries(range: TimeRange): UsagePoint[] {
+/**
+ * One period of the per-verdict bucketed series. `periodsBack = 0` is the
+ * current window ending at ANCHOR; `1` is the window immediately before it.
+ */
+function seriesFor(range: TimeRange, periodsBack: number): UsagePoint[] {
 	const { count, stepMs } = bucketsFor(range);
-	const rand = rng(7 + count);
-	const perBucketBase = range === '1h' ? 900 : range === '24h' ? 4200 : 16000;
+	const rand = rng(7 + count + periodsBack * 101);
+	const end = ANCHOR - periodsBack * count * stepMs;
+	// the previous period runs a little lighter, so deltas trend positive
+	const perBucketBase =
+		(range === '1h' ? 900 : range === '24h' ? 4200 : 16000) * (periodsBack === 0 ? 1 : 0.93);
 	const out: UsagePoint[] = [];
 	for (let i = 0; i < count; i++) {
 		// a gentle diurnal swell plus noise
@@ -251,13 +274,21 @@ export function getVerdictSeries(range: TimeRange): UsagePoint[] {
 		for (const v of VERDICTS) {
 			counts[v] = Math.round(total * VERDICT_SHARE[v] * (0.8 + rand() * 0.4));
 		}
-		out.push({ ts: new Date(ANCHOR - (count - 1 - i) * stepMs).toISOString(), counts });
+		out.push({ ts: new Date(end - (count - 1 - i) * stepMs).toISOString(), counts });
 	}
 	return out;
 }
 
-export function getOverviewStats(range: TimeRange): OverviewStats {
-	const series = getVerdictSeries(range);
+export function getVerdictSeries(range: TimeRange): UsagePoint[] {
+	return seriesFor(range, 0);
+}
+
+/** Current + previous period, so charts and deltas agree on one dataset. */
+export function getClassificationSeries(range: TimeRange): ClassificationSeries {
+	return { current: seriesFor(range, 0), previous: seriesFor(range, 1) };
+}
+
+function snapshotOf(series: UsagePoint[]): StatSnapshot {
 	let requests = 0;
 	let automated = 0;
 	for (const p of series) {
@@ -268,14 +299,155 @@ export function getOverviewStats(range: TimeRange): OverviewStats {
 			p.counts.unverified_automation +
 			p.counts.unknown;
 	}
+	let verified = 0;
+	for (const p of series) verified += p.counts.verified_search + p.counts.verified_ai_crawler;
 	const blocked = Math.round(automated * 0.31);
 	return {
 		requests,
-		automatedPct: Math.round((automated / requests) * 1000) / 10,
+		automatedPct: requests === 0 ? 0 : Math.round((automated / requests) * 1000) / 10,
 		blocked,
-		// ~$0.60 per 1k blocked requests of egress + compute
-		costSavedUsd: Math.round(blocked * 0.0006 * 100) / 100,
-		deltas: { requests: 4.2, automatedPct: 1.8, blocked: 12.5, costSavedUsd: 12.5 }
+		verifiedPct: automated === 0 ? 0 : Math.round((verified / automated) * 1000) / 10
+	};
+}
+
+function pctChange(cur: number, prev: number): number {
+	if (prev === 0) return 0;
+	return Math.round(((cur - prev) / prev) * 1000) / 10;
+}
+
+export function getOverviewStats(range: TimeRange): OverviewStats {
+	const { current, previous } = getClassificationSeries(range);
+	const cur = snapshotOf(current);
+	const prev = snapshotOf(previous);
+	return {
+		...cur,
+		previous: prev,
+		deltas: {
+			requests: pctChange(cur.requests, prev.requests),
+			automatedPct: pctChange(cur.automatedPct, prev.automatedPct),
+			blocked: pctChange(cur.blocked, prev.blocked),
+			verifiedPct: pctChange(cur.verifiedPct, prev.verifiedPct)
+		}
+	};
+}
+
+/** How many days (possibly fractional) a time range spans. */
+export function rangeDays(range: TimeRange): number {
+	const { count, stepMs } = bucketsFor(range);
+	return (count * stepMs) / 86_400_000;
+}
+
+/**
+ * Method / status-class / decision-mode mix of the sampled events. Each group
+ * sums exactly to the period's request total, so the bars and the stat tiles
+ * always agree.
+ */
+export function getHttpMix(range: TimeRange): HttpMix {
+	const total = snapshotOf(seriesFor(range, 0)).requests;
+	const split = <K extends string>(shares: Array<[K, number]>): Array<[K, number]> => {
+		let assigned = 0;
+		const out = shares.map(([key, share], i) => {
+			if (i === shares.length - 1) return [key, total - assigned] as [K, number];
+			const n = Math.round(total * share);
+			assigned += n;
+			return [key, n] as [K, number];
+		});
+		// remainder lands on the largest (last) bucket by construction
+		return out;
+	};
+	const methods = split([
+		['PUT', 0.004],
+		['DELETE', 0.002],
+		['HEAD', 0.031],
+		['POST', 0.088],
+		['GET', 0.875]
+	] as Array<[string, number]>)
+		.map(([method, requests]) => ({ method, requests }))
+		.sort((a, b) => b.requests - a.requests);
+	const statuses = split([
+		['5xx', 0.008],
+		['3xx', 0.064],
+		['4xx', 0.147],
+		['2xx', 0.781]
+	] as Array<[HttpMix['statuses'][number]['klass'], number]>)
+		.map(([klass, requests]) => ({ klass, requests }))
+		.sort((a, b) => a.klass.localeCompare(b.klass));
+	const monitor = Math.round(total * 0.63);
+	return { methods, statuses, modes: { monitor, enforce: total - monitor } };
+}
+
+/** Per-route share of each verdict — routes differ in who crawls them. */
+const ROUTE_MIX: Record<string, Partial<Record<Verdict, number>>> = {
+	'/blog/*': { human: 0.48, verified_ai_crawler: 0.22, unverified_automation: 0.14 },
+	'/docs/*': { human: 0.42, verified_ai_crawler: 0.28, unverified_automation: 0.12 },
+	'/api/public/*': { human: 0.1, unverified_automation: 0.52, unknown: 0.18 },
+	'/sitemap.xml': { human: 0.02, verified_search: 0.66, verified_ai_crawler: 0.22 }
+};
+
+/** Traffic per observed route with its classification mix. */
+export function getRouteBreakdowns(range: TimeRange): RouteBreakdown[] {
+	const days = rangeDays(range);
+	const rand = rng(313);
+	return getObservedRoutes()
+		.slice(0, 7)
+		.map((r) => {
+			const requests = Math.round(r.requestsPerDay * days * (0.9 + rand() * 0.2));
+			const mix = { ...VERDICT_SHARE, ...ROUTE_MIX[r.pattern] };
+			const weight = VERDICTS.reduce((s, v) => s + (mix[v] ?? 0), 0);
+			const counts = {} as Record<Verdict, number>;
+			let assigned = 0;
+			for (const v of VERDICTS) {
+				counts[v] = Math.round((requests * (mix[v] ?? 0)) / weight);
+				assigned += counts[v];
+			}
+			counts.human += requests - assigned; // rounding remainder, so Σcounts === requests
+			return { pattern: r.pattern, requests, counts };
+		})
+		.sort((a, b) => b.requests - a.requests);
+}
+
+/**
+ * Automation-score distribution over 20 five-point bins (score 0..100).
+ * Bimodal: verified traffic clusters low, scrapers cluster high.
+ */
+export function getScoreDistribution(range: TimeRange): ScoreBucket[] {
+	const days = rangeDays(range);
+	const rand = rng(577);
+	const total = 9000 * days;
+	const out: ScoreBucket[] = [];
+	for (let i = 0; i < 20; i++) {
+		const mid = i * 5 + 2.5;
+		const humanHump = Math.exp(-((mid - 8) ** 2) / (2 * 9 ** 2));
+		const botHump = 0.38 * Math.exp(-((mid - 88) ** 2) / (2 * 8 ** 2));
+		const floor = 0.015;
+		out.push({
+			from: i * 5,
+			to: i * 5 + 5,
+			count: Math.round(total * 0.06 * (humanHump + botHump + floor) * (0.85 + rand() * 0.3))
+		});
+	}
+	return out;
+}
+
+/** SDK decision-path health: latency, fast-path ratio, sampling volume. */
+export function getSdkHealth(): SdkHealth {
+	const rand = rng(1234);
+	const latency: SdkHealth['latency'] = [];
+	for (let i = 0; i < 24; i++) {
+		const p50 = Math.round((0.34 + rand() * 0.14) * 100) / 100;
+		latency.push({
+			ts: new Date(ANCHOR - (23 - i) * 3600_000).toISOString(),
+			p50,
+			p99: Math.round((p50 * 4.2 + rand() * 0.9) * 100) / 100
+		});
+	}
+	const last = latency[latency.length - 1];
+	return {
+		decisionP50Ms: last.p50,
+		decisionP99Ms: last.p99,
+		fastPathRatio: 0.968,
+		eventsSampled: 184_320,
+		latency
 	};
 }
 
@@ -297,15 +469,6 @@ const ASNS: Record<string, string> = {
 	'scrapy/unlabelled': 'AS9009 M247'
 };
 const COUNTRIES = ['US', 'US', 'US', 'DE', 'SG', 'CN', 'NL', 'IE'];
-
-const VERDICT_FOR_GROUP: Record<FamilyGroup, Verdict> = {
-	search_engine: 'verified_search',
-	ai_training: 'verified_ai_crawler',
-	ai_search: 'verified_ai_crawler',
-	ai_agent: 'verified_ai_crawler',
-	unverified_automation: 'unverified_automation',
-	unknown: 'unknown'
-};
 
 function signalsFor(
 	family: string,
@@ -339,7 +502,7 @@ export function getTraffic(range: TimeRange = '24h'): TrafficEntry[] {
 	const out: TrafficEntry[] = [];
 	for (let i = 0; i < 60; i++) {
 		const fam = families[Math.floor(rand() * families.length)];
-		const verdict = VERDICT_FOR_GROUP[fam.group];
+		const verdict = GROUP_VERDICT[fam.group];
 		const score = fam.verified ? 0.05 + rand() * 0.2 : 0.55 + rand() * 0.42;
 		const monitor = fam.action !== 'allow' && rand() < 0.25;
 		out.push({
