@@ -1,0 +1,108 @@
+/**
+ * Typed API client for the Fencepost control plane.
+ *
+ * Every call targets `PUBLIC_CONTROL_URL` + `/api/v1/...`. When the env var is
+ * unset, or the control plane is unreachable or returns an error, the call
+ * falls back to the deterministic mock module so the dashboard always works.
+ */
+import { env } from '$env/dynamic/public';
+import type {
+	AlertDestination,
+	AlertEvent,
+	AlertRule,
+	ApiToken,
+	BillingInfo,
+	Family,
+	FamilyGroup,
+	Member,
+	OrgSettings,
+	OverviewStats,
+	PolicyDoc,
+	SdkStatus,
+	Site,
+	TimeRange,
+	TrafficEntry,
+	UsagePoint
+} from '../types';
+import * as mock from './mock';
+
+const TIMEOUT_MS = 2500;
+
+function baseUrl(): string {
+	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
+}
+
+async function get<T>(path: string, fallback: () => T): Promise<T> {
+	const base = baseUrl();
+	if (!base) return fallback();
+	try {
+		const res = await fetch(`${base}/api/v1${path}`, {
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+			headers: { accept: 'application/json' }
+		});
+		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
+		return (await res.json()) as T;
+	} catch {
+		return fallback();
+	}
+}
+
+async function send<T>(method: string, path: string, body: unknown, fallback: () => T): Promise<T> {
+	const base = baseUrl();
+	if (!base) return fallback();
+	try {
+		const res = await fetch(`${base}/api/v1${path}`, {
+			method,
+			signal: AbortSignal.timeout(TIMEOUT_MS),
+			headers: { 'content-type': 'application/json', accept: 'application/json' },
+			body: JSON.stringify(body)
+		});
+		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
+		return (await res.json()) as T;
+	} catch {
+		return fallback();
+	}
+}
+
+export const api = {
+	sites: (): Promise<Site[]> => get('/sites', mock.getSites),
+
+	overviewStats: (range: TimeRange): Promise<OverviewStats> =>
+		get(`/stats/overview?range=${range}`, () => mock.getOverviewStats(range)),
+
+	verdictSeries: (range: TimeRange): Promise<UsagePoint[]> =>
+		get(`/stats/verdicts?range=${range}`, () => mock.getVerdictSeries(range)),
+
+	families: (): Promise<Family[]> => get('/families', mock.getFamilies),
+
+	recentFamilies: (): Promise<Family[]> => get('/families/recent', mock.getRecentFamilies),
+
+	traffic: (range: TimeRange): Promise<TrafficEntry[]> =>
+		get(`/traffic?range=${range}`, () => mock.getTraffic(range)),
+
+	policy: (): Promise<PolicyDoc> => get('/policy', mock.getPolicy),
+
+	savePolicy: (next: PolicyDoc): Promise<PolicyDoc> =>
+		send('PUT', '/policy', next, () => ({ ...next, version: next.version + 1 })),
+
+	groupVolumes: (): Promise<Record<FamilyGroup, number>> =>
+		get('/stats/group-volumes', mock.getGroupVolumes),
+
+	sdkStatus: (): Promise<SdkStatus> => get('/sdk/status', mock.getSdkStatus),
+
+	rotateSiteKey: (): Promise<{ siteKey: string }> =>
+		send('POST', '/sdk/rotate-key', {}, () => ({
+			siteKey: 'fp_live_rotated_' + Math.random().toString(36).slice(2, 14)
+		})),
+
+	alertRules: (): Promise<AlertRule[]> => get('/alerts/rules', mock.getAlertRules),
+	alertDestinations: (): Promise<AlertDestination[]> =>
+		get('/alerts/destinations', mock.getAlertDestinations),
+	alertEvents: (): Promise<AlertEvent[]> => get('/alerts/events', mock.getAlertEvents),
+
+	billing: (): Promise<BillingInfo> => get('/billing', mock.getBilling),
+
+	members: (): Promise<Member[]> => get('/org/members', mock.getMembers),
+	apiTokens: (): Promise<ApiToken[]> => get('/org/tokens', mock.getApiTokens),
+	orgSettings: (): Promise<OrgSettings> => get('/org/settings', mock.getOrgSettings)
+};

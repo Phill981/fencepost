@@ -1,0 +1,263 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import './lib/styles/tokens.css';
+
+/* ------------------------------------------------------------------ */
+/* Base                                                                */
+/* ------------------------------------------------------------------ */
+html,
+body {
+	height: 100%;
+}
+
+body {
+	background: var(--bg);
+	color: var(--ink);
+	font-family: var(--font-ui);
+	font-size: var(--text-md);
+	line-height: 1.45;
+	-webkit-font-smoothing: antialiased;
+}
+
+h1 {
+	font-size: var(--text-lg);
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+h2 {
+	font-size: var(--text-md);
+	font-weight: 600;
+}
+
+a {
+	color: var(--ink);
+	text-decoration: underline;
+	text-decoration-color: var(--rule);
+	text-underline-offset: 3px;
+}
+
+a:hover {
+	text-decoration-color: var(--accent);
+}
+
+code,
+pre,
+.mono {
+	font-family: var(--font-mono);
+	font-size: var(--text-sm);
+}
+
+small,
+.muted {
+	color: var(--ink-2);
+	font-size: var(--text-xs);
+}
+
+/* Focus rings in --accent, WCAG visible */
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 1px;
+	border-radius: var(--radius);
+}
+
+/* ------------------------------------------------------------------ */
+/* Primitives (no shadows anywhere; depth = rules + panel fills)        */
+/* ------------------------------------------------------------------ */
+.panel {
+	background: var(--bg-panel);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+}
+
+.panel-inset {
+	background: var(--bg-inset);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+}
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	padding: 0 10px;
+	font-size: var(--text-sm);
+	font-weight: 500;
+	color: var(--ink);
+	background: var(--bg-inset);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.btn:hover {
+	border-color: var(--ink-2);
+}
+
+.btn-primary {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: #ffffff;
+}
+
+.btn-primary:hover {
+	border-color: var(--ink);
+}
+
+.btn-danger {
+	color: var(--block);
+	border-color: var(--block);
+}
+
+.btn[disabled] {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.input,
+select.input {
+	height: 28px;
+	padding: 0 8px;
+	font-size: var(--text-sm);
+	color: var(--ink);
+	background: var(--bg-inset);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+}
+
+.input::placeholder {
+	color: var(--ink-2);
+}
+
+/* ------------------------------------------------------------------ */
+/* Tables — 32px rows, mono for data                                    */
+/* ------------------------------------------------------------------ */
+table.data {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-sm);
+}
+
+table.data th {
+	height: var(--row-h);
+	padding: 0 12px;
+	text-align: left;
+	font-size: var(--text-xs);
+	font-weight: 500;
+	color: var(--ink-2);
+	background: var(--bg-panel);
+	border-bottom: 1px solid var(--rule);
+	white-space: nowrap;
+}
+
+table.data td {
+	height: var(--row-h);
+	padding: 0 12px;
+	border-bottom: 1px solid var(--rule);
+	white-space: nowrap;
+}
+
+table.data tr:last-child td {
+	border-bottom: none;
+}
+
+table.data tbody tr.clickable {
+	cursor: pointer;
+}
+
+table.data tbody tr.clickable:hover,
+table.data tbody tr.active {
+	background: var(--bg-inset);
+}
+
+td.num,
+th.num {
+	text-align: right;
+	font-family: var(--font-mono);
+}
+
+td.mono {
+	font-family: var(--font-mono);
+}
+
+/* ------------------------------------------------------------------ */
+/* Badges — 4px radius, never pills                                     */
+/* ------------------------------------------------------------------ */
+.badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 18px;
+	padding: 0 6px;
+	font-family: var(--font-mono);
+	font-size: var(--text-xs);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	color: var(--ink-2);
+	background: var(--bg-inset);
+}
+
+.badge::before {
+	content: '';
+	width: 6px;
+	height: 6px;
+	border-radius: 1px;
+	background: var(--ink-2);
+}
+
+.badge-allow {
+	color: var(--accent);
+	border-color: var(--accent);
+}
+.badge-allow::before {
+	background: var(--accent);
+}
+
+.badge-warn {
+	color: var(--warn);
+	border-color: var(--warn);
+}
+.badge-warn::before {
+	background: var(--warn);
+}
+
+.badge-block {
+	color: var(--block);
+	border-color: var(--block);
+}
+.badge-block::before {
+	background: var(--block);
+}
+
+.badge-ink {
+	color: var(--ink);
+	border-color: var(--ink-2);
+}
+.badge-ink::before {
+	background: var(--ink);
+}
+
+/* Monitor mode — visually distinct: thin dashed border */
+.monitor {
+	border-style: dashed !important;
+}
+
+.would-have {
+	color: var(--ink-2);
+	font-size: var(--text-xs);
+	font-style: italic;
+}
+
+/* Keyboard hint */
+kbd {
+	font-family: var(--font-mono);
+	font-size: 11px;
+	color: var(--ink-2);
+	background: var(--bg-panel);
+	border: 1px solid var(--rule);
+	border-radius: var(--radius);
+	padding: 0 4px;
+}

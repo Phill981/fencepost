@@ -1,0 +1,68 @@
+<script lang="ts">
+	import type { Snippet } from 'svelte';
+
+	let {
+		open = $bindable(false),
+		title,
+		children
+	}: { open?: boolean; title: string; children?: Snippet } = $props();
+
+	function onkeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && open) {
+			e.stopPropagation();
+			open = false;
+		}
+	}
+</script>
+
+<svelte:window {onkeydown} />
+
+{#if open}
+	<button class="overlay" aria-label="Close drawer" onclick={() => (open = false)}></button>
+	<div class="drawer" role="dialog" aria-label={title}>
+		<header>
+			<h2>{title}</h2>
+			<button class="btn" onclick={() => (open = false)}>Esc · close</button>
+		</header>
+		<div class="body">
+			{@render children?.()}
+		</div>
+	</div>
+{/if}
+
+<style>
+	.overlay {
+		position: fixed;
+		inset: 0;
+		background: var(--ink);
+		opacity: 0.12;
+		border: none;
+		cursor: default;
+		z-index: 40;
+	}
+	.drawer {
+		position: fixed;
+		top: 0;
+		right: 0;
+		bottom: 0;
+		width: min(440px, 92vw);
+		background: var(--bg);
+		border-left: 1px solid var(--rule);
+		z-index: 50;
+		display: flex;
+		flex-direction: column;
+	}
+	header {
+		height: var(--header-h);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0 var(--gutter);
+		border-bottom: 1px solid var(--rule);
+		flex: none;
+	}
+	.body {
+		padding: var(--gutter);
+		overflow-y: auto;
+	}
+</style>
