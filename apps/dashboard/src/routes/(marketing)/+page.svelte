@@ -60,12 +60,12 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		}
 	];
 
-	/** One-line teaser per tier; names, prices and the highlight come from TIERS. */
-	const TIER_LINES: Record<string, string> = {
-		Free: '1 site · monitor + block known AI crawlers',
-		Starter: '3 sites · all actions · alerts',
-		Growth: '10 sites · behavioural layer · API',
-		Scale: 'unlimited sites · reputation · DPA'
+	/** Audience tagline per tier; names, prices, features and the highlight come from TIERS. */
+	const TIER_TAGS: Record<string, string> = {
+		Free: 'For side projects',
+		Starter: 'For solo founders',
+		Growth: 'For growing SaaS teams',
+		Scale: 'For larger SMBs and agencies'
 	};
 
 	// Two items from the shared FAQ; the honesty question lives only on home.
@@ -296,15 +296,22 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		<div class="tiers">
 			{#each TIERS as tier, i (tier.name)}
 				<Reveal delay={i * 70}>
-					<a class="panel tier" class:hot={tier.highlight} href="/pricing">
+					<a class="tier" class:hot={tier.highlight} href="/pricing">
 						{#if tier.highlight}
 							<span class="hot-label mono">Most teams</span>
 						{/if}
 						<span class="tier-name">{tier.name}</span>
-						<span class="tier-price mono"
-							>{tier.price}{#if tier.period}<span class="per">{tier.period}</span>{/if}</span
-						>
-						<p class="tier-line">{TIER_LINES[tier.name]}</p>
+						<span class="tier-price">
+							<span class="amount mono">{tier.price}</span>
+							{#if tier.period}<span class="per mono">{tier.period}</span>{/if}
+						</span>
+						<p class="tier-tag">{TIER_TAGS[tier.name]}</p>
+						<ul class="tier-feats">
+							{#each tier.features.slice(0, 4) as f (f)}
+								<li>{f}</li>
+							{/each}
+						</ul>
+						<span class="tier-go">See details &rarr;</span>
 					</a>
 				</Reveal>
 			{/each}
@@ -729,7 +736,10 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	.tiers {
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 12px;
+		gap: 16px;
+		align-items: stretch;
+		/* room for the overlapping "Most teams" tab */
+		padding-top: 10px;
 	}
 	.tiers > :global(.reveal) {
 		display: flex;
@@ -737,10 +747,12 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	.tier {
 		position: relative;
 		width: 100%;
-		padding: 16px;
+		padding: 24px 20px 18px;
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
+		background: var(--bg-inset);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
 		color: inherit;
 		text-decoration: none;
 		transition:
@@ -763,26 +775,72 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	}
 	.hot-label {
 		position: absolute;
-		top: 10px;
-		right: 12px;
+		top: 0;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		background: var(--bg);
+		border: 1px solid var(--accent);
+		border-radius: var(--radius);
+		padding: 2px 10px;
 		font-size: var(--text-xs);
-		color: var(--accent);
+		font-weight: 500;
+		color: var(--ink);
+		letter-spacing: 0.04em;
+		white-space: nowrap;
 	}
 	.tier-name {
-		font-size: var(--text-sm);
+		font-size: var(--text-xs);
 		font-weight: 600;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--ink-2);
 	}
 	.tier-price {
-		font-size: var(--text-lg);
+		display: flex;
+		align-items: baseline;
+		gap: 3px;
+		margin: 10px 0 2px;
+	}
+	.tier-price .amount {
+		font-size: var(--text-xl);
+		font-weight: 600;
+		line-height: 1;
 	}
 	.tier-price .per {
-		font-size: var(--text-xs);
+		font-size: var(--text-sm);
 		color: var(--ink-2);
 	}
-	.tier-line {
-		font-size: var(--text-xs);
+	.tier-tag {
+		font-size: var(--text-sm);
 		color: var(--ink-2);
-		margin: 0;
+		margin: 0 0 16px;
+	}
+	.tier-feats {
+		list-style: none;
+		margin: 0 0 16px;
+		padding: 14px 0 0;
+		border-top: 1px solid var(--rule);
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		flex: 1;
+	}
+	.tier-feats li {
+		position: relative;
+		font-size: var(--text-sm);
+		padding-left: 20px;
+	}
+	.tier-feats li::before {
+		content: '✓';
+		position: absolute;
+		left: 0;
+		color: var(--accent);
+		font-weight: 600;
+	}
+	.tier-go {
+		font-size: var(--text-sm);
+		font-weight: 500;
+		color: var(--accent);
 	}
 	.tiers-cta {
 		text-align: center;
