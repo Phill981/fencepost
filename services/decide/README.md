@@ -54,6 +54,9 @@ forced to 200; `enforce`: SDK acts on it).
 | `BOTS_FILE` | unset | Explicit bot-tables JSON path; else `../../packages/bots/bots.json` if present, else the embedded fixture |
 | `REDIS_URL` | unset | Redis for rate counters + metering; unset → in-memory sliding window |
 | `CLICKHOUSE_URL` | unset | ClickHouse HTTP endpoint for event inserts (`events` table, JSONEachRow, async); unset → in-memory ring + count logging |
+| `EVENTS_SINK` | `clickhouse` | Where request events go: `clickhouse` (direct insert), `kafka` (publish only — the scorer owns the insert and builds shared reputation), or `both` (mirror, for migrating between them) |
+| `KAFKA_BROKERS` | unset | Comma-separated Redpanda/Kafka brokers; required for the `kafka` and `both` sinks |
+| `KAFKA_TOPIC` | `fencepost.events` | Topic the event rows are published to |
 | `LOG_LEVEL` | `info` | `debug` enables per-request logs |
 
 ## Scoring (plan §5, layers by cost)

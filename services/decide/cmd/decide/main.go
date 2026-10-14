@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -47,6 +48,9 @@ func main() {
 		botsFile      = env("BOTS_FILE", "")
 		redisURL      = env("REDIS_URL", "")
 		clickhouseURL = env("CLICKHOUSE_URL", "")
+		eventsSink    = env("EVENTS_SINK", "clickhouse")
+		kafkaBrokers  = env("KAFKA_BROKERS", "")
+		kafkaTopic    = env("KAFKA_TOPIC", "fencepost.events")
 	)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -82,7 +86,14 @@ func main() {
 		}
 	}
 
-	sink := events.NewSink(clickhouseURL)
+	var brokers []string
+	for _, b := range strings.Split(kafkaBrokers, ",") {
+		if b = strings.TrimSpace(b); b != "" {
+			brokers = append(brokers, b)
+		}
+	}
+	sink := events.NewSinkWith(clickhouseURL, eventsSink, brokers, kafkaTopic)
+	slog.Info("events sink", "destination", events.ParseSink(eventsSink), "brokers", len(brokers))
 	meter := events.NewMeter(rdb)
 	go meter.Run(ctx, time.Minute)
 

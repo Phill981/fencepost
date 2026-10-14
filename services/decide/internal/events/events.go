@@ -21,6 +21,8 @@ type Sink struct {
 	ch            chan json.RawMessage
 	clickhouseURL string
 	client        *http.Client
+	sink          string // clickhouse | kafka | both
+	kafka         *kafkaWriter
 
 	mu      sync.Mutex
 	ring    []json.RawMessage
@@ -38,14 +40,29 @@ const (
 	flushEvery = time.Second
 )
 
-// NewSink builds a sink. Empty clickhouseURL means memory-ring mode.
+// NewSink builds a ClickHouse-destined sink. Empty clickhouseURL means
+// memory-ring mode.
 func NewSink(clickhouseURL string) *Sink {
+	return NewSinkWith(clickhouseURL, SinkClickHouse, nil, "")
+}
+
+// NewSinkWith builds a sink for the chosen destination. For kafka/both,
+// brokers and topic must be set; a kafka destination skips the direct
+// ClickHouse insert because the scorer owns it downstream.
+func NewSinkWith(clickhouseURL, sink string, brokers []string, topic string) *Sink {
 	s := &Sink{
 		ch:            make(chan json.RawMessage, queueSize),
 		clickhouseURL: strings.TrimRight(clickhouseURL, "/"),
 		client:        &http.Client{Timeout: 10 * time.Second},
+		sink:          ParseSink(sink),
 		ring:          make([]json.RawMessage, ringSize),
 		done:          make(chan struct{}),
+	}
+	if s.sink != SinkClickHouse && len(brokers) > 0 {
+		if topic == "" {
+			topic = "fencepost.events"
+		}
+		s.kafka = newKafkaWriter(brokers, topic)
 	}
 	go s.run()
 	return s
@@ -68,6 +85,9 @@ func (s *Sink) Push(evts []json.RawMessage) {
 func (s *Sink) Close() {
 	close(s.ch)
 	<-s.done
+	if s.kafka != nil {
+		s.kafka.Close()
+	}
 }
 
 func (s *Sink) run() {
@@ -101,6 +121,17 @@ func (s *Sink) run() {
 }
 
 func (s *Sink) ship(batch []json.RawMessage) {
+	if s.kafka != nil {
+		s.kafka.publish(batch)
+		if s.sink == SinkKafka {
+			// The scorer inserts these rows; nothing else to do here.
+			s.mu.Lock()
+			s.total += int64(len(batch))
+			s.mu.Unlock()
+			return
+		}
+	}
+
 	s.mu.Lock()
 	s.total += int64(len(batch))
 	total, dropped := s.total, s.dropped
