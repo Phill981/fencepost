@@ -255,7 +255,12 @@
 			<div class="plans">
 				{#each billing.plans as plan (plan.id)}
 					{@const action = planAction(billing, plan)}
-					<div class="plan-card panel-inset" class:current={plan.id === billing.planId}>
+					<div
+						class="plan-card panel-inset"
+						class:current={plan.id === billing.planId}
+						role="group"
+						aria-label={plan.name}
+					>
 						<div class="plan-head">
 							<strong>{plan.name}</strong>
 							{#if plan.id === billing.planId}<span class="badge badge-allow">current</span>{/if}

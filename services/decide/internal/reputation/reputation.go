@@ -30,6 +30,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelog"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 )
 
@@ -111,21 +112,32 @@ func IPKey(ip netip.Addr) string {
 // signals. Each dimension (ip prefix, ja4) contributes independently. Any
 // error or missing key skips silently (fail open).
 func (c *Client) Signals(ctx context.Context, ip netip.Addr, ja4 string) []score.Signal {
+	return append(c.IPSignals(ctx, ip), c.JA4Signals(ctx, ja4)...)
+}
+
+// IPSignals is the ip-prefix half of Signals (one lookup), so a caller can
+// run both halves concurrently.
+func (c *Client) IPSignals(ctx context.Context, ip netip.Addr) []score.Signal {
 	if c == nil || c.kv == nil {
 		return nil
 	}
-	var sigs []score.Signal
 	if key := IPKey(ip); key != "" {
 		if s, ok := c.signal(ctx, key, "ip"); ok {
-			sigs = append(sigs, s)
+			return []score.Signal{s}
 		}
 	}
-	if ja4 != "" {
-		if s, ok := c.signal(ctx, "fp:rep:ja4:"+ja4, "ja4"); ok {
-			sigs = append(sigs, s)
-		}
+	return nil
+}
+
+// JA4Signals is the ja4 half of Signals (one lookup).
+func (c *Client) JA4Signals(ctx context.Context, ja4 string) []score.Signal {
+	if c == nil || c.kv == nil || ja4 == "" {
+		return nil
 	}
-	return sigs
+	if s, ok := c.signal(ctx, "fp:rep:ja4:"+ja4, "ja4"); ok {
+		return []score.Signal{s}
+	}
+	return nil
 }
 
 func (c *Client) signal(ctx context.Context, key, kind string) (score.Signal, bool) {
@@ -155,7 +167,10 @@ func (c *Client) lookup(ctx context.Context, key string) (int, bool) {
 	c.mu.Unlock()
 
 	rep, found := 0, false
-	if val, ok, err := c.kv.Get(ctx, key); err == nil && ok {
+	val, ok, err := c.kv.Get(ctx, key)
+	if err != nil {
+		ratelog.Warn("reputation", "reputation: lookup failed, failing open", "err", err)
+	} else if ok {
 		if n, perr := strconv.Atoi(val); perr == nil && n >= 0 && n <= 100 {
 			rep, found = n, true
 		}

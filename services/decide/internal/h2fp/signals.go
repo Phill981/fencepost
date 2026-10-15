@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelog"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 )
 
@@ -89,7 +90,7 @@ func Evaluate(ctx context.Context, t ja4.Tracker, site string, ip netip.Addr, ra
 	}
 	defer func() {
 		if rec := recover(); rec != nil {
-			slog.Warn("h2fp: panic, failing open", "panic", rec)
+			ratelog.Warn("h2fp:panic", "h2fp: panic, failing open", "panic", rec)
 			sigs = nil
 		}
 	}()

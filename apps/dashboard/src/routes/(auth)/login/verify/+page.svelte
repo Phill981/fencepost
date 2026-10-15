@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto, replaceState } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, auth, hasControlPlane } from '$lib/api/auth';
 	import { safeNext } from '$lib/auth/next';
@@ -82,8 +82,12 @@
 	}
 
 	onMount(() => {
-		if (token) replaceState('/login/verify', {});
 		if (mfaNext === null) redeem();
+	});
+	// Not in onMount: on a full page load (the link from the email) the router
+	// is not ready there yet and replaceState throws, so the link was never redeemed.
+	afterNavigate(() => {
+		if (page.url.searchParams.has('token')) replaceState('/login/verify', {});
 	});
 </script>
 

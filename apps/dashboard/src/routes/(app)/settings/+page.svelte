@@ -453,9 +453,9 @@
 	</section>
 
 	<!-- Members -->
-	<section class="col-span-12 panel section">
+	<section class="col-span-12 panel section" aria-labelledby="settings-members">
 		<div class="head">
-			<h2>Members</h2>
+			<h2 id="settings-members">Members</h2>
 			<span class="muted">
 				{#each ROLES as r (r)}<span class="role-hint"
 						><span class="mono">{r}</span>: {ROLE_HINT[r]}</span
@@ -613,8 +613,8 @@
 	</section>
 
 	<!-- Sites -->
-	<section class="col-span-12 panel section">
-		<h2>Sites</h2>
+	<section class="col-span-12 panel section" aria-labelledby="settings-sites">
+		<h2 id="settings-sites">Sites</h2>
 		<div class="panel-inset">
 			<table class="data">
 				<thead
@@ -714,8 +714,8 @@
 	</section>
 
 	<!-- Management tokens -->
-	<section class="col-span-12 panel section">
-		<h2>Management API tokens</h2>
+	<section class="col-span-12 panel section" aria-labelledby="settings-tokens">
+		<h2 id="settings-tokens">Management API tokens</h2>
 		{#if !isAdmin}
 			<p class="muted">{needs('admin', 'see and create management tokens')}</p>
 		{:else}

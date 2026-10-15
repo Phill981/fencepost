@@ -150,6 +150,8 @@ export interface OverviewStats extends StatSnapshot {
 	previous: StatSnapshot;
 	/** % change vs `previous`, one decimal. */
 	deltas: { requests: number; automatedPct: number; blocked: number; verifiedPct: number };
+	/** Set by the control plane when no analytics store serves this site's region. */
+	demo?: boolean;
 }
 
 /** Current + previous period of the per-verdict bucketed series. */

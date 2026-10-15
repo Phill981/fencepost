@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { fmtApprox, rangePhrase, reportDescription, reportTitle } from '$lib/api/report';
 	import { viewMarkerStripped } from './view-marker';
@@ -24,7 +23,9 @@
 	// which sends browsers here with a `?view=1` marker (see sim/nginx.conf and
 	// apps/control services/report_render.py). Drop the marker so the address
 	// bar — and anything copied from it — is the stable share URL again.
-	onMount(() => {
+	// afterNavigate, not onMount: on a full page load (every shared link) the
+	// router is not ready in onMount and replaceState throws.
+	afterNavigate(() => {
 		const url = viewMarkerStripped(page.url);
 		if (url) replaceState(url, page.state);
 	});
