@@ -75,7 +75,12 @@ export const NODE_CONFIG = {
 		],
 		['`cachePath`', '—', 'Optional file path to persist the license/tables cache.'],
 		['`tarpitMs`', '`2000`', 'Tarpit delay, capped at 5000 ms.'],
-		['`maxCacheEntries`', '`10000`', 'Bound of the per-`ip+ua` verdict LRU cache.']
+		['`maxCacheEntries`', '`10000`', 'Bound of the per-`ip+ua` verdict LRU cache.'],
+		[
+			'`exposeTrafficClass`',
+			'`false`',
+			'Bot-free analytics: put a coarse `human` / `automated` flag on pass decisions (`decision.trafficClass`, `x-fencepost-traffic` header). See [Bot-free analytics](#bot-free-analytics-opt-in).'
+		]
 	]
 };
 

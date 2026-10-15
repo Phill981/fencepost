@@ -8,6 +8,7 @@ export const detection: DocPage = {
 	sources: [
 		'services/decide/README.md',
 		'services/decide/internal/score/score.go',
+		'services/decide/internal/h2fp/seeds.go',
 		'docs/build-plan.txt'
 	],
 	sections: [
@@ -29,7 +30,7 @@ export const detection: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'Layers are ordered by cost: cheap layers run on every request, expensive ones only when the cheap ones are inconclusive. Concretely, behaviour, JA4 and reputation only engage when there is no declared identity and the score after layers 1–3 is still below 60. Shared reputation runs last and only while the score is still in the unsure band.'
+					text: 'Layers are ordered by cost: cheap layers run on every request, expensive ones only when the cheap ones are inconclusive. Concretely, behaviour, JA4, the HTTP/2 fingerprint and reputation only engage when there is no declared identity and the score after layers 1–3 is still below 60. Shared reputation runs last and only while the score is still in the unsure band.'
 				},
 				{
 					type: 'p',
@@ -147,6 +148,49 @@ export const detection: DocPage = {
 					rows: [
 						['One JA4 seen with more than 5 distinct UA strings in 10 minutes', '+25'],
 						['JA4 matches a known raw-tool TLS shape (seed list)', '+20']
+					]
+				}
+			]
+		},
+		{
+			heading: 'HTTP/2 fingerprint',
+			id: 'http2',
+			blocks: [
+				{
+					type: 'p',
+					text: 'When the SDK sends an `h2` value, the decision API scores the client’s HTTP/2 fingerprint in the Akamai format (E. Shuster, “Passive Fingerprinting of HTTP/2 Clients”, Black Hat EU 2017): the SETTINGS frame parameters, the first connection WINDOW_UPDATE, PRIORITY frames and the pseudo-header order, for example `1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p` (Chrome). Real browsers and HTTP libraries send different values, even when the User-Agent lies.'
+				},
+				{
+					type: 'table',
+					head: ['signal', 'weight'],
+					rows: [
+						['Browser UA on a known library fingerprint (Go, curl, httpx, node)', '+35'],
+						['The same on a partial (native `node:http2`) capture', '+25'],
+						['Browser UA on another browser’s fingerprint', '+20'],
+						['One fingerprint with more than 5 distinct UAs from one IP in 10 minutes', '+15'],
+						['Fingerprint matches the browser the UA claims', '−5']
+					]
+				},
+				{
+					type: 'p',
+					text: 'It is evidence, never a block on its own: the positive weights add up to at most +50, below the 60 edge of the likely-automation band. A missing, malformed or unknown fingerprint is neutral. The known fingerprints are a small sourced **seed** list (browser captures from curl-impersonate’s test signatures, library values measured locally), not a database. Tools that copy a browser’s fingerprint, such as curl-impersonate, are not caught by the seed match; the rotation counter and the other layers still apply.'
+				},
+				{
+					type: 'table',
+					head: ['where the fingerprint comes from', 'what is available'],
+					rows: [
+						[
+							'A fronting proxy that computes it and sets a header (SDKs forward `x-h2-fingerprint` by default; the name is configurable)',
+							'Full fingerprint. nginx with the nginx-ssl-fingerprint module exposes `$http2_fingerprint`. The proxy must overwrite the header, or clients can set it.'
+						],
+						[
+							'Node SDK on a `node:http2` server',
+							'Partial: SETTINGS (effective values, so no order and no defaults) and pseudo-header order; WINDOW_UPDATE and PRIORITY are not visible and are sent as `*`. Used only when the request carries no proxy headers.'
+						],
+						[
+							'Go `net/http` and other app servers',
+							'Not available: handlers never see the HTTP/2 frames.'
+						]
 					]
 				}
 			]

@@ -142,7 +142,8 @@ through. It is the emergency switch: wire it to an env var, for example
    (impersonators, unverifiable entries, search engines needing rDNS), it
    falls through to the API.
 3. **decide** — `POST /v1/decide` with `Authorization: Bearer <license-jwt>`
-   and body `{site, rid, ip, method, path, ua, hdr, ja4, tok}`. **Hard 25 ms
+   and body `{site, rid, ip, method, path, ua, hdr, ja4, tok}` (+ `h2` when
+   there is an [HTTP/2 fingerprint](#http2-fingerprint)). **Hard 25 ms
    timeout.** Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded
    LRU (max 10k entries); a `ttl` of 0 and every pay-per-crawl decision are
    never cached. On timeout or error the configured `onError` applies.
@@ -161,6 +162,66 @@ through. It is the emergency switch: wire it to an env var, for example
    (and on disk via `cachePath`). A 402 turns the SDK into a **no-op**
    (fail-open, warned once per hour). If the API is unreachable, the cached
    jwt+tables keep working until jwt expiry (24 h), then the SDK no-ops.
+
+## HTTP/2 fingerprint
+
+The decision API can score the client's HTTP/2 fingerprint in the Akamai
+format (SETTINGS, WINDOW_UPDATE, PRIORITY, pseudo-header order — Black Hat
+EU 2017, "Passive Fingerprinting of HTTP/2 Clients"):
+
+```
+1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p
+```
+
+A browser User-Agent on a Go, curl, httpx or node fingerprint is strong
+evidence of impersonation. It is only ever evidence in the score, never a
+block by itself, and it is sent as `h2` only when there is one. Two sources:
+
+| source | what you get | how |
+| --- | --- | --- |
+| Fronting proxy header | full fingerprint | The proxy computes it and sets a request header; the SDK forwards it after a shape check. Default header `x-h2-fingerprint`, set `h2: { header: "..." }` to rename, `false` to disable. |
+| Native `node:http2` | partial: SETTINGS and pseudo-header order only | When the request came in over `node:http2`, pass `stream: req.stream, rawHeaders: req.rawHeaders` (or the `Http2ServerRequest` itself) to `handle()`. |
+
+Node exposes the SETTINGS the client sent only as effective values
+(`session.remoteSettings`), not their order or which were sent at their
+default, and does not expose WINDOW_UPDATE or PRIORITY frames at all. The
+native capture therefore sends the non-default settings sorted by id with
+`*` for the two parts it cannot see, e.g.
+`1:65536;2:0;4:6291456;6:262144|*|*|m,a,s,p`, and the API compares it on
+those parts only.
+
+`h2: { native }` decides when the native capture is used: `"auto"`
+(default) only when the request has no `x-forwarded-for`, `forwarded`,
+`via` or `x-real-ip` header — behind a proxy Node sees the proxy's HTTP/2
+stack, not the client's, so the proxy header is used instead; `"always"`;
+or `"off"`. Plain `node:http` (HTTP/1.1) requests have no native
+fingerprint.
+
+```ts
+import http2 from "node:http2";
+
+const fp = createFencepost({ key: process.env.FENCEPOST_KEY, h2: { header: "x-h2-fingerprint" } });
+
+http2.createSecureServer({ key, cert, allowHTTP1: true }, async (req, res) => {
+  const decision = await fp.handle({
+    ip: req.socket.remoteAddress,
+    method: req.method,
+    path: req.url,
+    headers: req.headers,
+    stream: req.stream, // node:http2 only: native capture
+    rawHeaders: req.rawHeaders,
+  });
+  // ... enforce decision.plan as above
+});
+```
+
+Proxies: [nginx-ssl-fingerprint](https://github.com/phuslu/nginx-ssl-fingerprint)
+exposes `$http2_fingerprint` in this format
+(`proxy_set_header X-H2-Fingerprint $http2_fingerprint;`). Make sure the
+proxy **overwrites** the header: if it only passes it through, a client can
+set it. We found no built-in equivalent in Caddy, Envoy, Cloudflare or
+Fastly. Every capture path fails open: a missing or malformed value is
+simply not sent.
 
 ## Fail-open guarantees
 
