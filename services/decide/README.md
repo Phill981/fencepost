@@ -33,7 +33,7 @@ curl -s -H "Authorization: Bearer $JWT" localhost:8080/v1/decide -d '{
 | `POST /v1/decide` | Bearer license JWT | Score a request, return verdict (Appendix B contract) |
 | `GET /v1/license` | Bearer secret key (`fp_live_…`/`fp_test_…`) | Issue a 24 h HS256 license JWT → `{"jwt":"...","tables":"v..."}` |
 | `GET /v1/tables/{version}` | Bearer license JWT | Gzipped bot-family tables JSON (current snapshot; `X-Fencepost-Tables` header carries the served version) |
-| `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202 (ClickHouse async insert or in-memory ring) |
+| `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202 (ClickHouse async insert or in-memory ring). Accepts a bare array or the SDK envelope `{"events":[...]}`; SDK rows are mapped to the `events` columns (raw IP → /24 or /48 prefix, UA → hash), `site_id` is pinned to the license, `referer_host` is reduced to a bare host and `sample_rate` clamped (`internal/events/normalize.go`) |
 | `GET /healthz` | none | Liveness |
 
 `/v1/decide` response: `verdict` ∈ allow/limit/cache/tarpit/block, `score`

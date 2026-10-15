@@ -81,6 +81,20 @@ func (s *Sink) Push(evts []json.RawMessage) {
 	}
 }
 
+// Recent returns the rows held in the memory ring (memory-ring mode only),
+// oldest first. For tests and debugging; never on the request path.
+func (s *Sink) Recent() []json.RawMessage {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]json.RawMessage, 0, ringSize)
+	for i := 0; i < ringSize; i++ {
+		if e := s.ring[(s.ringPos+i)%ringSize]; e != nil {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // Close drains what it can and stops the worker.
 func (s *Sink) Close() {
 	close(s.ch)

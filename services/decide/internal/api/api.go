@@ -435,7 +435,22 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		batch = []json.RawMessage{raw}
+		// The SDKs post an envelope {"events":[...]}; a bare object is one row.
+		var env struct {
+			Events []json.RawMessage `json:"events"`
+		}
+		if err := json.Unmarshal(raw, &env); err == nil && env.Events != nil {
+			batch = env.Events
+		} else {
+			batch = []json.RawMessage{raw}
+		}
+	}
+	site := ""
+	if c := claimsFrom(r.Context()); c != nil {
+		site = c.Site
+	}
+	for i, e := range batch {
+		batch[i] = events.Normalize(e, site)
 	}
 	s.Sink.Push(batch)
 	w.WriteHeader(http.StatusAccepted)

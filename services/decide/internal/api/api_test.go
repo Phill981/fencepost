@@ -269,6 +269,45 @@ func TestEventsAccepted(t *testing.T) {
 	}
 }
 
+func TestEventsEnvelopeNormalisedWithRefererHost(t *testing.T) {
+	ts, s := testServer(t)
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+	body := bytes.NewBufferString(`{"events":[{"rid":"01J9","ts":1760522400000,"ip":"198.51.100.7",` +
+		`"ua":"Mozilla/5.0","path":"/a?x=1","method":"GET","verdict":"allow","mode":"monitor",` +
+		`"source":"api","referer_host":"chatgpt.com","sample_rate":10}]}`)
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/events", body)
+	req.Header.Set("Authorization", "Bearer "+jwt)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("code = %d, want 202", resp.StatusCode)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, row := range s.Sink.Recent() {
+			var m map[string]any
+			if json.Unmarshal(row, &m) != nil || m["request_id"] != "01J9" {
+				continue
+			}
+			if m["referer_host"] != "chatgpt.com" || m["sample_rate"] != float64(10) {
+				t.Fatalf("referer_host/sample_rate lost: %s", row)
+			}
+			if _, raw := m["ip"]; raw || m["ip_prefix"] != "198.51.100.0/24" || m["route"] != "/a" {
+				t.Fatalf("row not normalised: %s", row)
+			}
+			if m["site_id"] == "" {
+				t.Fatalf("site_id not pinned to the license: %s", row)
+			}
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Fatal("event never reached the sink")
+}
+
 // ---- layer 4-5 wiring -------------------------------------------------
 
 // fakeRepKV serves a fixed reputation for every key.
