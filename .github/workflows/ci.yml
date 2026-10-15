@@ -52,6 +52,7 @@ jobs:
         project:
           - apps/control
           - services/scorer
+          - services/trainer
           - packages/sdk-python
           - packages/bots
           - packages/cli

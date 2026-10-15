@@ -1,0 +1,36 @@
+[project]
+name = "fencepost-trainer"
+version = "0.1.0"
+description = "Fencepost ML scoring: weak labels, gradient-boosted trees, JSON export for decide's shadow evaluator"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26",
+    "scikit-learn>=1.5",
+]
+
+[project.scripts]
+fencepost-train = "fencepost_trainer.train:main"
+fencepost-eval = "fencepost_trainer.evaluate:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.2",
+    "ruff>=0.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fencepost_trainer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]

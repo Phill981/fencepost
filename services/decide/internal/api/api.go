@@ -27,6 +27,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/h2fp"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/model"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
@@ -61,6 +62,11 @@ type Server struct {
 
 	// WBA verifies Web Bot Auth signatures (layer 1). Optional: nil skips it.
 	WBA *wba.Service
+
+	// Shadow logs feature vectors and scores them with the shadow model
+	// (internal/model). Optional: nil (the default) does nothing. It only
+	// ever writes the features table — never the response or the verdict.
+	Shadow *model.Shadow
 }
 
 // Router builds the chi router. Tracing (internal/telemetry) must be set up
@@ -399,7 +405,8 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 
 	// Layers 4-5 cost more than the table lookups above, so they only run
 	// when the cheap layers left the request unresolved.
-	if res.Inconclusive() {
+	lateRan := res.Inconclusive()
+	if lateRan {
 		res = score.Apply(res, s.lateSignals(ctx, site, ip, req, pol))
 	}
 
@@ -448,6 +455,12 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		resp.Challenge = challenge.Issue(s.JWTSecret, site, ip, difficulty, time.Now())
 		resp.ChallengeDifficulty = challengeDifficulty(difficulty)
 	}
+	// Shadow scoring (internal/model): inputs are copied, nothing comes back.
+	s.Shadow.Observe(model.Obs{
+		Site: site, RID: req.RID, Match: match.Kind, Result: res, RatePM: ratePM, LateRan: lateRan,
+		Hdr: req.Hdr, JA4: req.JA4 != "", ChallengeOn: challengeOn, TokPresent: req.Tok != nil && *req.Tok != "",
+		Verdict: resp.Verdict, Mode: resp.Mode,
+	})
 	return resp
 }
 

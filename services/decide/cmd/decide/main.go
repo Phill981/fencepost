@@ -20,6 +20,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/model"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
@@ -135,6 +136,9 @@ func main() {
 	if !wbaDisabled {
 		srv.WBA = wba.NewService(store.Current, wbaExtra)
 	}
+	// Feature logging + shadow model (FEATURE_LOGGING, FEATURE_LOG_RATE,
+	// MODEL_FILE). Shadow only: never changes a verdict. nil when both are off.
+	srv.Shadow = model.New(model.ConfigFromEnv(clickhouseURL))
 
 	httpSrv := &http.Server{
 		Addr:              addr,
@@ -163,6 +167,7 @@ func main() {
 	}
 	sink.Close()
 	ledger.Close()
+	srv.Shadow.Close()
 	flushCtx, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel2()
 	meter.Flush(flushCtx)

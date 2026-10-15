@@ -99,14 +99,15 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 
 ## Phase 5 · Depth (post-launch)
 
-- [x] JA4 fingerprint layer (UA rotation per fingerprint, raw-tool TLS seed shapes); HTTP-2 SETTINGS fingerprinting still open
+- [x] JA4 fingerprint layer (UA rotation per fingerprint, raw-tool TLS seed shapes)
+- [x] HTTP/2 fingerprint as layer 4d (Akamai format, sourced seed list; forwarded proxy header or partial capture on node:http2; Go net/http cannot capture)
 - [x] Shared reputation: scorer builds decayed per-prefix/ASN/JA4 aggregates, decision API reads them as layer 5
 - [x] Client challenge: HMAC-signed network-bound tokens with a sha256 proof of work, opt-in per site/route, served by both SDKs on HTML navigations only
 - [x] Go SDK (`packages/sdk-go`, stdlib net/http middleware, behaviour parity with Node/Python)
 - [x] Ruby (Rack: Rails/Sinatra/Hanami) and PHP (PSR-15: Laravel/Symfony/Slim) SDKs
 - [x] Docs install pages for the Ruby and PHP SDKs (+ /docs/trust, DPA template, SOC2-lite security docs)
 - [x] Dark mode (system/light/dark, no flash, dark chart steps validated separately)
-- [ ] SOC2-lite docs, DPA template
+- [x] SOC2-lite docs, DPA template (templates; not legal advice)
 - [x] Slack Block/Allow buttons (webhook signed links or signature-verified Slack App)
 - [ ] Jira/Linear ticket creation on alerts — deferred, picked up later (user decision 2026-10-15)
 - [x] Metrics API: Prometheus-compatible `/metrics` (per-site decisions/blocks, sites, events ingested, uptime) plus the scorer's pipeline counters
@@ -120,7 +121,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [x] Policy recommendations from shared aggregates (opt-in, give-to-get, k>=5 sites / 3 orgs)
 - [x] Anomaly detection with robust per-route/family/block-rate baselines (hourly, bundled email, console-only)
 - [x] Benchmarks vs similar sites from consented aggregates (median, p25-p75, percentile rank)
-- [ ] Bot-free analytics segment: GA4/Plausible export or integration
+- [x] Bot-free analytics segment: human-traffic export (CSV/JSON) + opt-in `trafficClass` flag in the SDKs for GA4/Plausible filtering
 - [ ] Marketplace distribution: Vercel/Netlify integration listings, Next.js plugin
 - [x] Free log-analyzer CLI (`packages/cli`, `uvx fencepost-cli access.log`): nginx/Vercel/Caddy/gz, offline, impersonator banner
 - [x] Public shareable bot report (`/r/<token>`, opt-in, anonymized, revocable)
@@ -128,7 +129,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 
 ## Phase 6 · Model + monetise
 
-- [ ] GBDT scorer trained on logged feature vectors (replaces hand-tuned weights)
+- [x] ML pipeline in shadow mode: feature logging (migration 006), `services/trainer` (GBDT, weak labels), validated tree-ensemble loader in decide, shadow score never changes a verdict (ADR 0003)
+- [ ] Let a model influence verdicts — only after the ADR 0003 gates (real labelled traffic, non-rule label source, weeks of shadow review, per-site flag)
+- [ ] Feature logging must follow the site's data region (today: default region only; off by default)
+- [ ] Simulator humans should fetch assets (otherwise every lab human trips `bh_no_assets` and training has no negatives)
 - [x] Pay-per-crawl beta: charge action, 402 + crawler-price (Cloudflare convention), ledger, /monetize
 - [ ] Pay-per-crawl settlement (real payments, per-crawler accounts/budgets, invoicing) and WBA-signed payment headers
 - [x] SDKs forward crawler-max-price and apply decide's response headers/body (strict crawler-* allowlist)
@@ -136,6 +140,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [x] Web Bot Auth verification (RFC 9421, Ed25519, background key directories) incl. SDK header/authority forwarding
 - [x] Managed llms.txt mirroring the policy
 - [x] OpenAI's WBA key-directory origin verified live (https://chatgpt.com, one Ed25519 key)
+- [x] Enforced data regions: per-site `eu`/`us`, region in the license, writes/reads/reputation per region, region locked once a key is used or data stored
 - [x] Agency portfolio view (`/portfolio`) + working site switcher across all screens
 - [x] White-label client reports for agencies (branding, printable org-scoped report)
 - [ ] US PoP (opt-in)

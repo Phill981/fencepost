@@ -252,6 +252,13 @@ services:
       # run untraced (zero overhead).
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
       OTEL_TRACES_SAMPLER_ARG: "0.2"
+      # ML scoring pipeline (docs/adr/0003-ml-scoring.md): log 1 in 5 feature
+      # vectors to the features table (production default: off, 0.01). The
+      # lab's traffic is SYNTHETIC; models trained on it are pipeline tests.
+      # MODEL_FILE (shadow only, never changes a verdict) is empty unless set.
+      FEATURE_LOGGING: "1"
+      FEATURE_LOG_RATE: "0.2"
+      MODEL_FILE: ${DECIDE_MODEL_FILE:-}
     volumes:
       - ./fixtures/bots-with-ranges.json:/data/bots.json:ro
     ports:

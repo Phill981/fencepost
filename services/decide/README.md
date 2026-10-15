@@ -73,6 +73,9 @@ forced to 200; `enforce`: SDK acts on it).
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP/HTTP collector base URL (spans go to `<url>/v1/traces`). Unset → tracing fully off: no exporter, no span middleware, one nil check on the hot path. See [Tracing](#tracing-opentelemetry) |
 | `OTEL_TRACES_SAMPLER_ARG` | `0.01` | Root-span sampling ratio 0..1 (parent-based); bad values → default, out of range → clamped |
 | `FENCEPOST_ENVIRONMENT` | `dev` | `deployment.environment` resource attribute on traces (same variable as the control plane) |
+| `FEATURE_LOGGING` | `0` | `1` logs a sample of feature vectors + the served verdict to the ClickHouse `features` table (`infra/clickhouse/006_features.sql`). See [ML scoring](#ml-scoring-shadow-mode) |
+| `FEATURE_LOG_RATE` | `0.01` | Sampling probability for feature rows, (0, 1]; out of range → default. Rows carry `sample_rate` = 1/rate |
+| `MODEL_FILE` | unset | Shadow model (`fencepost-tree-ensemble` JSON from `services/trainer`). Validated at boot; a bad file is logged and decide runs without shadow scoring. **Never changes a verdict** |
 
 ### Data residency (regions)
 
@@ -106,7 +109,8 @@ ephemeral state (rate counters, behaviour `site:ip` keys, JA4 observations,
 metering) lives in the `REDIS_URL` of the decide instance that served the
 request, and the request itself is processed wherever that decide runs. Full
 residency of the hot path means running a decide per region and pointing that
-region's SDKs at it.
+region's SDKs at it. Feature logging (`FEATURE_LOGGING`, off by default)
+writes to the default region's ClickHouse only.
 
 ### Client challenge (opt-in)
 
@@ -489,6 +493,57 @@ by the seed match; the UA-rotation counter (the JA4 tracker, keyed
 `h2:<site>:<ip>:<fp hash>` — per IP because all Chrome users share one
 fingerprint) and the other layers still apply. The weights add up to at
 most +50, so this layer alone never crosses the 60 band edge.
+
+## ML scoring (shadow mode)
+
+"Rules first, model later" (build plan; [ADR 0003](../../docs/adr/0003-ml-scoring.md)).
+`internal/model` turns each decision's evidence into a versioned feature vector
+(v1: 31 integer-valued features: identity match kind, WBA status, layer-2 flags,
+header flags, rate, behaviour/JA4/reputation outcomes, challenge, and the rule
+score; never a raw IP, UA, path or JA4), logs a sample of them, and scores them
+with an optional gradient-boosted tree ensemble **in shadow mode only**: the
+shadow score is written to the `features` row next to the rule score and
+nowhere else. It is not in the response, the events or the ledger, and
+`TestShadowNeverAltersVerdict` asserts responses are byte-identical with and
+without a model.
+
+- Off by default. Without `FEATURE_LOGGING` and `MODEL_FILE`, `Server.Shadow`
+  is nil and the hook is a nil check.
+- The hook runs after the response is final, takes its inputs by value, and
+  recovers its own panics (decide's fail-open handler would otherwise turn a
+  shadow bug into a changed verdict).
+- The feature sink is its own non-blocking queue (4096 rows, drop on overflow,
+  batches of 500 / 1 s, async insert). It writes to `CLICKHOUSE_URL`, the
+  default region, for every site. That is fine for the lab, but it must follow
+  region routing before production use (ADR 0003, gate 5).
+- Model file: format, feature version and exact names are checked; at most 500
+  trees, depth at most 16, children after parents, one parent per node, finite
+  numbers, float32-exact thresholds. Any violation rejects the whole file at boot.
+- `go run ./cmd/model-check model.json` validates a file with the same loader;
+  `-eval` scores JSON-lines vectors; `-bench` times them; `-schema` prints the
+  feature schema the trainer pins.
+
+Cost (Apple M2, shared machine, so numbers are noisy):
+
+| what | ns/op | allocs |
+|---|---|---|
+| `Build` (feature vector) | ~35 | 0 |
+| trained model, 100 trees / 618 nodes (synthetic, `model-check -bench`) | 290-430 | 0 |
+| random full trees 200 × depth 6 (worst case for a 200-iteration model) | ~1600 | 0 |
+| random full trees 500 × depth 8 (largest the loader accepts at that depth) | ~8500 | 0 |
+| full `POST /v1/decide`, shadow off | 14 000-22 000 | 119 |
+| full `POST /v1/decide`, trained model + logging at 1 % | 13 300-14 500 | 119 |
+
+The decide-level difference is within run-to-run noise. Reproduce with
+`go test -bench 'Score|Build|Observe' ./internal/model/` and
+`BENCH_MODEL_FILE=… go test -bench DecideShadow ./internal/api/`.
+
+Training and evaluation live in `services/trainer` (`uv run fencepost-train`,
+`uv run fencepost-eval`, `--synthetic` for a run without ClickHouse). **A model
+trained on sim-lab or synthetic data is not meaningful.** Its bots are the
+simulator's own profiles, and its labels are weak labels derived from the
+rules. Such a model is tagged `meta.synthetic: true` and exists to test the
+pipeline.
 
 ## Operational notes
 
