@@ -18,11 +18,27 @@ AlertKind = Literal["new_family", "spike", "block_rate"]
 # --- auth ---
 class MagicLinkRequest(BaseModel):
     email: EmailStr
+    # Dashboard path to land on after sign-in; anything but a same-origin
+    # relative path is replaced by the default (services/accounts.safe_next).
+    next: str | None = Field(default=None, max_length=2000)
+
+
+class SignupRequest(BaseModel):
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=200)
+    org_name: str = Field(min_length=1, max_length=200)
+    accept_terms: bool
+    next: str | None = Field(default=None, max_length=2000)
+
+
+class VerifyRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=4000)
 
 
 class MeOut(BaseModel):
     id: str
     email: str
+    name: str | None = None
     orgs: list[dict[str, Any]]
 
 
@@ -274,3 +290,40 @@ class CheckoutRequest(BaseModel):
 
 class SpendCapRequest(BaseModel):
     spend_cap_cents: int | None = Field(default=None, ge=0)
+
+
+class PortalRequest(BaseModel):
+    """Open the Customer Portal; ``plan`` deep-links to confirming that plan change."""
+
+    plan: Literal["starter", "growth", "scale"] | None = None
+
+
+class DashSpendCapRequest(BaseModel):
+    spendCapCents: int | None = Field(default=None, ge=0, le=100_000_000)
+
+
+class FakeCardIn(BaseModel):
+    number: str = Field(default="", max_length=32)
+    exp_month: int | str = ""
+    exp_year: int | str = ""
+    cvc: str = Field(default="", max_length=8)
+
+
+class FakeCheckoutPayIn(BaseModel):
+    email: str = Field(default="", max_length=320)
+    name: str = Field(default="", max_length=200)
+    country: str = Field(default="", max_length=2)
+    vat_id: str = Field(default="", max_length=20)
+    card: FakeCardIn = Field(default_factory=FakeCardIn)
+
+
+class FakeCardUpdateIn(BaseModel):
+    card: FakeCardIn = Field(default_factory=FakeCardIn)
+
+
+class FakeAuthenticateIn(BaseModel):
+    approve: bool
+
+
+class FakePlanIn(BaseModel):
+    plan: Literal["starter", "growth", "scale"]

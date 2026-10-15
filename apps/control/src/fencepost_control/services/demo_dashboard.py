@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 
 from fencepost_control.db import utcnow
 from fencepost_control.services.clickhouse import RANGE_BUCKETS, Window, window_for
+from fencepost_control.services.plans import OVERAGE_CENTS_PER_100K, PLANS
 from fencepost_control.services.policy_compiler import compile_policy
 
 VERDICTS = ("human", "verified_search", "verified_ai_crawler", "unverified_automation", "unknown")
@@ -503,22 +504,49 @@ def alert_events(now: datetime | None = None) -> list[dict]:
 
 def billing(now: datetime | None = None) -> dict:
     now = now or utcnow()
+    trial_end = now + timedelta(days=9)
     return {
         "plan": "Growth",
+        "planId": "growth",
         "pricePerMonthUsd": 79,
+        "currency": "EUR",
         "includedRequests": 30_000_000,
         "usedRequests": 6_384_000,
+        "overageCents": 0,
+        "overagePer100kCents": OVERAGE_CENTS_PER_100K,
         "spendCapUsd": 250,
+        "spendCapCents": 25_000,
         "trialDaysLeft": 9,
+        "trialEndsAt": _iso(trial_end),
+        "graceUntil": None,
+        "sitesSuspended": False,
+        "subscription": None,
         "invoices": [
             {
                 "id": "in_demo_1",
+                "number": "DEMO-0001",
                 "date": (now - timedelta(days=30)).date().isoformat(),
                 "amountUsd": 79,
+                "amountCents": 7_900,
                 "status": "paid",
+                "url": None,
             }
         ],
-        "portalUrl": "https://billing.stripe.com/p/session/demo",
+        "portalUrl": "",
+        "plans": [
+            {
+                "id": name,
+                "name": name.capitalize(),
+                "priceEur": spec.price_eur,
+                "maxSites": spec.max_sites,
+                "includedDecisions": spec.included_decisions,
+            }
+            for name, spec in PLANS.items()
+        ],
+        "canManage": False,
+        "manageReason": "Demo data: there is no real org behind this dashboard.",
+        "hasBillingAccount": False,
+        "testMode": True,
         "demo": True,
     }
 

@@ -18,8 +18,10 @@ uv run uvicorn fencepost_control.main:app --reload --port 8000
 
 - Health: `GET http://localhost:8000/healthz`
 - OpenAPI docs: `http://localhost:8000/docs`
-- Sign in: `POST /auth/magic-link {"email": "you@example.com"}` — in dev the link
-  is logged to the console instead of being emailed; open it to get a session cookie.
+- Sign in: `POST /auth/magic-link {"email": "you@example.com"}` — emails are never
+  sent in dev (the link is logged to the console), and in `dev`/`test` the JSON
+  response also carries it as `dev_link`, so the dashboard can offer an "open
+  link" button. Open it to get a session cookie.
 - Demo internal call:
   `curl -H 'X-Internal-Token: dev-internal-token' 'localhost:8000/internal/v1/entitlements?key=fp_test_dev'`
 
@@ -67,8 +69,9 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_OTEL_ENDPOINT` | `""` | OTLP/HTTP collector base URL (e.g. `http://jaeger:4318`). Empty = tracing never initialises and the OpenTelemetry packages are not even imported |
 | `FENCEPOST_OTEL_SAMPLE_RATIO` | `1.0` | Trace sampling ratio when tracing is on |
 | `FENCEPOST_GITHUB_CLIENT_ID/SECRET` | unset | unset → `/auth/github` returns 503 |
-| `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests) |
-| `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification |
+| `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests, fake hosted Checkout/Portal) |
+| `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification; outside `dev`/`test` unsigned webhooks are refused |
+| `FENCEPOST_STRIPE_AUTOMATIC_TAX` | `false` | live only: let Stripe Tax compute VAT in Checkout |
 | `FENCEPOST_CLICKHOUSE_URL` | unset | ClickHouse HTTP URL (e.g. `http://fencepost:fencepost@clickhouse:8123/?database=fencepost`); unset → events + dashboard stats return demo data |
 | `FENCEPOST_CLICKHOUSE_URL_EU` / `FENCEPOST_CLICKHOUSE_URL_US` | unset | Per-data-region ClickHouse. `_EU` overrides `FENCEPOST_CLICKHOUSE_URL` (which is the eu store); `_US` enables the us region. Each site is read only from its own region's store (`Site.data_region`); a region without a store serves demo data, never another region's. Multi-site views (portfolio, benchmarks, client reports) query each region for its own sites and merge in Python. See `services/regions.py` for when a site's region may change |
 | `FENCEPOST_OPEN_DASHBOARD` | `false` | `1` → the dashboard-compat API needs no session and resolves to the first active site (lab mode) |
@@ -89,7 +92,7 @@ notifications.
 
 | Template | Sent by |
 | --- | --- |
-| `magic_link`, `signup_confirmation` | `POST /auth/magic-link` (sign-up wording when the address has no account yet) |
+| `magic_link`, `signup_confirmation` | `POST /auth/magic-link`, `POST /auth/signup` (sign-up wording when opening the link creates the account) |
 | `member_invite` | `POST /api/v1/orgs/{id}/members` |
 | `alert` (`new_family`, `spike`, `block_rate`) | `services/alerts.py`, per email destination of a rule |
 | `low_confidence`, `anomaly`, `content_theft`, `weekly_digest` | the hourly/weekly jobs |
@@ -114,9 +117,31 @@ HTML is well-formed.
 
 ## API overview
 
-Auth (`/auth/*`): `POST /auth/magic-link`, `GET /auth/callback?token=`,
-`GET /auth/github` (+callback), `POST /auth/logout`, `GET /auth/me`.
-Sessions are itsdangerous-signed cookies.
+Auth (`/auth/*`, JSON POSTs): `GET /auth/config`, `POST /auth/magic-link
+{email, next?}`, `POST /auth/signup {email, name, org_name, accept_terms, next?}`,
+`POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
+(+callback), `POST /auth/logout`, `GET /auth/me`. Sessions are itsdangerous-signed
+cookies.
+
+- Sign-in links point at the dashboard's `/login/verify?token=…`, which redeems
+  them with `POST /auth/verify` (sets the cookie, returns `{ok, next, created}`).
+  A link works **once** (its nonce is stored in `magic_link_redemptions`) and for
+  15 minutes; failures are 400 with `detail.code` = `expired` | `used` |
+  `invalid`. `GET /auth/callback` redeems the same way and redirects (scripts).
+- `POST /auth/signup` creates nothing until the link is opened; then it creates
+  the user (with `name`), the org and the owner membership. A user's **first**
+  org (sign-up, first login or `POST /orgs`) gets the 14-day growth trial
+  (`services/accounts.create_org_with_owner`). Signing up with a known address
+  only emails a sign-in link; the response is identical.
+- `dev_link` is included only when `FENCEPOST_ENVIRONMENT` is `dev` or `test`
+  **and** `FENCEPOST_RESEND_API_KEY` is unset (`dev_links_enabled`); never in
+  production or staging.
+- `next`: only same-origin relative paths survive (`safe_next`: no `//host`,
+  backslashes, control characters, absolute URLs or `/login`/`/signup` loops);
+  anything else becomes `/overview`.
+- `GET /auth/config` (public, no secrets): `{open_dashboard, github,
+  environment, dev_links}`, which the dashboard uses to choose between lab mode
+  and its login guard. `/auth/me` returns `name` and a per-org `sites` count.
 
 Dashboard/management API (`/api/v1/*`, session cookie **or** `Authorization:
 Bearer <mgmt token>`, org-scoped):
@@ -134,7 +159,9 @@ Bearer <mgmt token>`, org-scoped):
 - `sites/{id}/usage` — hourly counters; `sites/{id}/events` — ClickHouse proxy,
   or deterministic demo data (`"demo": true`) when `CLICKHOUSE_URL` is unset
 - `sites/{id}/alert-rules` + `alert-events` — alert rules CRUD and fired events
-- `orgs/{id}/billing` — summary, `…/checkout`, `…/spend-cap`; `GET /api/v1/billing/plans`
+- `orgs/{id}/billing` — summary, `POST …/checkout`, `POST …/portal` (`{"plan"?}` deep-links
+  to confirming a plan change), `GET …/invoices`, `PUT …/spend-cap`; `GET /api/v1/billing/plans`.
+  Checkout, portal and spend cap are owner-only.
 
 ## Serving the dashboard
 
@@ -182,7 +209,11 @@ Endpoints (all `GET` unless noted; `range` ∈ `1h|24h|7d|30d`):
   `GET /internal/v1/policies/{site}` for the decision API
 - `/sdk/health`, `/sdk/status`, `POST /sdk/rotate-key`
 - `/alerts/rules`, `/alerts/destinations`, `/alerts/events`
-- `/billing`, `/org/members`, `/org/tokens`, `/org/settings`
+- `/billing` (plan, trial end, usage, overage, subscription, invoices, plans,
+  `canManage`), `POST /billing/checkout`, `POST /billing/portal`,
+  `PUT /billing/spend-cap` (owner-only; resolves the org even when every site
+  is suspended)
+- `/org/members`, `/org/tokens`, `/org/settings`
 - `/blocked?range=` — families the policy blocks/limits (ClickHouse counts
   joined with the compiled policy to explain why: family override, route rule
   or site default; demo fallback without ClickHouse) plus the allowlist;
@@ -290,12 +321,114 @@ Internal API (`/internal/v1/*`, header `X-Internal-Token`):
 - `GET /policies/{site_id}` → latest compiled policy JSON
 - `POST /usage` → batched hourly counters, upserted into `usage_hourly`
 
-Webhooks: `POST /webhooks/stripe` — `checkout.session.completed` activates the
-plan, `invoice.payment_failed` starts a 7-day grace, `customer.subscription.deleted`
-downgrades to free. New orgs get a 14-day growth trial; the daily job
+Webhooks: `POST /webhooks/stripe` (`services/jobs.apply_stripe_event`) —
+`checkout.session.completed` and `customer.subscription.created` activate the
+plan, `customer.subscription.updated` mirrors status / plan (from the price
+lookup key) / `cancel_at_period_end` / period end onto the org,
+`invoice.payment_failed` starts a 7-day grace (once per dunning cycle: Stripe's
+retries do not extend it), `invoice.paid` ends the grace and un-suspends,
+`customer.subscription.deleted` (or status `canceled`) downgrades to free.
+Every branch is idempotent because Stripe does not guarantee order.
+New orgs get a 14-day growth trial; the daily job
 (`fencepost_control.services.jobs.run_daily_tasks`) enforces trial/grace expiry
 and spend caps, reports metered usage to Stripe, and evaluates alert rules
 (new family / traffic spike / block-rate jump → console email + Slack webhook).
+
+## Offline billing (FakeStripe)
+
+With `FENCEPOST_STRIPE_SECRET_KEY` unset the gateway is `FakeStripe`
+(`services/fake_stripe.py`), a complete test-mode stand-in:
+
+- **Checkout**: Upgrade on the Billing screen opens
+  `<dashboard>/fake-stripe/checkout/<cs_id>`, labelled "TEST MODE – no real
+  payment": plan, price, a VAT estimate (Austrian 20% for AT and for EU
+  customers without a VAT ID, 0% reverse charge with a valid-looking EU VAT
+  ID, 0% outside the EU), email, card fields. Stripe's test cards decide the
+  outcome: `4242 4242 4242 4242` succeeds, `4000 0000 0000 0002` and
+  `…9995` decline, `4000 0025 0000 3155` shows a fake 3-D Secure step,
+  `4000 0000 0000 0341` is declined at checkout but can be saved in the
+  portal, where every later charge fails (dunning). Real card numbers are
+  refused, as in Stripe test mode. "← Back" goes to the cancel URL.
+- **Customer Portal**: Manage billing opens `<dashboard>/fake-stripe/portal/<bps_id>`:
+  change plan (prorated estimate before confirming; upgrades are invoiced
+  immediately, downgrades become a credit balance), cancel at period end,
+  resume, update card (with 3-D Secure), invoice history with a downloadable
+  HTML invoice marked TEST (`GET /fake-stripe/invoices/<in_id>`), pay an
+  open invoice, and a "Simulate renewal" test-clock button.
+- Every state change is emitted as the event Stripe would send
+  (`customer.subscription.created/updated/deleted`, `invoice.paid`,
+  `invoice.payment_failed`, `checkout.session.completed`), signed with
+  Stripe's `t=…,v1=…` scheme and applied through the same
+  verify → `apply_stripe_event` path as `POST /webhooks/stripe`.
+- Objects live in the `fake_stripe_objects` table, so sessions, subscriptions
+  and invoices survive a restart.
+- The hosted-page API (`/fake-stripe/api/*`) answers 404 unless
+  `FENCEPOST_ENVIRONMENT` is `dev` or `test`, so a deployment that forgot its
+  Stripe key never sells plans for a test card.
+
+## Going live with Stripe
+
+Nothing in the code changes; only configuration.
+
+1. **Products and prices** (Stripe Dashboard → Product catalogue), all EUR,
+   recurring monthly, tax behaviour "exclusive":
+
+   | Product | Price | Lookup key |
+   | --- | --- | --- |
+   | Fencepost Starter | €19 / month | `fencepost_starter_monthly` |
+   | Fencepost Growth | €79 / month | `fencepost_growth_monthly` |
+   | Fencepost Scale | €249 / month | `fencepost_scale_monthly` |
+   Prices are found by lookup key (`services/plans.py`), never by id.
+
+   Overage (open): the daily job already sends one meter event per customer
+   and day to a Billing Meter named `fencepost_decisions` (`identifier` =
+   `<customer>:<day>`, so re-runs do not double count), and Checkout adds a
+   price with lookup key `fencepost_decisions_metered` when one exists. The
+   meter counts **all** decisions, though, while overage is only what exceeds
+   the plan's included amount, so a flat metered price would overcharge.
+   Do not create that price until the included quota is modelled (e.g. one
+   graduated metered price per plan whose first tier is free, swapped with
+   the plan price). Until then overage is shown in the dashboard but not
+   billed by Stripe.
+2. **Customer Portal** (Settings → Billing → Customer portal): enable
+   "Customers can switch plans" with the three plan prices, proration
+   "prorate charges and credits", cancellation "at end of billing period",
+   payment method updates and invoice history. Set the default return URL to
+   `<dashboard>/billing`.
+3. **Tax** (optional): register Austria in Stripe Tax, enable it and set
+   `FENCEPOST_STRIPE_AUTOMATIC_TAX=1`. Checkout always collects the billing
+   address and VAT IDs (`tax_id_collection`).
+4. **Webhook endpoint** `https://<control-plane>/webhooks/stripe` with the events
+   `checkout.session.completed`, `customer.subscription.created`,
+   `customer.subscription.updated`, `customer.subscription.deleted`,
+   `invoice.paid`, `invoice.payment_failed`.
+5. **Environment** (secret store, never the repo):
+   `FENCEPOST_STRIPE_SECRET_KEY=sk_live_…` (or `sk_test_…` for a staging
+   account), `FENCEPOST_STRIPE_WEBHOOK_SECRET=whsec_…`,
+   `FENCEPOST_DASHBOARD_URL` (success/cancel/return URLs). Outside dev/test
+   an unset webhook secret means every webhook is refused.
+6. **Smart Retries / dunning** (Settings → Billing → Subscriptions and emails):
+   keep retries on and choose "cancel the subscription" after the last
+   retry. Fencepost opens a 7-day grace at the first failed payment, the
+   daily job suspends sites when it lapses, `invoice.paid` restores them.
+
+Testing against a Stripe test account with the
+[Stripe CLI](https://docs.stripe.com/stripe-cli):
+
+```bash
+stripe login
+export FENCEPOST_STRIPE_SECRET_KEY=sk_test_…        # from the test-mode dashboard
+stripe listen --forward-to localhost:8000/webhooks/stripe
+# copy the printed whsec_… into FENCEPOST_STRIPE_WEBHOOK_SECRET, start the control plane
+stripe trigger checkout.session.completed            # or use the dashboard with 4242 4242 4242 4242
+stripe trigger invoice.payment_failed
+```
+
+`stripe trigger` fixtures carry no `metadata.org_id`, so they are logged as
+"no matching org"; for a full run buy a plan from the Billing screen with a
+test card and use a [test clock](https://docs.stripe.com/billing/testing/test-clocks)
+to move the subscription through renewal and a failed payment (card
+`4000 0000 0000 0341`).
 
 ## Plans
 

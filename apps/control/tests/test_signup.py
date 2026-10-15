@@ -1,0 +1,318 @@
+"""Sign-up, single-use sign-in links, the dev-only link gate, /auth/config, next= paths."""
+
+from urllib.parse import unquote
+
+import httpx
+import pytest
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import StaticPool
+
+from fencepost_control.db import Base
+from fencepost_control.main import create_app
+from fencepost_control.models import Membership, Org, User
+from fencepost_control.services.accounts import (
+    DEFAULT_NEXT,
+    create_org_with_owner,
+    dev_links_enabled,
+    issue_link_token,
+    safe_next,
+)
+from fencepost_control.services.emailer import ConsoleEmailer
+from tests.conftest import login
+
+
+def _token(app) -> str:
+    return app.state.emailer.sent[-1]["body"].split("token=", 1)[1].split()[0]
+
+
+async def _app_with(settings, **overrides):
+    """An app whose settings differ from the fixture (environment, GitHub, ...)."""
+    s = settings.model_copy(update=overrides)
+    engine = create_async_engine(
+        "sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
+    )
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    application = create_app(settings=s, engine=engine)
+    application.state.emailer = ConsoleEmailer()
+    return application, engine
+
+
+# --- next= validation ---
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        "",
+        "overview",
+        "https://evil.example/",
+        "http:/evil.example",
+        "//evil.example/x",
+        "/\\evil.example",
+        "/\\/evil.example",
+        "\\\\evil.example",
+        "/\t/evil.example",
+        "/\n/evil.example",
+        "/ /evil.example",
+        "javascript:alert(1)",
+        "/login",
+        "/login/verify?token=x",
+        "/signup?next=/x",
+        "/" + "a" * 2001,
+    ],
+)
+def test_safe_next_rejects_anything_off_origin_or_looping(raw):
+    assert safe_next(raw) == DEFAULT_NEXT
+
+
+@pytest.mark.parametrize(
+    "raw", ["/overview", "/traffic?range=7d&site=site_1", "/bots#gptbot", "/onboarding", "/loginx"]
+)
+def test_safe_next_keeps_same_origin_paths(raw):
+    assert safe_next(raw) == raw
+
+
+# --- dev-link gate ---
+
+
+@pytest.mark.parametrize(
+    ("environment", "resend", "expected"),
+    [
+        ("dev", None, True),
+        ("test", None, True),
+        ("dev", "re_configured", False),  # real delivery configured → links only by email
+        ("production", None, False),
+        ("staging", None, False),
+        ("Dev", None, False),
+        ("", None, False),
+    ],
+)
+def test_dev_links_gate(settings, environment, resend, expected):
+    s = settings.model_copy(update={"environment": environment, "resend_api_key": resend})
+    assert dev_links_enabled(s) is expected
+
+
+async def test_dev_link_is_returned_in_test_environment(client, app):
+    resp = await client.post("/auth/magic-link", json={"email": "dev@example.com"})
+    body = resp.json()
+    assert body["sent"] is True
+    assert body["dev_link"].startswith("http://localhost:5173/login/verify?token=")
+    assert body["dev_link"].endswith(_token(app))
+
+
+@pytest.mark.parametrize("environment", ["production", "staging"])
+async def test_dev_link_never_returned_outside_dev(settings, environment):
+    app, engine = await _app_with(
+        settings, environment=environment, secret_key="prod-secret", internal_token="prod-token"
+    )
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as c:
+            for path, payload in (
+                ("/auth/magic-link", {"email": "p@example.com"}),
+                (
+                    "/auth/signup",
+                    {"email": "q@example.com", "name": "Q", "org_name": "Q Co",
+                     "accept_terms": True},
+                ),
+            ):
+                resp = await c.post(path, json=payload)
+                assert resp.status_code == 200, resp.text
+                assert resp.json() == {"sent": True}
+                assert "token=" not in resp.text
+            assert (await c.get("/auth/config")).json()["dev_links"] is False
+    finally:
+        await engine.dispose()
+
+
+# --- /auth/config ---
+
+
+async def test_auth_config_defaults(client):
+    resp = await client.get("/auth/config")
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "open_dashboard": False,
+        "github": False,
+        "environment": "test",
+        "dev_links": True,
+    }
+
+
+async def test_auth_config_reports_github_and_open_mode_without_secrets(settings):
+    app, engine = await _app_with(
+        settings,
+        open_dashboard=True,
+        github_client_id="gh-client-id",
+        github_client_secret="gh-client-secret-value",
+    )
+    try:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as c:
+            resp = await c.get("/auth/config")
+            assert resp.json()["open_dashboard"] is True
+            assert resp.json()["github"] is True
+            for secret in ("gh-client-id", "gh-client-secret-value", "test-secret"):
+                assert secret not in resp.text
+
+            gh = await c.get("/auth/github", params={"next": "//evil.example"},
+                             follow_redirects=False)
+            assert gh.status_code == 307
+            assert unquote(gh.cookies.get("fp_next")) == DEFAULT_NEXT
+            gh = await c.get("/auth/github", params={"next": "/bots"}, follow_redirects=False)
+            assert unquote(gh.cookies.get("fp_next")) == "/bots"
+    finally:
+        await engine.dispose()
+
+
+# --- verify: single use, expiry, next ---
+
+
+async def test_verify_sets_session_and_returns_next(client, app):
+    await client.post(
+        "/auth/magic-link", json={"email": "v@example.com", "next": "/traffic?range=7d"}
+    )
+    resp = await client.post("/auth/verify", json={"token": _token(app)})
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"ok": True, "next": "/traffic?range=7d", "created": True}
+    assert "fp_session" in resp.cookies
+    me = await client.get("/auth/me")
+    assert me.json()["email"] == "v@example.com"
+
+
+async def test_verify_never_returns_an_off_origin_next(client, app):
+    await client.post("/auth/magic-link", json={"email": "o@example.com", "next": "//evil.example"})
+    resp = await client.post("/auth/verify", json={"token": _token(app)})
+    assert resp.json()["next"] == DEFAULT_NEXT
+
+
+async def test_link_works_exactly_once(client, app):
+    await client.post("/auth/magic-link", json={"email": "once@example.com"})
+    token = _token(app)
+    assert (await client.post("/auth/verify", json={"token": token})).status_code == 200
+    again = await client.post("/auth/verify", json={"token": token})
+    assert again.status_code == 400
+    assert again.json()["detail"]["code"] == "used"
+    # the GET callback burns the same nonce
+    direct = await client.get("/auth/callback", params={"token": token}, follow_redirects=False)
+    assert direct.status_code == 400
+    assert direct.json()["detail"]["code"] == "used"
+
+
+async def test_expired_and_invalid_links(client, app):
+    await client.post("/auth/magic-link", json={"email": "late@example.com"})
+    token = _token(app)
+    app.state.settings.magic_link_max_age = -1
+    expired = await client.post("/auth/verify", json={"token": token})
+    assert expired.status_code == 400
+    assert expired.json()["detail"]["code"] == "expired"
+    garbage = await client.post("/auth/verify", json={"token": "garbage"})
+    assert garbage.json()["detail"]["code"] == "invalid"
+
+
+async def test_token_without_nonce_is_invalid(client, app):
+    from fencepost_control.services.security import magic_link_serializer
+
+    legacy = magic_link_serializer("test-secret").dumps({"email": "old@example.com"})
+    resp = await client.post("/auth/verify", json={"token": legacy})
+    assert resp.json()["detail"]["code"] == "invalid"
+
+
+async def test_callback_redirects_to_dashboard_next(client, app):
+    await client.post("/auth/magic-link", json={"email": "cb@example.com", "next": "/bots"})
+    resp = await client.get("/auth/callback", params={"token": _token(app)}, follow_redirects=False)
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "http://localhost:5173/bots"
+
+
+# --- sign-up ---
+
+
+async def test_signup_creates_user_org_owner_and_trial(client, app):
+    resp = await client.post(
+        "/auth/signup",
+        json={"email": "Founder@Example.com", "name": "Ada Founder", "org_name": "Acme Labs",
+              "accept_terms": True, "next": "/onboarding"},
+    )
+    assert resp.status_code == 200, resp.text
+    assert app.state.emailer.sent[-1]["subject"] == "Confirm your Fencepost account"
+    # nothing exists before the address is proven
+    async with app.state.sessionmaker() as db:
+        from sqlalchemy import select
+
+        assert await db.scalar(select(User).where(User.email == "founder@example.com")) is None
+
+    verified = await client.post("/auth/verify", json={"token": _token(app)})
+    assert verified.json() == {"ok": True, "next": "/onboarding", "created": True}
+    me = (await client.get("/auth/me")).json()
+    assert me["email"] == "founder@example.com"
+    assert me["name"] == "Ada Founder"
+    assert me["orgs"] == [
+        {"id": me["orgs"][0]["id"], "name": "Acme Labs", "plan": "growth", "role": "owner",
+         "sites": 0}
+    ]
+    org = (await client.get(f"/api/v1/orgs/{me['orgs'][0]['id']}")).json()
+    assert org["trial_ends_at"] is not None
+
+
+async def test_signup_requires_terms_and_names(client):
+    base = {"email": "t@example.com", "name": "T", "org_name": "T Co", "accept_terms": True}
+    for bad in ({"accept_terms": False}, {"name": "   "}, {"org_name": ""}, {"email": "nope"}):
+        resp = await client.post("/auth/signup", json={**base, **bad})
+        assert resp.status_code == 422, bad
+
+
+async def test_signup_for_existing_account_only_signs_in(client, app):
+    me = await login(client, app, "known@example.com")
+    resp = await client.post(
+        "/auth/signup",
+        json={"email": "known@example.com", "name": "K", "org_name": "Second Org",
+              "accept_terms": True},
+    )
+    assert resp.status_code == 200
+    assert set(resp.json()) == {"sent", "dev_link"}  # same shape as for a new address
+    assert app.state.emailer.sent[-1]["subject"] == "Sign in to Fencepost"
+    verified = await client.post("/auth/verify", json={"token": _token(app)})
+    assert verified.json()["created"] is False
+    after = (await client.get("/auth/me")).json()
+    assert [o["id"] for o in after["orgs"]] == [o["id"] for o in me["orgs"]]
+
+
+async def test_me_counts_sites_per_org(client, session_user, site):
+    me = (await client.get("/auth/me")).json()
+    assert me["orgs"][0]["sites"] == 1
+
+
+# --- first org gets the trial, later ones do not ---
+
+
+async def test_only_a_users_first_org_starts_a_trial(client, app, session_user, settings):
+    second = await client.post("/api/v1/orgs", json={"name": "Side project"})
+    assert second.status_code == 201
+    assert second.json()["plan"] == "free"
+    assert second.json()["trial_ends_at"] is None
+
+    async with app.state.sessionmaker() as db:
+        user = User(email="orgless@example.com")
+        db.add(user)
+        await db.flush()
+        org = await create_org_with_owner(db, settings, user, "First")
+        await db.commit()
+        assert org.plan == "growth" and org.trial_ends_at is not None
+        role = await db.get(Membership, (user.id, org.id))
+        assert role.role == "owner"
+        assert (await db.get(Org, org.id)).name == "First"
+
+
+def test_issued_tokens_carry_a_sanitised_next(settings):
+    from fencepost_control.services.security import magic_link_serializer
+
+    token = issue_link_token(settings, " A@B.com ", "https://evil.example")
+    data = magic_link_serializer(settings.secret_key).loads(token)
+    assert data["email"] == "a@b.com"
+    assert data["next"] == DEFAULT_NEXT
+    assert len(data["nonce"]) >= 24

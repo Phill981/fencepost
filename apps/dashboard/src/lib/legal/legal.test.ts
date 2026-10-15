@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { THEME_KEY } from '$lib/theme.svelte';
 import { SITE_STORAGE_KEY } from '$lib/api/site';
+import { ONBOARDING_STORAGE_KEY } from '$lib/onboarding/wizard';
 import {
 	COMPANY,
 	LEGAL_PAGES,
@@ -75,8 +76,10 @@ describe('legal pages', () => {
 		const config = read('apps/control/src/fencepost_control/config.py');
 		expect(config).toContain(`trial_days: int = ${TERMS_FACTS.trialDays}`);
 		expect(config).toContain(`grace_days: int = ${TERMS_FACTS.graceDays}`);
-		const billing = read('apps/control/src/fencepost_control/services/billing.py');
-		expect(billing).toContain('OVERAGE_CENTS_PER_100K = 100');
+		const plans = read('apps/control/src/fencepost_control/services/plans.py');
+		expect(plans).toContain('OVERAGE_CENTS_PER_100K = 100');
+		const jobs = read('apps/control/src/fencepost_control/services/jobs.py');
+		expect(jobs).toContain(`GRACE_DAYS = ${TERMS_FACTS.graceDays}`);
 		const de = text('terms', 'de');
 		expect(de).toContain(`Nachfrist von ${TERMS_FACTS.graceDays} Tagen`);
 		expect(de).toContain('fail-open');
@@ -93,6 +96,10 @@ describe('legal pages', () => {
 		expect(config).toContain(`magic_link_max_age: int = 60 * ${DEVICE_STORAGE.magicLinkMinutes}`);
 		expect(DEVICE_STORAGE.theme).toBe(THEME_KEY);
 		expect(DEVICE_STORAGE.site).toBe(SITE_STORAGE_KEY);
+		expect(DEVICE_STORAGE.onboarding).toBe(ONBOARDING_STORAGE_KEY);
+		const auth = read('apps/control/src/fencepost_control/api/auth.py');
+		expect(auth).toContain(`NEXT_COOKIE = "${DEVICE_STORAGE.nextCookie}"`);
+		expect(auth).toContain(`max_age=${DEVICE_STORAGE.nextCookieMinutes * 60}`);
 		const flags = read('apps/dashboard/src/lib/flags.svelte.ts');
 		expect(flags).toContain(`'${DEVICE_STORAGE.flags}'`);
 		expect(flags).toContain(`'${DEVICE_STORAGE.flagDefs}'`);

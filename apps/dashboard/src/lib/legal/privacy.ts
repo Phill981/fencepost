@@ -9,9 +9,12 @@ import type { LegalPageContent } from './types';
  */
 export const DEVICE_STORAGE = {
 	sessionCookie: 'fp_session', // apps/control/src/fencepost_control/config.py (session_cookie)
+	nextCookie: 'fp_next', // apps/control/src/fencepost_control/api/auth.py (NEXT_COOKIE)
+	nextCookieMinutes: 10, // api/auth.py max_age=600
 	sessionDays: 14, // config.py session_max_age
 	magicLinkMinutes: 15, // config.py magic_link_max_age
 	theme: 'fencepost-theme', // src/lib/theme.svelte.ts
+	onboarding: 'fencepost.onboarding', // src/lib/onboarding/wizard.ts
 	site: 'fencepost.site', // src/lib/api/site.ts
 	savedViews: 'fencepost.savedViews.', // src/lib/api/savedFilters.ts (prefix)
 	flags: 'fencepost.flags.v1', // src/lib/flags.svelte.ts
@@ -85,11 +88,19 @@ export function privacy(c: Company = COMPANY): LegalPageContent {
 										`Anmeldung im Dashboard. Signiert, \`HttpOnly\`, \`SameSite=Lax\`, im Produktivbetrieb \`Secure\`; gültig ${s.sessionDays} Tage oder bis zur Abmeldung.`
 									],
 									[
+										`Cookie \`${s.nextCookie}\``,
+										`Nur bei der Anmeldung mit GitHub: merkt sich die Seite, auf die Sie danach zurückkehren; gültig ${s.nextCookieMinutes} Minuten.`
+									],
+									[
 										'CSRF-Cookie',
 										'[Name und Laufzeit ergänzen, sobald der CSRF-Schutz aktiv ist; derzeit nicht gesetzt.]'
 									],
 									[`Local Storage \`${s.theme}\``, 'Ihre Wahl zwischen hellem und dunklem Design.'],
 									[`Local Storage \`${s.site}\``, 'Die zuletzt im Dashboard gewählte Website.'],
+									[
+										`Local Storage \`${s.onboarding}\``,
+										'Der erreichte Schritt der Ersteinrichtung.'
+									],
 									[
 										`Local Storage \`${s.savedViews}…\``,
 										'Gespeicherte Filteransichten, nur im Demo-Modus ohne Server.'
@@ -113,9 +124,9 @@ export function privacy(c: Company = COMPANY): LegalPageContent {
 							{
 								type: 'list',
 								items: [
-									`**Anmeldung per E-Mail-Link:** Wir verarbeiten Ihre E-Mail-Adresse und senden einen signierten Anmelde-Link, der ${s.magicLinkMinutes} Minuten gültig ist. Der Link selbst wird nicht gespeichert.`,
+									`**Anmeldung per E-Mail-Link:** Wir verarbeiten Ihre E-Mail-Adresse und senden einen signierten Anmelde-Link, der ${s.magicLinkMinutes} Minuten gültig ist und nur einmal funktioniert. Damit er nur einmal funktioniert, speichern wir nach dem Öffnen eine Zufallskennung des Links mit Ihrer E-Mail-Adresse; sie wird nach ${s.magicLinkMinutes} Minuten gelöscht.`,
 									'**Anmeldung mit GitHub:** GitHub übermittelt uns Ihre verifizierte primäre E-Mail-Adresse. Das dabei ausgestellte Zugriffstoken verwenden wir nur für diese Abfrage und speichern es nicht.',
-									'**Kontodaten:** E-Mail-Adresse, Organisationen, Rolle (Owner, Admin, Member), Zeitpunkt der Anlage.',
+									'**Registrierung und Kontodaten:** E-Mail-Adresse, Ihr Name und der Name der Organisation (bei der Registrierung angegeben), Organisationen, Rolle (Owner, Admin, Member), Zeitpunkt der Anlage.',
 									'**Protokoll (Audit-Log):** sicherheitsrelevante Änderungen in Ihrer Organisation (z. B. Schlüssel, Mitglieder, Richtlinien) mit Ihrer E-Mail-Adresse als handelnder Person.',
 									'**Einladungen:** Lädt ein Admin Sie in eine Organisation ein, speichern wir Ihre E-Mail-Adresse und senden Ihnen eine Einladung.'
 								]
@@ -268,11 +279,16 @@ export function privacy(c: Company = COMPANY): LegalPageContent {
 										`Dashboard sign-in. Signed, \`HttpOnly\`, \`SameSite=Lax\`, \`Secure\` in production; valid ${s.sessionDays} days or until you sign out.`
 									],
 									[
+										`Cookie \`${s.nextCookie}\``,
+										`GitHub sign-in only: remembers the page to return to afterwards; valid ${s.nextCookieMinutes} minutes.`
+									],
+									[
 										'CSRF cookie',
 										'[Add name and lifetime once CSRF protection is live; not set today.]'
 									],
 									[`Local storage \`${s.theme}\``, 'Your choice of light or dark theme.'],
 									[`Local storage \`${s.site}\``, 'The site you last picked in the dashboard.'],
+									[`Local storage \`${s.onboarding}\``, 'How far you got in the setup wizard.'],
 									[
 										`Local storage \`${s.savedViews}…\``,
 										'Saved filter views, only in demo mode without a server.'
@@ -296,9 +312,9 @@ export function privacy(c: Company = COMPANY): LegalPageContent {
 							{
 								type: 'list',
 								items: [
-									`**Sign-in by email link:** we process your email address and send a signed sign-in link that is valid for ${s.magicLinkMinutes} minutes. The link itself is not stored.`,
+									`**Sign-in by email link:** we process your email address and send a signed sign-in link that is valid for ${s.magicLinkMinutes} minutes and works once. To make it single-use, we store a random id of the link with your email address once it is opened; it is deleted after ${s.magicLinkMinutes} minutes.`,
 									'**Sign-in with GitHub:** GitHub sends us your verified primary email address. We use the access token issued for that only for this lookup and do not store it.',
-									'**Account data:** email address, organisations, role (owner, admin, member), creation time.',
+									'**Sign-up and account data:** email address, your name and the organisation name (given at sign-up), organisations, role (owner, admin, member), creation time.',
 									'**Audit log:** security-relevant changes in your organisation (for example keys, members, policies) with your email address as the actor.',
 									'**Invitations:** when an admin invites you to an organisation, we store your email address and send you an invitation.'
 								]

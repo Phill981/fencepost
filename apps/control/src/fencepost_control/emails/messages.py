@@ -65,8 +65,14 @@ def _sites(n: int | None) -> str:
 
 
 def magic_link_email(
-    settings: Settings, email: str, link: str, new_user: bool = False
+    settings: Settings,
+    email: str,
+    link: str,
+    new_user: bool = False,
+    org_name: str | None = None,
+    already_registered: bool = False,
 ) -> RenderedEmail:
+    """Sign-in link; sign-up wording when opening it creates the account."""
     minutes = settings.magic_link_max_age // 60
     if new_user:
         return render_email(
@@ -75,6 +81,7 @@ def magic_link_email(
             email=email,
             link=link,
             minutes=minutes,
+            org_name=org_name,
             trial_days=settings.trial_days,
             trial_plan="Growth",
             preheader=f"Confirm your email to start a {settings.trial_days}-day trial.",
@@ -85,6 +92,7 @@ def magic_link_email(
         email=email,
         link=link,
         minutes=minutes,
+        already_registered=already_registered,
         preheader=f"Your sign-in link, valid for {minutes} minutes.",
     )
 
@@ -161,6 +169,7 @@ def payment_failed_email(
     org_name: str,
     plan: str,
     grace_until: datetime,
+    grace_days: int | None = None,
     amount_cents: int | None = None,
     currency: str | None = "eur",
     invoice_url: str | None = None,
@@ -172,7 +181,7 @@ def payment_failed_email(
         plan=plan.capitalize(),
         amount=money(amount_cents, currency),
         grace_until=_date(grace_until),
-        grace_days=settings.grace_days,
+        grace_days=grace_days if grace_days is not None else settings.grace_days,
         billing_url=f"{settings.dashboard_url.rstrip('/')}/billing",
         invoice_url=invoice_url,
         preheader=f"Your sites keep running until {_date(grace_until)}.",

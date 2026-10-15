@@ -3,7 +3,11 @@
 {% block content %}
 Sign in to Fencepost
 
-Use this link to sign in as {{ email }}. It is valid for {{ minutes }} minutes:
+{% if already_registered %}
+You already have a Fencepost account, so no new one was created.
+{% endif %}
+Use this link to sign in as {{ email }}. It is valid for {{ minutes }} minutes
+and works once:
 
 {{ link }}
 

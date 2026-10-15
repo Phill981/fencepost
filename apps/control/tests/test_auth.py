@@ -18,7 +18,7 @@ async def test_magic_link_flow_creates_user_and_trial_org(client, app):
 async def test_magic_link_email_is_logged_not_sent(client, app):
     await client.post("/auth/magic-link", json={"email": "bob@example.com"})
     assert len(app.state.emailer.sent) == 1
-    assert "auth/callback?token=" in app.state.emailer.sent[0]["body"]
+    assert "/login/verify?token=" in app.state.emailer.sent[0]["body"]
 
 
 async def test_callback_rejects_garbage_and_wrong_signer(client, settings):
@@ -96,7 +96,7 @@ async def test_member_invite_and_roles(client, app, session_user):
 async def test_magic_link_sends_signup_confirmation_then_sign_in(client, app):
     await login(client, app, "carol@example.com")
     first = app.state.emailer.sent[0]
-    assert first["subject"] == "Confirm your email to create your Fencepost account"
+    assert first["subject"] == "Confirm your Fencepost account"
     assert first["html"] and first["html_path"]
 
     await client.post("/auth/magic-link", json={"email": "Carol@Example.com"})

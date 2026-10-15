@@ -20,7 +20,7 @@ from fencepost_control.emails.render import RenderedEmail
 from fencepost_control.models import Site
 
 NOW = datetime(2026, 10, 12, 9, 0, 0)
-SAMPLE_LINK = "http://localhost:8000/auth/callback?token=SAMPLE.TOKEN.signature"
+SAMPLE_LINK = "http://localhost:5173/login/verify?token=SAMPLE.TOKEN.signature"
 
 
 def preview_settings() -> Settings:
@@ -150,7 +150,7 @@ def _content_theft(settings: Settings) -> RenderedEmail:
 SAMPLES: dict[str, Callable[[Settings], RenderedEmail]] = {
     "magic_link": lambda s: magic_link_email(s, "ada@example.com", SAMPLE_LINK),
     "signup_confirmation": lambda s: magic_link_email(
-        s, "ada@example.com", SAMPLE_LINK, new_user=True
+        s, "ada@example.com", SAMPLE_LINK, new_user=True, org_name="Example GmbH"
     ),
     "member_invite": lambda s: member_invite_email(
         s, "grace@example.com", "Example GmbH", "ada@example.com", "admin"

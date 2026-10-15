@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import get_actor, get_db, get_site_checked
@@ -42,12 +42,10 @@ from fencepost_control.models import (
     Policy,
     RouteRule,
     Site,
-    UsageHourly,
     User,
 )
 from fencepost_control.services import dashboard_stats as stats
 from fencepost_control.services import demo_dashboard as demo
-from fencepost_control.services.billing import PLANS
 from fencepost_control.services.clickhouse import ClickHouse, RegionalClickHouse, clients_for
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily
 from fencepost_control.services.policy_compiler import (
@@ -789,33 +787,7 @@ async def alerts_events(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Dep
 # Billing / org
 # --------------------------------------------------------------------------
 
-@router.get("/billing")
-async def billing(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)):
-    if ctx.org is None:
-        return demo.billing()
-    org = ctx.org
-    spec = PLANS.get(org.plan, PLANS["free"])
-    now = utcnow()
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    used = await db.scalar(
-        select(func.coalesce(func.sum(UsageHourly.decisions), 0))
-        .select_from(UsageHourly)
-        .join(Site, Site.id == UsageHourly.site_id)
-        .where(Site.org_id == org.id, UsageHourly.hour >= month_start)
-    )
-    trial_days = 0
-    if org.trial_ends_at and org.trial_ends_at > now:
-        trial_days = (org.trial_ends_at - now).days
-    return {
-        "plan": org.plan.capitalize(),
-        "pricePerMonthUsd": spec.price_eur,
-        "includedRequests": spec.included_decisions,
-        "usedRequests": int(used or 0),
-        "spendCapUsd": (org.spend_cap_cents or 25_000) // 100,
-        "trialDaysLeft": trial_days,
-        "invoices": [],
-        "portalUrl": "https://billing.stripe.com/p/session/demo",
-    }
+# GET /billing (+ checkout, portal, spend cap) lives in api/billing.py.
 
 
 @router.get("/org/members")

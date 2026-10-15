@@ -4,9 +4,9 @@ import { SRC } from './sources';
 import type { LegalPageContent } from './types';
 
 // Product facts the terms describe; each one is enforced in code:
-// trial + grace: apps/control/src/fencepost_control/config.py (trial_days, grace_days),
+// trial: apps/control/src/fencepost_control/config.py (trial_days), grace: services/jobs.py (GRACE_DAYS),
 // suspension + fail-open: services/jobs.py, the SDK READMEs ("Fail-open guarantees"),
-// overage: services/billing.py (OVERAGE_CENTS_PER_100K).
+// overage: services/plans.py (OVERAGE_CENTS_PER_100K).
 export const TERMS_FACTS = {
 	trialDays: 14,
 	trialPlan: 'Growth',

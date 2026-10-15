@@ -2,9 +2,10 @@ Subject: Sign in to Fencepost
 
 Sign in to Fencepost
 
-Use this link to sign in as ada@example.com. It is valid for 15 minutes:
+Use this link to sign in as ada@example.com. It is valid for 15 minutes
+and works once:
 
-http://localhost:8000/auth/callback?token=SAMPLE.TOKEN.signature
+http://localhost:5173/login/verify?token=SAMPLE.TOKEN.signature
 
 If you did not ask to sign in, you can ignore this email. Nobody can sign in
 to your account without the link.

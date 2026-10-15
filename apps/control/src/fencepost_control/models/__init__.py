@@ -51,6 +51,11 @@ class Org(Base):
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime())
     grace_until: Mapped[datetime | None] = mapped_column(DateTime())
     spend_cap_cents: Mapped[int | None] = mapped_column(Integer())
+    # Mirror of the Stripe subscription, kept current by the webhook
+    # (services/jobs.apply_stripe_event) so the Billing screen needs no Stripe call.
+    subscription_status: Mapped[str | None] = mapped_column(String(30))
+    cancel_at_period_end: Mapped[bool] = mapped_column(default=False, server_default=false())
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime())
     # Opt-in (default OFF) to benchmarks + policy recommendations: give-to-get —
     # only consenting orgs' sites feed the k-anonymous cohort aggregates, and
     # only consenting orgs can read them (services/benchmarks.py).
@@ -66,9 +71,24 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("usr"))
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    name: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
+
+
+class MagicLinkRedemption(Base):
+    """A redeemed sign-in link's nonce: a link works exactly once.
+
+    Rows only matter while the link could still verify (magic_link_max_age);
+    older ones are pruned on the next redemption.
+    """
+
+    __tablename__ = "magic_link_redemptions"
+
+    nonce: Mapped[str] = mapped_column(String(64), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320))
+    used_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, index=True)
 
 
 class Membership(Base):
@@ -294,6 +314,26 @@ class SavedFilter(Base):
     __table_args__ = (UniqueConstraint("site_id", "name", name="uq_saved_filters_site_name"),)
 
 
+class FakeStripeObject(Base):
+    """One object of the offline FakeStripe gateway (services/fake_stripe.py).
+
+    Only written while no FENCEPOST_STRIPE_SECRET_KEY is set. ``data`` is the
+    object as Stripe's API would return it (customer, checkout.session,
+    subscription, invoice, billing_portal.session, event, meter_event), so the
+    webhook events built from it have Stripe's exact shapes.
+    """
+
+    __tablename__ = "fake_stripe_objects"
+
+    id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    object: Mapped[str] = mapped_column(String(40))
+    customer: Mapped[str | None] = mapped_column(String(80))
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+    __table_args__ = (Index("ix_fake_stripe_objects_object_customer", "object", "customer"),)
+
+
 __all__ = [
     "ALERT_KINDS",
     "ALLOWLIST_KINDS",
@@ -308,6 +348,8 @@ __all__ = [
     "ApiKey",
     "AuditLog",
     "BotFamily",
+    "FakeStripeObject",
+    "MagicLinkRedemption",
     "Membership",
     "MgmtToken",
     "Org",

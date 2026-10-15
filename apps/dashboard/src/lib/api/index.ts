@@ -45,6 +45,7 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
 	try {
 		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			signal: AbortSignal.timeout(TIMEOUT_MS),
+			credentials: 'include',
 			headers: { accept: 'application/json' }
 		});
 		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
@@ -61,6 +62,7 @@ async function send<T>(method: string, path: string, body: unknown, fallback: ()
 		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			method,
 			signal: AbortSignal.timeout(TIMEOUT_MS),
+			credentials: 'include',
 			headers: { 'content-type': 'application/json', accept: 'application/json' },
 			body: JSON.stringify(body)
 		});

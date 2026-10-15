@@ -76,6 +76,9 @@ class Settings(BaseSettings):
 
     stripe_secret_key: str | None = None
     stripe_webhook_secret: str | None = None
+    # Live only: let Stripe Tax compute VAT in Checkout (needs Stripe Tax set up
+    # with an Austrian registration). Off → prices are charged as configured.
+    stripe_automatic_tax: bool = False
 
     # Analytics stores per data region (services/regions.py). A site's stats are
     # read ONLY from its own region's store. FENCEPOST_CLICKHOUSE_URL is the eu

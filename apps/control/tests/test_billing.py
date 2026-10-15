@@ -34,7 +34,9 @@ async def test_checkout_completed_activates_plan(client, app, session_user):
         f"/api/v1/orgs/{org_id}/billing/checkout", json={"plan": "starter"}
     )
     assert checkout.status_code == 200
-    assert checkout.json()["checkout_url"].startswith("https://checkout.stripe.local/")
+    assert checkout.json()["checkout_url"].startswith(
+        "http://localhost:5173/fake-stripe/checkout/cs_fake_"
+    )
     customer = app.state.stripe.customers[0]["id"]
 
     await _webhook(
@@ -225,7 +227,7 @@ async def test_payment_failed_emails_owner_and_invoice_paid_clears_grace(
             "period_end": 1791600000,
         },
     )
-    assert "grace cleared" in result["result"]
+    assert "payment recovered" in result["result"]
     org = await _get_org(app, org_id)
     assert org.grace_until is None
     async with app.state.sessionmaker() as s:
@@ -238,7 +240,7 @@ async def test_payment_failed_emails_owner_and_invoice_paid_clears_grace(
 async def test_zero_invoice_paid_sends_nothing(client, app, session_user):
     customer = await _subscribe(client, app, session_user["org_id"])
     result = await _webhook(client, "invoice.paid", {"customer": customer, "amount_paid": 0})
-    assert "nothing paid" in result["result"]
+    assert "invoice paid for" in result["result"]
     assert _billing_mails(app, "Payment received") == []
 
 

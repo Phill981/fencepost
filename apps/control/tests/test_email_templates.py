@@ -23,11 +23,16 @@ SNAPSHOTS = Path(__file__).parent / "snapshots" / "emails"
 EXPECTED: dict[str, tuple[str, list[str]]] = {
     "magic_link": (
         "Sign in to Fencepost",
-        ["ada@example.com", "15 minutes", "auth/callback?token=SAMPLE.TOKEN.signature"],
+        [
+            "ada@example.com",
+            "15 minutes",
+            "works once",
+            "login/verify?token=SAMPLE.TOKEN.signature",
+        ],
     ),
     "signup_confirmation": (
-        "Confirm your email to create your Fencepost account",
-        ["ada@example.com", "14-day", "Growth", "Free plan", "auth/callback?token="],
+        "Confirm your Fencepost account",
+        ["ada@example.com", "Example GmbH", "14-day", "Growth", "Free plan", "login/verify?token="],
     ),
     "member_invite": (
         "You've been invited to Example GmbH on Fencepost",
