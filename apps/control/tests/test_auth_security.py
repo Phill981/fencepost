@@ -96,6 +96,19 @@ async def test_requests_without_session_cookie_are_not_csrf_checked(app):
         assert resp.status_code == 200
 
 
+async def test_settings_writes_need_the_token(client, session_user, site):
+    token = client.headers.pop("X-CSRF-Token")
+    q = f"?site={site['id']}"
+    for method, path in (
+        ("POST", "/api/v1/invites/whatever/accept"),
+        ("DELETE", f"/api/v1/org/sites/{site['id']}{q}"),
+        ("POST", f"/api/v1/org/tokens{q}"),
+    ):
+        resp = await client.request(method, path, json={})
+        assert resp.status_code == 403 and resp.json()["code"] == "csrf", path
+    client.headers["X-CSRF-Token"] = token
+
+
 async def test_new_routes_are_covered_automatically(app, client, session_user):
     @app.post("/api/v1/brand-new-endpoint")
     async def _new():

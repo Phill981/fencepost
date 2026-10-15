@@ -246,7 +246,7 @@ async def test_scan_alerts_once_per_route_forever(app):
         assert e.payload["reason"] == "families" and e.payload["minutes"] == 9
         assert e.payload["family_names"] == ["Bytespider", "GPTBot", "python-requests", "unknown"]
         rule = await session.get(AlertRule, e.rule_id)
-        assert rule.kind == "content_theft" and rule.enabled is False
+        assert rule.kind == "content_theft" and rule.enabled is True
 
 
 async def test_scan_without_clickhouse_is_silent(app):

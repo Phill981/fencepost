@@ -19,10 +19,11 @@ What we can honestly say from the events table:
   score). The family label for no-family automation is ``unknown``, so several
   unidentified clients count as ONE family — the prefix branch catches them.
 
-Alerting: kind ``content_theft``, one alert_events row per route on a disabled
-per-site system rule, deduplicated per (site, route) FOREVER (a route is only
-fresh once), one owner email per site per run through the alert emailer
-(console-only unless both FENCEPOST_RESEND_API_KEY and FENCEPOST_ALERT_FROM
+Alerting: kind ``content_theft``, one alert_events row per route on the
+per-site system rule (disabling it pauses the scan for that site),
+deduplicated per (site, route) FOREVER (a route is only fresh once), one
+owner email per site per run through the alert emailer (console-only unless
+both FENCEPOST_RESEND_API_KEY and FENCEPOST_ALERT_FROM
 are set). No ClickHouse → skipped; a ClickHouse error skips the site.
 
 :func:`most_scraped` is the 7-day "most-scraped pages" ranking (pure data, no
@@ -44,6 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import AlertEvent, Site
+from fencepost_control.services.alert_config import system_rule_state
 from fencepost_control.services.anomaly import (
     _system_rule,
     build_catalog,
@@ -345,6 +347,8 @@ async def scan_content_theft(
     active = select(Site).where(Site.status == "active", *in_region(region))
     sites = (await session.scalars(active)).all()
     for site in sites:
+        if (await system_rule_state(session, site.id, THEFT_KIND))[0]:
+            continue
         try:
             findings = find_fast_scrapes(await fresh_route_hits(ch, site.id, now), catalog)
         except Exception:

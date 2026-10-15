@@ -80,6 +80,10 @@ class MemberInvite(BaseModel):
     role: Role = "member"
 
 
+class MemberRoleUpdate(BaseModel):
+    role: Role
+
+
 class MemberOut(BaseModel):
     user_id: str
     email: str

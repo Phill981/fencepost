@@ -36,6 +36,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import AlertEvent, AlertRule, Site
+from fencepost_control.services.alert_config import system_rule_state
 from fencepost_control.services.classification import (
     HUMAN_SCORE_MAX,
     classify_event,
@@ -335,15 +336,15 @@ async def compose_digest(
 async def _digest_rule(session: AsyncSession, site_id: str) -> AlertRule:
     """The per-site system rule weekly_digest events hang off (get-or-create).
 
-    ``enabled`` stays False: the rule exists only so alert_events rows have a
-    parent — the weekly job fires the digest, not evaluate_alerts.
+    The weekly job fires the digest, not evaluate_alerts (it only evaluates
+    EVALUATED_ALERT_KINDS); ``enabled = False`` pauses the digest for the site.
     """
     rule = await session.scalar(
         select(AlertRule).where(AlertRule.site_id == site_id, AlertRule.kind == DIGEST_KIND)
     )
     if rule is None:
         rule = AlertRule(
-            site_id=site_id, kind=DIGEST_KIND, threshold=None, destinations=[], enabled=False
+            site_id=site_id, kind=DIGEST_KIND, threshold=None, destinations=[], enabled=True
         )
         session.add(rule)
         await session.flush()
@@ -381,6 +382,8 @@ async def send_weekly_digests(
     active = select(Site).where(Site.status == "active", *in_region(region))
     sites = (await session.scalars(active)).all()
     for site in sites:
+        if (await system_rule_state(session, site.id, DIGEST_KIND))[0]:
+            continue
         if await _already_sent(session, site.id, week):
             continue
         try:

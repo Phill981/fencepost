@@ -1,11 +1,12 @@
-"""user_sessions, TOTP MFA (users.totp_*, mfa_recovery_codes), mgmt_tokens.expires_at
+"""user_sessions, TOTP MFA (users.totp_*, mfa_recovery_codes)
 
-Existing management tokens keep expires_at NULL (never expire); new ones
-default to FENCEPOST_MGMT_TOKEN_DEFAULT_DAYS. Existing session cookies carry no
-server-side session id and stop working: everyone signs in once more.
+mgmt_tokens.expires_at comes from e8c2a6f4b9d3; since this revision it is
+enforced on every request (existing NULL rows never expire). Existing session
+cookies carry no server-side session id and stop working: everyone signs in
+once more.
 
 Revision ID: 7c2e4a9d1f03
-Revises: b2f7c9d4e8a1
+Revises: e8c2a6f4b9d3
 Create Date: 2026-10-15 22:47:24.395175
 
 """
@@ -15,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = '7c2e4a9d1f03'
-down_revision: str | None = 'b2f7c9d4e8a1'
+down_revision: str | None = 'e8c2a6f4b9d3'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -50,9 +51,6 @@ def upgrade() -> None:
         batch_op.create_index(batch_op.f('ix_user_sessions_token_hash'), ['token_hash'], unique=True)
         batch_op.create_index(batch_op.f('ix_user_sessions_user_id'), ['user_id'], unique=False)
 
-    with op.batch_alter_table('mgmt_tokens', schema=None) as batch_op:
-        batch_op.add_column(sa.Column('expires_at', sa.DateTime(), nullable=True))
-
     with op.batch_alter_table('users', schema=None) as batch_op:
         batch_op.add_column(sa.Column('totp_secret', sa.String(length=500), nullable=True))
         batch_op.add_column(sa.Column('totp_enabled_at', sa.DateTime(), nullable=True))
@@ -67,9 +65,6 @@ def downgrade() -> None:
         batch_op.drop_column('totp_last_step')
         batch_op.drop_column('totp_enabled_at')
         batch_op.drop_column('totp_secret')
-
-    with op.batch_alter_table('mgmt_tokens', schema=None) as batch_op:
-        batch_op.drop_column('expires_at')
 
     with op.batch_alter_table('user_sessions', schema=None) as batch_op:
         batch_op.drop_index(batch_op.f('ix_user_sessions_user_id'))

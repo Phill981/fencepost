@@ -44,11 +44,12 @@ Flagging (all thresholds below):
 Thresholds are module defaults with env overrides read at call time
 (``FENCEPOST_ANOMALY_Z``, ``FENCEPOST_ANOMALY_MIN_DELTA``) — no Settings field.
 
-Firing: one ``alert_events`` row (kind ``anomaly``) per anomaly on a disabled
-per-site system rule, deduplicated per (site, dimension, key, direction) for 6
-hours, and ONE owner email per site per run bundling all of them, sent through
-the alert emailer (console-only unless both FENCEPOST_RESEND_API_KEY and
-FENCEPOST_ALERT_FROM are set). No ClickHouse → nothing to scan; a ClickHouse
+Firing: one ``alert_events`` row (kind ``anomaly``) per anomaly on the
+per-site system rule (disabling it pauses the scan for that site),
+deduplicated per (site, dimension, key, direction) for 6 hours, and ONE owner
+email per site per run bundling all of them, sent through the alert emailer
+(console-only unless both FENCEPOST_RESEND_API_KEY and FENCEPOST_ALERT_FROM
+are set). No ClickHouse → nothing to scan; a ClickHouse
 error skips that site with a log line.
 """
 
@@ -67,6 +68,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import AlertEvent, AlertRule, BotFamily, Site
+from fencepost_control.services.alert_config import system_rule_state
 from fencepost_control.services.clickhouse import (
     ClickHouse,
     format_ch_datetime,
@@ -586,12 +588,12 @@ def compose_email(
 
 
 async def _system_rule(session: AsyncSession, site_id: str, kind: str) -> AlertRule:
-    """Get-or-create the disabled per-site rule ``kind`` events hang off."""
+    """Get-or-create the per-site rule ``kind`` events hang off (disable = pause the scan)."""
     rule = await session.scalar(
         select(AlertRule).where(AlertRule.site_id == site_id, AlertRule.kind == kind)
     )
     if rule is None:
-        rule = AlertRule(site_id=site_id, kind=kind, threshold=None, destinations=[], enabled=False)
+        rule = AlertRule(site_id=site_id, kind=kind, threshold=None, destinations=[], enabled=True)
         session.add(rule)
         await session.flush()
     return rule
@@ -634,6 +636,8 @@ async def scan_anomalies(
     active = select(Site).where(Site.status == "active", *in_region(region))
     sites = (await session.scalars(active)).all()
     for site in sites:
+        if (await system_rule_state(session, site.id, ANOMALY_KIND))[0]:
+            continue
         try:
             data = await fetch_hourly_data(ch, site.id, hour_start)
             found = find_anomalies(data, hour_start, catalog, z_thr, delta_min)

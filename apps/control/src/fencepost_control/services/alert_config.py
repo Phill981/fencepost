@@ -1,0 +1,291 @@
+"""Alert rule kinds, their parameters, and alert destinations.
+
+Two families of kinds share the ``alert_rules`` table:
+
+- *evaluated* kinds (new_family, spike, block_rate): any number of rules per
+  site; :func:`services.alerts.evaluate_alerts` checks each enabled rule and
+  delivers to the rule's destinations;
+- *system* kinds (low_confidence, weekly_digest, anomaly, content_theft): one
+  rule per site, fired by their own scheduled scans, always emailed to the
+  org owner. A missing rule means "on with defaults"; ``enabled = False``
+  pauses the scan for that site (:func:`system_rule_state`).
+
+Destinations are rows of ``alert_destinations`` (email or Slack incoming
+webhook); a rule points at them with ``{"destination_id": ...}`` entries.
+Inline ``{"type": "email", "to": ...}`` / ``{"type": "slack", "url": ...}``
+entries written through the management API keep working unchanged.
+"""
+
+import re
+from dataclasses import dataclass
+from typing import Any
+from urllib.parse import urlsplit
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from fencepost_control.config import Settings
+from fencepost_control.models import (
+    ALERT_KINDS,
+    EVALUATED_ALERT_KINDS,
+    AlertDestination,
+    AlertRule,
+)
+
+SYSTEM_ALERT_KINDS = tuple(k for k in ALERT_KINDS if k not in EVALUATED_ALERT_KINDS)
+
+#: Dashboard spelling of kinds that differ from the stored one.
+KIND_OUT = {"block_rate": "block_rate_change"}
+KIND_IN = {v: k for k, v in KIND_OUT.items()}
+
+LABELS = {
+    "new_family": "New family seen",
+    "spike": "Traffic spike",
+    "block_rate": "Block-rate change",
+    "low_confidence": "Low-confidence traffic",
+    "weekly_digest": "Weekly digest",
+    "anomaly": "Traffic anomaly",
+    "content_theft": "Fresh content scraped fast",
+}
+
+
+@dataclass(frozen=True)
+class ThresholdSpec:
+    label: str
+    unit: str
+    default: float
+    min: float
+    max: float
+    step: float
+    integer: bool = False
+
+
+def kind_in(kind: str) -> str | None:
+    """Stored kind for a dashboard or stored spelling; None when unknown."""
+    kind = KIND_IN.get(kind, kind)
+    return kind if kind in ALERT_KINDS else None
+
+
+def threshold_spec(kind: str, settings: Settings) -> ThresholdSpec | None:
+    if kind == "spike":
+        return ThresholdSpec("Multiplier", "×", 3.0, 1.1, 100.0, 0.1)
+    if kind == "block_rate":
+        return ThresholdSpec("Multiplier", "×", 2.0, 1.1, 100.0, 0.1)
+    if kind == "low_confidence":
+        return ThresholdSpec(
+            "Requests per hour", "req/h", float(settings.lowconf_min), 1, 100_000, 1, True
+        )
+    return None
+
+
+def describe(kind: str, threshold: float | None, settings: Settings) -> str:
+    """Plain-language "fires when" for one rule."""
+    # Imported here: the scan modules import this one (system_rule_state).
+    from fencepost_control.services import anomaly, theft
+
+    spec = threshold_spec(kind, settings)
+    value = threshold if threshold is not None else (spec.default if spec else None)
+    if kind == "new_family":
+        return "a bot family was added to or updated in the catalog in the last 24 h"
+    if kind == "spike":
+        return f"last full hour's decisions > {value:g}× the trailing 24 h hourly average"
+    if kind == "block_rate":
+        return (
+            f"last hour's block rate > {value:g}× the trailing 24 h rate (and above 5%)"
+        )
+    if kind == "low_confidence":
+        return (
+            f"≥ {value:g} unsure-band (score 20–60) requests/hour from one family on one "
+            "enforced route"
+        )
+    if kind == "weekly_digest":
+        day = settings.digest_weekday.strip().capitalize()
+        return f"every {day}: last week's numbers" if day else "disabled on this deployment"
+    if kind == "anomaly":
+        return (
+            f"a route or family deviates from its 14-day baseline (robust z ≥ "
+            f"{anomaly.z_threshold():g} and ≥ {anomaly.min_delta():g} requests/hour)"
+        )
+    if kind == "content_theft":
+        return (
+            f"a page first seen in the last {int(theft.FRESH_WINDOW.total_seconds() // 3600)} h "
+            f"is fetched within {int(theft.FAST_WINDOW.total_seconds() // 60)} min by "
+            f"≥ {theft.MIN_FAMILIES} automated families or ≥ {theft.MIN_PREFIXES} "
+            "unverified networks"
+        )
+    return kind
+
+
+def schedule(kind: str) -> str:
+    if kind in EVALUATED_ALERT_KINDS:
+        return "checked by the daily job"
+    if kind == "weekly_digest":
+        return "weekly"
+    return "checked hourly (needs ClickHouse)"
+
+
+def kind_specs(settings: Settings) -> list[dict[str, Any]]:
+    out = []
+    for kind in ALERT_KINDS:
+        spec = threshold_spec(kind, settings)
+        out.append(
+            {
+                "kind": KIND_OUT.get(kind, kind),
+                "label": LABELS[kind],
+                "system": kind in SYSTEM_ALERT_KINDS,
+                "description": describe(kind, None, settings),
+                "schedule": schedule(kind),
+                "delivery": (
+                    "the destinations you pick"
+                    if kind in EVALUATED_ALERT_KINDS
+                    else "email to the organization owner"
+                ),
+                "threshold": None
+                if spec is None
+                else {
+                    "label": spec.label,
+                    "unit": spec.unit,
+                    "default": spec.default,
+                    "min": spec.min,
+                    "max": spec.max,
+                    "step": spec.step,
+                    "integer": spec.integer,
+                },
+            }
+        )
+    return out
+
+
+class AlertConfigError(Exception):
+    def __init__(self, status: int, detail: str) -> None:
+        super().__init__(detail)
+        self.status = status
+
+
+def check_threshold(kind: str, value: float | None, settings: Settings) -> float | None:
+    """The value to store (None = default); raises AlertConfigError when out of range."""
+    if value is None:
+        return None
+    spec = threshold_spec(kind, settings)
+    if spec is None:
+        raise AlertConfigError(422, f"{LABELS[kind]} has no adjustable threshold.")
+    if not (spec.min <= value <= spec.max):
+        raise AlertConfigError(
+            422, f"{spec.label} must be between {spec.min:g} and {spec.max:g}."
+        )
+    if spec.integer and value != int(value):
+        raise AlertConfigError(422, f"{spec.label} must be a whole number.")
+    return float(value)
+
+
+async def system_rule_state(
+    session: AsyncSession, site_id: str, kind: str
+) -> tuple[bool, float | None]:
+    """(paused, threshold override) of a site's system rule; no rule = on, defaults."""
+    rule = await session.scalar(
+        select(AlertRule)
+        .where(AlertRule.site_id == site_id, AlertRule.kind == kind)
+        .order_by(AlertRule.created_at, AlertRule.id)
+        .limit(1)
+    )
+    if rule is None:
+        return False, None
+    return (not rule.enabled), rule.threshold
+
+
+# --------------------------------------------------------------------------
+# Destinations
+# --------------------------------------------------------------------------
+
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+def check_target(kind: str, target: str, settings: Settings) -> str:
+    """Normalized target for a new destination; raises AlertConfigError when invalid."""
+    target = (target or "").strip()
+    if kind == "email":
+        if len(target) > 320 or not _EMAIL.match(target):
+            raise AlertConfigError(422, "Enter a valid email address.")
+        return target.lower()
+    if kind == "slack":
+        parts = urlsplit(target)
+        hosts = settings.slack_response_host_list
+        host = (parts.hostname or "").lower()
+        if parts.scheme != "https" or host not in hosts:
+            raise AlertConfigError(
+                422,
+                "Slack destinations must be an incoming-webhook URL on "
+                f"{' or '.join(hosts) or 'an allowed host'} (https://hooks.slack.com/services/…).",
+            )
+        if not parts.path.startswith("/services/") or len(parts.path) <= len("/services/"):
+            raise AlertConfigError(
+                422, "That is not an incoming-webhook URL (it should contain /services/…)."
+            )
+        if len(target) > 500:
+            raise AlertConfigError(422, "That URL is too long.")
+        return target
+    raise AlertConfigError(422, f"Unknown destination kind '{kind}' (use email or slack).")
+
+
+def mask_target(kind: str, target: str) -> str:
+    """What the dashboard shows: Slack webhook URLs are secrets, keep only a hint."""
+    if kind != "slack":
+        return target
+    parts = urlsplit(target)
+    tail = parts.path.rstrip("/")[-4:]
+    return f"{parts.hostname}/services/…{tail}"
+
+
+async def site_destinations(session: AsyncSession, site_id: str) -> list[AlertDestination]:
+    return list(
+        (
+            await session.scalars(
+                select(AlertDestination)
+                .where(AlertDestination.site_id == site_id)
+                .order_by(AlertDestination.created_at, AlertDestination.id)
+            )
+        ).all()
+    )
+
+
+def destination_refs(rule: AlertRule) -> list[str]:
+    return [
+        str(d["destination_id"])
+        for d in rule.destinations or []
+        if isinstance(d, dict) and d.get("destination_id")
+    ]
+
+
+def inline_destinations(rule: AlertRule) -> list[dict[str, Any]]:
+    return [
+        d for d in rule.destinations or [] if isinstance(d, dict) and not d.get("destination_id")
+    ]
+
+
+def as_inline(dest: AlertDestination) -> dict[str, Any]:
+    if dest.kind == "slack":
+        return {"type": "slack", "url": dest.target, "destination_id": dest.id}
+    return {"type": "email", "to": dest.target, "destination_id": dest.id}
+
+
+async def expand_destinations(session: AsyncSession, rule: AlertRule) -> list[dict[str, Any]]:
+    """The rule's deliverable destinations: enabled referenced rows + inline entries."""
+    refs = destination_refs(rule)
+    rows: dict[str, AlertDestination] = {}
+    if refs:
+        found = await session.scalars(
+            select(AlertDestination).where(
+                AlertDestination.id.in_(refs), AlertDestination.site_id == rule.site_id
+            )
+        )
+        rows = {d.id: d for d in found.all()}
+    out = [as_inline(rows[r]) for r in refs if r in rows and rows[r].enabled]
+    return out + inline_destinations(rule)
+
+
+def delivered_label(dest: dict[str, Any]) -> str:
+    if dest.get("type") == "email":
+        return f"email:{dest.get('to')}"
+    if dest.get("type") == "slack":
+        return "slack:" + mask_target("slack", str(dest.get("url", "")))
+    return str(dest.get("type"))

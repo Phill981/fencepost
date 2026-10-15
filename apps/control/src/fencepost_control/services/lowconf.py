@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import AlertEvent, AlertRule, Membership, Site, User
+from fencepost_control.services.alert_config import system_rule_state
 from fencepost_control.services.clickhouse import ClickHouse, format_ch_datetime, weighted
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.regions import in_region
@@ -170,15 +171,15 @@ async def _owner_email(session: AsyncSession, org_id: str) -> str | None:
 async def _lowconf_rule(session: AsyncSession, site_id: str) -> AlertRule:
     """The per-site system rule low_confidence events hang off (get-or-create).
 
-    ``enabled`` stays False: the rule exists only so alert_events rows have a
-    parent — the scan itself fires the notifications, not evaluate_alerts.
+    The scan fires the notifications, not evaluate_alerts (it only evaluates
+    EVALUATED_ALERT_KINDS); ``enabled = False`` pauses the scan for the site.
     """
     rule = await session.scalar(
         select(AlertRule).where(AlertRule.site_id == site_id, AlertRule.kind == "low_confidence")
     )
     if rule is None:
         rule = AlertRule(
-            site_id=site_id, kind="low_confidence", threshold=None, destinations=[], enabled=False
+            site_id=site_id, kind="low_confidence", threshold=None, destinations=[], enabled=True
         )
         session.add(rule)
         await session.flush()
@@ -206,13 +207,17 @@ async def scan_low_confidence(
     active = select(Site).where(Site.status == "active", *in_region(region))
     sites = (await session.scalars(active)).all()
     for site in sites:
+        paused, override = await system_rule_state(session, site.id, "low_confidence")
+        if paused:
+            continue
+        min_count = int(override) if override else settings.lowconf_min
         try:
             groups = await unsure_band_groups(ch, site.id, now)
         except Exception:
             log.warning("low-confidence scan failed for %s", site.id, exc_info=True)
             continue
         qualifying = [
-            g for g in groups if g["count"] >= settings.lowconf_min and _overridable(g["family"])
+            g for g in groups if g["count"] >= min_count and _overridable(g["family"])
         ]
         if not qualifying:
             continue
@@ -250,7 +255,7 @@ async def scan_low_confidence(
                     "route": group["route"],
                     "count": group["count"],
                     "sample_request_id": group["sample"],
-                    "threshold": settings.lowconf_min,
+                    "threshold": min_count,
                     "delivered": delivered,
                 },
             )
