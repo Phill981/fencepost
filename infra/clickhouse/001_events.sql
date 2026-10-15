@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS events (
   TTL toDateTime(ts) + INTERVAL 30 DAY;
 
 -- Hourly rollups kept 13 months for long-range dashboard views.
+-- 003_hourly_weighted.sql replaces this SELECT with sum(sample_rate) (real
+-- requests); the count() below is only the definition a fresh install starts from.
 CREATE MATERIALIZED VIEW IF NOT EXISTS events_hourly
 ENGINE = SummingMergeTree
 PARTITION BY toYYYYMM(hour)

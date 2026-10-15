@@ -85,7 +85,8 @@ def _blocked_rows() -> list[dict]:
 
 def _ch_handler(request: httpx.Request) -> httpx.Response:
     sql = request.content.decode()
-    if "countIf(verdict = 'block')" in sql:
+    # Counts are sample-weighted: sumIf(sample_rate, ...), never countIf.
+    if "sumIf(sample_rate, verdict = 'block') AS blocked" in sql:
         return httpx.Response(200, json={"data": _blocked_rows()})
     return httpx.Response(200, json={"data": []})
 

@@ -117,6 +117,8 @@ async def _events_last_hour(request: Request) -> int | None:
     if ch is None:
         return None
     try:
+        # Deliberately a ROW count: this is pipeline health ("events stored"),
+        # not traffic volume, so sampled allows count once each.
         rows = await ch.rows(
             "SELECT count() AS c FROM events WHERE ts >= now() - INTERVAL 1 HOUR FORMAT JSON"
         )

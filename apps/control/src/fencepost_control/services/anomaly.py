@@ -19,7 +19,12 @@ Baseline (per site × dimension × key):
   when fewer than 7 exist (new sites / new keys) it falls back to all hours;
 - the statistic is the median and the MAD (median absolute deviation) — both
   robust to the spikes we are trying to find;
-- keys with fewer than 50 events in the 14 days are noise and get no baseline.
+- keys with fewer than 50 requests in the 14 days are noise and get no baseline.
+
+Units: every count here is REAL requests — ``sum(sample_rate)``, not event
+rows (plain allows are sampled 1-in-10; services.clickhouse.weighted). All
+thresholds (MIN_DELTA 30, the 50-request noise floor, the 200-request heavy
+key, the 100/h drop floor) are meant in those units.
 
 Flagging (all thresholds below):
 
@@ -66,6 +71,8 @@ from fencepost_control.services.clickhouse import (
     ClickHouse,
     format_ch_datetime,
     parse_ch_datetime,
+    weighted,
+    weighted_if,
 )
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily, _lookup
 from fencepost_control.services.emailer import EmailSender
@@ -78,7 +85,8 @@ ANOMALY_KIND = "anomaly"
 BASELINE_DAYS = 14
 #: Same-hour-of-day samples needed before the all-hours fallback is dropped.
 MIN_HOD_SAMPLES = 7
-#: Keys with fewer events than this over the baseline window are noise.
+#: Keys with fewer (real, sample-weighted) requests than this over the
+#: baseline window are noise. The name predates weighting.
 MIN_BASELINE_EVENTS = 50
 #: Default robust-z threshold (env FENCEPOST_ANOMALY_Z).
 DEFAULT_Z = 4.0
@@ -487,6 +495,8 @@ def _new_key(dimension: str, key: str, observed: float, label: str, context: str
 # --------------------------------------------------------------------------
 
 _WHERE = "site_id = {site:String} AND ts >= {from:DateTime} AND ts < {to:DateTime}"
+#: Real (sample-weighted) blocked requests.
+_BLOCKED = weighted_if("verdict = 'block'")
 
 
 def _params(site_id: str, start: datetime, end: datetime) -> dict[str, str]:
@@ -496,19 +506,19 @@ def _params(site_id: str, start: datetime, end: datetime) -> dict[str, str]:
 async def fetch_hourly_data(ch: ClickHouse, site_id: str, hour_start: datetime) -> HourlyData:
     base = _params(site_id, hour_start - timedelta(days=BASELINE_DAYS), hour_start)
     route_rows = await ch.rows(
-        "SELECT toStartOfHour(ts) AS hour, route, count() AS c, "
-        f"countIf(verdict = 'block') AS blocked FROM events WHERE {_WHERE} "
+        f"SELECT toStartOfHour(ts) AS hour, route, {weighted()} AS c, "
+        f"{_BLOCKED} AS blocked FROM events WHERE {_WHERE} "
         "GROUP BY hour, route FORMAT JSON",
         base,
     )
     family_rows = await ch.rows(
-        "SELECT toStartOfHour(ts) AS hour, family, count() AS c "
+        f"SELECT toStartOfHour(ts) AS hour, family, {weighted()} AS c "
         f"FROM events WHERE {_WHERE} AND family != '' "
         "GROUP BY hour, family FORMAT JSON",
         base,
     )
     observed_rows = await ch.rows(
-        "SELECT family, route, count() AS c, countIf(verdict = 'block') AS blocked "
+        f"SELECT family, route, {weighted()} AS c, {_BLOCKED} AS blocked "
         f"FROM events WHERE {_WHERE} GROUP BY family, route FORMAT JSON",
         _params(site_id, hour_start, hour_start + timedelta(hours=1)),
     )
@@ -552,7 +562,7 @@ def compose_email(
         lines.append(f"{i}. {a.summary}")
         if a.direction == "new":
             lines.append(
-                f"   no baseline: under {MIN_BASELINE_EVENTS} events in {BASELINE_DAYS} days"
+                f"   no baseline: under {MIN_BASELINE_EVENTS} requests in {BASELINE_DAYS} days"
             )
         else:
             basis = (

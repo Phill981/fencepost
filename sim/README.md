@@ -167,7 +167,9 @@ make clean                       # also removes the locally built images
 - **ClickHouse init**: the schema is applied by
   `clickhouse/init-schema.sh` (mounted into `/docker-entrypoint-initdb.d/`),
   which runs every `infra/clickhouse/NNN_*.sql` migration in order (all
-  idempotent; `002_referer.sql` adds `referer_host` + `sample_rate`) with
+  idempotent; `002_referer.sql` adds `referer_host` + `sample_rate`,
+  `003_hourly_weighted.sql` makes the `events_hourly` rollup sum
+  `sample_rate`) with
   `--database fencepost` and creates the SQL user `fp` (default database
   `fencepost`) that decide/control connect as. It re-runs on every boot, so an
   existing lab volume picks up new columns on restart; `make migrate` applies

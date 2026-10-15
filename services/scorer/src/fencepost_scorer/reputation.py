@@ -5,9 +5,18 @@ Formula
 For each identifier (dimension ``ip``, ``asn`` or ``ja4``) the tracker keeps
 three exponentially decayed counters, updated on every flush:
 
-  n     decayed event count (volume)
-  bad   decayed count of events with score >= 60
-  hard  decayed count of events whose verdict was ``block`` or ``limit``
+  n     decayed request count (volume)
+  bad   decayed count of requests with score >= 60
+  hard  decayed count of requests whose verdict was ``block`` or ``limit``
+
+Every row adds its ``sample_rate`` (not 1) to these counters. The SDKs keep
+only 1-in-10 plain allows and mark each kept one ``sample_rate = 10``; every
+non-allow and flagged allow is kept at ``sample_rate = 1``. Counting rows
+would therefore over-state ``bad / n`` and ``hard / n`` ~10x for any key that
+also carries real human traffic (a shared residential prefix, a popular ASN
+or a browser JA4), and the damping constant K was meant in real requests.
+Weighting makes both shares unbiased estimates of the real request mix. Rows
+without ``sample_rate`` (pre-v0.2 producers) weigh 1, as before.
 
 Decay is exponential with a configurable half-life (default ~2 h): before
 counters are read or added to, they are multiplied by
@@ -44,6 +53,8 @@ from dataclasses import dataclass
 log = logging.getLogger("scorer.reputation")
 
 BAD_SCORE_THRESHOLD = 60
+#: Mirrors consumer.MAX_SAMPLE_RATE (kept local to avoid an import cycle).
+MAX_ROW_WEIGHT = 1000
 HARD_VERDICTS = frozenset({"block", "limit"})
 VOLUME_DAMPING_K = 20.0
 BAD_WEIGHT = 0.6
@@ -77,6 +88,14 @@ def score_of(stats: _Stats) -> int:
     weight = stats.n / (stats.n + VOLUME_DAMPING_K)
     rep = round(100.0 * weight * (BAD_WEIGHT * bad_share + HARD_WEIGHT * hard_share))
     return max(0, min(100, rep))
+
+
+def row_weight(row: dict) -> float:
+    """How many real requests ``row`` stands for (its ``sample_rate``, default 1)."""
+    rate = row.get("sample_rate", 1)
+    if isinstance(rate, bool) or not isinstance(rate, int | float) or rate != rate:
+        return 1.0
+    return float(min(max(rate, 1), MAX_ROW_WEIGHT))
 
 
 def _identifiers(row: dict) -> list[tuple[str, str]]:
@@ -115,16 +134,17 @@ class ReputationTracker:
             verdict = row.get("verdict")
             is_bad = isinstance(score, int) and score >= BAD_SCORE_THRESHOLD
             is_hard = verdict in HARD_VERDICTS
+            w = row_weight(row)  # weighted by sample_rate: see module docstring
             for dim, ident in _identifiers(row):
                 st = self._stats.get((dim, ident))
                 if st is None:
                     st = self._stats[(dim, ident)] = _Stats(last=now)
                 st.decay_to(now, self.half_life_s)
-                st.n += 1.0
+                st.n += w
                 if is_bad:
-                    st.bad += 1.0
+                    st.bad += w
                 if is_hard:
-                    st.hard += 1.0
+                    st.hard += w
 
     def snapshot(self) -> dict[str, int]:
         """Decay everything to now, prune dead entries, return {redis key: reputation}."""

@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import AlertEvent, AlertRule, Membership, Site, User
-from fencepost_control.services.clickhouse import ClickHouse, format_ch_datetime
+from fencepost_control.services.clickhouse import ClickHouse, format_ch_datetime, weighted
 from fencepost_control.services.emailer import EmailSender
 
 log = logging.getLogger("fencepost.lowconf")
@@ -79,7 +79,7 @@ async def unsure_band_groups(
     """family×route groups of unsure-band events on enforced traffic, last hour."""
     start = now - timedelta(hours=1)
     rows = await ch.rows(
-        "SELECT family, route, count() AS c, any(request_id) AS sample "
+        f"SELECT family, route, {weighted()} AS c, any(request_id) AS sample "
         "FROM events WHERE site_id = {site:String} "
         "AND ts >= {from:DateTime} AND ts < {to:DateTime} "
         f"AND score >= {UNSURE_MIN} AND score < {UNSURE_MAX} "

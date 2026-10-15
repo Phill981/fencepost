@@ -20,7 +20,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.dashboard import DashCtx, _catalog, _clickhouse, _policy_doc, dash_ctx
 from fencepost_control.api.deps import get_db
-from fencepost_control.services.clickhouse import parse_ch_datetime, window_for
+from fencepost_control.services.clickhouse import (
+    parse_ch_datetime,
+    weighted,
+    weighted_if,
+    window_for,
+)
 from fencepost_control.services.dashboard_stats import (
     Catalog,
     _display_name,
@@ -112,12 +117,18 @@ def _allowlist_out(policy_doc: dict) -> list[dict[str, str]]:
 # Counts: ClickHouse, with a deterministic demo fallback
 # --------------------------------------------------------------------------
 
+_BLOCKED = weighted_if("verdict = 'block'")
+_LIMITED = weighted_if("verdict = 'limit'")
+
+
 async def _counts_from_clickhouse(ch, site_id: str, range_key: str) -> list[dict]:
     win = window_for(range_key)
     rows = await ch.rows(
-        "SELECT family, countIf(verdict = 'block') AS blocked, "
-        "countIf(verdict = 'limit') AS limited, max(ts) AS last_seen, "
-        "avg(verified) AS verified_share "
+        # Real (sample-weighted) requests. Blocks/limits are never sampled
+        # (weight 1), but the verified share also sees sampled allows.
+        f"SELECT family, {_BLOCKED} AS blocked, "
+        f"{_LIMITED} AS limited, max(ts) AS last_seen, "
+        f"{weighted_if('verified != 0')} / {weighted()} AS verified_share "
         "FROM events WHERE site_id = {site:String} AND ts >= {from:DateTime} "
         "AND ts < {to:DateTime} AND family != '' AND family != 'unknown' "
         "GROUP BY family HAVING blocked > 0 OR limited > 0 "

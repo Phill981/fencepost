@@ -19,10 +19,9 @@ compiled policy for the current action:
   ``None`` + ``referralsNote`` = the column is missing (an un-migrated
   ClickHouse) or the referral query failed — never a 500, never invented.
 
-  Only the referral numbers are sample-weighted. The crawler aggregates on
-  this page (and dashboard_stats) still count raw rows; crawler traffic is
-  almost never a plain allow, so the bias there is small, but switching every
-  ``count()`` to ``sum(sample_rate)`` is an open follow-up.
+  The crawler aggregates are sample-weighted the same way (requests, trend,
+  per-route counts, verified share); only the distinct-route count is a plain
+  ``uniqExact`` — it counts routes, not volume.
 
 Live and demo share one pure builder (:func:`build_visibility`), so the demo is
 the live code path fed synthetic ClickHouse-shaped rows. SQL is parameterized
@@ -42,6 +41,8 @@ from fencepost_control.services.clickhouse import (
     epoch_utc,
     format_ch_datetime,
     parse_ch_datetime,
+    weighted,
+    weighted_if,
     window_for,
 )
 from fencepost_control.services.dashboard_stats import (
@@ -370,8 +371,9 @@ async def visibility_live(
     win = window_for(range_key, now=now)
     params = _window_params(site_id, win)
     family_rows = await ch.rows(
-        "SELECT family, count() AS c, uniqExact(route) AS routes, max(ts) AS last_seen, "
-        "avg(verified) AS verified_share "
+        # uniqExact(route) counts distinct routes: deliberately unweighted.
+        f"SELECT family, {weighted()} AS c, uniqExact(route) AS routes, max(ts) AS last_seen, "
+        f"{weighted_if('verified != 0')} / {weighted()} AS verified_share "
         f"FROM events WHERE {_WHERE} AND family != '' AND family != 'unknown' "
         "GROUP BY family FORMAT JSON",
         params,
@@ -388,12 +390,12 @@ async def visibility_live(
         fam_params = {**params, "fams": _array_param(visible)}
         trend_rows = await ch.rows(
             f"SELECT family, toStartOfInterval(ts, INTERVAL {win.step_s} SECOND) AS bucket, "
-            f"count() AS c FROM events WHERE {_WHERE} AND family IN {{fams:Array(String)}} "
+            f"{weighted()} AS c FROM events WHERE {_WHERE} AND family IN {{fams:Array(String)}} "
             "GROUP BY family, bucket FORMAT JSON",
             fam_params,
         )
         route_rows = await ch.rows(
-            "SELECT route, family, count() AS c, max(ts) AS last_seen "
+            f"SELECT route, family, {weighted()} AS c, max(ts) AS last_seen "
             f"FROM events WHERE {_WHERE} AND family IN {{fams:Array(String)}} "
             "GROUP BY route, family FORMAT JSON",
             fam_params,
@@ -424,7 +426,7 @@ async def _referral_rows(
         rows = await ch.rows(
             f"SELECT toStartOfInterval(ts, INTERVAL {win.step_s} SECOND) AS bucket, "
             "if(referer_host IN {hosts:Array(String)}, referer_host, '') AS host, "
-            "sum(sample_rate) AS visits "
+            f"{weighted()} AS visits "
             f"FROM events WHERE {_WHERE} "
             "AND (family IN ('', 'unknown') OR referer_host IN {hosts:Array(String)}) "
             "GROUP BY bucket, host FORMAT JSON",

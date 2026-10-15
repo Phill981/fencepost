@@ -48,6 +48,7 @@ from fencepost_control.services.clickhouse import (
     ClickHouse,
     Window,
     format_ch_datetime,
+    weighted,
     window_for,
 )
 from fencepost_control.services.dashboard_stats import Catalog, _lookup
@@ -226,7 +227,7 @@ async def fetch_rows(ch: ClickHouse, site_id: str, range_key: str) -> tuple[list
     win = window_for(range_key, now=utcnow())
     sql = (
         f"SELECT family, verified, score < {HUMAN_SCORE_MAX} AS low_score, verdict, "
-        "count() AS c FROM events "
+        f"{weighted()} AS c FROM events "  # real requests, not event rows
         "WHERE site_id = {site:String} AND ts >= {from:DateTime} AND ts < {to:DateTime} "
         "GROUP BY family, verified, low_score, verdict FORMAT JSON"
     )

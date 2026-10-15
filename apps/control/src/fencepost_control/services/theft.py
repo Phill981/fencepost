@@ -55,6 +55,7 @@ from fencepost_control.services.clickhouse import (
     ClickHouse,
     format_ch_datetime,
     parse_ch_datetime,
+    weighted,
 )
 from fencepost_control.services.dashboard_stats import Catalog, _purpose
 from fencepost_control.services.emailer import EmailSender
@@ -196,7 +197,10 @@ async def fresh_route_hits(ch: ClickHouse, site_id: str, now: datetime) -> list[
     return await ch.rows(
         "SELECT e.route AS route, f.first_seen AS first_seen, e.family AS family, "
         f"e.verified AS verified, e.score < {HUMAN_SCORE_MAX} AS low_score, "
-        "e.ip_prefix AS ip_prefix, count() AS c, min(e.ts) AS first_hit "
+        # c (-> "automated requests") is sample-weighted (the weight column is
+        # unambiguous: only `e` has it). The fast-scrape rule itself counts
+        # distinct families / ip_prefixes, which stay unweighted.
+        f"e.ip_prefix AS ip_prefix, {weighted()} AS c, min(e.ts) AS first_hit "
         "FROM events AS e INNER JOIN ("
         "SELECT route, min(ts) AS first_seen FROM events "
         "WHERE site_id = {site:String} GROUP BY route "
@@ -228,6 +232,9 @@ async def most_scraped(
 ) -> list[dict]:
     """Routes ranked by automated requests over the last ``days`` days.
 
+    Request counts are sample-weighted (real requests, not event rows);
+    ``families`` is a distinct count and is not.
+
     Rows: ``{route, automatedRequests, families, topFamily, automatedShare}``
     — ``families`` is the number of distinct automated families, ``topFamily``
     the family id with the most automated requests, ``automatedShare`` the
@@ -240,7 +247,7 @@ async def most_scraped(
     now = (now or utcnow()).replace(microsecond=0)
     rows = await ch.rows(
         f"SELECT route, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, "
-        "count() AS c FROM events "
+        f"{weighted()} AS c FROM events "
         "WHERE site_id = {site:String} AND ts >= {from:DateTime} AND ts < {to:DateTime} "
         "GROUP BY route, family, verified, low_score FORMAT JSON",
         {

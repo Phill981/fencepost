@@ -5,6 +5,10 @@ returns plain dicts/lists matching apps/dashboard/src/lib/types.ts (camelCase
 where the contract says so). SQL is parameterized ({name:Type} + param_ query
 params); the only interpolated values are server-derived integers.
 
+Volumes are sample-weighted: every request count is ``sum(sample_rate)`` via
+services.clickhouse.weighted / weighted_if (plain allows are sampled 1-in-10),
+never ``count()``. Distinct counts (``uniqExact``) stay unweighted on purpose.
+
 Classification is NOT done in SQL: events are grouped by
 (family, verified, score < HUMAN_SCORE_MAX) and classified in Python via
 services.classification.classify_event, the single source of truth.
@@ -24,13 +28,21 @@ from fencepost_control.services.classification import (
     is_automated,
 )
 from fencepost_control.services.clickhouse import (
+    WEIGHT,
     ClickHouse,
     Window,
     epoch_utc,
     format_ch_datetime,
     parse_ch_datetime,
+    weighted,
+    weighted_if,
     window_for,
 )
+
+#: Real request count of a group (sample-weighted); see services.clickhouse.
+_C = f"{weighted()} AS c"
+_ALLOWED = weighted_if("verdict = 'allow'")
+_BLOCKED = weighted_if("verdict = 'block'")
 
 ACTIONS = ("allow", "limit", "cache", "tarpit", "block")
 
@@ -115,7 +127,7 @@ async def _grouped(ch: ClickHouse, site_id: str, win: Window) -> list[dict]:
     """One grouped slice per (bucket, family, verified, low_score, verdict)."""
     sql = (
         f"SELECT toStartOfInterval(ts, INTERVAL {win.step_s} SECOND) AS bucket, "
-        f"family, verified, score < {HUMAN_SCORE_MAX} AS low_score, verdict, count() AS c "
+        f"family, verified, score < {HUMAN_SCORE_MAX} AS low_score, verdict, {_C} "
         f"FROM events WHERE {_WHERE} "
         "GROUP BY bucket, family, verified, low_score, verdict FORMAT JSON"
     )
@@ -231,18 +243,18 @@ async def http_mix(ch: ClickHouse, site_id: str, range_key: str) -> dict:
     win = window_for(range_key)
     params = _window_params(site_id, win)
     methods = await ch.rows(
-        f"SELECT method, count() AS c FROM events WHERE {_WHERE} "
+        f"SELECT method, {_C} FROM events WHERE {_WHERE} "
         "GROUP BY method ORDER BY c DESC FORMAT JSON",
         params,
     )
     statuses = await ch.rows(
-        "SELECT concat(toString(intDiv(status, 100)), 'xx') AS klass, count() AS c "
+        f"SELECT concat(toString(intDiv(status, 100)), 'xx') AS klass, {_C} "
         f"FROM events WHERE {_WHERE} AND status >= 200 AND status < 600 "
         "GROUP BY klass ORDER BY klass FORMAT JSON",
         params,
     )
     modes = await ch.rows(
-        f"SELECT mode, count() AS c FROM events WHERE {_WHERE} GROUP BY mode FORMAT JSON",
+        f"SELECT mode, {_C} FROM events WHERE {_WHERE} GROUP BY mode FORMAT JSON",
         params,
     )
     mode_counts = {str(r["mode"]): int(r["c"]) for r in modes}
@@ -261,7 +273,7 @@ async def route_breakdowns(
 ) -> list[dict]:
     win = window_for(range_key)
     rows = await ch.rows(
-        f"SELECT route, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, count() AS c "
+        f"SELECT route, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, {_C} "
         f"FROM events WHERE {_WHERE} GROUP BY route, family, verified, low_score FORMAT JSON",
         _window_params(site_id, win),
     )
@@ -283,7 +295,7 @@ async def route_breakdowns(
 async def score_distribution(ch: ClickHouse, site_id: str, range_key: str) -> list[dict]:
     win = window_for(range_key)
     rows = await ch.rows(
-        "SELECT intDiv(least(score, 99), 5) AS bin, count() AS c "
+        f"SELECT intDiv(least(score, 99), 5) AS bin, {_C} "
         f"FROM events WHERE {_WHERE} GROUP BY bin FORMAT JSON",
         _window_params(site_id, win),
     )
@@ -302,15 +314,19 @@ async def sdk_health(ch: ClickHouse, site_id: str) -> dict:
     end = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     win = Window(start=end - timedelta(hours=24), end=end, count=24, step_s=3600)
     rows = await ch.rows(
+        # Latency percentiles and the fast-path ratio are per real decision
+        # (weighted). ``c`` stays a raw row count on purpose: "eventsSampled"
+        # reports how many event rows the pipeline actually delivered.
         "SELECT toStartOfHour(ts) AS bucket, "
-        "round(quantile(0.5)(latency_us) / 1000, 2) AS p50, "
-        "round(quantile(0.99)(latency_us) / 1000, 2) AS p99, "
-        "count() AS c, sum(fastpath) AS fp "
+        f"round(quantileTDigestWeighted(0.5)(latency_us, {WEIGHT}) / 1000, 2) AS p50, "
+        f"round(quantileTDigestWeighted(0.99)(latency_us, {WEIGHT}) / 1000, 2) AS p99, "
+        f"count() AS c, {weighted()} AS w, {weighted_if('fastpath != 0')} AS fp "
         f"FROM events WHERE {_WHERE} GROUP BY bucket ORDER BY bucket FORMAT JSON",
         _window_params(site_id, win),
     )
     latency = [{"ts": _iso(start), "p50": 0.0, "p99": 0.0} for start in win.bucket_starts()]
     total = 0
+    weight = 0
     fastpath = 0
     last: dict | None = None
     for row in rows:
@@ -320,12 +336,13 @@ async def sdk_health(ch: ClickHouse, site_id: str) -> dict:
         point = {"ts": latency[idx]["ts"], "p50": float(row["p50"]), "p99": float(row["p99"])}
         latency[idx] = point
         total += int(row["c"])
+        weight += int(row.get("w", row["c"]))
         fastpath += int(row["fp"])
         last = point
     return {
         "decisionP50Ms": last["p50"] if last else 0.0,
         "decisionP99Ms": last["p99"] if last else 0.0,
-        "fastPathRatio": 0.0 if total == 0 else round(fastpath / total, 3),
+        "fastPathRatio": 0.0 if weight == 0 else round(fastpath / weight, 3),
         "eventsSampled": total,
         "latency": latency,
     }
@@ -389,7 +406,7 @@ async def traffic(
     )
     spark_rows = await ch.rows(
         f"SELECT family, toStartOfInterval(ts, INTERVAL {win.step_s} SECOND) AS bucket, "
-        f"count() AS c FROM events WHERE {_WHERE} GROUP BY family, bucket FORMAT JSON",
+        f"{_C} FROM events WHERE {_WHERE} GROUP BY family, bucket FORMAT JSON",
         params,
     )
     sparkline: dict[str, list[int]] = {}
@@ -448,7 +465,7 @@ async def families_list(
     win = window_for("30d")
     params = _window_params(site_id, win)
     totals = await ch.rows(
-        "SELECT family, count() AS c, sum(verified) AS v, min(ts) AS first_seen "
+        f"SELECT family, {_C}, {weighted_if('verified != 0')} AS v, min(ts) AS first_seen "
         f"FROM events WHERE {_WHERE} AND family != '' AND family != 'unknown' "
         "GROUP BY family FORMAT JSON",
         params,
@@ -456,7 +473,7 @@ async def families_list(
     trend_step = win.seconds // _FAMILY_TREND_POINTS
     trend_rows = await ch.rows(
         f"SELECT family, toStartOfInterval(ts, INTERVAL {trend_step} SECOND) AS bucket, "
-        f"count() AS c FROM events WHERE {_WHERE} AND family != '' AND family != 'unknown' "
+        f"{_C} FROM events WHERE {_WHERE} AND family != '' AND family != 'unknown' "
         "GROUP BY family, bucket FORMAT JSON",
         params,
     )
@@ -512,7 +529,7 @@ async def recent_families(
 async def observed_routes(ch: ClickHouse, site_id: str) -> list[dict]:
     win = window_for("7d")
     rows = await ch.rows(
-        "SELECT route, count() AS c, max(ts) AS last_seen "
+        f"SELECT route, {_C}, max(ts) AS last_seen "
         f"FROM events WHERE {_WHERE} GROUP BY route ORDER BY c DESC LIMIT 20 FORMAT JSON",
         _window_params(site_id, win),
     )
@@ -529,7 +546,7 @@ async def observed_routes(ch: ClickHouse, site_id: str) -> list[dict]:
 async def group_volumes(ch: ClickHouse, site_id: str, catalog: Catalog) -> dict:
     win = window_for("24h")
     rows = await ch.rows(
-        f"SELECT family, verified, score < {HUMAN_SCORE_MAX} AS low_score, count() AS c "
+        f"SELECT family, verified, score < {HUMAN_SCORE_MAX} AS low_score, {_C} "
         f"FROM events WHERE {_WHERE} GROUP BY family, verified, low_score FORMAT JSON",
         _window_params(site_id, win),
     )
@@ -549,7 +566,7 @@ async def group_volumes(ch: ClickHouse, site_id: str, catalog: Catalog) -> dict:
 async def geo_rows(ch: ClickHouse, site_id: str, range_key: str, catalog: Catalog) -> list[dict]:
     win = window_for(range_key)
     rows = await ch.rows(
-        f"SELECT country, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, count() AS c "
+        f"SELECT country, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, {_C} "
         f"FROM events WHERE {_WHERE} GROUP BY country, family, verified, low_score FORMAT JSON",
         _window_params(site_id, win),
     )
@@ -592,14 +609,14 @@ async def asn_rows(ch: ClickHouse, site_id: str, range_key: str, catalog: Catalo
     win = window_for(range_key)
     params = _window_params(site_id, win)
     rows = await ch.rows(
-        f"SELECT asn, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, count() AS c "
+        f"SELECT asn, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, {_C} "
         f"FROM events WHERE {_WHERE} GROUP BY asn, family, verified, low_score FORMAT JSON",
         params,
     )
     trend_step = max(1, win.seconds // _ASN_TREND_POINTS)
     trend_rows = await ch.rows(
         f"SELECT asn, toStartOfInterval(ts, INTERVAL {trend_step} SECOND) AS bucket, "
-        f"count() AS c FROM events WHERE {_WHERE} GROUP BY asn, bucket FORMAT JSON",
+        f"{_C} FROM events WHERE {_WHERE} GROUP BY asn, bucket FORMAT JSON",
         params,
     )
     trends: dict[int, list[int]] = {}
@@ -646,8 +663,9 @@ async def asn_rows(ch: ClickHouse, site_id: str, range_key: str, catalog: Catalo
 async def ja4_rows(ch: ClickHouse, site_id: str, range_key: str) -> list[dict]:
     win = window_for(range_key)
     rows = await ch.rows(
-        "SELECT ja4, count() AS c, uniqExact(ua_hash) AS uas, uniqExact(family) AS fams, "
-        "countIf(verdict = 'allow') AS allowed, countIf(verdict = 'block') AS blocked "
+        # Volumes weighted; uniqExact counts identities, deliberately unweighted.
+        f"SELECT ja4, {_C}, uniqExact(ua_hash) AS uas, uniqExact(family) AS fams, "
+        f"{_ALLOWED} AS allowed, {_BLOCKED} AS blocked "
         f"FROM events WHERE {_WHERE} AND ja4 != '' "
         "GROUP BY ja4 ORDER BY c DESC LIMIT 8 FORMAT JSON",
         _window_params(site_id, win),

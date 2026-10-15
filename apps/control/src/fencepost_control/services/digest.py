@@ -45,6 +45,7 @@ from fencepost_control.services.clickhouse import (
     ClickHouse,
     format_ch_datetime,
     parse_ch_datetime,
+    weighted,
 )
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import UNSURE_MAX, UNSURE_MIN, _owner_email
@@ -103,7 +104,7 @@ async def _week_stats(ch: ClickHouse, site_id: str, start: datetime, end: dateti
     """One week's totals, classified in Python (classify_event, never SQL)."""
     rows = await ch.rows(
         f"SELECT family, verified, score < {HUMAN_SCORE_MAX} AS low_score, verdict, "
-        f"count() AS c FROM events WHERE {_WHERE} "
+        f"{weighted()} AS c FROM events WHERE {_WHERE} "
         "GROUP BY family, verified, low_score, verdict FORMAT JSON",
         _window_params(site_id, start, end),
     )
@@ -143,6 +144,7 @@ async def _family_first_seen(ch: ClickHouse, site_id: str) -> dict[str, datetime
 
 async def _site_first_event(ch: ClickHouse, site_id: str) -> datetime | None:
     rows = await ch.rows(
+        # count() only answers "any event at all?" — a row count is right here.
         "SELECT min(ts) AS first_seen, count() AS c "
         "FROM events WHERE site_id = {site:String} FORMAT JSON",
         {"site": site_id},
@@ -157,7 +159,7 @@ async def _unsure_counts(
 ) -> list[tuple[str, int]]:
     """(family, count) of unsure-band events this week, biggest first."""
     rows = await ch.rows(
-        "SELECT family, count() AS c FROM events "
+        f"SELECT family, {weighted()} AS c FROM events "
         f"WHERE {_WHERE} AND score >= {UNSURE_MIN} AND score < {UNSURE_MAX} "
         f"AND {_REAL_FAMILY} GROUP BY family ORDER BY c DESC FORMAT JSON",
         _window_params(site_id, start, end),

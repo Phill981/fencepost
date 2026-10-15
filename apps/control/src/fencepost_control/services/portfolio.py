@@ -31,6 +31,7 @@ from fencepost_control.services.clickhouse import (
     epoch_utc,
     format_ch_datetime,
     parse_ch_datetime,
+    weighted,
     window_for,
 )
 from fencepost_control.services.dashboard_stats import (
@@ -127,7 +128,8 @@ def _params(site_ids: list[str], win: Window) -> dict[str, str]:
 def _grouped_sql() -> str:
     return (
         f"SELECT site_id, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, verdict, "
-        f"count() AS c, max(ts) AS last_ts FROM events WHERE {_WHERE} "
+        # c is real requests (sample-weighted), not event rows.
+        f"{weighted()} AS c, max(ts) AS last_ts FROM events WHERE {_WHERE} "
         "GROUP BY site_id, family, verified, low_score, verdict FORMAT JSON"
     )
 
@@ -238,7 +240,7 @@ async def portfolio_live(
         prev_rows = await ch.rows(_grouped_sql(), _params(ids, prev_win))
         trend_rows = await ch.rows(
             f"SELECT site_id, toStartOfInterval(ts, INTERVAL {cur_win.step_s} SECOND) AS bucket, "
-            f"count() AS c FROM events WHERE {_WHERE} GROUP BY site_id, bucket FORMAT JSON",
+            f"{weighted()} AS c FROM events WHERE {_WHERE} GROUP BY site_id, bucket FORMAT JSON",
             _params(ids, cur_win),
         )
     else:

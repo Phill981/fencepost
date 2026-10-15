@@ -9,7 +9,16 @@ from fencepost_control.main import create_app
 from fencepost_control.seed import seed_bot_families
 from fencepost_control.services.alerts import RecordingNotifier
 from fencepost_control.services.billing import FakeStripe
+from fencepost_control.services.clickhouse import reset_weight_probe
 from fencepost_control.services.emailer import ConsoleEmailer
+
+
+@pytest.fixture(autouse=True)
+def _fresh_weight_probe():
+    """The missing-sample_rate fallback is remembered per server; never across tests."""
+    reset_weight_probe()
+    yield
+    reset_weight_probe()
 
 
 @pytest.fixture

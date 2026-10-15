@@ -100,3 +100,41 @@ async def test_publish_refreshes_ttl_on_every_flush():
     assert tracker.keys_written == 6  # 3 keys, written twice
     _, ttl = redis.store["fp:rep:asn:64500"]
     assert ttl == 6 * 3600
+
+
+def sampled_allows(n):
+    """n kept 1-in-10 plain allows: each row stands for 10 real requests."""
+    return [
+        make_row(request_id=f"s{i}", score=5, verdict="allow", sample_rate=10) for i in range(n)
+    ]
+
+
+def test_sampled_allows_weigh_by_sample_rate():
+    # 100 real human requests arrive as 10 sampled rows, next to 10 blocks.
+    # Real mix: 10 / 110 requests bad + hard. Row counting would read 10 / 20.
+    weighted, _ = make_tracker()
+    weighted.ingest(abusive(10) + sampled_allows(10))
+    rep = weighted.snapshot()["fp:rep:ip:203.0.113.0/24"]
+    # n = 110, weight = 110/130, share = 10/110 -> round(100 * 0.846 * 0.0909) = 8
+    assert rep == 8
+
+    # The same real traffic sent unsampled (100 clean rows) scores the same.
+    unsampled, _ = make_tracker()
+    unsampled.ingest(abusive(10) + clean(100))
+    assert unsampled.snapshot()["fp:rep:ip:203.0.113.0/24"] == rep
+
+    # Row counting (sample_rate ignored) would have more than tripled it.
+    rowcount, _ = make_tracker()
+    rowcount.ingest(abusive(10) + clean(10))
+    assert rowcount.snapshot()["fp:rep:ip:203.0.113.0/24"] == 25
+
+
+def test_missing_or_bogus_sample_rate_weighs_one():
+    from fencepost_scorer.reputation import row_weight
+
+    assert row_weight(make_row()) == 1.0
+    assert row_weight(make_row(sample_rate=10)) == 10.0
+    assert row_weight(make_row(sample_rate=0)) == 1.0
+    assert row_weight(make_row(sample_rate="10")) == 1.0
+    assert row_weight(make_row(sample_rate=True)) == 1.0
+    assert row_weight(make_row(sample_rate=10**6)) == 1000.0
