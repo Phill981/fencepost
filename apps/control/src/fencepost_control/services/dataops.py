@@ -33,7 +33,7 @@ from sqlalchemy import Table, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.db import Base, utcnow
-from fencepost_control.models import AuditLog, Membership, Org, Site, User
+from fencepost_control.models import AuditLog, MagicLinkRedemption, Membership, Org, Site, User
 from fencepost_control.services.clickhouse import ClickHouse, ClickHouseError, weighted
 from fencepost_control.services.regions import site_region
 from fencepost_control.services.security import audit, confirm_serializer
@@ -176,18 +176,20 @@ async def org_summary(db: AsyncSession, org: Org) -> dict[str, int]:
 async def delete_org(
     db: AsyncSession, clients: dict[str, ClickHouse], stripe, org: Org, actor: str
 ) -> dict[str, Any]:
-    """Cancel billing, purge every site's analytics, delete the org and its rows.
+    """Purge every site's analytics, cancel billing, delete the org and its rows.
 
-    The org's audit log goes with it, so the receipt (returned and logged on
-    ``fencepost.dataops``) is the record of the deletion.
+    Each step can fail without leaving the org half-deleted in Postgres: a
+    retry repeats the (idempotent) purges and continues. The org's audit log
+    goes with it, so the receipt (returned and logged on ``fencepost.dataops``)
+    is the record of the deletion.
     """
+    sites = (await db.scalars(select(Site).where(Site.org_id == org.id))).all()
+    analytics = {s.id: await purge_site_analytics(clients, s) for s in sites}
     if org.stripe_subscription_id:
         try:
             await stripe.cancel_subscription(org.stripe_subscription_id)
         except Exception as exc:
             raise DataOpsError(f"Stripe refused to cancel the subscription: {exc}", 502) from exc
-    sites = (await db.scalars(select(Site).where(Site.org_id == org.id))).all()
-    analytics = {s.id: await purge_site_analytics(clients, s) for s in sites}
     org_id = org.id
     receipt = {
         "org_id": org_id,
@@ -256,6 +258,7 @@ async def delete_user(
     alias = f"deleted-user:{user_id}"
     await db.execute(update(AuditLog).where(AuditLog.actor == email).values(actor=alias))
     await db.execute(update(AuditLog).where(AuditLog.target == email).values(target=alias))
+    await db.execute(delete(MagicLinkRedemption).where(MagicLinkRedemption.email == email))
     db.expunge_all()
     counts = await cascade(db, _t(User), _t(User).c.id == user_id)
     for org_id in remaining:

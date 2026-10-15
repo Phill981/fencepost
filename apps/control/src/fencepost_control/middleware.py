@@ -105,4 +105,3 @@ class SessionCsrfMiddleware:
         if not sent or not hmac.compare_digest(sent.encode(), expected.encode()):
             return _refuse("CSRF token missing or invalid")
         return None
-

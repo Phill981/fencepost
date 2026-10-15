@@ -23,6 +23,9 @@ dependencies = [
     "segno>=1.6.6",
 ]
 
+[project.scripts]
+fencepost-control = "fencepost_control.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=8.2",

@@ -14,6 +14,7 @@ from fencepost_control.api.deps import (
 )
 from fencepost_control.models import Org, Site
 from fencepost_control.schemas import SiteCreate, SiteOut, SiteUpdate
+from fencepost_control.services import dataops
 from fencepost_control.services import regions as rg
 from fencepost_control.services.billing import PLANS
 from fencepost_control.services.security import audit
@@ -102,9 +103,18 @@ async def update_site(
 
 @router.delete("/sites/{site_id}", status_code=204)
 async def delete_site(
-    site_id: str, actor: Actor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+    site_id: str,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
 ):
+    """Delete the site, everything that references it, and its analytics rows.
+
+    Same operation as the confirmed ``POST /sites/{id}/purge`` (services/dataops).
+    """
     site = await get_site_checked(db, actor, site_id, min_role="owner")
     audit(db, site.org_id, actor.label, "site.deleted", site_id, {"name": site.name})
-    await db.delete(site)
-    await db.commit()
+    try:
+        await dataops.purge_site(db, _clickhouses(request), site, actor.label)
+    except dataops.DataOpsError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
