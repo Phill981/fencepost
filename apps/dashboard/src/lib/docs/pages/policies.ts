@@ -127,7 +127,11 @@ export const policies: DocPage = {
 				},
 				{
 					type: 'p',
-					text: 'The SDK has its own `mode` option too; local `monitor` never enforces, whatever the server says.'
+					text: 'A route rule’s mode (or `default_mode` when the rule leaves it empty) is what the SDK follows: every decision carries it, and it wins over the SDK’s own `mode` option. That option is only the default for decisions made without the API — fast-path verdicts and fail-open decisions — so flipping a route to enforce here takes effect with no redeploy: within about two minutes (the policy compiles within 60 seconds, and verdicts the SDK cached under the old mode expire within 60 more).'
+				},
+				{
+					type: 'note',
+					text: 'The one local override is `mode: "off"`: the SDK then does nothing at all (no API calls, no events), whatever the policy says. It is the emergency switch — set `FENCEPOST_MODE=off` and redeploy or restart to take Fencepost out of the path entirely.'
 				}
 			]
 		},

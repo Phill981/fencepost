@@ -21,10 +21,13 @@ func (v Verdict) valid() bool {
 	return false
 }
 
-// Mode values.
+// Mode values. ModeMonitor and ModeEnforce are only the default for
+// decisions that carry no mode of their own; a mode returned by the decision
+// API always wins. ModeOff is the local kill switch.
 const (
 	ModeMonitor = "monitor"
 	ModeEnforce = "enforce"
+	ModeOff     = "off"
 )
 
 // OnError values.
@@ -43,6 +46,8 @@ const (
 	SourceError    Source = "error"
 	SourceNoop     Source = "noop"
 	SourceBypass   Source = "bypass"
+	// SourceOff: Mode "off", the SDK did nothing.
+	SourceOff Source = "off"
 )
 
 // PlanKind says what the caller should do with the response.

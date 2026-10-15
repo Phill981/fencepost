@@ -25,7 +25,7 @@ import { fencepost } from "@fencepost/node/next";
 
 export default fencepost({
   key: process.env.FENCEPOST_KEY,
-  mode: "monitor", // switch to "enforce" when you trust the verdicts
+  mode: "monitor", // flip routes to enforce in the dashboard, no redeploy
   routes: ["/blog/:path*"],
   onError: "allow",
 });
@@ -76,9 +76,9 @@ fp.close();
 | --- | --- |
 | `verdict` | `allow` \| `limit` \| `cache` \| `tarpit` \| `block` |
 | `requestId` | ulid-like id, also sent to the API and echoed in `X-Fencepost-Request-Id` |
-| `mode` | effective mode (`monitor` never enforces) |
+| `mode` | effective mode: the decision API's, else the configured one (`monitor` never enforces; `off` when switched off) |
 | `enforced` | whether `plan` reflects enforcement |
-| `source` | `fastpath` \| `cache` \| `api` \| `error` \| `noop` \| `bypass` |
+| `source` | `fastpath` \| `cache` \| `api` \| `error` \| `noop` \| `bypass` \| `off` |
 | `plan` | `{ kind: "pass" \| "respond", headers, status?, body?, delayMs? }` |
 | `flagged` | set when `onError: "allow-flagged"` kicked in |
 
@@ -89,12 +89,27 @@ fp.close();
 | `key` | — | Fencepost secret key. Missing ⇒ warn once and no-op. |
 | `apiUrl` | `$FENCEPOST_API_URL` or `https://api.fencepost.dev` | API base URL. |
 | `site` | — | Site identifier sent with decide/event calls. |
-| `mode` | `"monitor"` | `"monitor"` records only, never enforces. `"enforce"` acts on verdicts. The server can push a mode per decision. |
+| `mode` | `"monitor"` | `"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule's mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`. |
 | `routes` | all | Route patterns; non-matching requests are allowed with **no** processing. |
 | `onError` | `"allow"` | On decide timeout/error: `"allow"` or `"allow-flagged"` (adds `X-Fencepost-Flagged: 1`). |
 | `cachePath` | — | Optional file path to persist the license/tables cache. |
 | `tarpitMs` | `2000` | Tarpit delay, capped at 5000 ms. |
 | `maxCacheEntries` | `10000` | Bound of the per-`ip+ua` verdict LRU cache. |
+
+### Mode precedence and the kill switch
+
+The dashboard's per-route mode is the source of truth: a decision from the
+API carries the matched route rule's mode (or the site default), and the SDK
+follows it, so you flip a route from monitor to enforce in the dashboard
+with no redeploy. The `mode` option is only the default for decisions that
+carry none: fast-path verdicts, cached verdicts without a mode, and
+fail-open decisions.
+
+`mode: "off"` takes Fencepost out of the path entirely: no license fetch,
+no decide calls, no events, no headers; every request passes straight
+through. It is the emergency switch: wire it to an env var, for example
+`mode: process.env.FENCEPOST_MODE === "off" ? "off" : "monitor"`, then set
+`FENCEPOST_MODE=off` and redeploy or restart.
 
 ### Route patterns
 
@@ -130,9 +145,9 @@ fp.close();
 4. **enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass
    with `X-Fencepost-Cache-Hint` (serving snapshots is the platform's job in
    v1) · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided
-   status) with a short plain-text body including the request id. In
-   `monitor` mode the SDK **never** enforces — it records only. Every
-   enforced response carries `X-Fencepost-Request-Id`.
+   status) with a short plain-text body including the request id. When the
+   effective mode is `monitor` the SDK **never** enforces — it records only.
+   Every enforced response carries `X-Fencepost-Request-Id`.
 5. **report** — sampled async events to `POST /v1/events`: batched, flushed
    every 5 s or at 50 events, fire-and-forget, never throws. 1-in-10 sample
    for plain allows; every non-allow and every flagged allow is reported

@@ -8,9 +8,13 @@ Enforcement of server verdicts:
 * ``tarpit`` -> delay (capped at 5 s), then pass through
 * ``block``  -> 403 (or the server-provided status) with a short plain body
 
-Monitor mode (local config or server-side) records events but never
-enforces. On any internal failure the request passes through: fail-open,
-always.
+Mode: whenever the decision API returns a mode (the route rule's mode set in
+the dashboard), the middleware follows it; the ``mode`` argument ("enforce"
+or "monitor") is only the default for decisions without one. When the
+effective mode is monitor, verdicts are recorded but never enforced.
+``mode="off"`` is the kill switch: every request passes straight through,
+with no API calls, no events and no headers. On any internal failure the
+request passes through: fail-open, always.
 """
 
 from __future__ import annotations
@@ -94,7 +98,7 @@ class FencepostMiddleware:
         if scope_type == "lifespan":
             await self._lifespan(scope, receive, send)
             return
-        if scope_type != "http":
+        if scope_type != "http" or self.core.off:
             await self.app(scope, receive, send)
             return
 

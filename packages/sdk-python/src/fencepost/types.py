@@ -6,7 +6,11 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 Verdict = Literal["allow", "limit", "cache", "tarpit", "block"]
-Mode = Literal["enforce", "monitor"]
+#: ``mode`` config values. "monitor"/"enforce" are only the default for
+#: decisions that carry no mode of their own; a mode the decision API returns
+#: always wins. "off" is the local kill switch: the SDK does nothing at all.
+Mode = Literal["enforce", "monitor", "off"]
+MODES: tuple[str, ...] = ("enforce", "monitor", "off")
 OnError = Literal["allow", "allow-flagged"]
 
 #: Where a decision came from (for events / debugging, never for control flow
@@ -102,6 +106,15 @@ class Config:
     flush_batch: int = 50
     license_refresh_interval: float = 6 * 3600.0
     extra: dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.mode = normalize_mode(self.mode)
+
+
+def normalize_mode(value: Any) -> str:
+    """``"enforce"``, ``"monitor"`` or ``"off"``; anything else is ``"monitor"``."""
+    mode = value.strip().lower() if isinstance(value, str) else ""
+    return mode if mode in MODES else "monitor"
 
 
 #: Hard ceiling on tarpit delay, whatever the configuration says.

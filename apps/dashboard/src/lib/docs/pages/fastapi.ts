@@ -1,7 +1,7 @@
 import type { DocPage } from '../types';
 
-// PY_QUICKSTART is a verbatim copy of packages/sdk-python/README.md (Quickstart);
-// docs.test.ts fails when it drifts.
+// PY_QUICKSTART and the tables are verbatim copies of
+// packages/sdk-python/README.md; docs.test.ts fails when they drift.
 
 export const PY_QUICKSTART = `import os
 from fencepost.asgi import FencepostMiddleware
@@ -9,11 +9,23 @@ from fencepost.asgi import FencepostMiddleware
 app.add_middleware(
     FencepostMiddleware,
     key=os.environ["FENCEPOST_KEY"],
-    mode="enforce",                      # or "monitor": record, never enforce
+    mode="monitor",                      # the dashboard's per-route mode wins
     routes=["/blog/*", "/docs/*"],       # omit to cover every route
     on_error="allow",                    # or "allow-flagged"
     api_url="https://decide.fencepost.dev",
 )`;
+
+export const PY_MODE = {
+	head: ['`mode`', 'behaviour'],
+	rows: [
+		['`"enforce"` (default)', 'Act on verdicts, for decisions that carry no mode of their own.'],
+		['`"monitor"`', 'Record only, never interrupt, for decisions that carry no mode of their own.'],
+		[
+			'`"off"`',
+			'Kill switch: every request passes straight through. No API calls, no events, no headers.'
+		]
+	]
+};
 
 export const PY_ENFORCE = {
 	head: ['verdict', 'behaviour'],
@@ -58,7 +70,21 @@ export const fastapi: DocPage = {
 				{ type: 'p', text: 'Requests outside `routes` pass through completely untouched.' },
 				{
 					type: 'note',
-					text: 'For a first rollout pass `mode="monitor"`: verdicts are recorded and nothing is enforced. See [Getting started](/docs/getting-started).'
+					text: 'For a first rollout keep `mode="monitor"` and flip routes to enforce in the dashboard once you trust the verdicts, with no redeploy. See [Getting started](/docs/getting-started#enforce).'
+				}
+			]
+		},
+		{
+			heading: 'Mode',
+			blocks: [
+				{ type: 'table', ...PY_MODE },
+				{
+					type: 'p',
+					text: 'Whenever the decision API returns a mode (the matched route rule’s mode, or the site default, set in the dashboard) the middleware follows it, and `mode` only applies to decisions without one, such as fail-open decisions. Any other value falls back to `"monitor"`.'
+				},
+				{
+					type: 'note',
+					text: 'Emergency switch: pass `mode=os.environ.get("FENCEPOST_MODE", "monitor")`, then set `FENCEPOST_MODE=off` and restart to take Fencepost out of the path entirely.'
 				}
 			]
 		},
@@ -77,7 +103,7 @@ export const fastapi: DocPage = {
 						[
 							'`mode`',
 							'`"enforce"`',
-							'`"monitor"` records, never enforces; `"enforce"` acts on verdicts.'
+							'Default for decisions without a mode of their own: `"enforce"` or `"monitor"`. The decision API’s mode wins; `"off"` is the kill switch. See [Mode](#mode).'
 						],
 						['`routes`', 'every route', 'Route patterns to cover, e.g. `"/blog/*"`.'],
 						[
@@ -101,7 +127,7 @@ export const fastapi: DocPage = {
 						'**extract** — client IP (leftmost `X-Forwarded-For`, else the socket peer), User-Agent, a small ordered set of headers (`accept*`, `referer`, `sec-fetch-*`), path and method. No bodies, no cookies, no auth headers.',
 						'**fast-path** — UA + IP check against cached crawler tables fetched by version from the API. CIDR matching is stdlib `ipaddress`, IPv4 and IPv6. Raw tooling UAs (`curl`, `python-requests`, `Scrapy`, …) are classified locally as unverified automation.',
 						'**decide** — `POST /v1/decide` with a **hard 25 ms budget**. Verdicts are cached per ip+ua for the server-provided TTL (bounded, max 10k entries). On error or timeout the request proceeds per `on_error`.',
-						'**enforce** — see the table below. Responses the SDK generates or annotates carry `X-Fencepost-Request-Id`. In monitor mode (local or server-side) nothing is ever enforced.',
+						'**enforce** — see the table below. Responses the SDK generates or annotates carry `X-Fencepost-Request-Id`. When the effective mode is monitor (see [Mode](#mode)) nothing is ever enforced.',
 						'**report** — sampled events (1-in-10 allows, every non-allow) are batched to `POST /v1/events` in the background: flushed every 5 seconds or at 50 events. See [Events and privacy](#events-and-privacy).',
 						'**refresh-license** — on startup and every 6 hours the secret key is exchanged for a short-lived JWT and a tables version (`GET /v1/license`). On `402` the SDK becomes a no-op with an hourly warning log; if the API is unreachable, the cached JWT is used until it expires.'
 					]

@@ -25,9 +25,12 @@ export const GO_DECISION = {
 			'`RequestID`',
 			'ulid-like id, sent to the API as `rid` and echoed in `X-Fencepost-Request-Id`'
 		],
-		['`Mode`', 'effective mode (`monitor` never enforces)'],
+		[
+			'`Mode`',
+			"effective mode: the decision API's, else the configured one (`monitor` never enforces; `off` when switched off)"
+		],
 		['`Enforced`', 'whether `Plan` reflects enforcement'],
-		['`Source`', '`fastpath` | `cache` | `api` | `error` | `noop` | `bypass`'],
+		['`Source`', '`fastpath` | `cache` | `api` | `error` | `noop` | `bypass` | `off`'],
 		['`Plan`', '`{Kind: pass|respond, Headers, Status, Body, Delay}`'],
 		['`Flagged`', 'set when `OnError: "allow-flagged"` kicked in'],
 		['`Score`, `Family`, `Verified`, `TTL`, `Reason`', 'as returned by the API']
@@ -47,7 +50,7 @@ export const GO_CONFIG = {
 		[
 			'`Mode`',
 			'`"monitor"`',
-			'`"monitor"` records but never enforces. `"enforce"` acts on verdicts. The server can relax a decision to monitor, but it can never escalate a local monitor.'
+			'`"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule\'s mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`.'
 		],
 		['`Routes`', 'all', 'Route patterns. Requests that match none pass with **no** processing.'],
 		[
@@ -121,7 +124,7 @@ export const go: DocPage = {
 				},
 				{
 					type: 'note',
-					text: 'Start with `Mode: "monitor"`: verdicts are recorded and nothing is enforced. See [Getting started](/docs/getting-started).'
+					text: 'Start with `Mode: "monitor"`, then flip routes to enforce in the dashboard once you trust the verdicts, with no redeploy: the decision API’s mode always wins over `Mode`. See [Getting started](/docs/getting-started#enforce).'
 				}
 			]
 		},
@@ -145,6 +148,14 @@ export const go: DocPage = {
 			heading: 'Configuration',
 			blocks: [
 				{ type: 'table', ...GO_CONFIG },
+				{
+					type: 'p',
+					text: 'The dashboard’s per-route mode is the source of truth: whenever a decision from the API carries a mode (the matched route rule’s, or the site default), the SDK follows it, and `Mode` only applies to decisions without one — fast-path verdicts and fail-open decisions. This is the same rule as the Node and Python SDKs.'
+				},
+				{
+					type: 'note',
+					text: 'Emergency switch: wire `Mode` to an env var (`Mode: os.Getenv("FENCEPOST_MODE")`, where unset means `"monitor"`), then set `FENCEPOST_MODE=off` and restart. `Middleware` then returns `next` itself: no license goroutine, no decide calls, no events, no headers.'
+				},
 				{
 					type: 'note',
 					tone: 'warn',

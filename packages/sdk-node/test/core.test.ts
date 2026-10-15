@@ -148,6 +148,153 @@ describe("core: monitor mode", () => {
   });
 });
 
+describe("core: mode precedence (the decision API's mode wins)", () => {
+  it("local monitor + server enforce => enforced (the dashboard flip works)", async () => {
+    const { fp } = instance(
+      { decide: { verdict: "block", ttl: 0, mode: "enforce" } },
+      { mode: "monitor" }
+    );
+    const d = await fp.handle(browserRequest());
+    expect(d.mode).toBe("enforce");
+    expect(d.enforced).toBe(true);
+    expect(d.plan.kind).toBe("respond");
+    expect(d.plan.status).toBe(403);
+    fp.close();
+  });
+
+  it("a cached server mode still wins over the local one", async () => {
+    const { api, fp } = instance(
+      { decide: { verdict: "block", ttl: 60, mode: "enforce" } },
+      { mode: "monitor" }
+    );
+    await fp.handle(browserRequest());
+    const d = await fp.handle(browserRequest());
+    expect(d.source).toBe("cache");
+    expect(d.mode).toBe("enforce");
+    expect(d.plan.status).toBe(403);
+    expect(api.decideCalls()).toBe(1);
+    fp.close();
+  });
+
+  it("local enforce + server monitor => not enforced", async () => {
+    const { fp } = instance(
+      { decide: { verdict: "limit", ttl: 0, mode: "monitor" } },
+      { mode: "enforce" }
+    );
+    const d = await fp.handle(browserRequest());
+    expect(d.mode).toBe("monitor");
+    expect(d.enforced).toBe(false);
+    expect(d.plan.kind).toBe("pass");
+    fp.close();
+  });
+
+  it("no server mode: the local mode applies (API decision without a mode)", async () => {
+    const monitor = instance({ decide: { verdict: "block", ttl: 0 } }, { mode: "monitor" });
+    const m = await monitor.fp.handle(browserRequest());
+    expect(m.mode).toBe("monitor");
+    expect(m.enforced).toBe(false);
+    monitor.fp.close();
+
+    const enforce = instance({ decide: { verdict: "block", ttl: 0 } }, { mode: "enforce" });
+    const e = await enforce.fp.handle(browserRequest());
+    expect(e.mode).toBe("enforce");
+    expect(e.plan.status).toBe(403);
+    enforce.fp.close();
+  });
+
+  it("no server mode: the local mode applies (fast-path)", async () => {
+    const gptbot = browserRequest({
+      ip: "20.15.241.7",
+      headers: { "user-agent": "Mozilla/5.0 (compatible; GPTBot/1.0)" },
+    });
+    const monitor = instance({}, { mode: "monitor" });
+    const m = await monitor.fp.handle(gptbot);
+    expect(m.source).toBe("fastpath");
+    expect(m.verdict).toBe("block");
+    expect(m.mode).toBe("monitor");
+    expect(m.enforced).toBe(false);
+    expect(m.plan.kind).toBe("pass");
+    monitor.fp.close();
+
+    const enforce = instance({}, { mode: "enforce" });
+    const e = await enforce.fp.handle(gptbot);
+    expect(e.source).toBe("fastpath");
+    expect(e.mode).toBe("enforce");
+    expect(e.plan.status).toBe(403);
+    enforce.fp.close();
+  });
+
+  it("no server mode: the local mode applies (fail-open)", async () => {
+    const { fp } = instance({ decideStatus: 500 }, { mode: "monitor" });
+    const d = await fp.handle(browserRequest());
+    expect(d.source).toBe("error");
+    expect(d.mode).toBe("monitor");
+    expect(d.plan.kind).toBe("pass");
+    fp.close();
+  });
+
+  it("an invalid mode falls back to monitor", async () => {
+    const { fp } = instance(
+      { decide: { verdict: "block", ttl: 0 } },
+      { mode: "enforcing" as unknown as FencepostConfig["mode"] }
+    );
+    const d = await fp.handle(browserRequest());
+    expect(d.mode).toBe("monitor");
+    expect(d.enforced).toBe(false);
+    expect(d.plan.kind).toBe("pass");
+    fp.close();
+  });
+
+  it("an unknown server mode is ignored (local mode applies)", async () => {
+    const { fp } = instance(
+      { decide: { verdict: "block", ttl: 0, mode: "bogus" as "monitor" } },
+      { mode: "monitor" }
+    );
+    const d = await fp.handle(browserRequest());
+    expect(d.mode).toBe("monitor");
+    expect(d.enforced).toBe(false);
+    fp.close();
+  });
+});
+
+describe("core: mode off (kill switch)", () => {
+  it("does nothing: no network calls, no events, no headers", async () => {
+    const { api, fp } = instance(
+      { decide: { verdict: "block", ttl: 60, mode: "enforce" } },
+      { mode: "off", flushIntervalMs: 1 }
+    );
+    const gptbot = browserRequest({
+      ip: "20.15.241.7",
+      headers: { "user-agent": "Mozilla/5.0 (compatible; GPTBot/1.0)" },
+    });
+    const d1 = await fp.handle(browserRequest());
+    const d2 = await fp.handle(gptbot);
+    for (const d of [d1, d2]) {
+      expect(d.verdict).toBe("allow");
+      expect(d.mode).toBe("off");
+      expect(d.source).toBe("off");
+      expect(d.enforced).toBe(false);
+      expect(d.plan).toEqual({ kind: "pass", headers: {} });
+    }
+    await new Promise((r) => setTimeout(r, 10));
+    fp.close();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(api.calls).toHaveLength(0);
+    expect(api.eventBodies()).toHaveLength(0);
+  });
+
+  it("accepts any casing", async () => {
+    const { api, fp } = instance(
+      {},
+      { mode: " OFF " as unknown as FencepostConfig["mode"] }
+    );
+    const d = await fp.handle(browserRequest());
+    expect(d.mode).toBe("off");
+    expect(api.calls).toHaveLength(0);
+    fp.close();
+  });
+});
+
 describe("core: timeout and fail-open", () => {
   it(`aborts decide after ${DECIDE_TIMEOUT_MS} ms and allows (onError: allow)`, async () => {
     const { fp } = instance({ decide: hangingDecide(500) });

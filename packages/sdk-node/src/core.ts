@@ -17,6 +17,7 @@ import type {
   Features,
   Fencepost,
   FencepostConfig,
+  DecisionMode,
   IncomingRequestLike,
   Mode,
   Verdict,
@@ -67,6 +68,29 @@ function isVerdict(value: unknown): value is Verdict {
   return typeof value === "string" && (VERDICTS as string[]).includes(value);
 }
 
+/**
+ * The configured mode. "off" is the kill switch; anything that is not
+ * "enforce" or "off" (a typo, an unset env var) falls back to "monitor".
+ */
+export function parseMode(value: unknown): Mode {
+  const v = typeof value === "string" ? value.trim().toLowerCase() : "";
+  return v === "enforce" || v === "off" ? v : "monitor";
+}
+
+/**
+ * Precedence: a mode the decision API returned (the route rule's mode set in
+ * the dashboard) always wins; the configured mode is only the default for
+ * decisions that carry none (fast-path, cache entries without one, fail-open).
+ */
+export function effectiveMode(
+  serverMode: unknown,
+  configured: DecisionMode
+): DecisionMode {
+  return serverMode === "monitor" || serverMode === "enforce"
+    ? serverMode
+    : configured;
+}
+
 function envApiUrl(): string | undefined {
   try {
     return typeof process !== "undefined"
@@ -88,7 +112,7 @@ interface VerdictInfo {
   ttl?: number;
   reason?: string;
   status?: number;
-  mode?: Mode;
+  mode?: DecisionMode;
 }
 
 /** Ordered header pairs as a lowercase lookup. */
@@ -100,7 +124,8 @@ function headerRecord(hdr: Array<[string, string]>): Record<string, string> {
 
 class FencepostCore implements Fencepost {
   private readonly apiUrl: string;
-  private readonly mode: Mode;
+  private readonly mode: DecisionMode;
+  private readonly off: boolean;
   private readonly onError: "allow" | "allow-flagged";
   private readonly routes: string[] | undefined;
   private readonly tarpitMs: number;
@@ -115,7 +140,9 @@ class FencepostCore implements Fencepost {
 
   constructor(config: FencepostConfig) {
     this.apiUrl = (config.apiUrl ?? envApiUrl() ?? DEFAULT_API_URL).replace(/\/+$/, "");
-    this.mode = config.mode === "enforce" ? "enforce" : "monitor";
+    const mode = parseMode(config.mode);
+    this.off = mode === "off";
+    this.mode = mode === "enforce" ? "enforce" : "monitor";
     this.onError = config.onError === "allow-flagged" ? "allow-flagged" : "allow";
     this.routes = config.routes;
     this.tarpitMs = Math.min(
@@ -127,7 +154,8 @@ class FencepostCore implements Fencepost {
     this.cache = new VerdictCache<VerdictInfo>(config.maxCacheEntries ?? 10_000);
     this.site = config.site;
 
-    if (typeof config.key === "string" && config.key.length > 0) {
+    // "off" starts nothing: no license fetch, no event reporter.
+    if (!this.off && typeof config.key === "string" && config.key.length > 0) {
       this.license = new LicenseManager({
         key: config.key,
         apiUrl: this.apiUrl,
@@ -153,6 +181,8 @@ class FencepostCore implements Fencepost {
    * reporting; every failure path resolves to an allow decision (fail-open).
    */
   async handle(request: IncomingRequestLike): Promise<Decision> {
+    // Kill switch: no processing, no network, no events, no headers.
+    if (this.off) return offDecision();
     try {
       return await this.handleInner(request);
     } catch {
@@ -249,8 +279,7 @@ class FencepostCore implements Fencepost {
       }
     }
 
-    const effectiveMode: Mode =
-      info.mode === "monitor" || info.mode === "enforce" ? info.mode : this.mode;
+    const mode = effectiveMode(info.mode, this.mode);
 
     // Behaviour 4b: the opt-in client challenge. Only ever on an HTML
     // document the visitor navigated to, never on an API call or an asset,
@@ -264,7 +293,7 @@ class FencepostCore implements Fencepost {
       info.challenge &&
       canChallenge(target, headerRecord(features.hdr))
     ) {
-      const page = this.challengeDecision(info, target, requestId, effectiveMode);
+      const page = this.challengeDecision(info, target, requestId, mode);
       if (page) {
         this.report(features, page);
         return page;
@@ -274,7 +303,7 @@ class FencepostCore implements Fencepost {
     const decision = await this.buildDecision(
       info,
       source,
-      effectiveMode,
+      mode,
       requestId,
       flagged
     );
@@ -333,7 +362,7 @@ class FencepostCore implements Fencepost {
     info: VerdictInfo,
     returnTo: string,
     requestId: string,
-    mode: Mode
+    mode: DecisionMode
   ): Decision | null {
     try {
       // Monitor mode records what would have happened; it never interrupts.
@@ -373,7 +402,7 @@ class FencepostCore implements Fencepost {
   private async buildDecision(
     info: VerdictInfo,
     source: DecisionSource,
-    mode: Mode,
+    mode: DecisionMode,
     requestId: string,
     flagged: boolean
   ): Promise<Decision> {
@@ -489,6 +518,18 @@ class FencepostCore implements Fencepost {
       /* never throws */
     }
   }
+}
+
+/** What `mode: "off"` returns for every request: pass, with nothing added. */
+function offDecision(): Decision {
+  return {
+    verdict: "allow",
+    requestId: generateRequestId(),
+    mode: "off",
+    enforced: false,
+    source: "off",
+    plan: { kind: "pass", headers: {} },
+  };
 }
 
 /**

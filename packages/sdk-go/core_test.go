@@ -252,7 +252,8 @@ func TestZeroTTLAndChallengedNotCached(t *testing.T) {
 
 func TestMonitorNeverEnforces(t *testing.T) {
 	a := newFakeAPI(t)
-	a.verdict(map[string]any{"verdict": "block", "status": 403, "mode": "enforce"})
+	// No mode on the decision: the local monitor applies.
+	a.verdict(map[string]any{"verdict": "block", "status": 403})
 	c := newTestClient(t, a, Config{Mode: "monitor"})
 	rec, reached := serve(c, newReq("GET", "/", "curl/8"))
 	if !reached || rec.Code != 200 {
@@ -261,6 +262,132 @@ func TestMonitorNeverEnforces(t *testing.T) {
 	d := c.Decide(newReq("GET", "/", "curl/8"))
 	if d.Enforced || d.Mode != ModeMonitor || d.Verdict != VerdictBlock {
 		t.Errorf("monitor decision = %+v", d)
+	}
+}
+
+func TestDashboardEnforceOverridesLocalMonitor(t *testing.T) {
+	a := newFakeAPI(t)
+	a.verdict(map[string]any{"verdict": "block", "status": 403, "mode": "enforce", "ttl": 60})
+	c := newTestClient(t, a, Config{Mode: "monitor"})
+	rec, reached := serve(c, newReq("GET", "/", "curl/8"))
+	if reached || rec.Code != 403 {
+		t.Errorf("server enforce must win over local monitor: code=%d reached=%v", rec.Code, reached)
+	}
+	// The cached verdict keeps the server's mode.
+	d := c.Decide(newReq("GET", "/", "curl/8"))
+	if d.Source != SourceCache || d.Mode != ModeEnforce || !d.Enforced {
+		t.Errorf("cached decision = %+v", d)
+	}
+}
+
+func TestNoServerModeUsesLocalMode(t *testing.T) {
+	for _, mode := range []string{ModeMonitor, ModeEnforce} {
+		a := newFakeAPI(t)
+		a.verdict(map[string]any{"verdict": "block"})
+		c := newTestClient(t, a, Config{Mode: mode})
+		d := c.Decide(newReq("GET", "/", "curl/8"))
+		if d.Mode != mode || d.Enforced != (mode == ModeEnforce) {
+			t.Errorf("mode %s: decision = %+v", mode, d)
+		}
+	}
+}
+
+func TestFastPathUsesLocalMode(t *testing.T) {
+	for _, mode := range []string{ModeMonitor, ModeEnforce} {
+		a := newFakeAPI(t)
+		a.tablesVersion = "v-test"
+		a.tablesServed = testTables()
+		a.policy = &Policy{Purposes: map[string]Verdict{"training": VerdictBlock}}
+		c := newTestClient(t, a, Config{Mode: mode})
+		r := newReq("GET", "/", "GPTBot/1.1")
+		r.RemoteAddr = "20.171.206.9:4000"
+		rec, reached := serve(c, r)
+		if mode == ModeMonitor && (!reached || rec.Code != 200) {
+			t.Errorf("fast-path in monitor must pass: code=%d", rec.Code)
+		}
+		if mode == ModeEnforce && (reached || rec.Code != 403) {
+			t.Errorf("fast-path in enforce must block: code=%d", rec.Code)
+		}
+		if a.decideCalls.Load() != 0 {
+			t.Error("fast path must not call decide")
+		}
+	}
+}
+
+func TestFailOpenUsesLocalMode(t *testing.T) {
+	for _, mode := range []string{ModeMonitor, ModeEnforce} {
+		a := newFakeAPI(t)
+		a.setDecide(func(decideRequest) (int, any, time.Duration) { return 500, nil, 0 })
+		c := newTestClient(t, a, Config{Mode: mode})
+		d := c.Decide(newReq("GET", "/", "curl/8"))
+		if d.Source != SourceError || d.Mode != mode || d.Verdict != VerdictAllow || d.Plan.Kind != PlanPass {
+			t.Errorf("mode %s: fail-open decision = %+v", mode, d)
+		}
+	}
+}
+
+func TestInvalidModeFallsBackToMonitor(t *testing.T) {
+	a := newFakeAPI(t)
+	a.verdict(map[string]any{"verdict": "block"})
+	c := newTestClient(t, a, Config{Mode: "enforcing"})
+	rec, reached := serve(c, newReq("GET", "/", "curl/8"))
+	if !reached || rec.Code != 200 {
+		t.Errorf("invalid mode must behave as monitor: code=%d", rec.Code)
+	}
+	if d := c.Decide(newReq("GET", "/", "curl/8")); d.Mode != ModeMonitor {
+		t.Errorf("mode = %q", d.Mode)
+	}
+}
+
+// countingTransport records every request the SDK sends.
+type countingTransport struct{ n atomic.Int32 }
+
+func (ct *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	ct.n.Add(1)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestModeOffDoesNothing(t *testing.T) {
+	a := newFakeAPI(t)
+	a.verdict(map[string]any{"verdict": "block", "mode": "enforce", "ttl": 60})
+	ct := &countingTransport{}
+	logs := &logSink{}
+	c := newClient(Config{Key: "fp_test_dev", APIURL: a.srv.URL, Mode: " OFF ",
+		HTTPClient: &http.Client{Transport: ct}, FlushInterval: time.Millisecond, Logf: logs.logf}, options{})
+	t.Cleanup(c.Close)
+	if c.lic != nil || c.rep != nil {
+		t.Fatal("off must start no license manager and no reporter")
+	}
+	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("origin")) })
+	if h := c.Middleware(next); fmt.Sprintf("%p", h) != fmt.Sprintf("%p", next) {
+		t.Error("off: Middleware must return next itself")
+	}
+	for _, ua := range []string{"curl/8", "GPTBot/1.1", "Mozilla/5.0"} {
+		rec, reached := serve(c, newReq("GET", "/blog/a", ua, "Accept", "text/html"))
+		if !reached || rec.Code != 200 || rec.Body.String() != "origin" {
+			t.Errorf("off must pass untouched: code=%d reached=%v", rec.Code, reached)
+		}
+		for k := range rec.Header() {
+			if strings.HasPrefix(strings.ToLower(k), "x-fencepost") {
+				t.Errorf("off added header %s", k)
+			}
+		}
+		d := c.Decide(newReq("GET", "/blog/a", ua))
+		if d.Mode != ModeOff || d.Source != SourceOff || d.Verdict != VerdictAllow ||
+			d.Plan.Kind != PlanPass || len(d.Plan.Headers) != 0 {
+			t.Errorf("off decision = %+v", d)
+		}
+	}
+	time.Sleep(20 * time.Millisecond)
+	c.Close()
+	if n := ct.n.Load(); n != 0 {
+		t.Errorf("off made %d network calls", n)
+	}
+	if a.licenseCalls.Load()+a.decideCalls.Load()+a.tablesCalls.Load() != 0 || a.batches() != 0 {
+		t.Error("off reached the API")
+	}
+	if len(logs.lines) != 0 {
+		t.Errorf("off logged: %v", logs.lines)
 	}
 }
 

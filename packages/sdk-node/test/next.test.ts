@@ -63,6 +63,34 @@ describe("next wrapper", () => {
     expect(res?.headers.get("retry-after")).toBe("42");
   });
 
+  it("mode off calls next untouched with zero network calls", async () => {
+    const api = makeApi({ decide: { verdict: "block", ttl: 0, mode: "enforce" } });
+    const seen: string[] = [];
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "off",
+      fetchImpl: api.fetch,
+      onDecision: (d) => seen.push(d.mode),
+    });
+    const res = await middleware(nextRequest({ path: "/x", ip: "1.2.3.4", ua: "curl/8" }));
+    expect(res).toBeUndefined();
+    expect(api.calls).toHaveLength(0);
+    expect(seen).toEqual(["off"]);
+  });
+
+  it("enforces when the dashboard says enforce, even with mode monitor", async () => {
+    const api = makeApi({ decide: { verdict: "block", ttl: 0, mode: "enforce" } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "monitor",
+      fetchImpl: api.fetch,
+    });
+    const res = await middleware(nextRequest({ path: "/x", ip: "1.2.3.4" }));
+    expect(res?.status).toBe(403);
+  });
+
   it("never blocks in monitor mode", async () => {
     const api = makeApi({ decide: { verdict: "block", ttl: 0 } });
     const middleware = fencepost({

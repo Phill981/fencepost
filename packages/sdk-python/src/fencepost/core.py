@@ -54,9 +54,14 @@ class Fencepost:
 
     # -- lifecycle ----------------------------------------------------------
 
+    @property
+    def off(self) -> bool:
+        """``mode="off"``: the kill switch. Nothing starts, nothing is sent."""
+        return self.config.mode == "off"
+
     async def ensure_started(self) -> None:
         """Idempotent startup; safe to call per-request. Never raises."""
-        if self._started or self._closed:
+        if self._started or self._closed or self.off:
             return
         async with self._start_lock:
             if self._started or self._closed:
@@ -107,6 +112,8 @@ class Fencepost:
         pass through untouched. Never raises.
         """
         rid = uuid.uuid4().hex[:16]
+        if self.off:
+            return None, rid
         try:
             jwt = self.license.active_jwt()
             if jwt is None:
@@ -204,7 +211,13 @@ class Fencepost:
             logger.debug("event record failed", exc_info=True)
 
     def effective_mode(self, decision: Decision) -> str:
-        """Monitor mode can come from local config or from the server."""
-        if self.config.mode == "monitor" or decision.mode == "monitor":
-            return "monitor"
-        return "enforce"
+        """The decision API's mode wins; the configured mode is only the default.
+
+        A decision from the API carries the matched route rule's mode (or the
+        site default), set in the dashboard, and the SDK follows it. Only a
+        decision without one (fail-open, an older API) falls back to the
+        configured ``mode``.
+        """
+        if decision.mode in ("monitor", "enforce"):
+            return decision.mode
+        return "enforce" if self.config.mode == "enforce" else "monitor"

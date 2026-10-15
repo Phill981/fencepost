@@ -15,10 +15,16 @@
  *
  * ABSOLUTE RULE: never throw on the request path. Fail-open always.
  *
+ * Mode: a mode returned by the decision API (the route rule's mode set in the
+ * dashboard) always wins. FENCEPOST_MODE ("monitor" default, or "enforce") is
+ * only used when a decision carries none (fast-path, fail-open).
+ * FENCEPOST_MODE = "off" is the kill switch: the Worker forwards every
+ * request untouched, with no API calls, no events and no headers.
+ *
  * wrangler.toml:
  *   [vars]
  *   FENCEPOST_API_URL = "https://api.fencepost.dev"
- *   FENCEPOST_MODE = "monitor"            # or "enforce"
+ *   FENCEPOST_MODE = "monitor"            # or "enforce", or "off"
  *   # FENCEPOST_ROUTES = "/blog/*,/docs/*"
  * Secret:
  *   wrangler secret put FENCEPOST_KEY
@@ -27,7 +33,7 @@
 export interface Env {
   FENCEPOST_KEY: string;
   FENCEPOST_API_URL?: string;
-  FENCEPOST_MODE?: string; // "monitor" (default) | "enforce"
+  FENCEPOST_MODE?: string; // "monitor" (default) | "enforce" | "off"
   FENCEPOST_ONERROR?: string; // "allow" (default) | "allow-flagged"
   FENCEPOST_ROUTES?: string; // comma-separated route patterns
   FENCEPOST_SITE?: string;
@@ -383,11 +389,16 @@ export default {
 };
 
 async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
+  const configured = (env.FENCEPOST_MODE ?? "").trim().toLowerCase();
+  // Kill switch: forward untouched — no license fetch, no decide, no events.
+  if (configured === "off") return fetch(request);
+  // Anything other than "enforce" (unset, a typo) is "monitor".
+  const mode = configured === "enforce" ? "enforce" : "monitor";
+
   const apiUrl = (env.FENCEPOST_API_URL ?? "https://api.fencepost.dev").replace(
     /\/+$/,
     ""
   );
-  const mode = env.FENCEPOST_MODE === "enforce" ? "enforce" : "monitor";
   const onError = env.FENCEPOST_ONERROR === "allow-flagged" ? "allow-flagged" : "allow";
   const routes = (env.FENCEPOST_ROUTES ?? "")
     .split(",")
@@ -420,6 +431,8 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
     }
   }
 
+  // The decision API's mode (the dashboard's per-route mode) wins; the
+  // configured mode is only the default for decisions without one.
   const effectiveMode =
     result.mode === "monitor" || result.mode === "enforce" ? result.mode : mode;
 

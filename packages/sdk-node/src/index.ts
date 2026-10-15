@@ -6,6 +6,7 @@ export {
 } from "./core.js";
 export type {
   Decision,
+  DecisionMode,
   DecisionSource,
   EnforcementPlan,
   Features,

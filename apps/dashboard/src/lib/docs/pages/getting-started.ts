@@ -27,7 +27,7 @@ export const gettingStarted: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'Install the package, set your secret key (`fp_live_…` or `fp_test_…`, server-side only) as `FENCEPOST_KEY`, and deploy with `mode: "monitor"`. The dashboard fills within minutes.'
+					text: 'Install the package, set your secret key (`fp_live_…` or `fp_test_…`, server-side only) as `FENCEPOST_KEY`, and deploy with `mode: "monitor"`. You will not need to redeploy to enforce: enforcement is flipped in the dashboard. The dashboard fills within minutes.'
 				},
 				{ type: 'code', lang: 'sh', code: NEXT_INSTALL },
 				{ type: 'code', lang: 'ts', code: NEXT_MIDDLEWARE, title: 'middleware.ts' },
@@ -69,14 +69,19 @@ export const gettingStarted: DocPage = {
 					type: 'list',
 					ordered: true,
 					items: [
-						'Switch individual routes to enforce, starting with `/blog` or `/docs`. Watch the block-rate chart.',
+						'In the dashboard, switch individual routes to enforce, starting with `/blog` or `/docs`. No redeploy: the SDK follows the route’s mode within about two minutes (policy compile plus the SDK’s 60-second verdict cache). Watch the block-rate chart.',
 						'Switch the site default to enforce.',
 						'Optionally turn on the [client challenge](/docs/policies#client-challenge) for HTML routes.'
 					]
 				},
 				{
 					type: 'p',
-					text: 'Mode can be set in the SDK config and per route in the site policy; see [Policies](/docs/policies#monitor-vs-enforce).'
+					text: 'The site policy’s mode, per route or the site default, is what the SDK follows; the SDK’s `mode` option is only the default for decisions made without the API (fast-path, fail-open). See [Policies](/docs/policies#monitor-vs-enforce).'
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Something wrong? Set the route back to monitor in the dashboard. In an emergency, set `FENCEPOST_MODE=off` (wired to the SDK’s `mode` option) and redeploy or restart: the SDK then does nothing at all and every request passes straight through.'
 				}
 			]
 		},

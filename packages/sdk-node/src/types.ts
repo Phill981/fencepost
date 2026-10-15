@@ -1,7 +1,16 @@
 /** The five verdicts a Fencepost decision can carry. */
 export type Verdict = "allow" | "limit" | "cache" | "tarpit" | "block";
 
-export type Mode = "monitor" | "enforce";
+/**
+ * The `mode` config value. "monitor" and "enforce" are only the default for
+ * decisions that carry no mode of their own (fast-path, fail-open); a mode
+ * returned by the decision API always wins. "off" is a local kill switch:
+ * the SDK does nothing at all and every request passes through untouched.
+ */
+export type Mode = "monitor" | "enforce" | "off";
+
+/** The mode a decision was made under: what the decision API or the local default said. */
+export type DecisionMode = "monitor" | "enforce";
 
 export type OnError = "allow" | "allow-flagged";
 
@@ -56,7 +65,8 @@ export interface DecideResponse {
   ttl?: number;
   reason?: string;
   status?: number;
-  mode?: Mode;
+  /** The route rule's (or site default's) mode. When present, the SDK follows it. */
+  mode?: DecisionMode;
   /** Opt-in client challenge: the server wants a proof of work. */
   challenge_required?: boolean;
   challenge?: string;
@@ -92,7 +102,8 @@ export type DecisionSource =
   | "api"
   | "error"
   | "noop"
-  | "bypass";
+  | "bypass"
+  | "off";
 
 /**
  * What the caller should do with the response. `kind: "pass"` means forward
@@ -111,6 +122,7 @@ export interface EnforcementPlan {
 export interface Decision {
   verdict: Verdict;
   requestId: string;
+  /** Effective mode: the decision API's, else the configured default ("off" when the SDK is switched off). */
   mode: Mode;
   /** True when the plan reflects enforcement (never true in monitor mode). */
   enforced: boolean;
@@ -148,7 +160,13 @@ export interface FencepostConfig {
   apiUrl?: string;
   /** Site identifier sent with decide/events calls. */
   site?: string;
-  /** "monitor" (default): never enforce, record only. "enforce": act on verdicts. */
+  /**
+   * "monitor" (default) or "enforce": the mode used when a decision carries
+   * none of its own (fast-path, fail-open). Whenever the decision API returns
+   * a mode — the route rule's mode set in the dashboard — the SDK follows it.
+   * "off": kill switch, the SDK does nothing (no API calls, no events, no
+   * headers). Any other value falls back to "monitor".
+   */
   mode?: Mode;
   /** Route patterns ("/blog/:path*", "/docs/*"). Non-matching requests bypass everything. */
   routes?: string[];

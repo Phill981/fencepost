@@ -13,7 +13,8 @@ export const privacy: DocPage = {
 		'packages/sdk-python/src/fencepost/events.py',
 		'packages/sdk-go/events.go',
 		'apps/control/src/fencepost_control/services/report.py',
-		'services/scorer/src/fencepost_scorer/reputation.py'
+		'services/scorer/src/fencepost_scorer/reputation.py',
+		'apps/control/src/fencepost_control/models/__init__.py'
 	],
 	sections: [
 		{
@@ -185,7 +186,16 @@ export const privacy: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'Fencepost is hosted in the EU by default (Hetzner, Germany/Finland). A US point of presence is opt-in; EU customers’ events do not leave the EU unless they enable it.'
+					text: 'Data residency is not enforced by the software yet. Today each organisation has a `region` and each site a `data_region` field (both default to `eu`), but nothing reads them to route or store data: there is one decision API, one events table and one reputation store, and every event goes to the same place whatever the field says. The data region shown under Settings is a label, and changing it there is not saved.'
+				},
+				{
+					type: 'p',
+					text: 'Where your data physically lives is therefore wherever that single deployment runs. The repository ships only a local development and lab setup, no production hosting configuration, so it makes no residency guarantee of its own.'
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: '**Planned, not built:** EU hosting by default (Hetzner, Germany/Finland) with an opt-in US point of presence, so that EU customers’ events do not leave the EU unless they enable it. Until region routing exists, do not rely on this for compliance.'
 				}
 			]
 		},

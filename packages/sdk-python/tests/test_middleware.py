@@ -2,6 +2,7 @@
 
 import asyncio
 
+import httpx
 from conftest import ApiState, BrokenTransport, SlowDecideTransport, call, middleware, ok_app
 
 import fencepost.asgi as asgi_module
@@ -303,3 +304,142 @@ async def test_events_carry_only_cross_site_referer_host(api: ApiState):
         assert first["sample_rate"] == 1  # non-allow: kept unsampled
         assert second["referer_host"] == ""
         assert "secret" not in repr(app.core.reporter._queue)
+
+
+# --- mode precedence: the decision API's mode wins ---------------------------
+
+
+async def test_dashboard_enforce_overrides_local_monitor(api: ApiState):
+    """Local monitor + server enforce: enforced (the dashboard flip works)."""
+    api.decide_response = {"verdict": "block", "mode": "enforce"}
+    async with middleware(api, mode="monitor") as app:
+        status, headers, _ = await call(app, ua="GPTBot/1.1")
+        assert status == 403
+        assert "x-fencepost-request-id" in headers
+        [event] = app.core.reporter._queue
+        assert event["mode"] == "enforce"
+
+
+async def test_dashboard_enforce_survives_the_verdict_cache(api: ApiState):
+    api.decide_response = {"verdict": "block", "ttl": 60, "mode": "enforce"}
+    async with middleware(api, mode="monitor") as app:
+        await call(app, ua="GPTBot/1.1")
+        status, _, _ = await call(app, ua="GPTBot/1.1")
+        assert status == 403
+        assert api.decide_calls == 1
+
+
+async def test_dashboard_monitor_overrides_local_enforce(api: ApiState):
+    """Local enforce + server monitor: not enforced."""
+    api.decide_response = {"verdict": "limit", "ttl": 30, "mode": "monitor"}
+    async with middleware(api, mode="enforce") as app:
+        status, headers, body = await call(app, ua="GPTBot/1.1")
+        assert status == 200
+        assert body == b"ok"
+        assert "retry-after" not in headers
+
+
+async def test_no_server_mode_uses_local_mode(api: ApiState):
+    api.decide_response = {"verdict": "block"}
+    async with middleware(api, mode="monitor") as app:
+        status, _, _ = await call(app, ua="GPTBot/1.1")
+        assert status == 200
+        [event] = app.core.reporter._queue
+        assert event["mode"] == "monitor"
+    async with middleware(api, mode="enforce") as app:
+        status, _, _ = await call(app, ua="GPTBot/1.1")
+        assert status == 403
+        [event] = app.core.reporter._queue
+        assert event["mode"] == "enforce"
+
+
+async def test_fail_open_decision_uses_local_mode(api: ApiState):
+    api.decide_status = 500
+    for mode in ("monitor", "enforce"):
+        async with middleware(api, mode=mode) as app:
+            status, _, body = await call(app, ua="GPTBot/1.1")
+            assert status == 200
+            assert body == b"ok"
+            [event] = app.core.reporter._queue
+            assert event["source"] == "error"
+            assert event["mode"] == mode
+
+
+async def test_invalid_mode_falls_back_to_monitor(api: ApiState):
+    api.decide_response = {"verdict": "block"}
+    async with middleware(api, mode="enforcing") as app:
+        assert app.config.mode == "monitor"
+        status, _, body = await call(app, ua="GPTBot/1.1")
+        assert status == 200
+        assert body == b"ok"
+
+
+async def test_unknown_server_mode_is_ignored(api: ApiState):
+    api.decide_response = {"verdict": "block", "mode": "bogus"}
+    async with middleware(api, mode="monitor") as app:
+        status, _, _ = await call(app, ua="GPTBot/1.1")
+        assert status == 200
+
+
+# --- mode="off": the kill switch --------------------------------------------
+
+
+class RecordingTransport(httpx.AsyncBaseTransport):
+    """Records every request the SDK makes (and answers like the fake API)."""
+
+    def __init__(self, state: ApiState) -> None:
+        self.state = state
+        self.requests: list[httpx.Request] = []
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return self.state.handler(request)
+
+
+async def test_off_passes_everything_untouched_with_zero_network(api: ApiState):
+    api.decide_response = {"verdict": "block", "ttl": 60, "mode": "enforce"}
+    transport = RecordingTransport(api)
+    seen: list[str] = []
+
+    async def app_spy(scope, receive, send):
+        seen.append(scope["path"])
+        await ok_app(scope, receive, send)
+
+    app = FencepostMiddleware(
+        app_spy, key="sk_test_123", api_url="https://api.test", mode="OFF", transport=transport
+    )
+    # Lifespan startup must not start the license fetch or the reporter.
+    lifespan_sent: list[dict] = []
+    messages = iter([{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}])
+
+    async def lifespan_app(scope, receive, send):
+        await receive()
+        await send({"type": "lifespan.startup.complete"})
+
+    lifespan = FencepostMiddleware(
+        lifespan_app, key="sk_test_123", api_url="https://api.test", mode="off", transport=transport
+    )
+
+    async def receive():
+        return next(messages)
+
+    async def send(message):
+        lifespan_sent.append(message)
+
+    await lifespan({"type": "lifespan"}, receive, send)
+    assert lifespan.core._tasks == []
+
+    for ua in ("GPTBot/1.1", "curl/8.4.0", "Mozilla/5.0 (test)"):
+        status, headers, body = await call(app, "/blog/post", ua=ua)
+        assert status == 200
+        assert body == b"ok"
+        assert headers == {"content-type": "text/plain"}  # no x-fencepost-* added
+    await app.core.aclose()
+    await lifespan.core.aclose()
+
+    assert seen == ["/blog/post"] * 3
+    assert transport.requests == []
+    assert api.license_calls == 0
+    assert api.decide_calls == 0
+    assert api.event_batches == []
+    assert app.core.reporter.pending == 0

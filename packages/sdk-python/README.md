@@ -18,7 +18,7 @@ from fencepost.asgi import FencepostMiddleware
 app.add_middleware(
     FencepostMiddleware,
     key=os.environ["FENCEPOST_KEY"],
-    mode="enforce",                      # or "monitor": record, never enforce
+    mode="monitor",                      # the dashboard's per-route mode wins
     routes=["/blog/*", "/docs/*"],       # omit to cover every route
     on_error="allow",                    # or "allow-flagged"
     api_url="https://decide.fencepost.dev",
@@ -26,6 +26,23 @@ app.add_middleware(
 ```
 
 Requests outside `routes` pass through completely untouched.
+
+## Mode
+
+| `mode` | behaviour |
+| --- | --- |
+| `"enforce"` (default) | Act on verdicts, for decisions that carry no mode of their own. |
+| `"monitor"` | Record only, never interrupt, for decisions that carry no mode of their own. |
+| `"off"` | Kill switch: every request passes straight through. No API calls, no events, no headers. |
+
+Whenever the decision API returns a mode (the matched route rule's mode, or
+the site default, set in the dashboard) the middleware follows it, and
+`mode` only applies to decisions without one, such as fail-open decisions.
+So you flip a route from monitor to enforce in the dashboard, with no
+redeploy. Any other value falls back to `"monitor"`. In an emergency, pass
+`mode=os.environ.get("FENCEPOST_MODE", "monitor")` and set
+`FENCEPOST_MODE=off`, then restart, to take Fencepost out of the path
+entirely.
 
 ## What it does
 
@@ -50,8 +67,8 @@ Requests outside `routes` pass through completely untouched.
    | `block` | `403` (or server-provided status) with a short plain body |
 
    Responses the SDK generates or annotates carry
-   `X-Fencepost-Request-Id`. In monitor mode (local or server-side) nothing
-   is ever enforced — verdicts are only recorded.
+   `X-Fencepost-Request-Id`. When the effective mode is monitor (see
+   [Mode](#mode)) nothing is ever enforced — verdicts are only recorded.
 5. **report** — sampled events (1-in-10 allows, every non-allow) are
    batched to `POST /v1/events` in the background: flushed every 5 seconds
    or at 50 events. Reporting never blocks and never fails a request.

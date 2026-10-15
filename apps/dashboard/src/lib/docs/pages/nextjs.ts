@@ -10,7 +10,7 @@ import { fencepost } from "@fencepost/node/next";
 
 export default fencepost({
   key: process.env.FENCEPOST_KEY,
-  mode: "monitor", // switch to "enforce" when you trust the verdicts
+  mode: "monitor", // flip routes to enforce in the dashboard, no redeploy
   routes: ["/blog/:path*"],
   onError: "allow",
 });
@@ -61,7 +61,7 @@ export const NODE_CONFIG = {
 		[
 			'`mode`',
 			'`"monitor"`',
-			'`"monitor"` records only, never enforces. `"enforce"` acts on verdicts. The server can push a mode per decision.'
+			'`"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule\'s mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`.'
 		],
 		[
 			'`routes`',
@@ -84,9 +84,12 @@ export const NODE_DECISION = {
 	rows: [
 		['`verdict`', '`allow` | `limit` | `cache` | `tarpit` | `block`'],
 		['`requestId`', 'ulid-like id, also sent to the API and echoed in `X-Fencepost-Request-Id`'],
-		['`mode`', 'effective mode (`monitor` never enforces)'],
+		[
+			'`mode`',
+			"effective mode: the decision API's, else the configured one (`monitor` never enforces; `off` when switched off)"
+		],
 		['`enforced`', 'whether `plan` reflects enforcement'],
-		['`source`', '`fastpath` | `cache` | `api` | `error` | `noop` | `bypass`'],
+		['`source`', '`fastpath` | `cache` | `api` | `error` | `noop` | `bypass` | `off`'],
 		['`plan`', '`{ kind: "pass" | "respond", headers, status?, body?, delayMs? }`'],
 		['`flagged`', 'set when `onError: "allow-flagged"` kicked in']
 	]
@@ -127,7 +130,7 @@ export const nextjs: DocPage = {
 				},
 				{
 					type: 'note',
-					text: 'Keep `FENCEPOST_KEY` server-side. Start in `monitor`; switch to `enforce` once you trust the verdicts — see [Getting started](/docs/getting-started#enforce).'
+					text: 'Keep `FENCEPOST_KEY` server-side. Deploy with `mode: "monitor"`, then flip routes to enforce in the dashboard once you trust the verdicts, with no redeploy — see [Getting started](/docs/getting-started#enforce).'
 				}
 			]
 		},
@@ -135,6 +138,14 @@ export const nextjs: DocPage = {
 			heading: 'Configuration',
 			blocks: [
 				{ type: 'table', ...NODE_CONFIG },
+				{
+					type: 'p',
+					text: 'The dashboard’s per-route mode is the source of truth: whenever a decision from the API carries a mode (the matched route rule’s, or the site default), the SDK follows it, and `mode` only applies to decisions without one — fast-path verdicts, cached verdicts without a mode, fail-open decisions.'
+				},
+				{
+					type: 'note',
+					text: 'Emergency switch: `mode: "off"` takes Fencepost out of the path entirely — no license fetch, no decide calls, no events, no headers. Wire it to an env var (`mode: process.env.FENCEPOST_MODE === "off" ? "off" : "monitor"`), then set `FENCEPOST_MODE=off` and redeploy or restart.'
+				},
 				{
 					type: 'p',
 					text: 'All intelligence — tables, weights, policy — comes from the server against a license JWT. The SDK holds no detection logic of its own.'
@@ -175,7 +186,7 @@ export const nextjs: DocPage = {
 						'**extract** — ip (socket, or leftmost `x-forwarded-for`), ua, selected headers in order (`accept`, `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`), path, method, and the fencepost token (`X-Fencepost-Token` header or `_fencepost` cookie) if present.',
 						'**fast-path** — UA+IP checked against cached operator/search-engine tables. A confident match (UA token **and** IP inside the family’s published ranges, or a raw-tool UA like `python-requests`/`curl`/`Go-http-client`/`Scrapy`) returns a verdict locally with no network call. When in doubt it falls through to the API.',
 						'**decide** — `POST /v1/decide` with a **hard 25 ms timeout**. Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded LRU (max 10k entries). On timeout or error the configured `onError` applies.',
-						'**enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass with `X-Fencepost-Cache-Hint` · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided status) with a short plain-text body including the request id. In `monitor` mode the SDK never enforces.',
+						'**enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass with `X-Fencepost-Cache-Hint` · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided status) with a short plain-text body including the request id. When the effective mode is `monitor` the SDK never enforces.',
 						'**report** — sampled async events to `POST /v1/events`, flushed every 5 s or at 50 events. 1-in-10 sample for plain allows; every non-allow and every flagged allow is reported. See [Events and privacy](#events-and-privacy).',
 						'**refresh-license** — on boot and every 6 h, `GET /v1/license` returns a JWT and tables version. A 402 turns the SDK into a no-op (warned once per hour). If the API is unreachable, the cached JWT and tables keep working until JWT expiry (24 h), then the SDK no-ops.'
 					]

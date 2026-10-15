@@ -49,9 +49,9 @@ does the waiting, and `Middleware` is `Decide` followed by `Apply`.
 | --- | --- |
 | `Verdict` | `allow` \| `limit` \| `cache` \| `tarpit` \| `block` |
 | `RequestID` | ulid-like id, sent to the API as `rid` and echoed in `X-Fencepost-Request-Id` |
-| `Mode` | effective mode (`monitor` never enforces) |
+| `Mode` | effective mode: the decision API's, else the configured one (`monitor` never enforces; `off` when switched off) |
 | `Enforced` | whether `Plan` reflects enforcement |
-| `Source` | `fastpath` \| `cache` \| `api` \| `error` \| `noop` \| `bypass` |
+| `Source` | `fastpath` \| `cache` \| `api` \| `error` \| `noop` \| `bypass` \| `off` |
 | `Plan` | `{Kind: pass\|respond, Headers, Status, Body, Delay}` |
 | `Flagged` | set when `OnError: "allow-flagged"` kicked in |
 | `Score`, `Family`, `Verified`, `TTL`, `Reason` | as returned by the API |
@@ -71,7 +71,7 @@ curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.9' localhost:8080/blog/hello
 | `Key` | — | Fencepost secret key. If it is missing, the SDK warns once and does nothing. |
 | `APIURL` | `$FENCEPOST_API_URL` or `https://api.fencepost.dev` | API base URL. |
 | `Site` | — | Site identifier sent with decide and event calls. |
-| `Mode` | `"monitor"` | `"monitor"` records but never enforces. `"enforce"` acts on verdicts. The server can relax a decision to monitor, but it can never escalate a local monitor. |
+| `Mode` | `"monitor"` | `"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule's mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`. |
 | `Routes` | all | Route patterns. Requests that match none pass with **no** processing. |
 | `OnError` | `"allow"` | What to do when decide times out or fails: `"allow"`, or `"allow-flagged"`, which adds `X-Fencepost-Flagged: 1`. |
 | `TarpitDelay` | `2s` | Tarpit delay, capped at 5 s. |
@@ -82,6 +82,21 @@ curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.9' localhost:8080/blog/hello
 | `LicenseRefresh` | `6h` | License refresh interval. |
 | `HTTPClient` | pooled client | Client for API calls. Each call carries its own deadline. |
 | `Logf` | `log.Printf` | Where warnings go. |
+
+### Mode precedence and the kill switch
+
+The dashboard's per-route mode is the source of truth: a decision from the
+API carries the matched route rule's mode (or the site default), and the SDK
+follows it, so you flip a route from monitor to enforce in the dashboard
+with no redeploy. `Mode` is only the default for decisions that carry none:
+fast-path verdicts and fail-open decisions. This is the same rule as the
+Node and Python SDKs.
+
+`Mode: "off"` takes Fencepost out of the path entirely: `Middleware`
+returns `next` itself, no license goroutine starts, and there are no decide
+calls, no events and no headers. It is the emergency switch: wire it to an
+env var (`Mode: os.Getenv("FENCEPOST_MODE")`, where unset means
+`"monitor"`), then set `FENCEPOST_MODE=off` and restart.
 
 ### Client IP and `TrustProxy`
 
@@ -134,8 +149,8 @@ deliberately does not.)
    serving snapshots is the platform's job in v1. `tarpit` waits (at most
    5 s) and then passes. `block` returns 403, or the server or policy status,
    with a short plain-text body that includes the request id. Every enforced
-   response carries `X-Fencepost-Request-Id`. In `monitor` mode the SDK
-   **never** enforces.
+   response carries `X-Fencepost-Request-Id`. When the effective mode is
+   `monitor` the SDK **never** enforces.
 5. **report**: events are sent asynchronously to `POST /v1/events` as
    `{"events":[...]}`. They are batched and flushed every 5 s or at 50
    events. One allow in ten is sampled; every non-allow, and every flagged

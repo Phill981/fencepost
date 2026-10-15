@@ -4,8 +4,13 @@ import { NAV, PAGES, buildNav, getPage, prevNext, sectionId } from './content';
 import { parseInline, slugify } from './inline';
 import { codeUnder, sectionLines, splitRow, tableUnder } from './markdown';
 import { CLI_INSTALL, CLI_OPTIONS, CLI_USAGE } from './pages/cli';
-import { WORKER_BEHAVIOUR, WRANGLER_SECRET, WRANGLER_TOML } from './pages/cloudflare-worker';
-import { PY_ENFORCE, PY_EVENTS, PY_QUICKSTART } from './pages/fastapi';
+import {
+	WORKER_BEHAVIOUR,
+	WORKER_MODE,
+	WRANGLER_SECRET,
+	WRANGLER_TOML
+} from './pages/cloudflare-worker';
+import { PY_ENFORCE, PY_EVENTS, PY_MODE, PY_QUICKSTART } from './pages/fastapi';
 import {
 	GO_CONFIG,
 	GO_DECIDE,
@@ -218,10 +223,12 @@ describe('docs stay verbatim with the READMEs', () => {
 	it('Python SDK, Worker template, MCP, CLI and decide snippets', () => {
 		expect(PY_QUICKSTART).toBe(codeUnder(py, 'Quickstart'));
 		expect(PY_ENFORCE).toEqual(tableUnder(py, 'What it does'));
+		expect(PY_MODE).toEqual(tableUnder(py, 'Mode'));
 		expect(PY_EVENTS).toEqual(tableUnder(py, 'Events and privacy'));
 		expect(WRANGLER_TOML).toBe(codeUnder(worker, 'Setup', 0));
 		expect(WRANGLER_SECRET).toBe(codeUnder(worker, 'Setup', 1));
 		expect(WORKER_BEHAVIOUR).toEqual(tableUnder(worker, 'Behaviour'));
+		expect(WORKER_MODE).toEqual(tableUnder(worker, 'Mode'));
 		expect(MCP_INSTALL).toBe(codeUnder(mcpMd, 'Install'));
 		expect(MCP_DESKTOP).toBe(codeUnder(mcpMd, 'Claude Desktop'));
 		expect(MCP_CLAUDE_CODE).toBe(codeUnder(mcpMd, 'Claude Code'));

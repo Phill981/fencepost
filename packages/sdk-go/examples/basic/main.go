@@ -17,7 +17,7 @@ import (
 
 func main() {
 	addr := flag.String("addr", ":8080", "listen address")
-	mode := flag.String("mode", "enforce", "monitor | enforce")
+	mode := flag.String("mode", "enforce", "monitor | enforce | off")
 	trustProxy := flag.Bool("trust-proxy", false, "take the client IP from X-Forwarded-For (only behind your own proxy)")
 	flag.Parse()
 

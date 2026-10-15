@@ -47,8 +47,12 @@ type Config struct {
 	APIURL string
 	// Site is the site identifier sent with decide/event calls.
 	Site string
-	// Mode: "monitor" (default) records only and never enforces;
-	// "enforce" acts on verdicts.
+	// Mode: "monitor" (default, record only) or "enforce" (act on
+	// verdicts) is the mode for decisions that carry none of their own
+	// (fast-path, fail-open). Whenever the decision API returns a mode — the
+	// route rule's mode set in the dashboard — the SDK follows it.
+	// "off" is the kill switch: the SDK does nothing at all (no API calls,
+	// no events, no headers). Any other value means "monitor".
 	Mode string
 	// Routes are path patterns ("/blog/:path*", "/docs/*"). Requests that
 	// match none bypass the SDK entirely. Empty means every path.
@@ -83,6 +87,7 @@ type Client struct {
 	apiURL       string
 	site         string
 	mode         string
+	off          bool
 	onError      string
 	routes       []string
 	tarpit       time.Duration
@@ -172,8 +177,13 @@ func newClient(cfg Config, o options) (c *Client) {
 		stop:         make(chan struct{}),
 		hook:         o.hook,
 	}
-	if cfg.Mode == ModeEnforce {
+	switch strings.ToLower(strings.TrimSpace(cfg.Mode)) {
+	case ModeEnforce:
 		c.mode = ModeEnforce
+	case ModeOff:
+		// Kill switch: no license goroutine, no reporter, nothing.
+		c.off = true
+		return c
 	}
 	if cfg.OnError == OnErrorAllowFlagged {
 		c.onError = OnErrorAllowFlagged
@@ -214,6 +224,9 @@ func (c *Client) Close() {
 // request; everything else (including every SDK failure) reaches next.
 // Panics raised by next itself are not swallowed.
 func (c *Client) Middleware(next http.Handler) http.Handler {
+	if c != nil && c.off {
+		return next // Mode "off": out of the path entirely.
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		d := c.Decide(r)
 		if c.Apply(w, r, d) {
@@ -288,6 +301,10 @@ func (c *Client) stage(name string) {
 }
 
 func (c *Client) decide(r *http.Request, rid string) Decision {
+	if c.off {
+		return Decision{Verdict: VerdictAllow, RequestID: rid, Mode: ModeOff, Source: SourceOff,
+			Plan: Plan{Kind: PlanPass, Headers: map[string]string{}}}
+	}
 	c.stage("routes")
 	if !matchesRoute(requestPath(r), c.routes) {
 		return Decision{Verdict: VerdictAllow, RequestID: rid, Mode: c.mode, Source: SourceBypass,
@@ -371,14 +388,15 @@ func (c *Client) decide(r *http.Request, rid string) Decision {
 	return d
 }
 
-// effectiveMode: monitor wins from either side. The local config can never
-// be escalated to enforcement by the server, and the server can always
-// relax a request to monitor.
+// effectiveMode: the decision API's mode wins. It is the matched route
+// rule's mode (or the site default) set in the dashboard, so flipping a route
+// to enforce there takes effect with no redeploy. The configured mode is only
+// the default for decisions that carry none (fast-path, fail-open).
 func (c *Client) effectiveMode(server string) string {
-	if c.mode == ModeMonitor || server == ModeMonitor {
-		return ModeMonitor
+	if server == ModeMonitor || server == ModeEnforce {
+		return server
 	}
-	return ModeEnforce
+	return c.mode
 }
 
 // callDecide is behaviour 3: POST /v1/decide with a hard 25 ms deadline.
