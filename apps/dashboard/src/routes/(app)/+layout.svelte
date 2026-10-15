@@ -20,6 +20,7 @@
 		{ href: '/policies', label: 'Policies', key: 'p' },
 		{ href: '/blocked', label: 'Blocked', key: 'k' },
 		{ href: '/visibility', label: 'AI visibility', key: 'v' },
+		{ href: '/analytics-check', label: 'Analytics check', key: '' },
 		{ href: '/monetize', label: 'Pay-per-crawl', key: 'e' },
 		{ href: '/flagged', label: 'Flagged', key: 'f' },
 		{ href: '/install', label: 'Install', key: 'i' },

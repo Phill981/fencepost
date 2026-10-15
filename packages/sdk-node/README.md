@@ -96,6 +96,7 @@ fp.close();
 | `cachePath` | — | Optional file path to persist the license/tables cache. |
 | `tarpitMs` | `2000` | Tarpit delay, capped at 5000 ms. |
 | `maxCacheEntries` | `10000` | Bound of the per-`ip+ua` verdict LRU cache. |
+| `exposeTrafficClass` | `false` | Bot-free analytics: put a coarse `human` / `automated` flag on pass decisions (`decision.trafficClass`, `x-fencepost-traffic` header). See [Bot-free analytics](#bot-free-analytics-opt-in). |
 
 ### Mode precedence and the kill switch
 
@@ -228,6 +229,102 @@ used when it is at most 2048 bytes (UTF-8) without NUL, with the request id
 appended; otherwise the 402 carries the default `Access denied.` text. A
 charge decision is never cached. With the Next.js wrapper a charged allow
 continues as `NextResponse.next()` with `crawler-charged` set.
+
+## Bot-free analytics (opt-in)
+
+GA4 and Plausible count page loads that ran their tag. Both already drop
+bots on known lists, and most crawlers never run JavaScript, so what still
+inflates them is automation driving a real browser (headless Chrome and
+similar). Fencepost scores those requests on the server, before the page is
+rendered. Two ways to use that, neither of which sends anything to your
+analytics vendor by itself:
+
+1. **Compare, don't change** (no SDK change needed): download
+   `GET /api/v1/export/human-traffic?range=7d&granularity=day&format=csv`
+   from the control plane and put `human_requests` next to your analytics'
+   pageviews per page and day. This is the honest default.
+2. **Tag automated page loads in the browser** (this section, off by default):
+   the SDK hands the page a coarse flag, and your existing tag labels or skips
+   automated loads.
+
+```ts
+import { analyticsSnippet, createFencepost } from "@fencepost/node";
+
+const fp = createFencepost({ key: process.env.FENCEPOST_KEY, exposeTrafficClass: true });
+
+app.get("/blog/:slug", async (req, res) => {
+  const d = await fp.handle({ method: req.method, path: req.url, headers: req.headers });
+  // ...apply d.plan as usual, then render. Print the flag BEFORE the analytics tag:
+  res.send(`<head>${analyticsSnippet(d, { nonce: res.locals.cspNonce })}
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXX"></script>
+    <script nonce="...">
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      // GA4: label every event, then register "fp_traffic" as an event-scoped
+      // custom dimension and exclude "automated" in reports / comparisons.
+      gtag('config', 'G-XXXX', { fp_traffic: window.fencepostTraffic || 'unclassified' });
+    </script>
+    <!-- Plausible: skip automated loads entirely, or record them as a custom
+         property (customProperties: { fp_traffic: window.fencepostTraffic })
+         and filter on it. -->
+  </head>...`);
+});
+```
+
+What it does and does not do:
+
+- `exposeTrafficClass: false` (the default) means no flag, no header, and
+  `analyticsSnippet()` returns `""`.
+- When on, a **pass** decision the SDK actually classified (fast path, cache
+  or decide API) gets `decision.trafficClass` = `"human"` (no family and score
+  below 20, the same rule as the dashboard) or `"automated"`, plus the response
+  header `x-fencepost-traffic`. A request the SDK could not classify (bypassed
+  route, no key, decide unreachable, kill switch) carries no flag, so the page
+  never claims "human" without evidence. Enforced responses (403/429) carry
+  nothing because they never render your page.
+- Only that coarse flag is exposed. Scores, families, reasons and request ids
+  never reach the page, and events reported to Fencepost are unchanged.
+- `analyticsSnippet()` writes a fixed `<script>window.fencepostTraffic="…";</script>`
+  and refuses any global name that is not a plain identifier and any nonce
+  outside the base64 characters.
+
+Before turning it on:
+
+- **Caching.** The flag is per request. A page cached by a CDN or a shared
+  cache would serve one visitor's flag to everyone. Use it only on HTML that is
+  rendered per request (`Cache-Control: private` or `no-store`), or read the
+  `x-fencepost-traffic` header in a log pipeline instead of the page.
+- **It tells a bot that it was detected.** A bot operator can read the flag
+  and tune their bot until it flips to `"human"`. That is why it is coarse and
+  off by default. If that matters for your site, stay with option 1.
+- **It labels, it does not delete.** GA4 and Plausible keep the automated page
+  loads (unless your tag skips them); you filter them out at report time. Data
+  collected before you turned it on is unchanged.
+- **Next.js:** the `fencepost()` middleware wrapper does not forward the flag
+  to your pages in this release; use the core API in a custom server or route
+  handler, or option 1.
+
+Other SDKs: the same pattern applies. Classify only decisions with a real
+source, expose only `human` / `automated`, keep it behind an off-by-default
+option, and never put it on cached responses.
+
+Sources (checked 2026-10-15):
+[GA4 known bot-traffic exclusion](https://support.google.com/analytics/answer/9888366)
+(always on, cannot be turned off or measured);
+[GA4 Measurement Protocol](https://developers.google.com/analytics/devguides/collection/protocol/ga4)
+("augment … not replace" tagging; it sends events, it cannot remove them);
+[GA4 Data API runReport](https://developers.google.com/analytics/devguides/reporting/data/v1/basics)
+and its [schema](https://developers.google.com/analytics/devguides/reporting/data/v1/api-schema)
+(`pagePath`, `date`, `dateHour`);
+[Plausible Events API](https://plausible.io/docs/events-api)
+(records events, applies its own bot filtering, `x-plausible-dropped`);
+[Plausible Stats API v2](https://plausible.io/docs/stats-api) (read-only;
+`event:page`, `time:day`, `time:hour`);
+[Plausible custom properties for pageviews](https://plausible.io/docs/custom-props/for-pageviews);
+[Plausible exclusion flag](https://plausible.io/docs/excluding-localstorage);
+[Plausible's bot-filtering test against GA4](https://plausible.io/blog/testing-bot-traffic-filtering-google-analytics)
+(GA4 recorded simulated bot traffic including headless browsers; vendor test).
 
 ## Cloudflare Worker
 

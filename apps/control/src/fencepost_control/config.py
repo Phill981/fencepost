@@ -56,7 +56,19 @@ class Settings(BaseSettings):
     stripe_secret_key: str | None = None
     stripe_webhook_secret: str | None = None
 
+    # Analytics stores per data region (services/regions.py). A site's stats are
+    # read ONLY from its own region's store. FENCEPOST_CLICKHOUSE_URL is the eu
+    # store (pre-region deployments keep working unchanged);
+    # FENCEPOST_CLICKHOUSE_URL_EU overrides it, FENCEPOST_CLICKHOUSE_URL_US
+    # enables the us region. Unset us → us sites get no live stats (never eu's).
     clickhouse_url: str | None = None
+    clickhouse_url_eu: str | None = None
+    clickhouse_url_us: str | None = None
+
+    def clickhouse_urls(self) -> dict[str, str]:
+        """region → ClickHouse URL for every configured region."""
+        urls = {"eu": self.clickhouse_url_eu or self.clickhouse_url, "us": self.clickhouse_url_us}
+        return {region: url for region, url in urls.items() if url}
 
     # Dashboard-compat API (/api/v1 as the SvelteKit dashboard calls it)
     open_dashboard: bool = False  # 1 → no auth; resolve to the first active site (lab mode)

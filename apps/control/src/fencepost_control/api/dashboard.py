@@ -48,7 +48,8 @@ from fencepost_control.models import (
 from fencepost_control.services import dashboard_stats as stats
 from fencepost_control.services import demo_dashboard as demo
 from fencepost_control.services.billing import PLANS
-from fencepost_control.services.clickhouse import ClickHouse
+from fencepost_control.services.clickhouse import ClickHouse, RegionalClickHouse, clients_for
+from fencepost_control.services.regions import DEFAULT_REGION, normalize_region, site_region
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily
 from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
@@ -91,6 +92,21 @@ class DashCtx:
     def site_id(self) -> str:
         return self.site.id if self.site else "site_demo"
 
+    @property
+    def region(self) -> str:
+        """The site's data region: the only store its stats may be read from."""
+        return site_region(self.site)
+
+
+#: request.state attribute dash_ctx sets, so `_clickhouse(request)` in any
+#: handler that depends on dash_ctx reads the resolved site's region.
+_REGION_STATE = "fp_data_region"
+
+
+def _remember_region(request: Request, ctx: DashCtx) -> DashCtx:
+    setattr(request.state, _REGION_STATE, ctx.region)
+    return ctx
+
 
 async def dash_ctx(request: Request, db: AsyncSession = Depends(get_db)) -> DashCtx:
     settings = request.app.state.settings
@@ -109,7 +125,7 @@ async def dash_ctx(request: Request, db: AsyncSession = Depends(get_db)) -> Dash
             if picked is not None and picked.org_id == site.org_id and picked.status == "active":
                 site = picked
         org = await db.get(Org, site.org_id) if site else None
-        return DashCtx(site=site, org=org, actor_label="open-dashboard")
+        return _remember_region(request, DashCtx(site=site, org=org, actor_label="open-dashboard"))
 
     actor = await get_actor(request, db)
     site_param = request.query_params.get("site")
@@ -135,14 +151,45 @@ async def dash_ctx(request: Request, db: AsyncSession = Depends(get_db)) -> Dash
     if site is None:
         raise HTTPException(status_code=404, detail="No site for this account")
     org = await db.get(Org, site.org_id)
-    return DashCtx(site=site, org=org, actor_label=actor.label)
+    return _remember_region(request, DashCtx(site=site, org=org, actor_label=actor.label))
 
 
-def _clickhouse(request: Request) -> ClickHouse | None:
-    url = request.app.state.settings.clickhouse_url
-    if not url:
+def _clickhouses(request: Request) -> dict[str, ClickHouse]:
+    """region → ClickHouse for every configured analytics store."""
+    return clients_for(
+        request.app.state.settings.clickhouse_urls(),
+        client=getattr(request.app.state, "clickhouse_client", None),
+    )
+
+
+def _clickhouse(request: Request, region: str | None = None) -> ClickHouse | None:
+    """The ClickHouse of one data region, or None when that region has no store.
+
+    ``region`` defaults to the region of the site dash_ctx resolved for this
+    request (every single-site stats handler depends on it), else the default
+    region. A region without a configured store yields None (callers serve
+    their no-ClickHouse fallback): a site is never read from another
+    region's store.
+    """
+    if region is None:
+        region = getattr(request.state, _REGION_STATE, None) or DEFAULT_REGION
+    return _clickhouses(request).get(normalize_region(region))
+
+
+async def site_regions(db: AsyncSession, site_ids: list[str]) -> dict[str, str]:
+    """{site id: data region} for the given (known) sites."""
+    if not site_ids:
+        return {}
+    rows = (await db.execute(select(Site.id, Site.data_region).where(Site.id.in_(site_ids)))).all()
+    return {sid: normalize_region(region) for sid, region in rows}
+
+
+def _regional_clickhouse(request: Request, db: AsyncSession) -> RegionalClickHouse | None:
+    """A per-region client for queries over many sites; None when no store is configured."""
+    clients = _clickhouses(request)
+    if not clients:
         return None
-    return ClickHouse(url, client=getattr(request.app.state, "clickhouse_client", None))
+    return RegionalClickHouse(clients, lambda ids: site_regions(db, ids))
 
 
 async def _catalog(db: AsyncSession) -> Catalog:

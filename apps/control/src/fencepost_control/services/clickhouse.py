@@ -23,10 +23,23 @@ query is sent:
 
 ``sum(1)`` is exactly ``count()``, so the fallback reproduces the old numbers.
 Distinct counts (``uniq*``) count identities, not volume, and stay unweighted.
+
+Data regions
+------------
+Each site's events live only in its data region's ClickHouse
+(services/regions.py). Single-site reads use the plain :class:`ClickHouse` of
+that region (``api/dashboard._clickhouse``). Reads over a set of sites that
+may span regions (portfolio, benchmarks, client reports) go through
+:class:`RegionalClickHouse`: services call
+``ch.rows_for(site_ids, sql, params_for)``, which a plain client runs once and
+a regional client runs once per region with only that region's site ids,
+concatenating the rows. Every such query groups by ``site_id``, so the
+concatenation is the merge; cross-site totals are summed in Python.
 """
 
 import logging
 import time
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
@@ -194,6 +207,15 @@ class ClickHouse:
             _weight_fallback_until[self._server_key] = time.monotonic() + WEIGHT_FALLBACK_TTL_S
             return await self._traced(sql.replace(WEIGHT, WEIGHT_FALLBACK), params)
 
+    async def rows_for(
+        self,
+        site_ids: list[str],
+        sql: str,
+        params_for: Callable[[list[str]], dict[str, str]],
+    ) -> list[dict]:
+        """Run a site-set query (``site_id IN {sites:...}``) against this one store."""
+        return await self.rows(sql, params_for(list(site_ids)))
+
     async def _traced(self, sql: str, params: dict[str, str] | None) -> list[dict]:
         with span("clickhouse.query", **{"db.statement": sql[:200]}):
             return await self._rows(sql, params)
@@ -226,3 +248,76 @@ class ClickHouse:
 
 
 parse_ch_datetime = _parse_ch_datetime
+
+
+#: site ids → {site id: data region}; sites it does not know are left out.
+RegionResolver = Callable[[list[str]], Awaitable[Mapping[str, str]]]
+
+
+class RegionalClickHouse:
+    """One ClickHouse per configured data region, for queries over many sites.
+
+    ``clients`` holds only configured regions. ``resolve`` maps site ids to
+    their regions (normally ``Site.data_region`` from Postgres). A site whose
+    region has no client is skipped (logged): its rows are simply absent,
+    never read from another region's store.
+    """
+
+    def __init__(self, clients: Mapping[str, ClickHouse], resolve: RegionResolver):
+        self.clients = dict(clients)
+        self._resolve = resolve
+
+    def for_region(self, region: str) -> ClickHouse | None:
+        return self.clients.get(region)
+
+    async def split(self, site_ids: Iterable[str]) -> list[tuple[str, ClickHouse, list[str]]]:
+        """[(region, client, that region's site ids)] in region order."""
+        ids = list(dict.fromkeys(site_ids))
+        regions = await self._resolve(ids)
+        by_region: dict[str, list[str]] = {}
+        for sid in ids:
+            region = regions.get(sid)
+            if region is None:
+                continue
+            by_region.setdefault(region, []).append(sid)
+        out = []
+        for region in sorted(by_region):
+            client = self.clients.get(region)
+            if client is None:
+                log.warning(
+                    "no ClickHouse configured for region %s; %d site(s) read as empty",
+                    region, len(by_region[region]),
+                )
+                continue
+            out.append((region, client, by_region[region]))
+        return out
+
+    async def rows_for(
+        self,
+        site_ids: list[str],
+        sql: str,
+        params_for: Callable[[list[str]], dict[str, str]],
+    ) -> list[dict]:
+        """Run a ``GROUP BY site_id`` query per region and concatenate the rows."""
+        out: list[dict] = []
+        for _region, client, ids in await self.split(site_ids):
+            out.extend(await client.rows(sql, params_for(ids)))
+        return out
+
+    async def rows(self, sql: str, params: dict[str, str] | None = None) -> list[dict]:
+        """A single-site query (``{site:String}``), sent to that site's region.
+
+        Anything else is refused: a query without a site scope has no region.
+        """
+        site = (params or {}).get("site")
+        if not site:
+            raise ValueError("RegionalClickHouse.rows needs a {site:String} parameter")
+        split = await self.split([site])
+        if not split:
+            return []
+        return await split[0][1].rows(sql, params)
+
+
+def clients_for(urls: Mapping[str, str], client: httpx.AsyncClient | None = None) -> dict[str, ClickHouse]:
+    """region → ClickHouse for every configured URL (see Settings.clickhouse_urls)."""
+    return {region: ClickHouse(url, client=client) for region, url in urls.items() if url}

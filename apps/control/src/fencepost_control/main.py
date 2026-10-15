@@ -21,6 +21,7 @@ from fencepost_control.api import (
     crawl_ledger,
     dashboard,
     events,
+    export,
     internal,
     keys,
     metrics,
@@ -136,6 +137,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(report.router)  # full paths: /api/v1/sites/…/report-share + /public/report
     app.include_router(report_render.router)  # /r/{token} link-preview HTML + card.svg
     app.include_router(whitelabel.router, prefix="/api/v1")  # branding + client report
+    app.include_router(export.router, prefix="/api/v1")  # human-traffic export (CSV/JSON)
 
     return app
 

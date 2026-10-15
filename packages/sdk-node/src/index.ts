@@ -5,6 +5,14 @@ export {
   generateRequestId,
 } from "./core.js";
 export {
+  analyticsSnippet,
+  classifyTraffic,
+  DEFAULT_TRAFFIC_GLOBAL,
+  TRAFFIC_HEADER,
+} from "./analytics.js";
+export type { SnippetOptions } from "./analytics.js";
+export { DEFAULT_H2_HEADER, captureNativeH2 } from "./h2.js";
+export {
   DECIDE_HEADER_NAME_RE,
   MAX_DECIDE_BODY_BYTES,
   MAX_DECIDE_HEADERS,
@@ -18,6 +26,7 @@ export type {
   EnforcementPlan,
   Features,
   Fencepost,
+  H2Options,
   FencepostConfig,
   HeadersInput,
   IncomingRequestLike,
@@ -27,5 +36,6 @@ export type {
   SearchEngine,
   TableFamily,
   Tables,
+  TrafficClass,
   Verdict,
 } from "./types.js";

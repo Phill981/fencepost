@@ -4,6 +4,7 @@ import {
   challengePage,
 } from "./challenge.js";
 import { extract, resolvePath, resolveQuery } from "./extract.js";
+import { applyTrafficClass } from "./analytics.js";
 import { fastPath } from "./fastpath.js";
 import { EventReporter } from "./events.js";
 import { LicenseManager } from "./license.js";
@@ -142,6 +143,8 @@ class FencepostCore implements Fencepost {
   private readonly license: LicenseManager | null;
   private readonly reporter: EventReporter | null;
   private readonly site: string | undefined;
+  private readonly h2: FencepostConfig["h2"];
+  private readonly exposeTrafficClass: boolean;
   private warnedNoKey = false;
   private closed = false;
 
@@ -160,6 +163,8 @@ class FencepostCore implements Fencepost {
     this.fetchImpl = config.fetchImpl ?? fetch;
     this.cache = new VerdictCache<VerdictInfo>(config.maxCacheEntries ?? 10_000);
     this.site = config.site;
+    this.h2 = config.h2;
+    this.exposeTrafficClass = config.exposeTrafficClass === true;
 
     // "off" starts nothing: no license fetch, no event reporter.
     if (!this.off && typeof config.key === "string" && config.key.length > 0) {
@@ -246,7 +251,7 @@ class FencepostCore implements Fencepost {
       return this.passDecision(requestId, "noop", this.mode);
     }
 
-    const features = extract(request);
+    const features = extract(request, this.h2);
 
     let info: VerdictInfo;
     let source: DecisionSource;
@@ -333,6 +338,9 @@ class FencepostCore implements Fencepost {
       flagged
     );
     this.report(features, decision);
+    // Opt-in coarse class for the page's analytics tag (after reporting:
+    // events never change because of it).
+    if (this.exposeTrafficClass) applyTrafficClass(decision);
     return decision;
   }
 
@@ -365,6 +373,7 @@ class FencepostCore implements Fencepost {
             hdr: features.hdr,
             ja4: null,
             tok: features.tok,
+            h2: features.h2 ?? undefined,
           }),
         });
         if (!res.ok) return null;

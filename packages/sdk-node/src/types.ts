@@ -111,6 +111,12 @@ export interface Features {
    * this host is ever reported in events — never the Referer URL.
    */
   refererHost?: string;
+  /**
+   * HTTP/2 client fingerprint (Akamai format) from the proxy header or the
+   * node:http2 capture; null when neither is available. Partial captures
+   * carry `*` for the parts Node cannot see.
+   */
+  h2?: string | null;
 }
 
 /** Where a decision came from. */
@@ -137,6 +143,9 @@ export interface EnforcementPlan {
   delayMs?: number;
 }
 
+/** Coarse, page-safe traffic class (see analytics.ts and `exposeTrafficClass`). */
+export type TrafficClass = "human" | "automated";
+
 export interface Decision {
   verdict: Verdict;
   requestId: string;
@@ -158,6 +167,12 @@ export interface Decision {
    * true for a charged allow, false for a payment demand or a would-charge.
    */
   charged?: boolean;
+  /**
+   * Bot-free analytics (opt-in): "human" or "automated", set only when
+   * `exposeTrafficClass` is on, the plan passes, and the SDK classified the
+   * request (never on bypass / no key / error / off).
+   */
+  trafficClass?: TrafficClass;
 }
 
 /** Minimal structural shape of an inbound request handed to `handle`. */
@@ -169,6 +184,28 @@ export interface IncomingRequestLike {
   path?: string;
   url?: string;
   headers?: HeadersInput;
+  /**
+   * node:http2 only (optional): the request's `Http2Stream` (`req.stream` on
+   * an `Http2ServerRequest`) and its `rawHeaders`, for the native HTTP/2
+   * fingerprint capture. Passing the `Http2ServerRequest` itself also works.
+   */
+  stream?: unknown;
+  rawHeaders?: unknown;
+}
+
+/** HTTP/2 fingerprint options (see README "HTTP/2 fingerprint"). */
+export interface H2Options {
+  /**
+   * Request header a fronting proxy puts the client's HTTP/2 fingerprint in.
+   * Default `x-h2-fingerprint`; `false` disables forwarding.
+   */
+  header?: string | false;
+  /**
+   * Native capture on node:http2. `"auto"` (default): only when the request
+   * carries no proxy headers (`x-forwarded-for`, `forwarded`, `via`,
+   * `x-real-ip`). `"always"`: also behind a proxy. `"off"`: never.
+   */
+  native?: "auto" | "always" | "off";
 }
 
 export type HeadersInput =
@@ -201,6 +238,15 @@ export interface FencepostConfig {
   tarpitMs?: number;
   /** Max verdict-cache entries. Default 10000. */
   maxCacheEntries?: number;
+  /**
+   * Bot-free analytics (default false): expose a coarse "human" | "automated"
+   * class on pass decisions as `decision.trafficClass` and the
+   * `x-fencepost-traffic` response header, for `analyticsSnippet()`. Never
+   * exposes scores or families. See the README before turning it on.
+   */
+  exposeTrafficClass?: boolean;
+  /** HTTP/2 fingerprint sources (proxy header, node:http2 capture). */
+  h2?: H2Options;
   /** Test hook: custom fetch implementation. */
   fetchImpl?: typeof fetch;
   /** Test hook: event flush interval (default 5000 ms). */

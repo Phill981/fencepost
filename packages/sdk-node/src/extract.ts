@@ -1,4 +1,5 @@
-import type { Features, HeadersInput, IncomingRequestLike } from "./types.js";
+import { h2Fingerprint } from "./h2.js";
+import type { Features, H2Options, HeadersInput, IncomingRequestLike } from "./types.js";
 
 /** Selected headers, extracted in this fixed order when present. */
 const SELECTED_HEADERS = [
@@ -147,7 +148,7 @@ export function refererHost(
 }
 
 /** Behaviour 1: compact feature set from the inbound request. */
-export function extract(req: IncomingRequestLike): Features {
+export function extract(req: IncomingRequestLike, h2?: H2Options): Features {
   const get = headerGetter(req.headers);
 
   // IP: socket/platform-provided first, else leftmost x-forwarded-for.
@@ -178,6 +179,10 @@ export function extract(req: IncomingRequestLike): Features {
   // query strings can carry personal parameters).
   const signed = get("signature-input") !== null;
 
+  // Only present when there is one, so the feature shape is unchanged for
+  // the (common) HTTP/1.1 request without a proxy fingerprint header.
+  const h2fp = h2Fingerprint(req, get, h2);
+
   return {
     ip,
     ua,
@@ -188,5 +193,6 @@ export function extract(req: IncomingRequestLike): Features {
     authority: signed ? (get("host") ?? get("x-forwarded-host")) : null,
     query: signed ? resolveQuery(req) : null,
     refererHost: refererHost(get("referer"), get("x-forwarded-host") ?? get("host")),
+    ...(h2fp ? { h2: h2fp } : {}),
   };
 }
