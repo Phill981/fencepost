@@ -9,7 +9,6 @@ package behaviour
 
 import (
 	"context"
-	"log/slog"
 	"math"
 	"strings"
 	"sync"
@@ -18,6 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelog"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 )
 
@@ -301,7 +301,7 @@ func (r *Redis) Observe(ctx context.Context, key, path string, honeypots []strin
 	tsRange := pipe.LRange(ctx, tsKey, 0, timingRingSize-1)
 
 	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
-		slog.Warn("behaviour: redis error, failing open", "err", err)
+		ratelog.Warn("behaviour", "behaviour: redis error, failing open", "err", err)
 		return signalsFrom(hpHit, false, false, false)
 	}
 

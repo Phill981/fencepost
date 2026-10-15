@@ -12,13 +12,13 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
-	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelog"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 )
 
@@ -192,7 +192,7 @@ func (r *Redis) Observe(ctx context.Context, fp, ua string) Stats {
 	pipe.Expire(ctx, curKey, 2*time.Minute)
 	prev := pipe.Get(ctx, prevKey)
 	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
-		slog.Warn("ja4: redis error, failing open", "err", err)
+		ratelog.Warn("ja4", "ja4: redis error, failing open", "err", err)
 		return Stats{}
 	}
 	prevN, _ := prev.Int()

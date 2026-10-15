@@ -3,6 +3,11 @@ package main
 import (
 	"slices"
 	"testing"
+	"time"
+
+	"github.com/redis/go-redis/v9"
+
+	"github.com/fencepost-dev/fencepost/services/decide/internal/api"
 )
 
 func TestInsecureDefaults(t *testing.T) {
@@ -22,5 +27,34 @@ func TestInsecureDefaults(t *testing.T) {
 	}
 	if devEnvironments["production"] || !devEnvironments["test"] {
 		t.Error("devEnvironments must allow dev/test only")
+	}
+}
+
+func TestStoreTimeoutFromEnv(t *testing.T) {
+	for v, want := range map[string]time.Duration{
+		"": api.DefaultStoreTimeout, "25ms": 25 * time.Millisecond,
+		"soon": api.DefaultStoreTimeout, "0s": api.DefaultStoreTimeout, "-5ms": api.DefaultStoreTimeout,
+	} {
+		t.Setenv("REDIS_HOT_PATH_TIMEOUT", v)
+		if got := storeTimeout(); got != want {
+			t.Errorf("REDIS_HOT_PATH_TIMEOUT=%q: %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestHotPathRedisOptions(t *testing.T) {
+	o, err := redis.ParseURL("redis://localhost:6379/0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hotPathRedis(o)
+	if !o.ContextTimeoutEnabled || o.ReadTimeout != 200*time.Millisecond || o.WriteTimeout != 200*time.Millisecond ||
+		o.PoolTimeout != 100*time.Millisecond || o.DialTimeout != time.Second || o.MaxRetries != 1 {
+		t.Errorf("hot-path defaults not applied: %+v", o)
+	}
+	o, _ = redis.ParseURL("redis://localhost:6379/0?read_timeout=1s&max_retries=-1")
+	hotPathRedis(o)
+	if o.ReadTimeout != time.Second || o.MaxRetries != -1 {
+		t.Errorf("URL values overridden: read %v retries %d", o.ReadTimeout, o.MaxRetries)
 	}
 }

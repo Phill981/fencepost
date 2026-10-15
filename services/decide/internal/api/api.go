@@ -24,7 +24,6 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/challenge"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
-	"github.com/fencepost-dev/fencepost/services/decide/internal/h2fp"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/model"
@@ -62,6 +61,11 @@ type Server struct {
 
 	// WBA verifies Web Bot Auth signatures (layer 1). Optional: nil skips it.
 	WBA *wba.Service
+
+	// StoreTimeout bounds the Redis-backed work of one decision (rate counter
+	// plus the concurrent late layers, see late.go). A detector that has not
+	// answered by then contributes no signal. 0 means DefaultStoreTimeout.
+	StoreTimeout time.Duration
 
 	// Shadow logs feature vectors and scores them with the shadow model
 	// (internal/model). Optional: nil (the default) does nothing. It only
@@ -391,10 +395,16 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	// Layer 1: declared identity against the bot-family tables.
 	match := s.Tables.Current().Lookup(req.UA, ip)
 
-	// Layer 3 counter (cheap; also feeds evidence for layers below).
+	// One store budget for the whole decision: the rate counter and the late
+	// layers share it, so a stalled Redis costs at most StoreTimeout.
+	storeCtx, cancel := context.WithTimeout(ctx, s.storeTimeout())
+	defer cancel()
+
+	// Layer 3 counter (cheap; also feeds evidence for layers below). It stays
+	// sequential: its count decides whether the late layers run at all.
 	ratePM := 0
 	if ip.IsValid() {
-		ratePM = s.Limiter.Hit(ctx, site+":"+ip.String())
+		ratePM = s.Limiter.Hit(storeCtx, site+":"+ip.String())
 	}
 
 	res := score.Evaluate(score.Input{
@@ -407,7 +417,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	// when the cheap layers left the request unresolved.
 	lateRan := res.Inconclusive()
 	if lateRan {
-		res = score.Apply(res, s.lateSignals(ctx, site, ip, req, pol))
+		res = score.Apply(res, s.lateSignals(storeCtx, site, ip, req, pol))
 	}
 
 	// Layer 4c: the opt-in client challenge. A solved token is evidence the
@@ -485,28 +495,6 @@ func (s *Server) checkWBA(req *DecideRequest, match tables.Match) score.WBA {
 		return score.WBA{Evidence: out.Evidence()}
 	}
 	return score.WBA{Verified: true, Family: fam.ID, Purpose: fam.Purpose, Evidence: out.Evidence()}
-}
-
-// lateSignals gathers the layer 4-5 evidence: behavioural heuristics, JA4
-// fingerprint patterns and shared reputation. Each detector is optional and
-// each returns nil rather than an error, so this never fails the request.
-func (s *Server) lateSignals(
-	ctx context.Context, site string, ip netip.Addr, req *DecideRequest, pol *policy.Policy,
-) []score.Signal {
-	var sigs []score.Signal
-	if s.Behaviour != nil && ip.IsValid() {
-		sigs = append(sigs, s.Behaviour.Observe(ctx, site+":"+ip.String(), routePath(req.Path), pol.Honeypots)...)
-	}
-	if s.JA4 != nil && req.JA4 != "" {
-		sigs = append(sigs, ja4.Signals(req.JA4, s.JA4.Observe(ctx, req.JA4, req.UA))...)
-	}
-	// Layer 4d: HTTP/2 fingerprint; reuses the JA4 tracker for the
-	// UA-rotation counter (nil tracker → no rotation signal).
-	sigs = append(sigs, h2fp.Evaluate(ctx, s.JA4, site, ip, req.H2, req.UA)...)
-	if rep := s.reputationFor(ctx); rep != nil {
-		sigs = append(sigs, rep.Signals(ctx, ip, req.JA4)...)
-	}
-	return sigs
 }
 
 // routePath is the request path without its query string. SDKs send the

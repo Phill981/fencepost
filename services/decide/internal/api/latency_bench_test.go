@@ -126,6 +126,10 @@ func inconclusiveBody(buf []byte, n int) []byte {
 
 func benchRemoteState(b *testing.B, d time.Duration) {
 	s, auth := remoteStateServer(b, d)
+	benchInconclusive(b, s, auth)
+}
+
+func benchInconclusive(b *testing.B, s *Server, auth string) {
 	h := s.Router()
 	var buf []byte
 
@@ -143,8 +147,16 @@ func benchRemoteState(b *testing.B, d time.Duration) {
 	}
 }
 
-// BenchmarkDecideRemoteStateMemory is the in-memory baseline of the same
-// inconclusive request: every late layer runs, no store latency.
+// BenchmarkDecideInMemory is the deployment without REDIS_URL: in-memory
+// rate counter, behaviour and JA4 trackers, no reputation layer.
+func BenchmarkDecideInMemory(b *testing.B) {
+	s, auth := remoteStateServer(b, 0)
+	s.Limiter, s.Behaviour, s.JA4, s.Reputation = ratelimit.NewMemory(), behaviour.NewMemory(), ja4.NewMemory(), nil
+	benchInconclusive(b, s, auth)
+}
+
+// BenchmarkDecideRemoteStateMemory is the zero-latency baseline of the
+// remote-store benchmarks: same fakes and request, no delay.
 func BenchmarkDecideRemoteStateMemory(b *testing.B) { benchRemoteState(b, 0) }
 
 // BenchmarkDecideRemoteState200us adds 200 µs per store call (a same-PoP Redis).

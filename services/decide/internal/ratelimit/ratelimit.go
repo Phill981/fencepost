@@ -6,11 +6,12 @@ package ratelimit
 import (
 	"context"
 	"fmt"
-	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/redis/go-redis/v9"
+
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelog"
 )
 
 // Counter reports the approximate requests/min for a key, counting this hit.
@@ -103,7 +104,7 @@ func (r *Redis) Hit(ctx context.Context, key string) int {
 	pipe.Expire(ctx, curKey, 2*minute)
 	prev := pipe.Get(ctx, prevKey)
 	if _, err := pipe.Exec(ctx); err != nil && err != redis.Nil {
-		slog.Warn("ratelimit: redis error, failing open", "err", err)
+		ratelog.Warn("ratelimit", "ratelimit: redis error, failing open", "err", err)
 		return 0
 	}
 	cur := int(incr.Val())
