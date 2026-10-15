@@ -16,6 +16,7 @@ from aiokafka.errors import KafkaConnectionError
 
 from .config import Config
 from .consumer import ScorerConsumer
+from .http import serve as serve_http
 from .reputation import ReputationTracker
 from .sink import ClickHouseSink
 
@@ -77,6 +78,10 @@ async def amain() -> None:
         log_every_s=cfg.log_every_s,
     )
 
+    server = None
+    if cfg.metrics_port:
+        server = await serve_http(consumer, sink, tracker, port=cfg.metrics_port)
+
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, consumer.request_stop)
@@ -84,6 +89,8 @@ async def amain() -> None:
     try:
         await consumer.run()
     finally:
+        if server is not None:
+            server.close()
         await sink.close()
         await redis.aclose()
 

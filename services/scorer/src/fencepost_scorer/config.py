@@ -33,6 +33,8 @@ class Config:
     log_every_s: float = 30.0
     rep_ttl_s: int = 6 * 3600
     rep_half_life_s: float = 2 * 3600.0
+    #: Health/metrics port; 0 disables the endpoint.
+    metrics_port: int = 9100
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Config:
@@ -49,4 +51,5 @@ class Config:
             log_every_s=float(e.get("LOG_EVERY_S", d.log_every_s)),
             rep_ttl_s=int(e.get("REP_TTL_S", d.rep_ttl_s)),
             rep_half_life_s=float(e.get("REP_HALF_LIFE_S", d.rep_half_life_s)),
+            metrics_port=int(e.get("METRICS_PORT", d.metrics_port)),
         )

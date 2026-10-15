@@ -38,6 +38,7 @@ silently. One metering line is logged every 30 s:
 | `FLUSH_INTERVAL_S` | `2` | max seconds between flushes |
 | `FLUSH_MAX_ROWS` | `500` | flush when this many rows are buffered |
 | `LOG_EVERY_S` | `30` | metering log cadence |
+| `METRICS_PORT` | `9100` | health (`/healthz`) and Prometheus (`/metrics`) endpoint port; `0` disables it |
 | `REP_TTL_S` | `21600` | TTL on reputation keys (6 h) |
 | `REP_HALF_LIFE_S` | `7200` | reputation decay half-life (2 h) |
 
@@ -55,3 +56,13 @@ uv run pytest                               # tests (no real Kafka/CH/Redis)
 In the sim lab it is built and wired by `sim/docker-compose.yml`
 (`docker compose up --build scorer`); see the "Event pipeline" section of
 `sim/README.md` for how to inspect the flow.
+
+## Health and metrics
+
+`GET /healthz` and `GET /metrics` on `METRICS_PORT` (9100 by default). The
+metrics are the consumer's own counters in Prometheus exposition format:
+`fencepost_scorer_consumed_total`, `_inserted_total`, `_malformed_total`,
+`_reputation_keys_total`, `_spilled_total` and `_dropped_total`. It is a
+plain asyncio responder rather than a web framework — two routes do not
+justify the dependency — and it runs as its own task, so a failed scrape can
+never interrupt consumption.
