@@ -261,8 +261,8 @@
 		<p class="col-span-12 muted">{editWhy} You can read rules, destinations and history.</p>
 	{/if}
 
-	<section class="col-span-12 panel section">
-		<h2>Rules</h2>
+	<section class="col-span-12 panel section" aria-labelledby="alerts-rules">
+		<h2 id="alerts-rules">Rules</h2>
 		<div class="panel-inset">
 			<table class="data">
 				<thead
@@ -324,8 +324,8 @@
 		</p>
 	</section>
 
-	<section class="col-span-12 panel section">
-		<h2>Destinations</h2>
+	<section class="col-span-12 panel section" aria-labelledby="alerts-destinations">
+		<h2 id="alerts-destinations">Destinations</h2>
 		<div class="panel-inset">
 			<table class="data">
 				<thead
