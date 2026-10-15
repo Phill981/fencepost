@@ -24,6 +24,13 @@ class MeOut(BaseModel):
     id: str
     email: str
     orgs: list[dict[str, Any]]
+    mfa_enabled: bool = False
+
+
+class MfaCode(BaseModel):
+    """A 6-digit TOTP code, or a recovery code (``xxxxx-xxxxx``) where allowed."""
+
+    code: str = Field(min_length=6, max_length=32)
 
 
 # --- orgs / members ---
@@ -62,7 +69,15 @@ class MemberOut(BaseModel):
 
 
 class MgmtTokenCreate(BaseModel):
+    """``expires_at`` (future datetime, or ``"never"``) or ``expires_in_days``.
+
+    Neither given → FENCEPOST_MGMT_TOKEN_DEFAULT_DAYS (90). ``"never"`` must be
+    asked for explicitly.
+    """
+
     name: str = Field(min_length=1, max_length=200)
+    expires_at: datetime | Literal["never"] | None = None
+    expires_in_days: int | None = Field(default=None, ge=1, le=3650)
 
 
 class MgmtTokenOut(BaseModel):
@@ -71,6 +86,7 @@ class MgmtTokenOut(BaseModel):
     prefix: str
     created_at: datetime
     last_used_at: datetime | None
+    expires_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 

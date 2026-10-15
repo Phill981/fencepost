@@ -10,6 +10,7 @@
  * "unavailable" state and a failed save throws with the server's reason.
  */
 import { env } from '$env/dynamic/public';
+import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 
 const TIMEOUT_MS = 2500;
@@ -106,7 +107,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 		method,
 		signal: AbortSignal.timeout(TIMEOUT_MS),
 		credentials: 'include',
-		headers: { 'content-type': 'application/json', accept: 'application/json' },
+		headers: {
+			'content-type': 'application/json',
+			accept: 'application/json',
+			...csrfHeaders(method)
+		},
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 	if (!res.ok) {

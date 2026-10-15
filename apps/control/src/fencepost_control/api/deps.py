@@ -9,7 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
-from fencepost_control.models import Membership, MgmtToken, Site, User
+from fencepost_control.models import Membership, MgmtToken, Site, User, UserSession
+from fencepost_control.services import sessions
+from fencepost_control.services.ratelimit import enforce
 from fencepost_control.services.security import sha256_hex
 
 ROLE_RANK = {"member": 0, "admin": 1, "owner": 2}
@@ -30,12 +32,18 @@ class Actor:
 
     user: User | None = None
     mgmt_org_id: str | None = None  # set when authenticated via Bearer mgmt token
+    session: UserSession | None = None  # the server-side session of a cookie caller
 
     @property
     def label(self) -> str:
         if self.user:
             return self.user.email
         return f"mgmt-token:{self.mgmt_org_id}"
+
+
+async def _api_rate_limit(request: Request, key: str) -> None:
+    settings: Settings = request.app.state.settings
+    await enforce(request, "api", key, settings.rate_limit_api_per_minute, 60)
 
 
 async def get_actor(request: Request, db: AsyncSession = Depends(get_db)) -> Actor:
@@ -46,16 +54,23 @@ async def get_actor(request: Request, db: AsyncSession = Depends(get_db)) -> Act
         token = await db.scalar(select(MgmtToken).where(MgmtToken.hash == sha256_hex(secret)))
         if token is None:
             raise HTTPException(status_code=401, detail="Invalid management token")
-        token.last_used_at = utcnow()
+        now = utcnow()
+        if token.expires_at is not None and token.expires_at <= now:
+            raise HTTPException(status_code=401, detail="Management token expired")
+        await _api_rate_limit(request, f"mgt:{token.id}")
+        token.last_used_at = now
         await db.commit()
         return Actor(mgmt_org_id=token.org_id)
 
-    # 2) Session cookie (parsed by SessionMiddleware into request.state.session)
+    # 2) Session cookie (signature checked by SessionCsrfMiddleware), then the
+    # server-side session: revoked or expired sessions are refused here.
     session_data = getattr(request.state, "session", None)
-    if session_data and session_data.get("user_id"):
-        user = await db.get(User, session_data["user_id"])
-        if user:
-            return Actor(user=user)
+    if session_data and session_data.get("sid"):
+        found = await sessions.resolve(db, session_data["sid"])
+        if found is not None:
+            sess, user = found
+            await _api_rate_limit(request, f"ses:{sess.id}")
+            return Actor(user=user, session=sess)
 
     raise HTTPException(status_code=401, detail="Not authenticated")
 

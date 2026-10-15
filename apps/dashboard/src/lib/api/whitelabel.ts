@@ -16,6 +16,7 @@
  * flag problems before saving; the server stays the authority.
  */
 import { env } from '$env/dynamic/public';
+import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 
 const TIMEOUT_MS = 2500;
@@ -216,7 +217,11 @@ async function call(method: string, body?: unknown): Promise<Response> {
 		method,
 		signal: AbortSignal.timeout(TIMEOUT_MS),
 		credentials: 'include',
-		headers: { 'content-type': 'application/json', accept: 'application/json' },
+		headers: {
+			'content-type': 'application/json',
+			accept: 'application/json',
+			...csrfHeaders(method)
+		},
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 }

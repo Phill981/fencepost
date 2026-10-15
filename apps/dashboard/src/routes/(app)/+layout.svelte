@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
+	import { primeCsrfToken } from '$lib/api/csrf';
 	import { selectedSite, selectSite, switchSite } from '$lib/api/site';
 	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
@@ -33,6 +34,7 @@
 	// account, deleted site) falls back to the first site the caller can see.
 	const remembered = selectedSite();
 	if (remembered) ui.siteId = remembered;
+	void primeCsrfToken();
 	$effect(() => {
 		api.sites().then((s) => {
 			sites = s;

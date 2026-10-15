@@ -4,13 +4,13 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncEngine
-from starlette.middleware.base import BaseHTTPMiddleware
 
 from fencepost_control.api import (
     actions,
+    admin,
     alerts,
     allowlist,
     auth,
@@ -25,6 +25,7 @@ from fencepost_control.api import (
     internal,
     keys,
     metrics,
+    mfa,
     orgs,
     policies,
     portfolio,
@@ -40,26 +41,15 @@ from fencepost_control.api import (
 )
 from fencepost_control.config import DEV_ENVIRONMENTS, Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
+from fencepost_control.middleware import SessionCsrfMiddleware
 from fencepost_control.services.alerts import HttpxNotifier
 from fencepost_control.services.billing import make_stripe
 from fencepost_control.services.emailer import make_alert_emailer, make_emailer
 from fencepost_control.services.jobs import start_scheduler
-from fencepost_control.services.security import read_session
+from fencepost_control.services.ratelimit import RateLimiter
 from fencepost_control.services.telemetry import setup_tracing
 
 logging.basicConfig(level=logging.INFO)
-
-
-class SessionMiddleware(BaseHTTPMiddleware):
-    """Parses the itsdangerous-signed session cookie into request.state.session."""
-
-    async def dispatch(self, request: Request, call_next):
-        settings: Settings = request.app.state.settings
-        cookie = request.cookies.get(settings.session_cookie)
-        request.state.session = read_session(
-            settings.secret_key, cookie, settings.session_max_age
-        )
-        return await call_next(request)
 
 
 def create_app(settings: Settings | None = None, engine: AsyncEngine | None = None) -> FastAPI:
@@ -98,8 +88,10 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.state.slack_http = None
     # Tests may inject an httpx.AsyncClient (MockTransport) for ClickHouse here.
     app.state.clickhouse_client = None
+    app.state.rate_limiter = RateLimiter(settings.redis_url, enabled=settings.rate_limit_enabled)
 
-    app.add_middleware(SessionMiddleware)
+    # Session parsing + CSRF for every route, including ones added later.
+    app.add_middleware(SessionCsrfMiddleware)
     # Added last → runs first, so CORS headers are set even on auth failures.
     app.add_middleware(
         CORSMiddleware,
@@ -114,6 +106,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         return {"ok": True, "service": "fencepost-control"}
 
     app.include_router(auth.router)
+    app.include_router(mfa.router)
     app.include_router(internal.router)
     app.include_router(billing.webhook_router)
     app.include_router(actions.router)
@@ -146,6 +139,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(whitelabel.router, prefix="/api/v1")  # branding + client report
     app.include_router(export.router, prefix="/api/v1")  # human-traffic export (CSV/JSON)
     app.include_router(regions.router, prefix="/api/v1")  # data region: /site/region, /org/region
+    app.include_router(admin.router, prefix="/api/v1")  # DPA: purge/delete/export (owner-only)
 
     return app
 

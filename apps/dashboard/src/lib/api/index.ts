@@ -30,6 +30,7 @@ import type {
 	TrafficEntry,
 	UsagePoint
 } from '../types';
+import { csrfHeaders } from './csrf';
 import * as mock from './mock';
 import { withSite } from './site';
 
@@ -61,7 +62,12 @@ async function send<T>(method: string, path: string, body: unknown, fallback: ()
 		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			method,
 			signal: AbortSignal.timeout(TIMEOUT_MS),
-			headers: { 'content-type': 'application/json', accept: 'application/json' },
+			credentials: 'include',
+			headers: {
+				'content-type': 'application/json',
+				accept: 'application/json',
+				...csrfHeaders(method)
+			},
 			body: JSON.stringify(body)
 		});
 		if (!res.ok) throw new Error(`control plane responded ${res.status}`);

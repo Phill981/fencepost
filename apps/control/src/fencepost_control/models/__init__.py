@@ -67,8 +67,45 @@ class User(Base):
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("usr"))
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    # TOTP (services/mfa.py): the secret is Fernet-encrypted with a key derived
+    # from FENCEPOST_SECRET_KEY. Set but not enabled = enrollment in progress.
+    totp_secret: Mapped[str | None] = mapped_column(String(500))
+    totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # Last accepted 30-second step: a code is never accepted twice.
+    totp_last_step: Mapped[int | None] = mapped_column(Integer())
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
+
+
+class UserSession(Base):
+    """A server-side dashboard session; the cookie only carries its signed id.
+
+    Only the sha256 of the id is stored. Logout sets ``revoked_at``, so a copied
+    cookie stops working at once; every request checks revocation and expiry.
+    """
+
+    __tablename__ = "user_sessions"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("ses"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    user_agent: Mapped[str | None] = mapped_column(String(200))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime())
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+
+class MfaRecoveryCode(Base):
+    """One-time TOTP recovery code (sha256 only, like API keys)."""
+
+    __tablename__ = "mfa_recovery_codes"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("mrc"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime())
 
 
 class Membership(Base):
@@ -229,6 +266,8 @@ class MgmtToken(Base):
     hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # NULL = never expires (only when asked for explicitly at creation).
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime())
 
     __table_args__ = (UniqueConstraint("org_id", "name", name="uq_mgmt_tokens_org_name"),)
 
@@ -309,6 +348,7 @@ __all__ = [
     "AuditLog",
     "BotFamily",
     "Membership",
+    "MfaRecoveryCode",
     "MgmtToken",
     "Org",
     "OrgBranding",
@@ -319,4 +359,5 @@ __all__ = [
     "Site",
     "UsageHourly",
     "User",
+    "UserSession",
 ]

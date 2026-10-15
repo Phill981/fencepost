@@ -1,6 +1,7 @@
 """Secrets, hashing, signed tokens, sessions, audit helper."""
 
 import hashlib
+import hmac
 import secrets
 import string
 from typing import Any
@@ -36,6 +37,26 @@ def magic_link_serializer(secret_key: str) -> URLSafeTimedSerializer:
 
 def session_serializer(secret_key: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(secret_key, salt="fencepost.session")
+
+
+def mfa_challenge_serializer(secret_key: str) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(secret_key, salt="fencepost.mfa-challenge")
+
+
+def confirm_serializer(secret_key: str) -> URLSafeTimedSerializer:
+    """Confirmation tokens for destructive data operations (services/dataops.py)."""
+    return URLSafeTimedSerializer(secret_key, salt="fencepost.confirm")
+
+
+def new_session_secret() -> str:
+    return secrets.token_urlsafe(32)
+
+
+def csrf_token_for(secret_key: str, session_secret: str) -> str:
+    """The CSRF token bound to one session (HMAC, so no server state is needed)."""
+    return hmac.new(
+        secret_key.encode(), f"csrf:{session_secret}".encode(), hashlib.sha256
+    ).hexdigest()
 
 
 def sign_session(secret_key: str, data: dict[str, Any]) -> str:

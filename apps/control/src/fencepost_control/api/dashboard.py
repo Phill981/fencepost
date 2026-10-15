@@ -855,6 +855,7 @@ async def org_tokens(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depend
             "prefix": f"{t.prefix}…",
             "createdAt": t.created_at.date().isoformat(),
             "lastUsed": t.last_used_at.date().isoformat() if t.last_used_at else None,
+            "expiresAt": t.expires_at.isoformat() if t.expires_at else None,  # None = never
         }
         for t in rows
     ]

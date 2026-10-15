@@ -24,8 +24,51 @@ class Settings(BaseSettings):
     session_cookie: str = "fp_session"
     session_max_age: int = 60 * 60 * 24 * 14  # 14 days
     magic_link_max_age: int = 60 * 15  # 15 minutes
+    # Second login step for users with TOTP enabled (signed, HttpOnly cookie).
+    mfa_challenge_max_age: int = 60 * 5
 
     internal_token: str = DEV_INTERNAL_TOKEN
+
+    # Management tokens created without an explicit expiry get this lifetime;
+    # "never" must be asked for explicitly in the create body.
+    mgmt_token_default_days: int = 90
+
+    # Rate limits (services/ratelimit.py). Redis when FENCEPOST_REDIS_URL is
+    # set (shared across replicas), in-process memory otherwise.
+    redis_url: str = ""
+    rate_limit_enabled: bool = True
+    # Requests to the session/management API per token or session per minute.
+    rate_limit_api_per_minute: int = 600
+    # Sign-in (magic link, OAuth start, MFA step) per client IP per 10 minutes.
+    rate_limit_login_per_ip: int = 30
+    # Magic links per email address per 15 minutes.
+    rate_limit_login_per_email: int = 5
+    # Proxies in front of the control plane that append to X-Forwarded-For.
+    # 0 = use the socket peer address (never trust the header).
+    trusted_proxy_hops: int = 0
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.environment == "production"
+
+    @property
+    def session_cookie_name(self) -> str:
+        # __Host- needs Secure, Path=/ and no Domain: only possible over https.
+        return f"__Host-{self.session_cookie}" if self.secure_cookies else self.session_cookie
+
+    @property
+    def csrf_cookie_name(self) -> str:
+        return "__Host-fp_csrf" if self.secure_cookies else "fp_csrf"
+
+    @property
+    def mfa_cookie_name(self) -> str:
+        return "__Host-fp_mfa" if self.secure_cookies else "fp_mfa"
+
+    @property
+    def trusted_origins(self) -> set[str]:
+        """Origins allowed to send cookie-authenticated state-changing requests."""
+        origins = {*self.cors_origin_list, self.dashboard_url, self.base_url}
+        return {o.rstrip("/").lower() for o in origins if o}
 
     resend_api_key: str | None = None
     email_from: str = "Fencepost <login@fencepost.dev>"

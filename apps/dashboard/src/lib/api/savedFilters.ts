@@ -8,6 +8,7 @@
  * so the screen can show them; they never fall back silently.
  */
 import { env } from '$env/dynamic/public';
+import { csrfHeaders } from './csrf';
 import { selectedSite, withSite } from './site';
 
 export const NAME_MAX = 60;
@@ -138,9 +139,11 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
 	const res = await fetch(`${baseUrl()}/api/v1${withSite(path)}`, {
 		method,
 		signal: AbortSignal.timeout(4000),
+		credentials: 'include',
 		headers: {
 			accept: 'application/json',
-			...(body ? { 'content-type': 'application/json' } : {})
+			...(body ? { 'content-type': 'application/json' } : {}),
+			...csrfHeaders(method)
 		},
 		body: body ? JSON.stringify(body) : undefined
 	});

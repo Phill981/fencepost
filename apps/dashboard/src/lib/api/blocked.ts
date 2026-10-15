@@ -10,6 +10,7 @@
 import { env } from '$env/dynamic/public';
 import type { Action, FamilyGroup, TimeRange } from '../types';
 import { GROUP_LABELS } from '../types';
+import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 
 /** Fixed anchor so every mock timestamp is deterministic (same instant as mock.ts). */
@@ -289,7 +290,12 @@ async function send<T>(path: string, body: unknown, fallback: () => T): Promise<
 		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			method: 'POST',
 			signal: AbortSignal.timeout(TIMEOUT_MS),
-			headers: { 'content-type': 'application/json', accept: 'application/json' },
+			credentials: 'include',
+			headers: {
+				'content-type': 'application/json',
+				accept: 'application/json',
+				...csrfHeaders('POST')
+			},
 			body: JSON.stringify(body)
 		});
 		if (!res.ok) throw new Error(`control plane responded ${res.status}`);

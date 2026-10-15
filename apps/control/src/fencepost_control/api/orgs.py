@@ -1,10 +1,13 @@
 """Org CRUD, members (invite by email), management tokens, audit log."""
 
+from datetime import UTC, datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import Actor, get_actor, get_db, require_org
+from fencepost_control.db import utcnow
 from fencepost_control.models import AuditLog, Membership, MgmtToken, Org, User
 from fencepost_control.schemas import (
     MemberInvite,
@@ -166,23 +169,52 @@ async def list_mgmt_tokens(
 async def create_mgmt_token(
     org_id: str,
     body: MgmtTokenCreate,
+    request: Request,
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
     await require_org(db, actor, org_id, min_role="admin")
+    expires_at = _token_expiry(body, request.app.state.settings.mgmt_token_default_days)
     secret = new_mgmt_token_secret()
     token = MgmtToken(
-        org_id=org_id, name=body.name, prefix=secret[:12], hash=sha256_hex(secret)
+        org_id=org_id,
+        name=body.name,
+        prefix=secret[:12],
+        hash=sha256_hex(secret),
+        expires_at=expires_at,
     )
     db.add(token)
-    audit(db, org_id, actor.label, "mgmt_token.created", body.name)
+    audit(
+        db, org_id, actor.label, "mgmt_token.created", body.name,
+        {"expires_at": expires_at.isoformat() if expires_at else "never"},
+    )
     await db.commit()
     return {
         "id": token.id,
         "name": token.name,
         "prefix": token.prefix,
+        "expires_at": expires_at,
         "secret": secret,  # shown exactly once
     }
+
+
+def _token_expiry(body: MgmtTokenCreate, default_days: int) -> datetime | None:
+    """None = never (explicit only); otherwise a naive-UTC future datetime."""
+    if body.expires_at is not None and body.expires_in_days is not None:
+        raise HTTPException(status_code=422, detail="Give expires_at or expires_in_days, not both")
+    if body.expires_at == "never":
+        return None
+    now = utcnow()
+    if body.expires_in_days is not None:
+        return now + timedelta(days=body.expires_in_days)
+    if body.expires_at is None:
+        return now + timedelta(days=default_days)
+    at = body.expires_at
+    if at.tzinfo is not None:
+        at = at.astimezone(UTC).replace(tzinfo=None)
+    if at <= now:
+        raise HTTPException(status_code=422, detail="expires_at must be in the future")
+    return at
 
 
 @router.delete("/{org_id}/tokens/{token_id}", status_code=204)

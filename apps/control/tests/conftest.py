@@ -74,6 +74,8 @@ async def login(client: httpx.AsyncClient, app, email: str = "owner@example.com"
     token = body.split("token=", 1)[1].strip()
     resp = await client.get("/auth/callback", params={"token": token}, follow_redirects=False)
     assert resp.status_code == 302, resp.text
+    # Like the SPA: echo the readable CSRF cookie on state-changing requests.
+    client.headers["X-CSRF-Token"] = resp.cookies[app.state.settings.csrf_cookie_name]
     me = await client.get("/auth/me")
     assert me.status_code == 200, me.text
     return me.json()
