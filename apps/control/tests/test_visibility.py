@@ -3,8 +3,9 @@
 Covers: demo fallback shape (no ClickHouse, never 500), purpose filtering
 (AI search/agent + search engines; training, spoofed and raw tools excluded),
 trend bucketing, index-freshness math, blocked-but-valuable from the compiled
-policy (defaults + family overrides, seen and unseen), the no-fabrication rule
-for referrals on the live path, parameterized SQL, and the ClickHouse-error
+policy (defaults + family overrides, seen and unseen), AI referrals (assistant
+host mapping, sample_rate scaling, share + trend, [] vs null-with-note when the
+referer_host column is missing), parameterized SQL, and the ClickHouse-error
 fallback.
 """
 
@@ -129,14 +130,45 @@ def _route_rows() -> list[dict]:
     ]
 
 
+def _referral_rows() -> list[dict]:
+    """Already sample-weighted (sum(sample_rate)) visits per (bucket, host)."""
+    return [
+        {"bucket": "2026-10-14 11:00:00", "host": "chatgpt.com", "visits": 30},
+        {"bucket": "2026-10-14 10:00:00", "host": "chatgpt.com", "visits": 20},
+        {"bucket": "2026-10-14 11:00:00", "host": "perplexity.ai", "visits": 10},
+        {"bucket": "2026-10-14 11:00:00", "host": "", "visits": 960},
+        {"bucket": "2026-10-14 10:00:00", "host": "", "visits": 480},
+        # Not an AI assistant (returned only if a query ever leaked it): denominator only.
+        {"bucket": "2026-10-14 10:00:00", "host": "google.com", "visits": 0},
+        {"bucket": "2026-10-10 00:00:00", "host": "claude.ai", "visits": 99},  # outside window
+    ]
+
+
+MISSING_COLUMN = (
+    "Code: 47. DB::Exception: Missing columns: 'referer_host' 'sample_rate' while "
+    "processing query. (UNKNOWN_IDENTIFIER)"
+)
+
+
 class FakeClickHouse:
-    def __init__(self, families: list[dict] | None = None):
+    def __init__(
+        self,
+        families: list[dict] | None = None,
+        referrals: list[dict] | None = None,
+        referral_error: str | None = None,
+    ):
         self.families = _family_rows() if families is None else families
+        self.referrals = _referral_rows() if referrals is None else referrals
+        self.referral_error = referral_error
         self.requests: list[httpx.Request] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         sql = request.content.decode()
+        if "referer_host" in sql:
+            if self.referral_error is not None:
+                return httpx.Response(404, text=self.referral_error)
+            return httpx.Response(200, json={"data": self.referrals})
         if "uniqExact(route)" in sql:
             return httpx.Response(200, json={"data": self.families})
         if "toStartOfInterval" in sql:
@@ -203,6 +235,9 @@ async def test_demo_referrals_are_flagged_demo(open_client):
     assert {"chatgpt.com", "perplexity.ai", "claude.ai"} <= hosts
     assert all(r["demo"] is True for r in body["referrals"])
     assert all(len(r["trend"]) == 24 for r in body["referrals"])
+    assert all(len(r["shareTrend"]) == 24 for r in body["referrals"])
+    assert all(0 < r["share"] < 5 for r in body["referrals"])
+    assert body["totals"]["aiReferrals"] == sum(r["visits"] for r in body["referrals"])
 
 
 async def test_demo_is_deterministic(open_client):
@@ -252,6 +287,7 @@ async def test_live_purpose_filtering(ch_client):
         "aiAgentRequests": 600,
         "crawlersSeen": 3,
         "routesIndexed": 2,
+        "aiReferrals": 60,
     }
 
 
@@ -282,13 +318,80 @@ async def test_live_freshness_math(ch_client):
     assert list(routes) == ["/docs/*", "/blog/*", "/pricing"]  # busiest first
 
 
-async def test_live_referrals_null_with_note(ch_client):
+async def test_live_referrals_from_real_rows(ch_client):
     body = await _get(ch_client)
-    assert "demo" not in body
+    assert "demo" not in body and "referralsNote" not in body
+    refs = body["referrals"]
+    assert [r["host"] for r in refs] == ["chatgpt.com", "perplexity.ai"]  # busiest first
+    chatgpt = refs[0]
+    assert chatgpt["assistant"] == "ChatGPT"
+    assert chatgpt["visits"] == 50  # sample-weighted visits, out-of-window bucket dropped
+    assert len(chatgpt["trend"]) == 24
+    assert chatgpt["trend"][21] == 20 and chatgpt["trend"][22] == 30  # 10:00 and 11:00
+    # Share of every visit in range: 50 / (30+20+10+960+480) = 3.33 %.
+    assert chatgpt["share"] == 3.33
+    assert chatgpt["shareTrend"][22] == 3.0  # 30 / 1000 in the 11:00 bucket
+    assert chatgpt["shareTrend"][21] == 4.0  # 20 / 500 in the 10:00 bucket
+    assert chatgpt["shareTrend"][0] == 0.0  # empty bucket, no division by zero
+    assert refs[1] == {
+        "host": "perplexity.ai", "assistant": "Perplexity", "visits": 10, "share": 0.67,
+        "trend": [0] * 22 + [10, 0],
+        "shareTrend": [0.0] * 22 + [1.0, 0.0],
+    }
+    assert body["totals"]["aiReferrals"] == 60
+
+
+async def test_live_referral_query_scales_by_sample_rate(ch_client, fake_ch):
+    await _get(ch_client)
+    [req] = [r for r in fake_ch.requests if "referer_host" in r.content.decode()]
+    sql = req.content.decode()
+    assert "sum(sample_rate) AS visits" in sql
+    assert "count()" not in sql  # raw rows would under-count sampled allows 10x
+    assert "{hosts:Array(String)}" in sql and "{site:String}" in sql
+    hosts = req.url.params["param_hosts"]
+    assert "'chatgpt.com'" in hosts and "'claude.ai'" in hosts
+    assert "'google.com'" not in hosts and "'bing.com'" not in hosts
+
+
+async def test_live_referrals_empty_list_when_nothing_matched(open_app):
+    fake = FakeClickHouse(referrals=[
+        {"bucket": "2026-10-14 11:00:00", "host": "", "visits": 900},
+    ])
+    body = await _live_body(open_app, fake)
+    assert body["referrals"] == []
+    assert "referralsNote" not in body
+    assert body["totals"]["aiReferrals"] == 0
+
+
+async def test_live_referrals_null_with_note_when_column_missing(open_app):
+    fake = FakeClickHouse(referral_error=MISSING_COLUMN)
+    body = await _live_body(open_app, fake)
+    assert "demo" not in body  # the rest of the page stays live
+    assert body["families"]
     assert body["referrals"] is None
-    assert body["referralsNote"] == (
-        "Referral tracking needs the SDK to report the Referer host; coming with SDK v0.2."
-    )
+    assert body["referralsNote"] == vis.REFERRALS_NOTE
+    assert "002_referer.sql" in body["referralsNote"]
+    assert body["totals"]["aiReferrals"] is None
+
+
+async def test_live_referrals_null_on_other_referral_error(open_app):
+    fake = FakeClickHouse(referral_error="Code: 159. Timeout exceeded")
+    body = await _live_body(open_app, fake)
+    assert body["referrals"] is None
+    assert body["referralsNote"] == vis.REFERRALS_UNAVAILABLE_NOTE
+
+
+async def _live_body(app, fake) -> dict:
+    app.state.settings.clickhouse_url = CH_URL
+    client = httpx.AsyncClient(transport=httpx.MockTransport(fake))
+    app.state.clickhouse_client = client
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            return await _get(c)
+    finally:
+        await client.aclose()
+        app.state.settings.clickhouse_url = None
 
 
 async def test_live_blocked_but_valuable_from_policy(ch_client):
@@ -340,7 +443,7 @@ async def test_live_override_on_unseen_ai_family_is_listed(ch_client):
 
 async def test_live_sql_is_parameterized(ch_client, fake_ch):
     await _get(ch_client)
-    assert len(fake_ch.requests) == 3
+    assert len(fake_ch.requests) == 4  # families, trend, routes, referrals
     for req in fake_ch.requests:
         sql = req.content.decode()
         assert sql.rstrip().endswith("FORMAT JSON")
@@ -365,10 +468,10 @@ async def test_live_without_ai_families_skips_detail_queries(open_app):
         body = await _get(c)
     await client.aclose()
     open_app.state.settings.clickhouse_url = None
-    assert len(fake.requests) == 1
+    assert len(fake.requests) == 2  # families + referrals; no trend/route detail
     assert body["families"] == [] and body["routes"] == []
     assert body["totals"]["crawlersSeen"] == 0
-    assert body["referrals"] is None
+    assert [r["host"] for r in body["referrals"]] == ["chatgpt.com", "perplexity.ai"]
 
 
 async def test_falls_back_to_demo_on_clickhouse_error(open_app):
@@ -384,6 +487,56 @@ async def test_falls_back_to_demo_on_clickhouse_error(open_app):
     open_app.state.settings.clickhouse_url = None
     assert resp.status_code == 200
     assert resp.json()["demo"] is True
+
+
+# --------------------------------------------------------------------------
+# Unit: assistant mapping
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("host", "assistant"),
+    [
+        ("chatgpt.com", "ChatGPT"),
+        ("chat.openai.com", "ChatGPT"),
+        ("perplexity.ai", "Perplexity"),
+        ("www.perplexity.ai", "Perplexity"),
+        ("claude.ai", "Claude"),
+        ("gemini.google.com", "Gemini"),
+        ("bard.google.com", "Gemini"),
+        ("copilot.microsoft.com", "Copilot"),
+        ("you.com", "You.com"),
+        ("phind.com", "Phind"),
+        ("kagi.com", "Kagi Assistant"),
+        ("poe.com", "Poe"),
+        ("deepseek.com", "DeepSeek"),
+        ("chat.deepseek.com", "DeepSeek"),
+        ("meta.ai", "Meta AI"),
+        ("mistral.ai", "Le Chat"),
+        ("chat.mistral.ai", "Le Chat"),
+        ("ChatGPT.com.", "ChatGPT"),
+    ],
+)
+def test_assistant_mapping(host, assistant):
+    assert vis.assistant_for(host) == assistant
+
+
+@pytest.mark.parametrize(
+    "host", ["", None, "google.com", "bing.com", "news.ycombinator.com", "openai.com",
+             "evil-chatgpt.com", "chatgpt.com.evil.test", "duckduckgo.com"],
+)
+def test_non_assistant_hosts_are_not_ai_referrals(host):
+    assert vis.assistant_for(host) is None
+
+
+def test_build_referrals_ignores_non_assistant_hosts_but_counts_them_as_visits():
+    win = vis.window_for("24h", now=NOW)
+    rows = [
+        {"bucket": "2026-10-14 11:00:00", "host": "google.com", "visits": 90},
+        {"bucket": "2026-10-14 11:00:00", "host": "WWW.Claude.ai", "visits": 10},
+    ]
+    [ref] = vis.build_referrals(win, rows)
+    assert ref["host"] == "claude.ai" and ref["assistant"] == "Claude"
+    assert ref["visits"] == 10 and ref["share"] == 10.0
 
 
 # --------------------------------------------------------------------------

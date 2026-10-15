@@ -99,6 +99,49 @@ export function resolveQuery(req: IncomingRequestLike): string | null {
   return query.length > 0 ? query : null;
 }
 
+/** Lowercase a host, drop a trailing dot, a port and a leading "www.". */
+function normalizeHost(host: string): string {
+  let h = host.trim().toLowerCase();
+  if (h.startsWith("[")) {
+    // IPv6 literal: keep the bracketed address, drop any port.
+    const end = h.indexOf("]");
+    h = end === -1 ? "" : h.slice(0, end + 1);
+  } else {
+    const colon = h.indexOf(":");
+    if (colon !== -1) h = h.slice(0, colon);
+  }
+  if (h.endsWith(".")) h = h.slice(0, -1);
+  if (h.startsWith("www.")) h = h.slice(4);
+  return h;
+}
+
+/**
+ * Data-minimised Referer: only the HOST of a cross-site referer.
+ *
+ * Returns "" when the header is absent, unparsable, not http(s), or points at
+ * the request's own host (same-site navigation is not a referral). The path,
+ * query, fragment, userinfo, scheme and port are never kept.
+ */
+export function refererHost(
+  referer: string | null | undefined,
+  requestHost?: string | null
+): string {
+  try {
+    if (typeof referer !== "string" || referer.length === 0 || referer.length > 4096) {
+      return "";
+    }
+    const url = new URL(referer.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    const host = normalizeHost(url.hostname);
+    if (!host || !/^[a-z0-9.\-[\]:]+$/.test(host)) return "";
+    // x-forwarded-host may carry a proxy chain: the first entry is the client's.
+    if (requestHost && normalizeHost(requestHost.split(",")[0] ?? "") === host) return "";
+    return host;
+  } catch {
+    return "";
+  }
+}
+
 /** Behaviour 1: compact feature set from the inbound request. */
 export function extract(req: IncomingRequestLike): Features {
   const get = headerGetter(req.headers);
@@ -140,5 +183,6 @@ export function extract(req: IncomingRequestLike): Features {
     tok,
     authority: signed ? (get("host") ?? get("x-forwarded-host")) : null,
     query: signed ? resolveQuery(req) : null,
+    refererHost: refererHost(get("referer"), get("x-forwarded-host") ?? get("host")),
   };
 }

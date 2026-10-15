@@ -14,6 +14,14 @@ export interface FencepostEvent {
   family?: string | null;
   score?: number;
   flagged?: boolean;
+  /** Cross-site Referer host only ("" when none); never the full URL. */
+  referer_host?: string;
+  /**
+   * How many requests this row stands for: N for a sampled allow (1-in-N),
+   * 1 for everything kept unsampled. Aggregates multiply by it. Set by
+   * {@link EventReporter.record}.
+   */
+  sample_rate?: number;
 }
 
 export interface EventReporterOptions {
@@ -51,12 +59,14 @@ export class EventReporter {
   record(event: FencepostEvent): void {
     try {
       if (this.closed) return;
+      let sampleRate = 1;
       if (event.verdict === "allow" && !event.flagged) {
         this.allowCounter += 1;
-        const n = this.opts.sampleAllow ?? 10;
+        const n = Math.max(1, Math.floor(this.opts.sampleAllow ?? 10));
         if (this.allowCounter % n !== 1 && n !== 1) return;
+        sampleRate = n;
       }
-      this.queue.push(event);
+      this.queue.push({ ...event, sample_rate: sampleRate });
       if (this.queue.length >= (this.opts.maxBatch ?? 50)) this.flush();
     } catch {
       /* never throws */

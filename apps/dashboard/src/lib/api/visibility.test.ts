@@ -5,7 +5,11 @@ import {
 	familyColors,
 	freshnessLabel,
 	getVisibilityView,
+	REFERRALS_EMPTY,
 	REFERRALS_NOTE,
+	referralRows,
+	referralsState,
+	shareLabel,
 	sourceShort,
 	topSearchFamilies,
 	visibilityApi,
@@ -66,6 +70,20 @@ describe('visibility mock', () => {
 		expect(referrals).not.toBeNull();
 		expect(referrals!.map((r) => r.host)).toContain('chatgpt.com');
 		expect(referrals!.every((r) => r.demo === true)).toBe(true);
+	});
+
+	it('demo referrals carry share of visits and a share trend aligned to buckets', () => {
+		for (const range of RANGES) {
+			const view = getVisibilityView(range);
+			for (const r of view.referrals!) {
+				expect(r.trend).toHaveLength(BUCKETS[range]);
+				expect(r.shareTrend).toHaveLength(BUCKETS[range]);
+				expect(r.trend.reduce((s, v) => s + v, 0)).toBe(r.visits);
+				expect(r.share).toBeGreaterThanOrEqual(0);
+				expect(r.share).toBeLessThan(5);
+			}
+			expect(view.totals!.aiReferrals).toBe(view.referrals!.reduce((s, r) => s + r.visits, 0));
+		}
 	});
 
 	it('falls back to the mock when no control plane is configured', async () => {
@@ -131,8 +149,52 @@ describe('visibility helpers', () => {
 			aiSearchRequests: 2400,
 			aiAgentRequests: 600,
 			crawlersSeen: 2,
-			routesIndexed: 1
+			routesIndexed: 1,
+			aiReferrals: null
 		});
+		expect(
+			visibilityTotals({
+				...live,
+				referrals: [{ host: 'claude.ai', assistant: 'Claude', visits: 7, trend: [] }]
+			}).aiReferrals
+		).toBe(7);
+	});
+
+	it('picks the referrals panel state: note (null), empty ([]), table', () => {
+		expect(referralsState(null)).toBe('note');
+		expect(referralsState(undefined)).toBe('note');
+		expect(referralsState([])).toBe('empty');
+		expect(
+			referralsState([{ host: 'claude.ai', assistant: 'Claude', visits: 1, trend: [1] }])
+		).toBe('table');
+		expect(REFERRALS_EMPTY).toBe('No visits from AI assistants yet in this range');
+		expect(REFERRALS_NOTE).toContain('002_referer.sql');
+	});
+
+	it('referral rows: busiest first, payload share preferred, share sparkline', () => {
+		const rows = referralRows([
+			{ host: 'claude.ai', assistant: 'Claude', visits: 10, trend: [5, 5] },
+			{
+				host: 'chatgpt.com',
+				assistant: 'ChatGPT',
+				visits: 30,
+				share: 3.33,
+				trend: [10, 20],
+				shareTrend: [2, 4]
+			}
+		]);
+		expect(rows.map((r) => r.host)).toEqual(['chatgpt.com', 'claude.ai']);
+		expect(rows[0].sharePct).toBe(3.33);
+		expect(rows[0].spark).toEqual([2, 4]);
+		// Older payload without share: share of AI referrals, raw trend as sparkline.
+		expect(rows[1].sharePct).toBe(25);
+		expect(rows[1].spark).toEqual([5, 5]);
+	});
+
+	it('formats shares', () => {
+		expect(shareLabel(0)).toBe('0%');
+		expect(shareLabel(0.04)).toBe('<0.1%');
+		expect(shareLabel(3.333)).toBe('3.3%');
 	});
 
 	it('top search families exclude agents and engines, capped at n', () => {

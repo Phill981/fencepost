@@ -475,6 +475,7 @@ class FencepostCore implements Fencepost {
         family: decision.family,
         score: decision.score,
         flagged: decision.flagged,
+        referer_host: features.refererHost ?? "",
       });
     } catch {
       /* never throws */

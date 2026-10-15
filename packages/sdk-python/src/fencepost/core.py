@@ -195,6 +195,8 @@ class Fencepost:
                     "mode": self.effective_mode(decision),
                     "source": decision.source,
                     "flagged": decision.flagged,
+                    # Cross-site Referer host only; never the URL.
+                    "referer_host": request.referer_host,
                 },
                 decision.verdict,
             )

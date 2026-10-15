@@ -39,15 +39,22 @@ class EventReporter:
         self._wake = asyncio.Event()
 
     def record(self, event: dict[str, Any], verdict: str) -> None:
-        """Queue one event; allows are sampled 1-in-N. Never raises."""
+        """Queue one event; allows are sampled 1-in-N. Never raises.
+
+        Each queued row carries ``sample_rate``: how many requests it stands
+        for (N for a sampled allow, 1 for every non-allow), so aggregates can
+        scale counts back up honestly.
+        """
         try:
+            sample_rate = 1
             if verdict == "allow":
                 self._allow_seen += 1
                 if (self._allow_seen - 1) % self._allow_sample_rate != 0:
                     return
+                sample_rate = self._allow_sample_rate
             if len(self._queue) >= self._max_queue:
                 self._queue.pop(0)  # shed oldest rather than grow unbounded
-            self._queue.append(event)
+            self._queue.append({**event, "sample_rate": sample_rate})
             if len(self._queue) >= self._max_batch:
                 self._wake.set()
         except Exception:

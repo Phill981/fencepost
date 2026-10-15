@@ -141,4 +141,52 @@ describe("events", () => {
     r.flush();
     expect(sink.bodies).toHaveLength(1); // nothing new after close
   });
+
+  it("stamps sample_rate: N on sampled allows, 1 on everything kept unsampled", () => {
+    const sink = makeSink();
+    const r = new EventReporter({
+      apiUrl: "https://api.test",
+      getJwt: () => "jwt",
+      fetchImpl: sink.fetchImpl,
+    });
+    for (let i = 0; i < 20; i++) r.record(makeEvent({ verdict: "allow" }));
+    r.record(makeEvent({ verdict: "block" }));
+    r.record(makeEvent({ verdict: "allow", flagged: true }));
+    r.flush();
+    const rates = sink.bodies[0]?.events.map((e) => [e.verdict, e.flagged ?? false, e.sample_rate]);
+    expect(rates).toEqual([
+      ["allow", false, 10],
+      ["allow", false, 10],
+      ["block", false, 1],
+      ["allow", true, 1],
+    ]);
+    r.close();
+  });
+
+  it("sample_rate follows a custom sampleAllow (1 = no sampling)", () => {
+    const sink = makeSink();
+    const r = new EventReporter({
+      apiUrl: "https://api.test",
+      getJwt: () => "jwt",
+      fetchImpl: sink.fetchImpl,
+      sampleAllow: 1,
+    });
+    for (let i = 0; i < 3; i++) r.record(makeEvent({ verdict: "allow" }));
+    r.flush();
+    expect(sink.bodies[0]?.events.map((e) => e.sample_rate)).toEqual([1, 1, 1]);
+    r.close();
+  });
+
+  it("passes referer_host through untouched", () => {
+    const sink = makeSink();
+    const r = new EventReporter({
+      apiUrl: "https://api.test",
+      getJwt: () => "jwt",
+      fetchImpl: sink.fetchImpl,
+    });
+    r.record(makeEvent({ referer_host: "perplexity.ai" }));
+    r.flush();
+    expect(sink.bodies[0]?.events[0]?.referer_host).toBe("perplexity.ai");
+    r.close();
+  });
 });

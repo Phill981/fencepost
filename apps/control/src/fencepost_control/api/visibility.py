@@ -6,7 +6,10 @@ Dashboard-compat style (mounted under /api/v1, open-dashboard aware):
   blockedButValuable, referrals, referralsNote?, demo?}`` — see
   services/visibility.py. Live from ClickHouse; deterministic demo fallback when
   ClickHouse is absent or errors — never 500s. The live path never invents
-  referral numbers: ``referrals`` is ``null`` until the SDK reports Referer hosts.
+  referral numbers: ``referrals`` is a list of sample-weighted visits per AI
+  assistant host (``[]`` when nothing matched), or ``null`` + ``referralsNote``
+  when the events table lacks the referer_host column (an un-migrated
+  ClickHouse) or the referral query failed. ``totals.aiReferrals`` sums them.
 """
 
 from typing import Literal

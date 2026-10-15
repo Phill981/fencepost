@@ -3,8 +3,10 @@
 Acts like a fleet of SDK-instrumented edge servers: every simulated request is
 POSTed to the decision API (/v1/decide) with the Appendix-B body, and verdicts
 are reported back via /v1/events batches shaped exactly like the ClickHouse
-`events` columns (the decide service forwards event JSON verbatim as
-JSONEachRow).
+`events` columns (the decide service forwards schema-shaped rows verbatim as
+JSONEachRow). Rows carry `sample_rate` (10 for a sampled allow, else 1) and
+`referer_host` (cross-site Referer host only; ~5% of human visits come from
+AI assistants: chatgpt.com, perplexity.ai, claude.ai, gemini.google.com).
 
 Env:
   FENCEPOST_API   decide base URL (default http://decide:8080)
@@ -31,6 +33,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -96,6 +99,7 @@ class Req:
     ja4: str
     asn: int
     country: str
+    referer_host: str = ""
 
 
 @dataclass
@@ -117,6 +121,51 @@ def browser_headers(ua: str, referer: str | None) -> list[list[str]]:
     return hdr
 
 
+#: The simulated site's own host: referers from it are same-site, not referrals.
+SITE_HOST = "demo.fencepost.dev"
+
+#: Human referer mix: (probability, referer URL or None for direct). ~5% of
+#: human visits arrive from AI assistants (the share the visibility screen's
+#: "Referrals from AI assistants" panel reports), the rest from search, social,
+#: same-site navigation or nothing at all. Full URLs on purpose: the SDKs (and
+#: this simulator, mirroring them) keep only the host.
+HUMAN_REFERERS: list[tuple[float, str | None]] = [
+    (0.022, "https://chatgpt.com/"),
+    (0.013, "https://www.perplexity.ai/search/how-to-block-ai-scrapers-q8Zt1"),
+    (0.008, "https://claude.ai/"),
+    (0.007, "https://gemini.google.com/app/3f9c1a"),
+    (0.180, "https://www.google.com/"),
+    (0.030, "https://news.ycombinator.com/item?id=41234567"),
+    (0.020, "https://duckduckgo.com/"),
+    (0.020, "https://www.bing.com/search?q=fencepost"),
+    (0.400, "https://demo.fencepost.dev/blog"),  # same-site navigation
+]  # remainder (~30%): direct, no Referer
+
+
+def pick_referer() -> str | None:
+    r = random.random()
+    for p, url in HUMAN_REFERERS:
+        if r < p:
+            return url
+        r -= p
+    return None
+
+
+def referer_host(referer: str | None, request_host: str | None) -> str:
+    """Cross-site Referer HOST only (same rules as the SDKs' refererHost)."""
+    if not referer:
+        return ""
+    try:
+        parts = urlsplit(referer)
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https"):
+        return ""
+    host = (parts.hostname or "").lower().removesuffix(".").removeprefix("www.")
+    own = (request_host or "").lower().split(":")[0].removeprefix("www.")
+    return "" if not host or host == own else host
+
+
 def make_human(state: dict) -> Req:
     # A sticky pool of ~40 "visitors": same IP+UA across their session.
     visitors = state.setdefault("visitors", [])
@@ -129,10 +178,13 @@ def make_human(state: dict) -> Req:
         })
     v = random.choice(visitors)
     path = random.choice(HUMAN_ROUTES)
-    referer = "https://demo.fencepost.dev/" if random.random() < 0.6 else None
+    referer = pick_referer()
+    if referer and "chatgpt.com" in referer:
+        path += "?utm_source=chatgpt.com"  # what ChatGPT appends to cited links
     return Req(ip=v["ip"], ua=v["ua"], method="GET", path=path,
                hdr=browser_headers(v["ua"], referer), ja4=v["ja4"],
-               asn=random.choice([7922, 2856, 3215, 3320]), country=random.choice(["US", "GB", "DE", "FR"]))
+               asn=random.choice([7922, 2856, 3215, 3320]), country=random.choice(["US", "GB", "DE", "FR"]),
+               referer_host=referer_host(referer, SITE_HOST))
 
 
 def crawler_headers(ua: str) -> list[list[str]]:
@@ -345,9 +397,13 @@ class Fleet:
         self.sent += 1
         self.verdicts[f"{name}:{verdict.get('verdict', '?')}"] += 1
 
-        # SDK-style sampling: all non-allows, 1-in-10 allows.
-        if verdict.get("verdict") == "allow" and random.randrange(ALLOW_SAMPLE_1_IN) != 0:
-            return
+        # SDK-style sampling: all non-allows, 1-in-10 allows. Each row records
+        # how many requests it stands for, so aggregates can scale back up.
+        sample_rate = 1
+        if verdict.get("verdict") == "allow":
+            if random.randrange(ALLOW_SAMPLE_1_IN) != 0:
+                return
+            sample_rate = ALLOW_SAMPLE_1_IN
         now = datetime.now(timezone.utc)
         self.pending_events.append({
             "ts": now.strftime("%Y-%m-%d %H:%M:%S.") + f"{now.microsecond // 1000:03d}",
@@ -368,6 +424,8 @@ class Fleet:
             "ua_hash": ua_hash(req.ua),
             "latency_us": latency_us,
             "fastpath": 0,
+            "referer_host": req.referer_host,
+            "sample_rate": sample_rate,
         })
 
     async def flush_events(self) -> None:

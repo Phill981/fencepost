@@ -45,7 +45,8 @@ services:
       CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS: "1"
     volumes:
       - ch-data:/var/lib/clickhouse
-      - ../infra/clickhouse/001_events.sql:/schema/001_events.sql:ro
+      # Every NNN_*.sql migration; init-schema.sh applies them in order.
+      - ../infra/clickhouse:/schema:ro
       - ./clickhouse/init-schema.sh:/docker-entrypoint-initdb.d/01-init-schema.sh:ro
       - ./clickhouse/memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
     ulimits:
@@ -54,11 +55,12 @@ services:
         hard: 262144
     networks: [simlab]
     healthcheck:
-      # Healthy only once the events schema exists in the fencepost database.
+      # Healthy only once the events schema (incl. the 002 referer/sample_rate
+      # columns) exists in the fencepost database.
       test:
         [
           "CMD-SHELL",
-          "clickhouse-client --user fencepost --password fencepost -q 'SELECT count() FROM fencepost.events' >/dev/null",
+          "clickhouse-client --user fencepost --password fencepost -q 'SELECT count(), any(referer_host), any(sample_rate) FROM fencepost.events' >/dev/null",
         ]
       interval: 5s
       timeout: 5s

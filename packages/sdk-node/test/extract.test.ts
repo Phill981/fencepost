@@ -83,6 +83,7 @@ describe("extract", () => {
       tok: null,
       authority: null,
       query: null,
+      refererHost: "",
     });
   });
 

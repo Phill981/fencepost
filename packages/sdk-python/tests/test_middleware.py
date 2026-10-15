@@ -290,3 +290,16 @@ async def test_starlette_style_construction(api: ApiState):
         assert status == 200
     finally:
         await app.core.aclose()
+
+
+async def test_events_carry_only_cross_site_referer_host(api: ApiState):
+    api.decide_response = {"verdict": "block"}
+    async with middleware(api) as app:
+        await call(app, headers=[("host", "shop.test"),
+                                 ("referer", "https://www.chatgpt.com/c/42?secret=1")])
+        await call(app, headers=[("host", "shop.test"), ("referer", "https://shop.test/cart")])
+        first, second = app.core.reporter._queue
+        assert first["referer_host"] == "chatgpt.com"
+        assert first["sample_rate"] == 1  # non-allow: kept unsampled
+        assert second["referer_host"] == ""
+        assert "secret" not in repr(app.core.reporter._queue)

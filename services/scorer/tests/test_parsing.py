@@ -37,3 +37,30 @@ def test_missing_or_empty_required_fields_returns_none():
 
 def test_invalid_utf8_returns_none():
     assert parse_row(b"\xff\xfe{}") is None
+
+
+def test_row_without_referer_fields_is_untouched():
+    """Old producers (pre referer_host / sample_rate) must keep working."""
+    row = make_row()
+    row.pop("referer_host", None)
+    row.pop("sample_rate", None)
+    parsed = parse_row(encode(row))
+    assert parsed == row
+    assert "referer_host" not in parsed and "sample_rate" not in parsed  # CH DEFAULTs apply
+
+
+def test_row_with_referer_fields_passes_through():
+    row = make_row(referer_host="chatgpt.com", sample_rate=10)
+    parsed = parse_row(encode(row))
+    assert parsed["referer_host"] == "chatgpt.com"
+    assert parsed["sample_rate"] == 10
+
+
+def test_mistyped_referer_fields_are_repaired_not_dropped():
+    parsed = parse_row(encode(make_row(referer_host=None, sample_rate="10")))
+    assert parsed["referer_host"] == ""
+    assert parsed["sample_rate"] == 1
+    assert parse_row(encode(make_row(sample_rate=0)))["sample_rate"] == 1
+    assert parse_row(encode(make_row(sample_rate=10**9)))["sample_rate"] == 1000
+    assert parse_row(encode(make_row(sample_rate=True)))["sample_rate"] == 1
+    assert parse_row(encode(make_row(sample_rate=10.0)))["sample_rate"] == 10

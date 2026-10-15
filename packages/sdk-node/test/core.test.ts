@@ -349,6 +349,26 @@ describe("core: event reporting", () => {
     expect(bodies).toHaveLength(1);
     expect(bodies[0]?.events[0]?.verdict).toBe("block");
     expect(bodies[0]?.events[0]?.ip).toBe("198.51.100.10");
+    expect(bodies[0]?.events[0]?.sample_rate).toBe(1);
+    expect(bodies[0]?.events[0]?.referer_host).toBe("");
+  });
+
+  it("reports only the cross-site Referer host, never the URL", async () => {
+    const { api, fp } = instance({ decide: { verdict: "block", ttl: 0 } });
+    await fp.handle(
+      browserRequest({
+        headers: {
+          "user-agent": "Mozilla/5.0 (Macintosh) Safari/605.1",
+          host: "shop.test",
+          referer: "https://www.chatgpt.com/c/abc?secret=1",
+        },
+      })
+    );
+    fp.close();
+    await new Promise((r) => setTimeout(r, 5));
+    const bodies = api.eventBodies() as { events: Record<string, unknown>[] }[];
+    expect(bodies[0]?.events[0]?.referer_host).toBe("chatgpt.com");
+    expect(JSON.stringify(bodies)).not.toContain("secret");
   });
 
   it("does not report bypassed requests", async () => {

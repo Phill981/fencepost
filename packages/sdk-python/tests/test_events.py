@@ -74,3 +74,28 @@ async def test_queue_is_bounded(api: ApiState):
     for i in range(50):
         reporter.record({"n": i}, "block")
     assert reporter.pending == 10
+
+
+async def test_sample_rate_stamped_on_each_row(api: ApiState):
+    reporter = make_reporter(api)
+    for i in range(20):
+        reporter.record({"n": i}, "allow")
+    reporter.record({"n": "b"}, "block")
+    await reporter.flush()
+    rows = api.event_batches[0]
+    assert [r["sample_rate"] for r in rows] == [10, 10, 1]  # sampled allows stand for 10
+
+
+async def test_sample_rate_one_when_sampling_disabled(api: ApiState):
+    reporter = make_reporter(api, allow_sample_rate=1)
+    for i in range(3):
+        reporter.record({"n": i}, "allow")
+    await reporter.flush()
+    assert [r["sample_rate"] for r in api.event_batches[0]] == [1, 1, 1]
+
+
+async def test_referer_host_passes_through(api: ApiState):
+    reporter = make_reporter(api)
+    reporter.record({"referer_host": "perplexity.ai"}, "block")
+    await reporter.flush()
+    assert api.event_batches[0][0]["referer_host"] == "perplexity.ai"

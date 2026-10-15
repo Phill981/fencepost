@@ -20,6 +20,28 @@ log = logging.getLogger("scorer.consumer")
 
 REQUIRED_FIELDS = ("ts", "site_id")
 
+#: Upper bound on the per-row weight (``sample_rate``) a producer may claim;
+#: mirrors services/decide/internal/events.MaxSampleRate.
+MAX_SAMPLE_RATE = 1000
+
+
+def _coerce_optional(row: dict) -> None:
+    """Keep the optional v0.2 fields insertable without inventing them.
+
+    ``referer_host`` (cross-site Referer host only) and ``sample_rate`` (how
+    many requests the row stands for) are left absent when a producer did not
+    send them — ClickHouse fills the column DEFAULTs ('' and 1), and an older
+    table without the columns skips them. When present but mistyped they are
+    repaired rather than failing the whole batch insert.
+    """
+    if "referer_host" in row and not isinstance(row["referer_host"], str):
+        row["referer_host"] = ""
+    if "sample_rate" in row:
+        rate = row["sample_rate"]
+        if isinstance(rate, bool) or not isinstance(rate, int | float) or rate != rate:
+            rate = 1
+        row["sample_rate"] = int(min(max(rate, 1), MAX_SAMPLE_RATE))
+
 
 def parse_row(value: bytes | str) -> dict | None:
     """Parse one Kafka message into an events row; None when malformed."""
@@ -34,6 +56,7 @@ def parse_row(value: bytes | str) -> dict | None:
     for field in REQUIRED_FIELDS:
         if not isinstance(row.get(field), str) or not row[field]:
             return None
+    _coerce_optional(row)
     return row
 
 

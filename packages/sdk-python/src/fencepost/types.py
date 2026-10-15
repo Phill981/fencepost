@@ -28,6 +28,9 @@ class Extracted:
     #: Host and query string — set only for Web Bot Auth signed requests.
     authority: str | None = None
     query: str | None = None
+    #: Host of a cross-site Referer only (lowercased, no scheme/port/path/query,
+    #: leading "www." stripped); "" when absent, same-site or malformed.
+    referer_host: str = ""
 
 
 @dataclass(slots=True)

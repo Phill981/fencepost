@@ -1,19 +1,23 @@
 /**
  * AI visibility: which AI search/agent crawlers read the site, what they read,
- * how fresh that is, which of them the policy keeps out — and (once the SDK
- * reports Referer hosts) visits arriving from AI assistants.
+ * how fresh that is, which of them the policy keeps out — and the visits
+ * arriving FROM AI assistants (chatgpt.com, perplexity.ai, claude.ai, ...).
  *
  * Self-contained on purpose — it carries its own PRNG, anchor and control-plane
  * `get` helper (mirroring `./blocked.ts`) so it never races the main api/mock
  * modules. The mock derives from a fixed seed and anchor, so the dashboard demos
  * standalone and tests can assert exact values.
  *
- * No-fabrication rule: the live endpoint returns `referrals: null` plus a note
- * until referral data exists; only the demo payload (flagged `demo: true`)
- * carries referral numbers.
+ * No-fabrication rule: live referrals come from the SDK-reported Referer HOST
+ * (never the URL), scaled by each event's sample rate. The live endpoint
+ * returns `referrals: []` when nothing matched in range, and `referrals: null`
+ * plus a note only when the events store cannot answer (an un-migrated
+ * ClickHouse without the referer_host column). Mock referrals are flagged
+ * `demo: true`.
  */
 import { env } from '$env/dynamic/public';
 import type { Action, TimeRange } from '../types';
+import { withSite } from './site';
 
 /** Fixed anchor so every mock timestamp is deterministic (same instant as mock.ts). */
 export const VISIBILITY_ANCHOR = Date.parse('2026-10-14T12:00:00Z');
@@ -71,10 +75,18 @@ export interface BlockedButValuable {
 }
 
 export interface Referral {
+	/** Referer host as stored (lowercased, no "www."), e.g. "chatgpt.com". */
 	host: string;
+	/** Assistant the host belongs to, e.g. "ChatGPT". */
 	assistant: string;
+	/** Visits in range, already scaled back up by the event sample rate. */
 	visits: number;
+	/** Percent of all visits in range (not attributed to a crawler). */
+	share?: number;
+	/** Visits per bucket (aligned with `buckets`). */
 	trend: number[];
+	/** Percent of that bucket's visits this assistant brought. */
+	shareTrend?: number[];
 	demo?: boolean;
 }
 
@@ -83,6 +95,8 @@ export interface VisibilityTotals {
 	aiAgentRequests: number;
 	crawlersSeen: number;
 	routesIndexed: number;
+	/** Visits referred by AI assistants; null when referrals are not available. */
+	aiReferrals?: number | null;
 }
 
 export interface VisibilityView {
@@ -93,14 +107,55 @@ export interface VisibilityView {
 	families: VisibilityFamily[];
 	routes: VisibilityRoute[];
 	blockedButValuable: BlockedButValuable[];
-	/** null = not tracked yet (see referralsNote). Never faked for live data. */
+	/**
+	 * [] = tracked, no AI-referred visits in range; null = the events store
+	 * cannot answer yet (see referralsNote). Never faked for live data.
+	 */
 	referrals: Referral[] | null;
 	referralsNote?: string;
 	demo?: boolean;
 }
 
+/** Mirrors control services/visibility.py REFERRALS_NOTE (column missing). */
 export const REFERRALS_NOTE =
-	'Referral tracking needs the SDK to report the Referer host; coming with SDK v0.2.';
+	'Referral tracking needs the referer_host column in ClickHouse: apply infra/clickhouse/002_referer.sql (SDK v0.2 reports the Referer host).';
+
+export const REFERRALS_EMPTY = 'No visits from AI assistants yet in this range';
+
+export type ReferralsState = 'note' | 'empty' | 'table';
+
+/** Which of the three panel states a payload is in. */
+export function referralsState(referrals: Referral[] | null | undefined): ReferralsState {
+	if (referrals === null || referrals === undefined) return 'note';
+	return referrals.length === 0 ? 'empty' : 'table';
+}
+
+export interface ReferralRow extends Referral {
+	/** Percent of all visits, from the payload or (older payloads) of AI referrals. */
+	sharePct: number;
+	/** Sparkline series: share of visits per bucket, else raw visits. */
+	spark: number[];
+}
+
+/** Table rows for the panel: busiest first, share and sparkline resolved. */
+export function referralRows(referrals: Referral[]): ReferralRow[] {
+	const total = referrals.reduce((s, r) => s + r.visits, 0);
+	return referrals
+		.slice()
+		.sort((a, b) => b.visits - a.visits || a.host.localeCompare(b.host))
+		.map((r) => ({
+			...r,
+			sharePct: r.share ?? (total === 0 ? 0 : Math.round((r.visits / total) * 1000) / 10),
+			spark: r.shareTrend ?? r.trend
+		}));
+}
+
+/** "3.3%", "<0.1%", "0%". */
+export function shareLabel(pct: number): string {
+	if (pct <= 0) return '0%';
+	if (pct < 0.1) return '<0.1%';
+	return `${Math.round(pct * 10) / 10}%`;
+}
 
 /* ------------------------------------------------------------------ */
 /* Mapping logic (shared by the page and the mock; unit-tested)        */
@@ -125,7 +180,8 @@ export function visibilityTotals(view: VisibilityView): VisibilityTotals {
 			.reduce((s, f) => s + f.requests, 0),
 		aiAgentRequests: ai.filter((f) => f.purpose === 'ai_agent').reduce((s, f) => s + f.requests, 0),
 		crawlersSeen: ai.length,
-		routesIndexed: view.routes.filter((r) => r.freshestHours !== null).length
+		routesIndexed: view.routes.filter((r) => r.freshestHours !== null).length,
+		aiReferrals: view.referrals ? view.referrals.reduce((s, r) => s + r.visits, 0) : null
 	};
 }
 
@@ -378,6 +434,9 @@ const MOCK_ROUTES: Array<[string, number, number]> = [
 	['/sitemap.xml', 0.05, 2]
 ];
 
+/** Mock visits/day not referred by an AI assistant (the share denominator). */
+const MOCK_OTHER_VISITS_PER_DAY = 18_000;
+
 const MOCK_REFERRALS: Array<[string, string, number]> = [
 	['chatgpt.com', 'ChatGPT', 410],
 	['perplexity.ai', 'Perplexity', 230],
@@ -467,9 +526,26 @@ export function getVisibilityView(range: TimeRange): VisibilityView {
 		}))
 		.sort((a, b) => b.requestsPerDay - a.requestsPerDay);
 
-	const referrals: Referral[] = MOCK_REFERRALS.map(([host, assistant, perDay]) => {
-		const visits = Math.max(1, Math.round(perDay * days));
-		return { host, assistant, visits, trend: spread(rand, visits, count), demo: true };
+	const refTrends = MOCK_REFERRALS.map(([, , perDay]) =>
+		spread(rand, Math.max(1, Math.round(perDay * days)), count)
+	);
+	const other = spread(rand, Math.round(MOCK_OTHER_VISITS_PER_DAY * days), count);
+	const bucketTotals = other.map((v, i) => v + refTrends.reduce((s, t) => s + t[i], 0));
+	const allVisits = bucketTotals.reduce((s, v) => s + v, 0);
+	const pct = (part: number, whole: number) =>
+		whole === 0 ? 0 : Math.round((part * 10_000) / whole) / 100;
+	const referrals: Referral[] = MOCK_REFERRALS.map(([host, assistant], k) => {
+		const trend = refTrends[k];
+		const visits = trend.reduce((s, v) => s + v, 0);
+		return {
+			host,
+			assistant,
+			visits,
+			share: pct(visits, allVisits),
+			trend,
+			shareTrend: trend.map((v, i) => pct(v, bucketTotals[i])),
+			demo: true
+		};
 	});
 
 	const view: VisibilityView = {
@@ -498,7 +574,7 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
 	const base = baseUrl();
 	if (!base) return fallback();
 	try {
-		const res = await fetch(`${base}/api/v1${path}`, {
+		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 			headers: { accept: 'application/json' }
 		});

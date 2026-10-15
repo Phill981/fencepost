@@ -77,6 +77,12 @@ export interface Features {
   authority?: string | null;
   /** Query string without "?" — set only for Web Bot Auth signed requests. */
   query?: string | null;
+  /**
+   * Host of a cross-site Referer (lowercased, no scheme/port/path/query,
+   * leading "www." stripped); "" when absent, same-site or malformed. Only
+   * this host is ever reported in events — never the Referer URL.
+   */
+  refererHost?: string;
 }
 
 /** Where a decision came from. */

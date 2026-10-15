@@ -1,8 +1,8 @@
 """AI visibility: which AI search/agent crawlers read the site, and what they read.
 
 Crawler data reframed as a growth signal. Everything here is computed from the
-ClickHouse ``events`` table (no referer column exists), joined with the bot
-catalog for purpose and the compiled policy for the current action:
+ClickHouse ``events`` table, joined with the bot catalog for purpose and the
+compiled policy for the current action:
 
 - families: AI search + AI agent families (plus classic search engines for
   context) with requests, distinct routes, verified share, last seen, trend.
@@ -10,15 +10,26 @@ catalog for purpose and the compiled policy for the current action:
   hours since the freshest AI *search* fetch (index freshness).
 - blockedButValuable: AI search/agent families the current policy blocks or
   limits — they keep the site out of AI answers.
-- referrals: visits arriving FROM AI assistants. The SDK does not report the
-  Referer host yet, so the live path returns ``None`` plus a note. Only the
-  deterministic demo payload carries (flagged) demo referrals.
+- referrals: visits arriving FROM AI assistants, from the ``referer_host``
+  column (infra/clickhouse/002_referer.sql). The SDKs report only the HOST of a
+  cross-site Referer — never the URL — and only hosts in
+  :data:`AI_ASSISTANT_HOSTS` count. Visits are scaled back up by each row's
+  ``sample_rate`` (plain allows are sampled 1-in-10), so the numbers are real
+  request counts, not raw rows. ``[]`` = tracked, nothing matched in range;
+  ``None`` + ``referralsNote`` = the column is missing (an un-migrated
+  ClickHouse) or the referral query failed — never a 500, never invented.
+
+  Only the referral numbers are sample-weighted. The crawler aggregates on
+  this page (and dashboard_stats) still count raw rows; crawler traffic is
+  almost never a plain allow, so the bias there is small, but switching every
+  ``count()`` to ``sum(sample_rate)`` is an open follow-up.
 
 Live and demo share one pure builder (:func:`build_visibility`), so the demo is
 the live code path fed synthetic ClickHouse-shaped rows. SQL is parameterized
 ({name:Type}); the only interpolated values are server-derived integers.
 """
 
+import logging
 import random
 from datetime import datetime, timedelta
 
@@ -26,6 +37,7 @@ from fencepost_control.api.blocked import explain_family
 from fencepost_control.db import utcnow
 from fencepost_control.services.clickhouse import (
     ClickHouse,
+    ClickHouseError,
     Window,
     epoch_utc,
     format_ch_datetime,
@@ -41,6 +53,8 @@ from fencepost_control.services.dashboard_stats import (
     _window_params,
 )
 
+log = logging.getLogger(__name__)
+
 #: Purposes that feed AI answers (the growth side).
 AI_PURPOSES = ("ai_search", "ai_agent")
 #: Classic search engines, listed for context next to the AI families.
@@ -52,9 +66,44 @@ WITHHOLDING_ACTIONS = ("block", "limit", "tarpit")
 
 TOP_ROUTES = 20
 
+#: Shown when the events table has no referer_host / sample_rate column yet.
 REFERRALS_NOTE = (
-    "Referral tracking needs the SDK to report the Referer host; coming with SDK v0.2."
+    "Referral tracking needs the referer_host column in ClickHouse: apply "
+    "infra/clickhouse/002_referer.sql (SDK v0.2 reports the Referer host)."
 )
+#: Shown when the referral query failed for any other reason.
+REFERRALS_UNAVAILABLE_NOTE = "Referral data is temporarily unavailable."
+
+#: Referer host → AI assistant. Only these hosts count as AI referrals (exact
+#: match on the stored host, which the SDKs lowercase and strip of "www.").
+#: Hosts only: the pipeline never keeps a Referer path, so path-scoped entry
+#: points such as bing.com/chat cannot be told apart from Bing search and are
+#: deliberately absent (Copilot counts via copilot.microsoft.com).
+AI_ASSISTANT_HOSTS: dict[str, str] = {
+    "chatgpt.com": "ChatGPT",
+    "chat.openai.com": "ChatGPT",
+    "perplexity.ai": "Perplexity",
+    "claude.ai": "Claude",
+    "gemini.google.com": "Gemini",
+    "bard.google.com": "Gemini",
+    "copilot.microsoft.com": "Copilot",
+    "you.com": "You.com",
+    "phind.com": "Phind",
+    "kagi.com": "Kagi Assistant",
+    "poe.com": "Poe",
+    "deepseek.com": "DeepSeek",
+    "chat.deepseek.com": "DeepSeek",
+    "meta.ai": "Meta AI",
+    "mistral.ai": "Le Chat",
+    "chat.mistral.ai": "Le Chat",
+}
+
+
+def assistant_for(host: str | None) -> str | None:
+    """The AI assistant a referer host belongs to, or None (not an AI referral)."""
+    key = (host or "").strip().lower().rstrip(".")
+    key = key.removeprefix("www.")
+    return AI_ASSISTANT_HOSTS.get(key)
 
 #: AI search/agent families from packages/bots/bots.json that the seeded
 #: Postgres catalog does not carry yet: (operator, slug, display name, purpose).
@@ -124,12 +173,17 @@ def build_visibility(
     route_rows: list[dict],
     catalog: Catalog,
     policy_doc: dict,
+    referral_rows: list[dict] | None = None,
+    referrals_note: str = REFERRALS_NOTE,
 ) -> dict:
     """Assemble the /visibility payload from ClickHouse-shaped rows.
 
-    family_rows: {family, c, routes, last_seen, verified_share}
-    trend_rows:  {family, bucket, c}
-    route_rows:  {route, family, c, last_seen}
+    family_rows:   {family, c, routes, last_seen, verified_share}
+    trend_rows:    {family, bucket, c}
+    route_rows:    {route, family, c, last_seen}
+    referral_rows: {bucket, host, visits} — visits already sample-weighted;
+                   host '' (or any non-assistant host) = other visits, the
+                   share denominator. None = referrals not available.
     """
     resolved: dict[str, CatalogFamily] = {}
     for row in family_rows:
@@ -239,7 +293,8 @@ def build_visibility(
     blocked_list = sorted(blocked.values(), key=lambda b: (-b["requestsPerDay"], b["id"]))
 
     ai = [f for f in families if f["purpose"] in AI_PURPOSES]
-    return {
+    referrals = None if referral_rows is None else build_referrals(win, referral_rows)
+    body = {
         "range": range_key,
         "buckets": [_iso(b) for b in win.bucket_starts()],
         "totals": {
@@ -247,13 +302,55 @@ def build_visibility(
             "aiAgentRequests": sum(f["requests"] for f in ai if f["purpose"] == "ai_agent"),
             "crawlersSeen": len(ai),
             "routesIndexed": len(indexed_routes),
+            "aiReferrals": None if referrals is None else sum(r["visits"] for r in referrals),
         },
         "families": families,
         "routes": routes,
         "blockedButValuable": blocked_list,
-        "referrals": None,
-        "referralsNote": REFERRALS_NOTE,
+        "referrals": referrals,
     }
+    if referrals is None:
+        body["referralsNote"] = referrals_note
+    return body
+
+
+def _pct(part: int, whole: int) -> float:
+    return round(part * 100 / whole, 2) if whole else 0.0
+
+
+def build_referrals(win: Window, rows: list[dict]) -> list[dict]:
+    """Per AI-assistant host: visits, share of all visits, and per-bucket trends.
+
+    ``visits`` in each row is already scaled by ``sample_rate``. Rows whose
+    host is not in :data:`AI_ASSISTANT_HOSTS` only feed the denominator.
+    """
+    totals = [0] * win.count
+    per_host: dict[str, list[int]] = {}
+    for row in rows:
+        bucket = parse_ch_datetime(str(row["bucket"]))
+        idx = (epoch_utc(bucket) - epoch_utc(win.start)) // win.step_s
+        if not 0 <= idx < win.count:
+            continue
+        visits = int(row.get("visits") or 0)
+        totals[idx] += visits
+        host = str(row.get("host") or "").strip().lower().removeprefix("www.")
+        if assistant_for(host) is not None:
+            per_host.setdefault(host, [0] * win.count)[idx] += visits
+    all_visits = sum(totals)
+    out = [
+        {
+            "host": host,
+            "assistant": assistant_for(host),
+            "visits": sum(trend),
+            "share": _pct(sum(trend), all_visits),
+            "trend": trend,
+            "shareTrend": [_pct(v, t) for v, t in zip(trend, totals, strict=True)],
+        }
+        for host, trend in per_host.items()
+        if sum(trend) > 0
+    ]
+    out.sort(key=lambda r: (-r["visits"], r["host"]))
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -301,9 +398,43 @@ async def visibility_live(
             "GROUP BY route, family FORMAT JSON",
             fam_params,
         )
+    referral_rows, note = await _referral_rows(ch, params, win)
     return build_visibility(
-        range_key, win, now, family_rows, trend_rows, route_rows, catalog, policy_doc
+        range_key, win, now, family_rows, trend_rows, route_rows, catalog, policy_doc,
+        referral_rows, note,
     )
+
+
+#: ClickHouse error fragments that mean "the 002 columns are not there".
+_MISSING_COLUMN_MARKERS = ("referer_host", "sample_rate", "UNKNOWN_IDENTIFIER", "Missing columns")
+
+
+async def _referral_rows(
+    ch: ClickHouse, params: dict[str, str], win: Window
+) -> tuple[list[dict] | None, str]:
+    """Sample-weighted visits per (bucket, AI host); '' host = every other visit.
+
+    The denominator is every visit not attributed to a known crawler (family
+    '' / 'unknown') plus every AI-referred visit. A failing query — typically
+    an un-migrated table without referer_host/sample_rate — yields None and a
+    note instead of an error.
+    """
+    hosts = sorted(AI_ASSISTANT_HOSTS)
+    try:
+        rows = await ch.rows(
+            f"SELECT toStartOfInterval(ts, INTERVAL {win.step_s} SECOND) AS bucket, "
+            "if(referer_host IN {hosts:Array(String)}, referer_host, '') AS host, "
+            "sum(sample_rate) AS visits "
+            f"FROM events WHERE {_WHERE} "
+            "AND (family IN ('', 'unknown') OR referer_host IN {hosts:Array(String)}) "
+            "GROUP BY bucket, host FORMAT JSON",
+            {**params, "hosts": _array_param(hosts)},
+        )
+    except ClickHouseError as exc:
+        missing = any(m in str(exc) for m in _MISSING_COLUMN_MARKERS)
+        log.warning("visibility: referral query failed (%s)", "schema" if missing else exc)
+        return None, REFERRALS_NOTE if missing else REFERRALS_UNAVAILABLE_NOTE
+    return rows, REFERRALS_NOTE
 
 
 # --------------------------------------------------------------------------
@@ -336,14 +467,16 @@ _DEMO_ROUTES = (
     ("/sitemap.xml", 0.05, 2.0),
 )
 
-#: (host, assistant, visits/day) — demo only; live referrals are not tracked yet.
+#: (host, visits/day) — demo only; flows through the live referral builder.
 _DEMO_REFERRALS = (
-    ("chatgpt.com", "ChatGPT", 410),
-    ("perplexity.ai", "Perplexity", 230),
-    ("gemini.google.com", "Gemini", 120),
-    ("claude.ai", "Claude", 95),
-    ("copilot.microsoft.com", "Copilot", 40),
+    ("chatgpt.com", 410),
+    ("perplexity.ai", 230),
+    ("gemini.google.com", 120),
+    ("claude.ai", 95),
+    ("copilot.microsoft.com", 40),
 )
+#: Demo visits/day not referred by an AI assistant (the share denominator).
+_DEMO_OTHER_VISITS = 18_000
 
 
 def _demo_trend(rand: random.Random, total: int, points: int) -> list[int]:
@@ -394,22 +527,17 @@ def visibility_demo(range_key: str, catalog: Catalog, policy_doc: dict) -> dict:
                 "verified_share": verified,
             }
         )
-    body = build_visibility(
-        range_key, win, now, family_rows, trend_rows, route_rows, catalog, policy_doc
-    )
-    referrals = []
-    for host, assistant, per_day in _DEMO_REFERRALS:
+    referral_rows: list[dict] = []
+    for host, per_day in (*_DEMO_REFERRALS, ("", _DEMO_OTHER_VISITS)):
         visits = max(1, round(per_day * win.days))
-        referrals.append(
-            {
-                "host": host,
-                "assistant": assistant,
-                "visits": visits,
-                "trend": _demo_trend(rand, visits, win.count),
-                "demo": True,
-            }
-        )
-    body["referrals"] = referrals
-    body.pop("referralsNote", None)
+        trend = _demo_trend(rand, visits, win.count)
+        for bucket, c in zip(buckets, trend, strict=True):
+            referral_rows.append({"bucket": format_ch_datetime(bucket), "host": host, "visits": c})
+    body = build_visibility(
+        range_key, win, now, family_rows, trend_rows, route_rows, catalog, policy_doc,
+        referral_rows,
+    )
+    for ref in body["referrals"]:
+        ref["demo"] = True
     body["demo"] = True
     return body

@@ -1,5 +1,5 @@
 # Fencepost SIMULATION LAB
-.PHONY: up down logs attack clean
+.PHONY: up down logs attack migrate clean
 
 up: ## build + start the whole lab
 	docker compose up --build -d
@@ -14,6 +14,9 @@ logs: ## follow the simulator's verdict stream
 attack: ## restart the simulator in attack mode (impersonator + rotator burst)
 	SIM_SCENARIO=attack docker compose up -d --force-recreate simulator
 	docker compose logs -f simulator
+
+migrate: ## apply every infra/clickhouse migration to the running lab (idempotent)
+	docker compose exec clickhouse bash /docker-entrypoint-initdb.d/01-init-schema.sh
 
 clean: ## down -v plus locally built images
 	docker compose down -v --rmi local

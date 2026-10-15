@@ -15,7 +15,10 @@ decide ──produce──▶ Redpanda topic fencepost.events
 ```
 
 Messages are JSON objects shaped exactly like the ClickHouse `events` schema
-(`infra/clickhouse/001_events.sql`). The scorer batches rows (flush every 2 s
+(`infra/clickhouse/001_events.sql` + `002_referer.sql`). The v0.2 fields
+`referer_host` (cross-site Referer host only) and `sample_rate` (requests the
+row stands for) are optional: absent → the column DEFAULTs ('' / 1), mistyped
+→ repaired, so older producers keep working. The scorer batches rows (flush every 2 s
 or 500 rows), inserts them with the same `JSONEachRow` + async-insert settings
 decide used when it wrote directly, and maintains per-`ip_prefix` / `asn` /
 `ja4` reputation keys (`fp:rep:*`, integer 0-100, higher = worse, 6 h TTL,
