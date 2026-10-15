@@ -26,7 +26,7 @@ export const VIEW_KEYS = [
 	'to',
 	'score_min',
 	'score_max',
-	'flag',
+	// No 'flag': review flags are per-browser, a shared view must not depend on them.
 	'sort',
 	'dir'
 ] as const;

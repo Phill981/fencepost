@@ -27,11 +27,18 @@ def test_canonical_query_keeps_known_keys_in_a_fixed_order():
         "route=%2Fdocs%2F%2A&q=amazon"  # trimmed, empty values dropped
     )
     assert canonical_query(
-        "from=2026-10-14T11:00:00Z&to=2026-10-14T12:00:00Z&score_min=60&score_max=85&flag=red"
+        "from=2026-10-14T11:00:00Z&to=2026-10-14T12:00:00Z&score_min=60&score_max=85"
     ) == (
         "from=2026-10-14T11%3A00%3A00Z&to=2026-10-14T12%3A00%3A00Z"
-        "&score_min=60&score_max=85&flag=red"
+        "&score_min=60&score_max=85"
     )
+
+
+def test_review_flags_are_not_part_of_a_shared_view():
+    # Flags live in each browser, so a shared view filtering by them would
+    # mean something different for every viewer.
+    with pytest.raises(SavedFilterError, match="unknown filter key 'flag'"):
+        canonical_query("family=GPTBot&flag=red")
 
 
 @pytest.mark.parametrize(

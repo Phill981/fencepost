@@ -19,11 +19,12 @@ NAME_MAX = 60
 PER_SITE_MAX = 50
 QUERY_MAX = 2000
 
-#: Every key a saved view may carry, in canonical order. ``flag`` is the
-#: dashboard's client-side review-flag filter (flags live in the browser).
+#: Every key a saved view may carry, in canonical order. Review flags are
+#: deliberately absent: they live in each viewer's browser, so a shared view
+#: filtering by flag would show different requests to different people.
 FILTER_KEYS = (
     "family", "verdict", "cls", "route", "country", "asn", "q",
-    "from", "to", "score_min", "score_max", "flag", "sort", "dir",
+    "from", "to", "score_min", "score_max", "sort", "dir",
 )
 _INT_KEYS = ("score_min", "score_max")
 
@@ -62,8 +63,6 @@ def canonical_query(query: str) -> str:
             raise SavedFilterError(f"filter key {key!r} given twice")
         if value.strip():
             values[key] = value.strip()
-    if len(values.get("flag", "")) > 40:
-        raise SavedFilterError("flag is limited to 40 characters")
     ints: dict[str, int] = {}
     for key in _INT_KEYS:
         if key in values:
