@@ -12,7 +12,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] Hetzner + Fly.io accounts and app skeletons (manual — requires account signup)
 - [ ] Domain registration + trademark search (manual)
 - [ ] npm org `@fencepost`, PyPI names reserved (manual)
-- [x] OpenTelemetry wiring (control plane + scorer spans, opt-in via endpoint env; Jaeger in the sim lab). Decide-side instrumentation still open; Grafana Cloud export when hosting exists
+- [x] OpenTelemetry wiring (control plane, scorer and decide; opt-in; Jaeger in the sim lab). Grafana Cloud export when hosting exists
 
 ## Phase 1 · Detect (layers 1 + 2)
 
@@ -65,7 +65,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Low-confidence email: hourly scan of the unsure band (20–60) on enforced routes, owner email with signals and signed one-click block/allow links — console-only until FENCEPOST_RESEND_API_KEY + FENCEPOST_ALERT_FROM are set (both empty)
 - [x] Blocked list view in the dashboard (g k): blocked/limited families with counts and source explanation, one-click Allow/Limit/Block/Clear via per-family policy overrides (allowlist > override > route rule > default; spoofed never inherits)
 - [x] In-depth analytics: breakdowns by route × family × ASN × country × JA4, score distributions, latency percentiles, fast-path ratio
-- [ ] Analytics remainder: drill-down from every chart to the underlying requests, server-side traffic filtering beyond the latest 60 rows, saved filters
+- [x] Analytics remainder: chart drill-down, server-side filtered + paginated traffic, saved views
 - [x] Monitor→Enforce wizard with rule-based auto-suggested policies from observed routes (evidence lines, diff preview, keep-monitor default)
 - [x] Weekly "Your week in bots" digest email (deltas, top families, first-seen, one prioritised recommendation; weekday-gated, idempotent per ISO week, console-only)
 - [x] Marketing landing page at `/` plus /pricing and /crawlers (globe hero with hub-to-hub verdict signals, features, pricing, straight into the tool without login)
@@ -100,7 +100,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] Marketplace distribution: Vercel/Netlify integration listings, Next.js plugin
 - [x] Free log-analyzer CLI (`packages/cli`, `uvx fencepost-cli access.log`): nginx/Vercel/Caddy/gz, offline, impersonator banner
 - [x] Public shareable bot report (`/r/<token>`, opt-in, anonymized, revocable)
-- [ ] Server-render or prerender `/r/*` so link previews see the report's OpenGraph tags
+- [x] Link previews for `/r/*` (server-rendered OG tags + PNG card)
 
 ## Phase 6 · Model + monetise
 
@@ -108,10 +108,10 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Pay-per-crawl beta: charge action, 402 + crawler-price (Cloudflare convention), ledger, /monetize
 - [ ] Pay-per-crawl settlement (real payments, per-crawler accounts/budgets, invoicing) and WBA-signed payment headers
 - [x] SDKs forward crawler-max-price and apply decide's response headers/body (strict crawler-* allowlist)
-- [ ] Map the SDKs' `charged` event field in decide's events normalisation (crawl_ledger is the source of truth today)
+- [x] `charged` mapped into events (migration 005)
 - [x] Web Bot Auth verification (RFC 9421, Ed25519, background key directories) incl. SDK header/authority forwarding
 - [x] Managed llms.txt mirroring the policy
 - [x] OpenAI's WBA key-directory origin verified live (https://chatgpt.com, one Ed25519 key)
 - [x] Agency portfolio view (`/portfolio`) + working site switcher across all screens
-- [ ] White-label reports for agencies
+- [x] White-label client reports for agencies (branding, printable org-scoped report)
 - [ ] US PoP (opt-in)
