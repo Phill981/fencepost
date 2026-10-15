@@ -91,7 +91,14 @@ class ScorerConsumer:
         batch, self._batch = self._batch, []
         await self.sink.insert(batch)
         self.reputation.ingest(batch)
-        await self.reputation.publish(self.redis)
+        try:
+            await self.reputation.publish(self.redis)
+        except Exception:
+            # Redis being briefly away must not kill the consumer. The
+            # aggregates stay in memory and every flush writes the full
+            # snapshot, so the next successful publish catches up.
+            self.reputation.publish_failures += 1
+            log.warning("reputation publish failed; will retry on the next flush", exc_info=True)
 
     async def run(self) -> None:
         await self.kafka.start()

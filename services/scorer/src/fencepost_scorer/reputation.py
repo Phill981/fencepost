@@ -106,6 +106,7 @@ class ReputationTracker:
         self._clock = clock
         self._stats: dict[tuple[str, str], _Stats] = {}
         self.keys_written = 0
+        self.publish_failures = 0
 
     def ingest(self, rows: list[dict]) -> None:
         now = self._clock()
@@ -141,9 +142,22 @@ class ReputationTracker:
         return out
 
     async def publish(self, redis) -> int:
-        """Write every live aggregate to Redis with the 6 h TTL. Returns keys written."""
+        """Write every live aggregate to Redis with the 6 h TTL. Returns keys written.
+
+        Uses one pipelined round trip when the client supports it. Raises on a
+        Redis error; the consumer treats that as "try again next flush".
+        """
         snap = self.snapshot()
-        for key, value in snap.items():
-            await redis.set(key, value, ex=self.ttl_s)
+        if not snap:
+            return 0
+        pipeline = getattr(redis, "pipeline", None)
+        if callable(pipeline):
+            pipe = pipeline(transaction=False)
+            for key, value in snap.items():
+                pipe.set(key, value, ex=self.ttl_s)
+            await pipe.execute()
+        else:
+            for key, value in snap.items():
+                await redis.set(key, value, ex=self.ttl_s)
         self.keys_written += len(snap)
         return len(snap)

@@ -1,0 +1,7 @@
+<!-- Lab memory cap: ClickHouse sizes itself to the whole Docker VM by default,
+     which is what got it OOM-killed next to the rest of the stack. A fraction
+     of the VM keeps the lab responsive; production sizes this per host. -->
+<clickhouse>
+    <max_server_memory_usage_to_ram_ratio>0.35</max_server_memory_usage_to_ram_ratio>
+    <mark_cache_size>268435456</mark_cache_size>
+</clickhouse>

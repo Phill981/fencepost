@@ -18,7 +18,8 @@ log = logging.getLogger("scorer.http")
 
 
 def render_metrics(consumed: int, inserted: int, malformed: int,
-                   rep_keys: int, spilled: int, dropped: int) -> str:
+                   rep_keys: int, spilled: int, dropped: int,
+                   rep_failures: int = 0) -> str:
     """Render the scorer counters as Prometheus exposition text."""
     metrics = [
         ("fencepost_scorer_consumed_total", "counter",
@@ -33,6 +34,8 @@ def render_metrics(consumed: int, inserted: int, malformed: int,
          "Rows held in the in-memory spill after a failed insert.", spilled),
         ("fencepost_scorer_dropped_total", "counter",
          "Rows dropped because the spill was full.", dropped),
+        ("fencepost_scorer_reputation_publish_failures_total", "counter",
+         "Reputation publishes that failed (retried on the next flush).", rep_failures),
     ]
     lines: list[str] = []
     for name, kind, help_text, value in metrics:
@@ -70,6 +73,7 @@ async def serve(consumer, sink, reputation, host: str = "0.0.0.0", port: int = 9
                     rep_keys=reputation.keys_written,
                     spilled=sink.spilled,
                     dropped=sink.dropped,
+                    rep_failures=getattr(reputation, "publish_failures", 0),
                 )
                 writer.write(_response("200 OK", body, "text/plain; version=0.0.4"))
             else:

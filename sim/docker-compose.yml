@@ -31,6 +31,9 @@ services:
 
   clickhouse:
     image: clickhouse/clickhouse-server:24.8-alpine
+    # The lab shares one Docker VM with everything else; cap ClickHouse so it
+    # yields memory instead of being OOM-killed, and come back if it is.
+    restart: unless-stopped
     environment:
       CLICKHOUSE_USER: fencepost
       CLICKHOUSE_PASSWORD: fencepost
@@ -44,6 +47,7 @@ services:
       - ch-data:/var/lib/clickhouse
       - ../infra/clickhouse/001_events.sql:/schema/001_events.sql:ro
       - ./clickhouse/init-schema.sh:/docker-entrypoint-initdb.d/01-init-schema.sh:ro
+      - ./clickhouse/memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
     ulimits:
       nofile:
         soft: 262144
@@ -92,6 +96,7 @@ services:
   scorer:
     build:
       context: ../services/scorer
+    restart: unless-stopped
     environment:
       KAFKA_BROKERS: redpanda:9092
       KAFKA_TOPIC: fencepost.events

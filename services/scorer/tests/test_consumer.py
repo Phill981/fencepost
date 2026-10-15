@@ -97,3 +97,79 @@ async def test_meter_line_format():
     assert "malformed=1" in line
     assert "inserted=1" in line
     assert "rep_keys_written=" in line
+
+
+class FlakyRedis(FakeRedis):
+    """Redis that drops the connection the first `failures` times."""
+
+    def __init__(self, failures: int) -> None:
+        super().__init__()
+        self.failures = failures
+
+    async def set(self, key, value, ex=None):
+        if self.failures > 0:
+            self.failures -= 1
+            raise ConnectionError("Error UNKNOWN while writing to socket. Connection lost.")
+        await super().set(key, value, ex=ex)
+
+
+async def test_redis_outage_does_not_kill_the_consumer():
+    # Reproduces the lab crash: one lost Redis connection used to propagate
+    # out of the consume loop and stop the scorer for good.
+    rows = [encode(make_row(request_id=f"r{i}")) for i in range(500)]
+    second = [encode(make_row(request_id=f"s{i}")) for i in range(500)]
+    kafka = FakeKafka([rows, second])
+    sink = FakeSink()
+    tracker = ReputationTracker()
+    redis = FlakyRedis(failures=1)
+    consumer = ScorerConsumer(
+        kafka, sink, tracker, redis,
+        flush_interval_s=1000.0, flush_max_rows=500, log_every_s=1000.0,
+    )
+
+    async def two_flushes():
+        while len(sink.batches) < 2:
+            await asyncio.sleep(0.01)
+
+    await run_until(consumer, kafka, two_flushes)
+
+    # Events kept flowing into ClickHouse through the outage...
+    assert sink.inserted == 1000
+    # ...the failure was counted, and the next flush republished everything.
+    assert tracker.publish_failures == 1
+    assert redis.store, "reputation keys must be written once Redis is back"
+
+
+async def test_publish_uses_a_pipeline_when_available():
+    class Pipe:
+        def __init__(self, store):
+            self.store, self.ops = store, []
+
+        def set(self, key, value, ex=None):
+            self.ops.append((key, value, ex))
+
+        async def execute(self):
+            for key, value, ex in self.ops:
+                self.store[key] = (str(value), ex)
+
+    class PipelinedRedis(FakeRedis):
+        def __init__(self):
+            super().__init__()
+            self.pipelines = 0
+
+        def pipeline(self, transaction=True):
+            assert transaction is False
+            self.pipelines += 1
+            return Pipe(self.store)
+
+        async def set(self, *_a, **_k):
+            raise AssertionError("must not fall back to one SET per key")
+
+    tracker = ReputationTracker()
+    tracker.ingest([make_row(request_id="a"), make_row(request_id="b")])
+    redis = PipelinedRedis()
+    written = await tracker.publish(redis)
+
+    assert written > 0
+    assert redis.pipelines == 1
+    assert len(redis.store) == written
