@@ -12,6 +12,8 @@ export interface FencepostEvent {
   source: DecisionSource;
   mode: Mode;
   family?: string | null;
+  /** Whether the operator verified the family (IP range, rDNS or WBA). */
+  verified?: boolean;
   score?: number;
   flagged?: boolean;
   /** Cross-site Referer host only ("" when none); never the full URL. */

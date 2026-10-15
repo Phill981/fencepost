@@ -478,6 +478,9 @@ class FencepostCore implements Fencepost {
         source: decision.source,
         mode: decision.mode,
         family: decision.family,
+        // Without this every Node row reads verified=0 in analytics, which
+        // misfiles verified crawlers as unverified on every chart.
+        verified: decision.verified,
         score: decision.score,
         flagged: decision.flagged,
         referer_host: features.refererHost ?? "",

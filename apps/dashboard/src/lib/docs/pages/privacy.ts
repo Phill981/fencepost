@@ -93,7 +93,7 @@ export const privacy: DocPage = {
 						'Lowercased, without scheme, port, path, query, fragment, userinfo, trailing dot or leading `www.`. Only `http` and `https` referers count.',
 						'Empty when the Referer is missing, unparsable, or points at the request’s own host (`x-forwarded-host`, else `host`): same-site navigation is not a referral.',
 						'The decision API reduces the value to a bare host again, even if a producer sends a full URL.',
-						'The Node and Python SDKs send it. The Go SDK and the Cloudflare Worker template do not yet, so sites on them show no AI referrals.'
+						'The Node, Python and Go SDKs and the Cloudflare Worker template all send it.'
 					]
 				}
 			]
@@ -123,7 +123,7 @@ export const privacy: DocPage = {
 				{
 					type: 'note',
 					tone: 'warn',
-					text: 'The Go SDK and the Cloudflare Worker template do not send `sample_rate` yet; their rows weigh 1, so allowed traffic on those sites is under-counted about 10x. Rows stored before the `sample_rate` column existed also weigh 1.'
+					text: 'Every SDK and the Cloudflare Worker template send `sample_rate`. Rows stored before the `sample_rate` column existed weigh 1, so allowed traffic from that period stays under-counted about 10x.'
 				}
 			]
 		},

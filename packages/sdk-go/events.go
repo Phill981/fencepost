@@ -34,6 +34,14 @@ type Event struct {
 	Family  string  `json:"family,omitempty"`
 	Score   int     `json:"score,omitempty"`
 	Flagged bool    `json:"flagged,omitempty"`
+	// Verified: the operator was verified (IP range, rDNS or WBA). Always
+	// sent — without it every row reads unverified in analytics.
+	Verified bool `json:"verified"`
+	// RefererHost is the cross-site Referer host only; never the full URL.
+	RefererHost string `json:"referer_host"`
+	// SampleRate is how many requests this row stands for: the sampling
+	// factor for a sampled allow, 1 for everything kept unsampled.
+	SampleRate uint64 `json:"sample_rate"`
 }
 
 // reporter is behaviour 5: sampled, batched, fire-and-forget reporting.
@@ -71,10 +79,13 @@ func newReporter(apiURL string, client *http.Client, jwt func() string, interval
 // every non-allow and every flagged allow is kept.
 func (r *reporter) record(e Event) {
 	defer func() { _ = recover() }()
+	e.SampleRate = 1
 	if e.Verdict == VerdictAllow && !e.Flagged && r.sample > 1 {
 		if r.allowN.Add(1)%r.sample != 1 {
 			return
 		}
+		// This kept row stands for the r.sample allows it was drawn from.
+		e.SampleRate = r.sample
 	}
 	select {
 	case <-r.stop:

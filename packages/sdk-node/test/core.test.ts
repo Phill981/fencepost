@@ -353,6 +353,18 @@ describe("core: event reporting", () => {
     expect(bodies[0]?.events[0]?.referer_host).toBe("");
   });
 
+  it("reports whether the family was verified", async () => {
+    // Without the field every Node row read verified=0 in analytics.
+    const { api, fp } = instance({
+      decide: { verdict: "block", ttl: 0, family: "openai:gptbot", verified: true },
+    });
+    await fp.handle(browserRequest());
+    fp.close();
+    await new Promise((r) => setTimeout(r, 5));
+    const bodies = api.eventBodies() as { events: Record<string, unknown>[] }[];
+    expect(bodies[0]?.events[0]?.verified).toBe(true);
+  });
+
   it("reports only the cross-site Referer host, never the URL", async () => {
     const { api, fp } = instance({ decide: { verdict: "block", ttl: 0 } });
     await fp.handle(

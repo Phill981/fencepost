@@ -89,7 +89,9 @@ export const GO_EVENTS = {
 		['`site`', '`Config.Site`, when set'],
 		['`ip`, `ua`', 'client IP and User-Agent, as extracted (behaviour 1)'],
 		['`path`, `method`', 'request path and method'],
-		['`verdict`, `source`, `mode`, `family`, `score`, `flagged`', 'from the decision']
+		['`verdict`, `source`, `mode`, `family`, `verified`, `score`, `flagged`', 'from the decision'],
+		['`referer_host`', 'host of a cross-site `Referer`, or `""`'],
+		['`sample_rate`', 'requests this row stands for: `10` for a sampled allow, `1` otherwise']
 	]
 };
 
@@ -162,7 +164,7 @@ export const go: DocPage = {
 				{
 					type: 'note',
 					tone: 'warn',
-					text: '**Not yet:** the Go SDK does not send `referer_host` or `sample_rate` (the Node and Python SDKs do). Its rows are stored with an empty referer host, so a Go site shows no visits from AI assistants on [AI visibility](/visibility), and with a weight of 1, so its sampled allows count once instead of ten times.'
+					text: '**Referer and sampling** follow the same rules as the Node and Python SDKs: only the host of a cross-site `Referer` is kept, and a sampled allow carries `sample_rate: 10` so counts stay weighted. See [Privacy & data](/docs/privacy#sampling).'
 				},
 				{
 					type: 'p',

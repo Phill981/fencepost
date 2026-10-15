@@ -42,6 +42,8 @@ type Features struct {
 	Authority string
 	// Query (without "?") — set only for Web Bot Auth signed requests.
 	Query string
+	// RefererHost is the cross-site Referer's host only ("" when none).
+	RefererHost string
 }
 
 // clientIP returns the socket peer, or the leftmost X-Forwarded-For entry
@@ -113,6 +115,11 @@ func extract(r *http.Request, trustProxy bool) Features {
 		Method: method,
 		Tok:    tokenFrom(r),
 	}
+	requestHost := r.Header.Get("X-Forwarded-Host")
+	if requestHost == "" {
+		requestHost = r.Host
+	}
+	f.RefererHost = refererHost(r.Header.Get("Referer"), requestHost)
 
 	// Only a signed request needs the host and query: the signature base
 	// covers them. Everything else keeps sending the bare path (data
@@ -136,4 +143,46 @@ func headerValue(hdr [][2]string, name string) string {
 		}
 	}
 	return ""
+}
+
+// normalizeHost lowercases a host and drops a port, a trailing dot and a
+// leading "www.". IPv6 literals keep their brackets.
+func normalizeHost(h string) string {
+	h = strings.ToLower(strings.TrimSpace(h))
+	if strings.HasPrefix(h, "[") {
+		end := strings.Index(h, "]")
+		if end == -1 {
+			return ""
+		}
+		h = h[:end+1]
+	} else if i := strings.IndexByte(h, ':'); i != -1 {
+		h = h[:i]
+	}
+	h = strings.TrimSuffix(h, ".")
+	return strings.TrimPrefix(h, "www.")
+}
+
+// refererHost is the data-minimised Referer: only the HOST of a cross-site
+// referer. "" when absent, unparsable, not http(s), or pointing at the
+// request's own host. Path, query, fragment, userinfo, scheme and port are
+// never kept — the same rule as the Node and Python SDKs.
+func refererHost(referer, requestHost string) string {
+	referer = strings.TrimSpace(referer)
+	if referer == "" || len(referer) > 4096 {
+		return ""
+	}
+	u, err := url.Parse(referer)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	host := normalizeHost(u.Host)
+	if host == "" || strings.ContainsAny(host, "@/ ") {
+		return ""
+	}
+	// X-Forwarded-Host may carry a proxy chain: the first entry is the client's.
+	first, _, _ := strings.Cut(requestHost, ",")
+	if requestHost != "" && normalizeHost(first) == host {
+		return ""
+	}
+	return host
 }

@@ -89,7 +89,7 @@ export const cloudflareWorker: DocPage = {
 				{
 					type: 'note',
 					tone: 'warn',
-					text: '**Not yet:** the template’s events carry no `referer_host` and no `sample_rate`, unlike the Node and Python SDKs. Visits from AI assistants are not counted for a Worker site, and its sampled allows count once instead of ten times. See [Privacy & data](/docs/privacy#sampling).'
+					text: '**Events** carry `verified`, the cross-site `referer_host` (host only) and `sample_rate` (`10` for a sampled allow, `1` otherwise), like the Node and Python SDKs. See [Privacy & data](/docs/privacy#sampling).'
 				}
 			]
 		},

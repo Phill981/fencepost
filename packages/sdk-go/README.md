@@ -175,14 +175,16 @@ fields:
 | `site` | `Config.Site`, when set |
 | `ip`, `ua` | client IP and User-Agent, as extracted (behaviour 1) |
 | `path`, `method` | request path and method |
-| `verdict`, `source`, `mode`, `family`, `score`, `flagged` | from the decision |
+| `verdict`, `source`, `mode`, `family`, `verified`, `score`, `flagged` | from the decision |
+| `referer_host` | host of a cross-site `Referer`, or `""` |
+| `sample_rate` | requests this row stands for: `10` for a sampled allow, `1` otherwise |
 
-- **Not yet: `referer_host` and `sample_rate`.** The Go SDK does not send
-  them yet (the Node and Python SDKs do). Its rows are stored with an empty
-  referer host, so a Go site shows no visits from AI assistants, and with a
-  weight of 1, so its sampled allows count once instead of ten times.
-- **Sampling.** One plain allow in ten is kept. Every non-allow and every
-  flagged allow is kept.
+- **Referer: host only, cross-site only.** `referer_host` is the hostname of
+  the `Referer` (lowercased, port and leading `www.` dropped) and only when it
+  differs from the request host (`X-Forwarded-Host`, else `Host`). The path,
+  query, scheme and userinfo are never kept.
+- **Sampling.** One plain allow in ten is kept, with `sample_rate: 10`.
+  Every non-allow and every flagged allow is kept, with `sample_rate: 1`.
 - **What the decision API keeps.** `/v1/events` maps each row before it
   reaches the analytics store: `ip` becomes its /24 (IPv4) or /48 (IPv6)
   network prefix and `ua` a 64-bit hash (the first 8 bytes of its SHA-256),

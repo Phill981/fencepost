@@ -269,13 +269,13 @@ describe('docs stay verbatim with the READMEs', () => {
 			expect(section).toContain('never reach analytics');
 		}
 		const sent = (t: { rows: string[][] }) => t.rows.map((r) => r[0]).join(' ');
-		for (const t of [NODE_EVENTS, PY_EVENTS]) {
+		for (const t of [NODE_EVENTS, PY_EVENTS, GO_EVENTS]) {
 			expect(sent(t)).toContain('`referer_host`');
 			expect(sent(t)).toContain('`sample_rate`');
 		}
-		expect(sent(GO_EVENTS)).not.toContain('referer_host');
-		expect(sent(GO_EVENTS)).not.toContain('sample_rate');
-		const goPage = JSON.stringify(getPage('go'));
-		expect(goPage).toContain('Not yet');
+		for (const slug of ['go', 'cloudflare-worker', 'privacy']) {
+			// The "not yet" caveats were retired when Go and the Worker caught up.
+			expect(JSON.stringify(getPage(slug))).not.toContain('Not yet');
+		}
 	});
 });

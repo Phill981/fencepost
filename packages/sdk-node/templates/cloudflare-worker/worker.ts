@@ -163,6 +163,25 @@ const SELECTED_HEADERS = [
   "sec-fetch-user",
 ];
 
+/**
+ * Data-minimised Referer: only the HOST of a cross-site referer ("" when
+ * absent, not http(s), or same-site). Never the path, query or full URL —
+ * the same rule as @fencepost/node.
+ */
+function refererHost(referer: string | null, requestHost: string): string {
+  try {
+    if (!referer || referer.length > 4096) return "";
+    const url = new URL(referer.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    const norm = (h: string) => h.trim().toLowerCase().replace(/\.$/, "").replace(/^www\./, "");
+    const host = norm(url.hostname);
+    if (!host || host === norm(requestHost)) return "";
+    return host;
+  } catch {
+    return "";
+  }
+}
+
 function extract(request: Request) {
   const h = request.headers;
   const ip =
@@ -246,11 +265,13 @@ function recordEvent(event: {
   [k: string]: unknown;
 }, apiUrl: string, jwt: string, ctx: Ctx): void {
   try {
+    let sampleRate = 1;
     if (event.verdict === "allow" && !event.flagged) {
       allowCounter += 1;
       if (allowCounter % 10 !== 1) return; // 1-in-10 sample for allows
+      sampleRate = 10; // this kept row stands for the ten it was drawn from
     }
-    eventQueue.push(event);
+    eventQueue.push({ ...event, sample_rate: sampleRate });
     if (eventQueue.length >= 50) flushEvents(apiUrl, jwt, ctx);
     else ctx.waitUntil(scheduleFlush(apiUrl, jwt, ctx));
   } catch {
@@ -415,8 +436,10 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
       source: "api",
       mode: effectiveMode,
       family: result.family,
+      verified: result.verified ?? false,
       score: result.score,
       flagged: flagged || undefined,
+      referer_host: refererHost(request.headers.get("referer"), new URL(request.url).hostname),
     },
     apiUrl,
     jwt,

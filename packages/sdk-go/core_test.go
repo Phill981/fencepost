@@ -573,3 +573,68 @@ func TestConcurrentRequests(t *testing.T) {
 		t.Errorf("closed client should no-op, got %s", d.Source)
 	}
 }
+
+func TestEventsCarrySampleRateVerifiedAndRefererHost(t *testing.T) {
+	a := newFakeAPI(t)
+	c := newTestClient(t, a, Config{Mode: "enforce", Site: "site_test"})
+
+	a.verdict(map[string]any{"verdict": "allow"})
+	for i := range 10 {
+		r := newReq("GET", "/", fmt.Sprintf("allow-%d", i))
+		r.Host = "example.com"
+		r.Header.Set("Referer", "https://www.ChatGPT.com/c/abc?q=secret")
+		c.Decide(r)
+	}
+	a.verdict(map[string]any{"verdict": "block", "family": "openai:gptbot", "verified": true})
+	b := newReq("GET", "/x", "block-0")
+	b.Host = "example.com"
+	b.Header.Set("Referer", "https://example.com/internal") // same-site: not a referral
+	c.Decide(b)
+	c.Close()
+
+	var allow, block *Event
+	for _, e := range a.events() {
+		e := e
+		switch e.Verdict {
+		case VerdictAllow:
+			allow = &e
+		case VerdictBlock:
+			block = &e
+		}
+	}
+	if allow == nil || block == nil {
+		t.Fatalf("want one sampled allow and one block, got %+v", a.events())
+	}
+	// The kept allow stands for the ten it was sampled from; the block for itself.
+	if allow.SampleRate != 10 || block.SampleRate != 1 {
+		t.Errorf("sample_rate allow=%d block=%d, want 10 and 1", allow.SampleRate, block.SampleRate)
+	}
+	// Host only: no scheme, path, query or "www.".
+	if allow.RefererHost != "chatgpt.com" {
+		t.Errorf("referer_host = %q, want chatgpt.com", allow.RefererHost)
+	}
+	if block.RefererHost != "" {
+		t.Errorf("same-site referer must be dropped, got %q", block.RefererHost)
+	}
+	if !block.Verified {
+		t.Error("a verified family must be reported as verified")
+	}
+}
+
+func TestRefererHost(t *testing.T) {
+	cases := []struct{ referer, host, want string }{
+		{"https://chatgpt.com/c/123", "example.com", "chatgpt.com"},
+		{"https://WWW.Perplexity.ai:443/search?q=x", "example.com", "perplexity.ai"},
+		{"https://user:pw@claude.ai/chat", "example.com", "claude.ai"},
+		{"https://example.com/page", "example.com", ""},
+		{"https://example.com/page", "example.com, proxy.example", ""},
+		{"ftp://files.example/x", "example.com", ""},
+		{"not a url", "example.com", ""},
+		{"", "example.com", ""},
+	}
+	for _, c := range cases {
+		if got := refererHost(c.referer, c.host); got != c.want {
+			t.Errorf("refererHost(%q, %q) = %q, want %q", c.referer, c.host, got, c.want)
+		}
+	}
+}

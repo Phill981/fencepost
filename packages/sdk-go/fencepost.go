@@ -538,6 +538,7 @@ func (c *Client) report(f Features, d Decision) {
 		RID: d.RequestID, TS: c.now().UnixMilli(), Site: c.site, IP: f.IP, UA: f.UA,
 		Path: f.Path, Method: f.Method, Verdict: d.Verdict, Source: d.Source, Mode: d.Mode,
 		Family: d.Family, Score: d.Score, Flagged: d.Flagged,
+		Verified: d.Verified, RefererHost: f.RefererHost,
 	})
 }
 

@@ -163,7 +163,7 @@ fields:
 | `site` | the `site` option, when set |
 | `ip`, `ua` | client IP and User-Agent, as extracted (behaviour 1) |
 | `path`, `method` | request path and method |
-| `verdict`, `source`, `mode`, `family`, `score`, `flagged` | from the decision |
+| `verdict`, `source`, `mode`, `family`, `verified`, `score`, `flagged` | from the decision |
 | `referer_host` | host of a cross-site `Referer`, or `""` |
 | `sample_rate` | requests this row stands for: `10` for a sampled allow, `1` otherwise |
 
