@@ -132,7 +132,7 @@
 	.btn.primary {
 		background: var(--accent);
 		border-color: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.btn.primary:disabled {
 		opacity: 0.5;

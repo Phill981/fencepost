@@ -4,8 +4,14 @@
  *
  * Tailwind is used for layout only; every color, type size, radius and
  * density value in the app resolves through these custom properties.
+ *
+ * Dark mode is the same token set with inverted values (see the bottom of
+ * this file). Pages never branch on the theme: anything written against
+ * these tokens follows light / dark / system automatically.
  */
 :root {
+	color-scheme: light;
+
 	/* Surfaces */
 	--bg: #f6f4ef; /* page background */
 	--bg-panel: #edeae2; /* cards, table headers, code blocks */
@@ -22,6 +28,8 @@
 	--accent: #6b7f6a; /* THE accent: active nav, primary buttons, allow */
 	--warn: #a66a2c; /* limit / cache / tarpit */
 	--block: #8a3b3b; /* block only, sparingly */
+	--on-accent: #ffffff; /* text/icons sitting on an --accent fill */
+	--scrim: rgba(43, 43, 43, 0.12); /* drawer overlay (--ink at 12%) */
 
 	/* Type */
 	--font-ui: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
@@ -56,4 +64,67 @@
 	--grid: 8px;
 	--rail-w: 200px;
 	--header-h: 72px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Dark — "inverted set: #1E1E1C bg, #ECE9E1 ink. Same tokens, swapped." */
+/*                                                                      */
+/* Hierarchy mirrors light: --bg-panel is one step lifted off the page   */
+/* (lighter), --bg-inset is one step sunk below it (darker) — inputs,    */
+/* hovered/active rows and badges read as recessed wells.                */
+/* Contrast (WCAG): ink/bg 13.76, ink/panel 12.17, ink-2/panel 5.94,     */
+/* ink-2/bg 6.72, accent/bg 6.25, warn/panel 5.48, block/panel 4.93,     */
+/* on-accent/accent 6.25.                                                */
+/*                                                                      */
+/* Chart series are SELECTED for dark, not flipped: the same five hues   */
+/* (stone, sage, slate, amber, plum) in the same order, each lightened   */
+/* for the dark panel and validated with --mode dark --surface #282826:  */
+/* adjacent CVD dE >= 16.5, normal-vision floor 17.3, all >= 3:1 on the  */
+/* panel. As in light, chroma deliberately stays below the usual floor   */
+/* to match the muted brand (user decision), and the lightness steps     */
+/* alternate outside the nominal dark band — that alternation is what    */
+/* separates the muted hues; legend + tooltip + table give relief.       */
+/* Defined twice: OS preference (unless the user forced light) and the   */
+/* explicit data-theme="dark" choice from the toggle.                    */
+/* ------------------------------------------------------------------ */
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme='light']) {
+		color-scheme: dark;
+		--bg: #1e1e1c;
+		--bg-panel: #282826;
+		--bg-inset: #161614;
+		--ink: #ece9e1;
+		--ink-2: #a8a49b;
+		--rule: #3a3936;
+		--accent: #8fa48d;
+		--warn: #d09050;
+		--block: #d57d74;
+		--on-accent: #1e1e1c;
+		--scrim: rgba(0, 0, 0, 0.45);
+		--cat-1: #c7bda8;
+		--cat-2: #6d896b;
+		--cat-3: #8baed6;
+		--cat-4: #b47638;
+		--cat-5: #d0a0c0;
+	}
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #1e1e1c;
+	--bg-panel: #282826;
+	--bg-inset: #161614;
+	--ink: #ece9e1;
+	--ink-2: #a8a49b;
+	--rule: #3a3936;
+	--accent: #8fa48d;
+	--warn: #d09050;
+	--block: #d57d74;
+	--on-accent: #1e1e1c;
+	--scrim: rgba(0, 0, 0, 0.45);
+	--cat-1: #c7bda8;
+	--cat-2: #6d896b;
+	--cat-3: #8baed6;
+	--cat-4: #b47638;
+	--cat-5: #d0a0c0;
 }

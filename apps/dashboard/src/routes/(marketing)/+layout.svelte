@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 
 	let { children } = $props();
 
@@ -23,7 +24,10 @@
 				>
 			{/each}
 		</nav>
-		<a class="btn btn-primary nav-cta" href="/overview">Open dashboard &rarr;</a>
+		<div class="nav-end">
+			<ThemeToggle />
+			<a class="btn btn-primary nav-cta" href="/overview">Open dashboard &rarr;</a>
+		</div>
 	</div>
 </header>
 
@@ -89,8 +93,13 @@
 	.nav-links a[aria-current='page'] {
 		color: var(--ink);
 	}
-	.nav-cta {
+	.nav-end {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		margin-left: auto;
+	}
+	.nav-cta {
 		text-decoration: none;
 	}
 	@media (max-width: 620px) {

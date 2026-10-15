@@ -34,8 +34,7 @@
 	.overlay {
 		position: fixed;
 		inset: 0;
-		background: var(--ink);
-		opacity: 0.12;
+		background: var(--scrim);
 		border: none;
 		cursor: default;
 		z-index: 40;

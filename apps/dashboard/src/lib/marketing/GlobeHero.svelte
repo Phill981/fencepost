@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { onSchemeChange } from '$lib/theme.svelte';
 	import {
 		HUBS,
 		angleBetween,
@@ -44,16 +45,32 @@
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
 
-		// Colors come from the design tokens so the globe stays in scheme.
-		const styles = getComputedStyle(canvas);
-		const token = (name: string) => styles.getPropertyValue(name).trim();
-		const rule = token('--rule');
-		const panelFill = token('--bg-panel');
-		const accent = token('--accent');
-		const warn = token('--warn');
-		const block = token('--block');
-		const ink2 = token('--ink-2');
-		const monoFont = token('--font-mono') || 'monospace';
+		// Colors come from the design tokens so the globe stays in scheme. They are
+		// re-read whenever the theme changes (toggle or OS switch), so the canvas
+		// follows light/dark like everything else.
+		let rule = '';
+		let panelFill = '';
+		let accent = '';
+		let warn = '';
+		let block = '';
+		let ink2 = '';
+		let monoFont = 'monospace';
+		const colorFor: Record<Verdict, string> = { pass: '', warn: '', block: '' };
+		const readTokens = () => {
+			const styles = getComputedStyle(canvas);
+			const token = (name: string) => styles.getPropertyValue(name).trim();
+			rule = token('--rule');
+			panelFill = token('--bg-panel');
+			accent = token('--accent');
+			warn = token('--warn');
+			block = token('--block');
+			ink2 = token('--ink-2');
+			monoFont = token('--font-mono') || 'monospace';
+			colorFor.pass = accent;
+			colorFor.warn = warn;
+			colorFor.block = block;
+		};
+		readTokens();
 
 		const hexToRgba = (hex: string, alpha: number): string => {
 			const m = /^#?([0-9a-f]{6})$/i.exec(hex);
@@ -61,7 +78,6 @@
 			const n = parseInt(m[1], 16);
 			return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
 		};
-		const colorFor: Record<Verdict, string> = { pass: accent, warn, block };
 
 		const panes: Pane[] = tessellate(LAT_BANDS, LON_BANDS);
 		const hubPoints: Vec3[] = HUBS.map((h) => sphericalToCartesian(h.lat, h.lon));
@@ -375,11 +391,19 @@
 		};
 		reducedMotion.addEventListener('change', onMotionPref);
 
+		// Theme switch: getComputedStyle sees the new tokens once the attribute /
+		// media query has applied; the static frame needs an explicit redraw.
+		const offScheme = onSchemeChange(() => {
+			readTokens();
+			if (reducedMotion.matches) drawStatic();
+		});
+
 		resize();
 		if (reducedMotion.matches) drawStatic();
 		else syncRunning();
 
 		return () => {
+			offScheme();
 			cancelAnimationFrame(raf);
 			io.disconnect();
 			document.removeEventListener('visibilitychange', onVisibility);

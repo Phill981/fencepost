@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
 	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { flags } from '$lib/flags.svelte';
 	import type { Site } from '$lib/types';
 	import { refreshData, ui } from '$lib/ui.svelte';
@@ -123,8 +124,11 @@
 		</ul>
 
 		<div class="org-menu">
-			<div class="org">Acme Dev</div>
-			<div class="user mono">philh.goetz@gmail.com</div>
+			<div class="who">
+				<div class="org">Acme Dev</div>
+				<div class="user mono">philh.goetz@gmail.com</div>
+			</div>
+			<ThemeToggle />
 		</div>
 	</nav>
 
@@ -198,7 +202,7 @@
 	}
 	li a.active {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	li a.active kbd {
 		display: none;
@@ -214,8 +218,8 @@
 		color: var(--ink-2);
 	}
 	li a.active .count {
-		background: rgba(255, 255, 255, 0.25);
-		color: #fff;
+		background: color-mix(in srgb, var(--on-accent) 25%, transparent);
+		color: var(--on-accent);
 	}
 	li.settings {
 		margin-top: 16px;
@@ -224,8 +228,15 @@
 	}
 	.org-menu {
 		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		padding: 12px var(--gutter);
 		border-top: 1px solid var(--rule);
+	}
+	.who {
+		flex: 1;
+		min-width: 0;
 	}
 	.org {
 		font-size: var(--text-sm);

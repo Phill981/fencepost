@@ -89,7 +89,7 @@
 	}
 	.range-btn.active {
 		background: var(--accent);
-		color: #fff;
+		color: var(--on-accent);
 	}
 	.refresh-btn {
 		display: inline-flex;

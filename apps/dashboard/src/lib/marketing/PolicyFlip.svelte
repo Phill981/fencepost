@@ -109,7 +109,7 @@
 	}
 	.opt.on {
 		background: var(--accent);
-		color: #ffffff;
+		color: var(--on-accent);
 	}
 	.verdict {
 		border-top: 1px solid var(--rule);
