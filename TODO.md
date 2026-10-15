@@ -90,11 +90,11 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] AI referral traffic on the visibility screen (SDKs report the Referer host only, sample_rate weighting, migration 002)
 - [x] Weight every aggregate by sample_rate (lab: automated share 92.8% -> 76.1%, settling near 65%)
 - [ ] Doc review leftovers: Worker template README behaviour table; services/decide and services/scorer READMEs for the event normalisation; the privacy page's region claims (EU/Hetzner, opt-in US PoP) come from the plan and are not enforced in code yet
-- [ ] DECISION (user): SDK `mode` semantics differ — Node lets the dashboard's route mode override a local "monitor"; Python and Go treat a local "monitor" as a hard ceiling. Recommendation: follow the server everywhere (that is what "flip routes in the dashboard, no redeploy" needs) and add an explicit local kill switch (e.g. mode "off")
+- [x] SDK mode semantics unified: the decision's (dashboard's) mode wins in every SDK, local mode is the default for mode-less decisions, `mode: "off"` is the kill switch (user decision 2026-10-15)
 - [x] Content-theft radar + most-scraped ranking with an Overview panel
-- [ ] Policy recommendations from shared aggregates ("93% of similar sites block Bytespider — apply?")
+- [x] Policy recommendations from shared aggregates (opt-in, give-to-get, k>=5 sites / 3 orgs)
 - [x] Anomaly detection with robust per-route/family/block-rate baselines (hourly, bundled email, console-only)
-- [ ] Benchmarks vs similar sites from consented aggregates ("your automated share 38% vs median 31%")
+- [x] Benchmarks vs similar sites from consented aggregates (median, p25-p75, percentile rank)
 - [ ] Bot-free analytics segment: GA4/Plausible export or integration
 - [ ] Marketplace distribution: Vercel/Netlify integration listings, Next.js plugin
 - [x] Free log-analyzer CLI (`packages/cli`, `uvx fencepost-cli access.log`): nginx/Vercel/Caddy/gz, offline, impersonator banner
@@ -104,10 +104,12 @@ Tick items as they land. Phases follow §10 of the build plan.
 ## Phase 6 · Model + monetise
 
 - [ ] GBDT scorer trained on logged feature vectors (replaces hand-tuned weights)
-- [ ] Pay-per-crawl (402 + signed agent payment) — consider pulling a beta forward; "make AI pay for your content" is the differentiating pitch
+- [x] Pay-per-crawl beta: charge action, 402 + crawler-price (Cloudflare convention), ledger, /monetize
+- [ ] Pay-per-crawl settlement (real payments, per-crawler accounts/budgets, invoicing) and WBA-signed payment headers
+- [ ] SDKs forward crawler-max-price and apply decide's response headers/body — in progress
 - [x] Web Bot Auth verification (RFC 9421, Ed25519, background key directories) incl. SDK header/authority forwarding
 - [x] Managed llms.txt mirroring the policy
-- [ ] Confirm OpenAI's WBA key-directory origin (built-in default chatgpt.com is unverified)
+- [x] OpenAI's WBA key-directory origin verified live (https://chatgpt.com, one Ed25519 key)
 - [x] Agency portfolio view (`/portfolio`) + working site switcher across all screens
 - [ ] White-label reports for agencies
 - [ ] US PoP (opt-in)
