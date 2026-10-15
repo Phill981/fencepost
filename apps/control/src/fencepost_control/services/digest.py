@@ -1,4 +1,4 @@
-"""Weekly "Your week in bots" digest: one plain-text email per site per week.
+"""Weekly "Your week in bots" digest: one email (text + HTML) per site per week.
 
 Composition pulls from ClickHouse with the same client and parameterized-query
 patterns as :mod:`dashboard_stats`: last-7-days totals vs the 7 days before
@@ -35,6 +35,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
+from fencepost_control.emails import render_email
 from fencepost_control.models import AlertEvent, AlertRule, Site
 from fencepost_control.services.classification import (
     HUMAN_SCORE_MAX,
@@ -231,6 +232,7 @@ class Digest:
     subject: str
     body: str
     payload: dict[str, Any]
+    html: str = ""
 
 
 def _trend(current: int, before: int) -> str:
@@ -267,51 +269,47 @@ async def compose_digest(
     first_seen = await _family_first_seen(ch, site.id)
     site_first = await _site_first_event(ch, site.id)
     unsure = await _unsure_counts(ch, site.id, start, now)
+    reco = choose_recommendation(site, settings, now, site_first, unsure, cur, prev)
+    return build_digest(site, settings, start, now, cur, prev, first_seen, reco)
 
+
+def build_digest(
+    site: Site,
+    settings: Settings,
+    start: datetime,
+    now: datetime,
+    cur: WeekStats,
+    prev: WeekStats,
+    first_seen: dict[str, datetime],
+    reco: Recommendation,
+) -> Digest:
+    """Render the digest from already-pulled numbers (pure; the preview CLI uses it)."""
     top = sorted(cur.families.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_FAMILIES]
     new_families = sorted(
         ((fam, ts) for fam, ts in first_seen.items() if start <= ts < now),
         key=lambda item: item[1],
     )
-    reco = choose_recommendation(site, settings, now, site_first, unsure, cur, prev)
-
-    pts_delta = round(cur.automated_pct - prev.automated_pct, 1)
-    subject = (
-        f"[Fencepost] Your week in bots on {site.name}: "
-        f"{cur.requests:,} requests, {cur.automated_pct}% automated"
+    mail = render_email(
+        DIGEST_KIND,
+        settings,
+        site_name=site.name,
+        week_from=start.date().isoformat(),
+        week_to=now.date().isoformat(),
+        requests=cur.requests,
+        requests_delta=_requests_delta(cur.requests, prev.requests),
+        automated_pct=cur.automated_pct,
+        prev_automated_pct=prev.automated_pct,
+        pts_delta=round(cur.automated_pct - prev.automated_pct, 1),
+        blocked=cur.blocked,
+        limited=cur.limited,
+        top_families=[
+            {"family": f, "requests": c, "trend": _trend(c, prev.families.get(f, 0))}
+            for f, c in top
+        ],
+        new_families=[{"family": f, "date": ts.date().isoformat()} for f, ts in new_families],
+        recommendation={"text": reco.text, "link": reco.link},
+        preheader=f"{cur.requests:,} requests, {cur.automated_pct}% automated. {reco.text}",
     )
-
-    lines = [
-        f"Your week in bots on {site.name}.",
-        f"Week {start.date().isoformat()} to {now.date().isoformat()} (UTC), "
-        "vs the week before.",
-        "",
-        f"  requests   {cur.requests:>10,}   {_requests_delta(cur.requests, prev.requests)}",
-        f"  automated  {cur.automated_pct:>9.1f}%   "
-        f"was {prev.automated_pct}% ({pts_delta:+.1f} pts)",
-        f"  blocked    {cur.blocked:>10,}   limited {cur.limited:,}",
-        "",
-        "Top families this week:",
-    ]
-    if top:
-        lines += [
-            f"  {family:<28} {count:>9,}   {_trend(count, prev.families.get(family, 0))}"
-            for family, count in top
-        ]
-    else:
-        lines.append("  (no classified bot traffic this week)")
-    lines += ["", "First seen this week:"]
-    if new_families:
-        lines += [
-            f"  {family:<28} first seen {ts.date().isoformat()}" for family, ts in new_families
-        ]
-    else:
-        lines.append("  (none)")
-    lines += ["", "Recommendation:", f"  {reco.text}"]
-    if reco.link:
-        lines.append(f"  {reco.link}")
-    lines += ["", f"Full dashboard: {settings.dashboard_url.rstrip('/')}"]
-    body = "\n".join(lines)
 
     payload: dict[str, Any] = {
         "window": {"from": start.isoformat() + "Z", "to": now.isoformat() + "Z"},
@@ -325,7 +323,7 @@ async def compose_digest(
         "new_families": [f for f, _ in new_families],
         "recommendation": {"kind": reco.kind, "text": reco.text, "link": reco.link},
     }
-    return Digest(subject=subject, body=body, payload=payload)
+    return Digest(subject=mail.subject, body=mail.text, payload=payload, html=mail.html)
 
 
 # --------------------------------------------------------------------------
@@ -399,7 +397,7 @@ async def send_weekly_digests(
             continue
         rule = await _digest_rule(session, site.id)
         try:
-            await emailer.send(owner, digest.subject, digest.body)
+            await emailer.send(owner, digest.subject, digest.body, html=digest.html)
             delivered = [f"email:{owner}"]
         except Exception:  # notification failures never take the job down
             log.exception("weekly digest email failed for %s", site.id)

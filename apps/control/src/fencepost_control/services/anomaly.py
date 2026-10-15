@@ -64,8 +64,9 @@ from urllib.parse import quote
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.config import Settings
+from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
+from fencepost_control.emails import RenderedEmail, render_email
 from fencepost_control.models import AlertEvent, AlertRule, BotFamily, Site
 from fencepost_control.services.clickhouse import (
     ClickHouse,
@@ -545,44 +546,39 @@ async def fetch_hourly_data(ch: ClickHouse, site_id: str, hour_start: datetime) 
 # Email + firing
 # --------------------------------------------------------------------------
 
+def _anomaly_detail(a: Anomaly) -> str:
+    if a.direction == "new":
+        return f"no baseline: under {MIN_BASELINE_EVENTS} requests in {BASELINE_DAYS} days"
+    basis = "same hour of day" if a.baseline_method == "hour_of_day" else "all hours"
+    z = "inf" if a.z is None or math.isinf(a.z) else f"{a.z:.1f}"
+    return f"baseline: {basis}, {a.samples} samples over {BASELINE_DAYS} days; robust z {z}"
+
+
 def compose_email(
-    site: Site, anomalies: list[Anomaly], hour_start: datetime, dashboard_url: str
-) -> tuple[str, str]:
-    """(subject, plain-text body) bundling every anomaly of one run."""
-    if len(anomalies) == 1:
-        subject = f"[Fencepost] Anomaly on {site.name}: {anomalies[0].summary}"
-    else:
-        subject = f"[Fencepost] {len(anomalies)} traffic anomalies on {site.name}"
+    site: Site,
+    anomalies: list[Anomaly],
+    hour_start: datetime,
+    dashboard_url: str,
+    settings: Settings | None = None,
+) -> RenderedEmail:
+    """The owner email bundling every anomaly of one run."""
     hour_end = hour_start + timedelta(hours=1)
-    lines = [
-        f"Fencepost spotted unusual traffic on {site.name} in the hour "
-        f"{hour_start.isoformat()}Z - {hour_end.isoformat()}Z.",
-        "",
+    items = [
+        {"summary": a.summary, "detail": _anomaly_detail(a), "link": a.link(dashboard_url)}
+        for a in anomalies
     ]
-    for i, a in enumerate(anomalies, 1):
-        lines.append(f"{i}. {a.summary}")
-        if a.direction == "new":
-            lines.append(
-                f"   no baseline: under {MIN_BASELINE_EVENTS} requests in {BASELINE_DAYS} days"
-            )
-        else:
-            basis = (
-                "same hour of day" if a.baseline_method == "hour_of_day" else "all hours"
-            )
-            z = "inf" if a.z is None or math.isinf(a.z) else f"{a.z:.1f}"
-            lines.append(
-                f"   baseline: {basis}, {a.samples} samples over {BASELINE_DAYS} days; "
-                f"robust z {z}"
-            )
-        lines.append(f"   {a.link(dashboard_url)}")
-        lines.append("")
-    lines += [
-        "Baselines are the median and MAD of the last 14 days. An alert needs a robust",
-        f"z of at least {z_threshold():g} AND a change of at least "
-        f"max({min_delta():g}, 50% of usual) requests/hour.",
-        "The same anomaly is not repeated for 6 hours.",
-    ]
-    return subject, "\n".join(lines)
+    return render_email(
+        "anomaly",
+        settings or get_settings(),
+        site_name=site.name,
+        items=items,
+        hour_start=f"{hour_start.isoformat()}Z",
+        hour_end=f"{hour_end.isoformat()}Z",
+        z_threshold=f"{z_threshold():g}",
+        min_delta=f"{min_delta():g}",
+        dashboard_url=dashboard_url.rstrip("/"),
+        preheader=items[0]["summary"] if items else "",
+    )
 
 
 async def _system_rule(session: AsyncSession, site_id: str, kind: str) -> AlertRule:
@@ -649,9 +645,9 @@ async def scan_anomalies(
             log.warning("anomaly: no owner email for org %s; skipping", site.org_id)
             continue
         rule = await _system_rule(session, site.id, ANOMALY_KIND)
-        subject, body = compose_email(site, fresh, hour_start, settings.dashboard_url)
+        mail = compose_email(site, fresh, hour_start, settings.dashboard_url, settings)
         try:
-            await emailer.send(owner, subject, body)
+            await emailer.send(owner, mail.subject, mail.text, html=mail.html)
             delivered = [f"email:{owner}"]
         except Exception:  # notification failures never take the job down
             log.exception("anomaly email failed for %s", site.id)

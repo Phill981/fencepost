@@ -1,0 +1,12 @@
+{% extends "_layout.txt" %}
+{% block subject %}Sign in to Fencepost{% endblock %}
+{% block content %}
+Sign in to Fencepost
+
+Use this link to sign in as {{ email }}. It is valid for {{ minutes }} minutes:
+
+{{ link }}
+
+If you did not ask to sign in, you can ignore this email. Nobody can sign in
+to your account without the link.
+{% endblock %}

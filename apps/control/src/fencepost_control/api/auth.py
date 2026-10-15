@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import Actor, get_actor, get_db
 from fencepost_control.db import utcnow
+from fencepost_control.emails.messages import magic_link_email
 from fencepost_control.models import Membership, Org, User
 from fencepost_control.schemas import MagicLinkRequest, MeOut
 from fencepost_control.services.security import magic_link_serializer, sign_session
@@ -55,15 +56,17 @@ async def _login_user(db: AsyncSession, email: str) -> User:
 
 
 @router.post("/magic-link")
-async def request_magic_link(body: MagicLinkRequest, request: Request):
+async def request_magic_link(
+    body: MagicLinkRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
     settings = request.app.state.settings
-    token = magic_link_serializer(settings.secret_key).dumps({"email": body.email.lower()})
+    email = body.email.strip().lower()
+    token = magic_link_serializer(settings.secret_key).dumps({"email": email})
     link = f"{settings.base_url}/auth/callback?token={token}"
-    await request.app.state.emailer.send(
-        body.email,
-        "Sign in to Fencepost",
-        f"Click to sign in (valid 15 minutes):\n\n{link}\n",
-    )
+    # Same response either way; only the email differs (sign-up vs sign-in).
+    new_user = await db.scalar(select(User.id).where(User.email == email)) is None
+    mail = magic_link_email(settings, email, link, new_user=new_user)
+    await request.app.state.emailer.send(body.email, mail.subject, mail.text, html=mail.html)
     return {"sent": True}
 
 

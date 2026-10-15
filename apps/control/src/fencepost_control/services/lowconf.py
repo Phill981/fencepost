@@ -26,8 +26,9 @@ from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.config import Settings
+from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
+from fencepost_control.emails import RenderedEmail, render_email
 from fencepost_control.models import AlertEvent, AlertRule, Membership, Site, User
 from fencepost_control.services.clickhouse import ClickHouse, format_ch_datetime, weighted
 from fencepost_control.services.emailer import EmailSender
@@ -117,40 +118,31 @@ def action_link(base_url: str, token: str) -> str:
 
 
 def compose_email(
-    site: Site, group: dict[str, Any], window_end: datetime, block_url: str, allow_url: str
-) -> tuple[str, str]:
-    """(subject, plain-text body) for one qualifying family×route group."""
+    site: Site,
+    group: dict[str, Any],
+    window_end: datetime,
+    block_url: str,
+    allow_url: str,
+    settings: Settings | None = None,
+) -> RenderedEmail:
+    """The owner email for one qualifying family×route group."""
     window_start = window_end - timedelta(hours=1)
-    subject = (
-        f"[Fencepost] Unsure traffic on {site.name}: "
-        f"{group['family']} hit {group['route']} {group['count']}× in the last hour"
+    return render_email(
+        "low_confidence",
+        settings or get_settings(),
+        site_name=site.name,
+        family=group["family"],
+        route=group["route"],
+        count=group["count"],
+        sample=group["sample"],
+        unsure_min=UNSURE_MIN,
+        unsure_max=UNSURE_MAX,
+        window_start=f"{window_start.isoformat()}Z",
+        window_end=f"{window_end.isoformat()}Z",
+        block_url=block_url,
+        allow_url=allow_url,
+        preheader=f"{group['count']} unsure-band requests from {group['family']}: block or allow.",
     )
-    body = "\n".join(
-        [
-            f"Fencepost is not sure what to do with {group['family']} on {site.name}.",
-            "",
-            "Signals (last hour, enforced traffic only):",
-            f"  family          {group['family']}",
-            f"  route           {group['route']}",
-            f"  events          {group['count']} in the unsure band "
-            f"(automation score {UNSURE_MIN}-{UNSURE_MAX})",
-            f"  sample request  {group['sample'] or 'n/a'}",
-            f"  window          {window_start.isoformat()}Z - {window_end.isoformat()}Z",
-            "",
-            "One-click actions (links valid for 7 days):",
-            "",
-            f"  Block {group['family']} site-wide:",
-            f"  {block_url}",
-            "",
-            f"  Allow {group['family']} site-wide:",
-            f"  {allow_url}",
-            "",
-            "Either link sets a per-family policy override (a new policy version,",
-            "audit-logged); the decision API applies it within about 60 seconds.",
-            "You can review or clear it any time on the dashboard's Blocked screen.",
-        ]
-    )
-    return subject, body
 
 
 # --------------------------------------------------------------------------
@@ -230,9 +222,9 @@ async def scan_low_confidence(
                 settings.base_url,
                 sign_action_token(settings.secret_key, site.id, group["family"], "allow"),
             )
-            subject, body = compose_email(site, group, now, block_url, allow_url)
+            mail = compose_email(site, group, now, block_url, allow_url, settings)
             try:
-                await emailer.send(owner, subject, body)
+                await emailer.send(owner, mail.subject, mail.text, html=mail.html)
                 delivered = [f"email:{owner}"]
             except Exception:  # notification failures never take the job down
                 log.exception("low-confidence email failed for %s", site.id)

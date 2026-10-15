@@ -1,0 +1,12 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, note with context %}
+{% block content %}
+{{ heading("Your payment did not go through") }}
+{% call p() %}We could not collect {{ amount or "the latest invoice" }} for the <strong>{{ plan }}</strong> plan of <strong>{{ org_name }}</strong>.{% endcall %}
+{% call note("warn") %}Nothing changes yet: Fencepost keeps filtering for a {{ grace_days }}-day grace period, until <strong>{{ grace_until }}</strong> (UTC). If the invoice is still unpaid then, the sites of {{ org_name }} are suspended. A suspended site is not filtered any more: the SDK lets every request through (fail-open), so your website itself stays up.{% endcall %}
+{{ button(billing_url, "Update payment method") }}
+{% if invoice_url %}
+{{ button(invoice_url, "View invoice", "ghost") }}
+{% endif %}
+{% call p(muted=True) %}Paid in the meantime? Then you can ignore this email.{% endcall %}
+{% endblock %}

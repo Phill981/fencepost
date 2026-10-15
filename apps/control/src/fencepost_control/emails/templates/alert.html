@@ -1,0 +1,10 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, facts as fact_table, note with context %}
+{% block why %}You receive this because this address is a destination of the &ldquo;{{ title }}&rdquo; alert rule on {{ site_name }}.{% endblock %}
+{% block content %}
+{{ heading(title ~ " on " ~ site_name) }}
+{% call note(tone) %}{{ message }}{% endcall %}
+{{ fact_table(facts) }}
+{% call p(muted=True) %}{{ explanation }}{% endcall %}
+{{ button(link, link_label) }}
+{% endblock %}

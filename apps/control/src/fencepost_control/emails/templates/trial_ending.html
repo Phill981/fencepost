@@ -1,0 +1,13 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, facts with context %}
+{% block content %}
+{{ heading("Your " ~ plan ~ " trial ends " ~ ends_in) }}
+{% call p() %}The {{ plan }} trial of <strong>{{ org_name }}</strong> ends on <strong>{{ trial_ends_at }}</strong> (UTC).{% endcall %}
+{{ facts([
+  (plan ~ " plan", plan_price ~ ", up to " ~ plan_sites ~ ", " ~ plan_decisions ~ " decisions a month"),
+  ("Free plan", free_sites ~ ", " ~ free_decisions ~ " decisions a month"),
+]) }}
+{% call p() %}To keep the {{ plan }} plan, choose a plan before the trial ends.{% endcall %}
+{{ button(billing_url, "Choose a plan") }}
+{% call p(muted=True) %}If you do nothing, {{ org_name }} moves to the Free plan. No payment is taken automatically.{% endcall %}
+{% endblock %}

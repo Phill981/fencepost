@@ -1,0 +1,10 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading("Confirm your email") }}
+{% call p() %}Confirm <strong>{{ email }}</strong> to create your Fencepost account. The link is valid for {{ minutes }} minutes.{% endcall %}
+{{ button(link, "Confirm and create account") }}
+{{ linkline(link) }}
+{% call p() %}Confirming creates your account and an organisation with a {{ trial_days }}-day {{ trial_plan }} trial. No payment details are needed for the trial; when it ends without a paid plan, the organisation moves to the Free plan.{% endcall %}
+{% call p(muted=True) %}If you did not sign up for Fencepost, ignore this email: no account is created until the link is opened.{% endcall %}
+{% endblock %}

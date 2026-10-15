@@ -41,8 +41,9 @@ from urllib.parse import quote
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.config import Settings
+from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
+from fencepost_control.emails import RenderedEmail, render_email
 from fencepost_control.models import AlertEvent, Site
 from fencepost_control.services.anomaly import (
     _system_rule,
@@ -290,32 +291,35 @@ async def most_scraped(
 # --------------------------------------------------------------------------
 
 def compose_email(
-    site: Site, findings: list[TheftFinding], catalog: Catalog, dashboard_url: str
-) -> tuple[str, str]:
-    if len(findings) == 1:
-        subject = f"[Fencepost] Fresh page scraped fast on {site.name}: {findings[0].route}"
-    else:
-        subject = f"[Fencepost] {len(findings)} fresh pages scraped fast on {site.name}"
+    site: Site,
+    findings: list[TheftFinding],
+    catalog: Catalog,
+    dashboard_url: str,
+    settings: Settings | None = None,
+) -> RenderedEmail:
     base = dashboard_url.rstrip("/")
-    lines = [f"Automated clients went after new pages on {site.name} within minutes.", ""]
-    for i, f in enumerate(findings, 1):
-        lines += [
-            f"{i}. {f.summary(catalog)}",
-            f"   first seen {f.first_seen.isoformat()}Z; {f.automated_requests:,} automated "
-            f"requests in the first {int(FAST_WINDOW.total_seconds() // 60)} minutes",
-            f"   {base}/traffic?route={quote(f.route, safe='')}",
-            "",
-        ]
-    lines += [
-        "\"First appearing\" means the first request for this route Fencepost ever",
-        "recorded — a stand-in for when it was published, not a publishing timestamp.",
-        f"Flagged when {MIN_FAMILIES}+ automated families or {MIN_PREFIXES}+ unverified "
-        f"networks fetch a route within {int(FAST_WINDOW.total_seconds() // 60)} minutes "
-        "of that (verified search engines and humans never count).",
-        "Each route is reported once.",
-        f"To block or limit these clients, see {base}/policies",
+    items = [
+        {
+            "route": f.route,
+            "summary": f.summary(catalog),
+            "first_seen": f"{f.first_seen.isoformat()}Z",
+            "automated_requests": f.automated_requests,
+            "link": f"{base}/traffic?route={quote(f.route, safe='')}",
+        }
+        for f in findings
     ]
-    return subject, "\n".join(lines)
+    return render_email(
+        "content_theft",
+        settings or get_settings(),
+        site_name=site.name,
+        items=items,
+        fast_minutes=int(FAST_WINDOW.total_seconds() // 60),
+        min_families=MIN_FAMILIES,
+        min_prefixes=MIN_PREFIXES,
+        policies_url=f"{base}/policies",
+        dashboard_url=base,
+        preheader=items[0]["summary"] if items else "",
+    )
 
 
 async def _alerted_routes(session: AsyncSession, site_id: str) -> set[str]:
@@ -361,9 +365,9 @@ async def scan_content_theft(
             log.warning("content-theft: no owner email for org %s; skipping", site.org_id)
             continue
         rule = await _system_rule(session, site.id, THEFT_KIND)
-        subject, body = compose_email(site, findings, catalog, settings.dashboard_url)
+        mail = compose_email(site, findings, catalog, settings.dashboard_url, settings)
         try:
-            await emailer.send(owner, subject, body)
+            await emailer.send(owner, mail.subject, mail.text, html=mail.html)
             delivered = [f"email:{owner}"]
         except Exception:  # notification failures never take the job down
             log.exception("content-theft email failed for %s", site.id)

@@ -108,6 +108,8 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)):
         event = stripe.verify_webhook(payload, signature)
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook payload/signature") from exc
-    result = await apply_stripe_event(db, event)
+    result = await apply_stripe_event(
+        db, event, request.app.state.emailer, request.app.state.settings
+    )
     await db.commit()
     return {"received": True, "result": result}

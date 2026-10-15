@@ -1,0 +1,10 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading("You've been invited to " ~ org_name) }}
+{% call p() %}{{ inviter }} added <strong>{{ email }}</strong> to the organisation <strong>{{ org_name }}</strong> on Fencepost with the role <strong>{{ role }}</strong>: {{ role_text }}{% endcall %}
+{% call p() %}Sign in with this email address to join.{% endcall %}
+{{ button(sign_in_url, "Sign in to join") }}
+{{ linkline(sign_in_url) }}
+{% call p(muted=True) %}If you did not expect this invitation, you can ignore it. You only get access by signing in with this address.{% endcall %}
+{% endblock %}

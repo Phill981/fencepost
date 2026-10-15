@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings, get_settings
+from fencepost_control.emails.messages import alert_email
 from fencepost_control.models import AlertEvent, AlertRule, BotFamily, Site, UsageHourly
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.slack import (
@@ -189,7 +190,15 @@ async def _deliver(
     for dest in rule.destinations or []:
         try:
             if dest.get("type") == "email" and dest.get("to"):
-                await emailer.send(dest["to"], f"[Fencepost alert] {rule.kind}", message)
+                mail = alert_email(
+                    _resolve_settings(notifier, settings),
+                    rule.kind,
+                    site_name or rule.site_id,
+                    message,
+                    payload,
+                    fired_at,
+                )
+                await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html)
             elif dest.get("type") == "slack" and dest.get("url"):
                 await deliver_slack(
                     notifier,

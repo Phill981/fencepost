@@ -1,0 +1,51 @@
+{% macro heading(text) -%}
+<h1 class="fp-ink" style="margin:0 0 14px 0; font-size:20px; line-height:28px; font-weight:600; color:{{ brand.ink }};">{{ text }}</h1>
+{%- endmacro %}
+
+{% macro p(muted=False) -%}
+<p class="{{ 'fp-muted' if muted else 'fp-ink' }}" style="margin:0 0 14px 0; color:{{ brand.ink2 if muted else brand.ink }};">{{ caller() }}</p>
+{%- endmacro %}
+
+{% macro label(text) -%}
+<p class="fp-muted" style="margin:20px 0 8px 0; font-size:12px; line-height:16px; letter-spacing:0.04em; text-transform:uppercase; color:{{ brand.ink2 }};">{{ text }}</p>
+{%- endmacro %}
+
+{# tone: accent (primary), block (destructive), ghost (secondary) #}
+{% macro button(url, text, tone="accent") -%}
+{% set fill = {"accent": brand.accent, "block": brand.block, "ghost": brand.inset}[tone] %}
+{% set ink = brand.ink if tone == "ghost" else brand.on_accent %}
+{% set edge = brand.ink2 if tone == "ghost" else fill %}
+{% set cls = {"accent": "fp-btn", "block": "fp-btn-block", "ghost": "fp-btn-ghost"}[tone] %}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:4px 8px 14px 0; display:inline-table;">
+  <tr>
+    <td class="{{ cls }}" style="background-color:{{ fill }}; border:1px solid {{ edge }}; border-radius:4px;">
+      <a href="{{ url }}" style="display:inline-block; padding:10px 18px; font-family:{{ brand.font }}; font-size:15px; line-height:20px; font-weight:600; color:{{ ink }}; text-decoration:none;">{{ text }}</a>
+    </td>
+  </tr>
+</table>
+{%- endmacro %}
+
+{# rows: [(label, value), ...] — value set in mono, as data #}
+{% macro facts(rows) -%}
+<table role="presentation" class="fp-panel" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px 0; background-color:{{ brand.bg }}; border:1px solid {{ brand.rule }}; border-radius:4px;">
+{% for name, value in rows %}
+  <tr>
+    <td class="fp-muted fp-rule" style="padding:8px 12px; font-size:13px; line-height:18px; color:{{ brand.ink2 }}; width:34%; vertical-align:top;{% if not loop.last %} border-bottom:1px solid {{ brand.rule }};{% endif %}">{{ name }}</td>
+    <td class="fp-ink fp-rule" style="padding:8px 12px; font-family:{{ brand.mono }}; font-size:13px; line-height:18px; color:{{ brand.ink }}; word-break:break-word;{% if not loop.last %} border-bottom:1px solid {{ brand.rule }};{% endif %}">{{ value }}</td>
+  </tr>
+{% endfor %}
+</table>
+{%- endmacro %}
+
+{% macro note(tone="accent") -%}
+{% set edge = {"accent": brand.accent, "warn": brand.warn, "block": brand.block}[tone] %}
+<table role="presentation" class="fp-panel" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px 0; background-color:{{ brand.bg }}; border-left:3px solid {{ edge }};">
+  <tr>
+    <td class="fp-ink" style="padding:10px 14px; font-size:14px; line-height:20px; color:{{ brand.ink }};">{{ caller() }}</td>
+  </tr>
+</table>
+{%- endmacro %}
+
+{% macro linkline(url) -%}
+<p class="fp-muted" style="margin:0 0 14px 0; font-size:12px; line-height:18px; color:{{ brand.ink2 }}; word-break:break-all;">If the button does not work, copy this link into your browser:<br /><a class="fp-link" href="{{ url }}" style="color:{{ brand.accent }};">{{ url }}</a></p>
+{%- endmacro %}

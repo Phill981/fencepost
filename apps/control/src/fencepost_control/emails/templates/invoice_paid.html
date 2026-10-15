@@ -1,0 +1,16 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, facts, note with context %}
+{% block content %}
+{{ heading("Thank you, your payment was received") }}
+{% set rows = [("Organisation", org_name), ("Amount", amount)] %}
+{% if invoice_number %}{% set rows = rows + [("Invoice", invoice_number)] %}{% endif %}
+{% if period %}{% set rows = rows + [("Period", period)] %}{% endif %}
+{{ facts(rows) }}
+{% if recovered %}
+{% call note() %}Your earlier payment problem is resolved: the grace period is closed and every site of {{ org_name }} is active.{% endcall %}
+{% endif %}
+{% if invoice_url %}
+{{ button(invoice_url, "View invoice") }}
+{% endif %}
+{{ button(billing_url, "Billing and invoices", "ghost") }}
+{% endblock %}
