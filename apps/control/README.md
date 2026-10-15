@@ -59,6 +59,9 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_ALERT_FROM` | `""` | From address for low-confidence alert emails. Sending stays OFF (console logging) until **both** `FENCEPOST_RESEND_API_KEY` and `FENCEPOST_ALERT_FROM` are set |
 | `FENCEPOST_LOWCONF_MIN` | `50` | unsure-band (score 20–60) events per family×route per hour on enforced traffic before a low-confidence email is composed |
 | `FENCEPOST_DIGEST_WEEKDAY` | `monday` | Weekday the "Your week in bots" digest goes out (English day name, case-insensitive). Empty string disables the digest |
+| `FENCEPOST_EMAIL_OUTBOX_DIR` | `""` | Where the console emailer saves each email's HTML part (path is logged). Empty = `<temp dir>/fencepost-emails` |
+| `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | `[placeholders]` | Impressum data in every email footer; keep in sync with `apps/dashboard/src/lib/legal/company.ts` |
+| `FENCEPOST_SITE_URL` | `""` | Public website for the Impressum/privacy links in emails. Empty = `FENCEPOST_DASHBOARD_URL` |
 | `FENCEPOST_METRICS_ENABLED` | `1` | Serve the Prometheus-compatible `GET /metrics` endpoint |
 | `FENCEPOST_METRICS_TOKEN` | `""` | When set, `/metrics` requires `Authorization: Bearer <token>`; unset means unauthenticated, which is fine inside a private network |
 | `FENCEPOST_OTEL_ENDPOINT` | `""` | OTLP/HTTP collector base URL (e.g. `http://jaeger:4318`). Empty = tracing never initialises and the OpenTelemetry packages are not even imported |
@@ -72,6 +75,42 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed) |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
 | `FENCEPOST_AUTO_CREATE_DB` | `true` | create tables at startup (use alembic in prod) |
+
+## Emails
+
+Every email is rendered from Jinja2 templates in
+`src/fencepost_control/emails/templates/`: one shared layout (table-based,
+inline styles in the dashboard's tokens, a `prefers-color-scheme: dark`
+block), a plain-text part (`<name>.txt`, whose `subject` block is the subject)
+and an HTML part (`<name>.html`). The footer carries the Impressum data from
+`FENCEPOST_COMPANY_*`; notification emails (digest, alerts, low-confidence,
+anomaly, content theft) also link to the dashboard's Alerts screen to manage
+notifications.
+
+| Template | Sent by |
+| --- | --- |
+| `magic_link`, `signup_confirmation` | `POST /auth/magic-link` (sign-up wording when the address has no account yet) |
+| `member_invite` | `POST /api/v1/orgs/{id}/members` |
+| `alert` (`new_family`, `spike`, `block_rate`) | `services/alerts.py`, per email destination of a rule |
+| `low_confidence`, `anomaly`, `content_theft`, `weekly_digest` | the hourly/weekly jobs |
+| `payment_failed`, `invoice_paid` | Stripe webhook (`invoice.payment_failed`, `invoice.paid`; a paid invoice also ends a grace period and reactivates suspended sites) |
+| `trial_ending` | the daily job, once per trial, 3 days before it ends (marked in the audit log) |
+
+Nothing is sent by default: without `FENCEPOST_RESEND_API_KEY` (and, for
+alerts, `FENCEPOST_ALERT_FROM`) the console emailer logs subject + text and
+saves the HTML part to `FENCEPOST_EMAIL_OUTBOX_DIR`, logging the file path.
+
+Preview every template with sample data (nothing is sent):
+
+```bash
+uv run fencepost-control emails list
+uv run fencepost-control emails preview all --out /tmp/fencepost-email-previews   # + index.html
+uv run fencepost-control emails preview weekly_digest --env   # with your FENCEPOST_* settings
+```
+
+`tests/test_email_templates.py` snapshots subject + text of each template
+(`tests/snapshots/emails/`; regenerate with `UPDATE_SNAPSHOTS=1`) and checks the
+HTML is well-formed.
 
 ## API overview
 

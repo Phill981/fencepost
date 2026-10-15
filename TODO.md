@@ -21,9 +21,11 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab
 - [ ] Load test of the decision API (p99 target from the plan) and the plan's chaos test (kill the PoP mid-request, SDK must fail open)
 - [ ] Table publisher for multiple PoPs (plan: versioned tables to PoPs via object storage + pub/sub); today each decide reads bots.json from disk
-- [ ] Legal pages: Impressum (required in Austria), terms of service, privacy policy for the website itself
+- [x] Legal pages: Impressum (required in Austria), terms of service, privacy policy for the website itself — templates at /legal/*, DE + EN, one company object; NOT legal advice
+  - [ ] Fill `apps/dashboard/src/lib/legal/company.ts` + `FENCEPOST_COMPANY_*`, resolve every [Prüfen]/[Review] marker, review by an Austrian lawyer (manual)
 - [ ] German-language UI and docs (the plan's DACH angle)
-- [ ] Transactional email templates (magic link, invite, digest, alerts) designed for real sending
+- [x] Transactional email templates (magic link, invite, digest, alerts) designed for real sending — Jinja2 HTML + text, shared layout, preview CLI, snapshot tests; plus sign-up confirmation, payment failed, invoice paid, trial ending
+  - [ ] One-click unsubscribe (List-Unsubscribe) and per-user notification preferences; today the footer links to the Alerts screen
 - [ ] Accessibility audit of dashboard and marketing site
 
 ## Phase 0 · Foundations
