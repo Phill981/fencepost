@@ -18,7 +18,15 @@ SITE_MODES = ("monitor", "enforce")
 SITE_STATUSES = ("active", "suspended")
 KEY_TYPES = ("live", "test")
 ALLOWLIST_KINDS = ("ip", "asn", "ua", "agent_key")
-ALERT_KINDS = ("new_family", "spike", "block_rate", "low_confidence", "weekly_digest")
+ALERT_KINDS = (
+    "new_family",
+    "spike",
+    "block_rate",
+    "low_confidence",
+    "weekly_digest",
+    "anomaly",
+    "content_theft",
+)
 
 
 class Org(Base):
@@ -70,6 +78,8 @@ class Site(Base):
     default_mode: Mapped[str] = mapped_column(String(20), default="monitor")
     data_region: Mapped[str] = mapped_column(String(20), default="eu")
     status: Mapped[str] = mapped_column(String(20), default="active")
+    # Editable parts of the managed llms.txt (title/summary/sections); see services/llms_txt.
+    llms_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     org: Mapped[Org] = relationship(back_populates="sites")

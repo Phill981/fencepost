@@ -177,6 +177,32 @@ calls are auto-instrumented, with explicit `clickhouse.query` spans on top.
 Tracing never blocks a boot: a missing package or a broken exporter is logged
 and the control plane starts anyway.
 
+Slack alerts: add a Slack destination to an alert rule (`{"type": "slack",
+"url": "<incoming webhook>"}`). Alerts about a single bot family arrive as
+Block Kit messages with **Block <family>**, **Allow <family>** and **Open in
+Fencepost** buttons. With a plain incoming webhook, Block and Allow are signed
+links (7 days) that open a confirmation page; confirming applies a site-wide
+override (a new audited policy version, actor `slack-link`) — a GET never acts,
+so link previews cannot trigger anything. For one-click buttons inside Slack,
+create a Slack App with Interactivity, point its Request URL at
+`https://<control-plane>/slack/interactions` and set
+`FENCEPOST_SLACK_SIGNING_SECRET`. Every request's `X-Slack-Signature`
+(HMAC-SHA256 over `v0:<timestamp>:<body>`) is checked and rejected after 5
+minutes; the action applies only to the site and family signed into the
+button, is recorded as `slack:<user id>`, and the message is updated in place.
+No bot token is needed. Without the secret the endpoint returns 503.
+`FENCEPOST_SLACK_RESPONSE_HOSTS` (default `hooks.slack.com`) limits where
+message updates go. Nothing is sent to Slack unless a destination is
+configured.
+
+llms.txt: `GET /api/v1/sites/{id}/llms.txt` serves a managed
+[llms.txt](https://llmstxt.org) as `text/markdown`, next to the generated
+robots.txt. Owners and admins set title, summary and link sections with
+`PUT /api/v1/sites/{id}/llms`. Fencepost appends an "Allowed for AI" section
+built from the active policy — where AI search engines and agents are allowed
+or blocked, what happens to training crawlers, per-crawler overrides — so the
+file always matches what the decision API enforces.
+
 Metrics: `GET /metrics` serves Prometheus exposition text —
 `fencepost_decisions_total{site,name}` and `fencepost_blocked_total{site,name}`
 from `usage_hourly`, `fencepost_sites_total`, `fencepost_events_ingested_total`

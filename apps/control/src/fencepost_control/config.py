@@ -36,6 +36,20 @@ class Settings(BaseSettings):
     # Delivery uses the same gated alert emailer as the low-confidence flow.
     digest_weekday: str = "monday"
 
+    # Slack alerts. Incoming-webhook destinations always work (Block/Allow are
+    # signed URL buttons). Setting the signing secret of a Slack App with
+    # interactivity enabled turns on POST /slack/interactions and makes alert
+    # buttons interactive (per destination: {"interactive": false} opts out).
+    # Empty (the default) → the interactions endpoint answers 503. Never logged.
+    slack_signing_secret: str = ""
+    # Hosts a Slack response_url may point at (comma-separated); anything else
+    # is refused so a signed-but-odd payload cannot make us POST elsewhere.
+    slack_response_hosts: str = "hooks.slack.com"
+
+    @property
+    def slack_response_host_list(self) -> list[str]:
+        return [h.strip().lower() for h in self.slack_response_hosts.split(",") if h.strip()]
+
     github_client_id: str | None = None
     github_client_secret: str | None = None
 

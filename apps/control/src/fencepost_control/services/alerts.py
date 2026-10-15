@@ -14,45 +14,196 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.models import AlertEvent, AlertRule, BotFamily, UsageHourly
+from fencepost_control.config import Settings, get_settings
+from fencepost_control.models import AlertEvent, AlertRule, BotFamily, Site, UsageHourly
 from fencepost_control.services.emailer import EmailSender
+from fencepost_control.services.slack import (
+    SlackAlert,
+    compose_alert_payload,
+    overridable_family,
+)
 
 log = logging.getLogger("fencepost.alerts")
 
 DEFAULT_THRESHOLDS = {"spike": 3.0, "block_rate": 2.0, "new_family": 0.0}
 
+_TITLES = {
+    "new_family": "New bot family in the catalog",
+    "spike": "Traffic spike",
+    "block_rate": "Block-rate jump",
+    "low_confidence": "Unsure traffic",
+    "anomaly": "Traffic anomaly",
+    "content_theft": "Fresh content scraped fast",
+}
+
 
 class Notifier(Protocol):
-    async def notify_slack(self, webhook_url: str, text: str) -> None: ...
+    async def notify_slack(
+        self, webhook_url: str, text: str, payload: dict[str, Any] | None = None
+    ) -> None: ...
 
 
 class HttpxNotifier:
-    async def notify_slack(self, webhook_url: str, text: str) -> None:
-        async with httpx.AsyncClient(timeout=10) as client:
-            await client.post(webhook_url, json={"text": text})
+    """Posts to Slack incoming webhooks. ``payload`` (Block Kit) wins over ``text``.
+
+    ``settings`` gives the Slack builder its secret/base URL; ``client`` may be
+    injected (tests use an httpx.MockTransport).
+    """
+
+    def __init__(
+        self, settings: Settings | None = None, client: httpx.AsyncClient | None = None
+    ) -> None:
+        self.settings = settings
+        self._client = client
+
+    async def notify_slack(
+        self, webhook_url: str, text: str, payload: dict[str, Any] | None = None
+    ) -> None:
+        body = payload if payload is not None else {"text": text}
+        if self._client is not None:
+            resp = await self._client.post(webhook_url, json=body)
+        else:
+            async with httpx.AsyncClient(timeout=10) as client:
+                resp = await client.post(webhook_url, json=body)
+        resp.raise_for_status()
 
 
 class RecordingNotifier:
-    """Test double."""
+    """Test double: records every message, sends nothing."""
 
-    def __init__(self) -> None:
-        self.slack: list[dict[str, str]] = []
+    def __init__(self, settings: Settings | None = None) -> None:
+        self.settings = settings
+        self.slack: list[dict[str, Any]] = []
 
-    async def notify_slack(self, webhook_url: str, text: str) -> None:
-        self.slack.append({"url": webhook_url, "text": text})
+    async def notify_slack(
+        self, webhook_url: str, text: str, payload: dict[str, Any] | None = None
+    ) -> None:
+        self.slack.append({"url": webhook_url, "text": text, "payload": payload})
+
+
+def _alert_family(payload: dict[str, Any] | None) -> str | None:
+    """The single family an alert is about, if any (only those get buttons)."""
+    payload = payload or {}
+    family = payload.get("family")
+    if isinstance(family, str) and overridable_family(family):
+        return family
+    families = payload.get("families")
+    if isinstance(families, list) and len(families) == 1 and isinstance(families[0], str):
+        return families[0] if overridable_family(families[0]) else None
+    return None
+
+
+def _counts(payload: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for key, value in payload.items():
+        if key in ("family", "families", "route", "delivered", "sample_request_id"):
+            continue
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            continue
+        out[key] = round(value, 3) if isinstance(value, float) else value
+    return out
+
+
+def build_slack_alert(
+    *,
+    kind: str,
+    site_id: str,
+    site_name: str,
+    message: str,
+    payload: dict[str, Any] | None,
+    settings: Settings,
+    fired_at: datetime | None = None,
+) -> SlackAlert:
+    payload = payload or {}
+    family = _alert_family(payload)
+    dash = settings.dashboard_url.rstrip("/")
+    route = payload.get("route")
+    return SlackAlert(
+        site_id=site_id,
+        site_name=site_name,
+        title=f"Fencepost: {_TITLES.get(kind, kind.replace('_', ' ').capitalize())}",
+        summary=message,
+        family=family,
+        route=route if isinstance(route, str) else None,
+        counts=_counts(payload),
+        dashboard_link=f"{dash}/blocked" if family else f"{dash}/alerts",
+        fired_at=fired_at,
+    )
+
+
+def _resolve_settings(notifier: Notifier, settings: Settings | None) -> Settings:
+    return settings or getattr(notifier, "settings", None) or get_settings()
+
+
+async def deliver_slack(
+    notifier: Notifier,
+    dest: dict[str, Any],
+    *,
+    kind: str,
+    site_id: str,
+    site_name: str,
+    message: str,
+    payload: dict[str, Any] | None = None,
+    settings: Settings | None = None,
+    fired_at: datetime | None = None,
+) -> None:
+    """Send one alert to one Slack destination.
+
+    Alerts about a single family go out as Block Kit with Block/Allow buttons
+    (signed URL buttons for plain webhooks; signed values when the Slack App's
+    signing secret is configured, or the destination says ``interactive``).
+    Everything else stays a plain ``text`` message, as before.
+    """
+    cfg = _resolve_settings(notifier, settings)
+    alert = build_slack_alert(
+        kind=kind,
+        site_id=site_id,
+        site_name=site_name,
+        message=message,
+        payload=payload,
+        settings=cfg,
+        fired_at=fired_at,
+    )
+    if alert.family is None:
+        await notifier.notify_slack(dest["url"], message)
+        return
+    interactive = dest.get("interactive")
+    if interactive is None:
+        interactive = bool(cfg.slack_signing_secret)
+    body = compose_alert_payload(
+        alert, secret_key=cfg.secret_key, base_url=cfg.base_url, interactive=bool(interactive)
+    )
+    await notifier.notify_slack(dest["url"], body["text"], body)
 
 
 async def _deliver(
-    rule: AlertRule, message: str, emailer: EmailSender, notifier: Notifier
+    rule: AlertRule,
+    message: str,
+    emailer: EmailSender,
+    notifier: Notifier,
+    payload: dict[str, Any] | None = None,
+    site_name: str | None = None,
+    settings: Settings | None = None,
+    fired_at: datetime | None = None,
 ) -> None:
     for dest in rule.destinations or []:
         try:
             if dest.get("type") == "email" and dest.get("to"):
                 await emailer.send(dest["to"], f"[Fencepost alert] {rule.kind}", message)
             elif dest.get("type") == "slack" and dest.get("url"):
-                await notifier.notify_slack(dest["url"], message)
+                await deliver_slack(
+                    notifier,
+                    dest,
+                    kind=rule.kind,
+                    site_id=rule.site_id,
+                    site_name=site_name or rule.site_id,
+                    message=message,
+                    payload=payload,
+                    settings=settings,
+                    fired_at=fired_at,
+                )
         except Exception:  # alerting must never take the job down
-            log.exception("alert delivery failed for rule %s dest %s", rule.id, dest)
+            log.exception("alert delivery failed for rule %s (%s)", rule.id, dest.get("type"))
 
 
 def _window(rows: list[UsageHourly], start: datetime, end: datetime) -> list[UsageHourly]:
@@ -136,7 +287,16 @@ async def evaluate_alerts(
             )
             session.add(event)
             fired.append(event)
-            await _deliver(rule, message, emailer, notifier)
+            site = await session.get(Site, rule.site_id)
+            await _deliver(
+                rule,
+                message,
+                emailer,
+                notifier,
+                payload=payload,
+                site_name=site.name if site else None,
+                fired_at=now,
+            )
 
     await session.flush()
     return fired

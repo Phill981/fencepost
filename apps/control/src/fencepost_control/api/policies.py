@@ -1,4 +1,4 @@
-"""Policies: current compiled policy, draft upsert, compile, robots.txt generator."""
+"""Policies: current compiled policy, draft upsert, compile, robots.txt + llms.txt generators."""
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import PlainTextResponse
@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.api.deps import Actor, get_actor, get_db, get_site_checked
 from fencepost_control.models import BotFamily, Policy, RouteRule
 from fencepost_control.schemas import PolicyDraft, PolicyOut
+from fencepost_control.services.llms_txt import LlmsConfig, load_config, render_llms_txt
 from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
     compile_policy,
@@ -139,3 +140,49 @@ async def robots_txt(
     policy = await latest_compiled(db, site_id)
     families = (await db.scalars(select(BotFamily))).all()
     return render_robots_txt(policy.compiled_json if policy else None, list(families))
+
+
+@router.get("/sites/{site_id}/llms.txt", response_class=PlainTextResponse)
+async def llms_txt(
+    site_id: str, actor: Actor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+):
+    site = await get_site_checked(db, actor, site_id)
+    policy = await latest_compiled(db, site_id)
+    families = (await db.scalars(select(BotFamily))).all()
+    body = render_llms_txt(
+        site.name,
+        list(site.domains or []),
+        load_config(site.llms_json),
+        policy.compiled_json if policy else None,
+        list(families),
+    )
+    return PlainTextResponse(body, media_type="text/markdown; charset=utf-8")
+
+
+@router.get("/sites/{site_id}/llms", response_model=LlmsConfig)
+async def get_llms_config(
+    site_id: str, actor: Actor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+):
+    site = await get_site_checked(db, actor, site_id)
+    return load_config(site.llms_json)
+
+
+@router.put("/sites/{site_id}/llms", response_model=LlmsConfig)
+async def put_llms_config(
+    site_id: str,
+    body: LlmsConfig,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    site = await get_site_checked(db, actor, site_id, min_role="admin")
+    site.llms_json = body.model_dump(exclude_none=True)
+    audit(
+        db,
+        site.org_id,
+        actor.label,
+        "site.llms_updated",
+        site_id,
+        {"sections": len(body.sections), "links": sum(len(s.links) for s in body.sections)},
+    )
+    await db.commit()
+    return body

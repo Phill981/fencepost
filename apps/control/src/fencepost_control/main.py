@@ -25,6 +25,7 @@ from fencepost_control.api import (
     orgs,
     policies,
     sites,
+    slack,
     usage,
     visibility,
 )
@@ -77,7 +78,9 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     # Low-confidence notifications: console unless BOTH resend key + alert_from set.
     app.state.alert_emailer = make_alert_emailer(settings)
     app.state.stripe = make_stripe(settings)
-    app.state.notifier = HttpxNotifier()
+    app.state.notifier = HttpxNotifier(settings=settings)
+    # Slack response_url updates; tests inject an httpx.AsyncClient (MockTransport).
+    app.state.slack_http = None
     # Tests may inject an httpx.AsyncClient (MockTransport) for ClickHouse here.
     app.state.clickhouse_client = None
 
@@ -99,6 +102,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(internal.router)
     app.include_router(billing.webhook_router)
     app.include_router(actions.router)
+    app.include_router(slack.router)
     app.include_router(metrics.router)
 
     api_v1_routers = (
