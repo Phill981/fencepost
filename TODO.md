@@ -12,7 +12,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] Hetzner + Fly.io accounts and app skeletons (manual — requires account signup)
 - [ ] Domain registration + trademark search (manual)
 - [ ] npm org `@fencepost`, PyPI names reserved (manual)
-- [ ] OpenTelemetry wiring → Grafana Cloud
+- [x] OpenTelemetry wiring (control plane + scorer spans, opt-in via endpoint env; Jaeger in the sim lab). Decide-side instrumentation still open; Grafana Cloud export when hosting exists
 
 ## Phase 1 · Detect (layers 1 + 2)
 
@@ -82,7 +82,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] Dark mode
 - [ ] SOC2-lite docs, DPA template
 - [ ] Integrations: richer Slack (block/allow actions from the alert message), Jira/Linear ticket creation on alerts
-- [ ] Metrics API: Prometheus-compatible `/metrics` per site so customers can pull Fencepost data into Grafana dashboards
+- [x] Metrics API: Prometheus-compatible `/metrics` (per-site decisions/blocks, sites, events ingested, uptime) plus the scorer's pipeline counters
 - [ ] MCP server exposing traffic/policy queries and actions, so AI assistants can operate Fencepost
 - [ ] AI-visibility section: which AI search crawlers index the site (OAI-SearchBot, Claude-SearchBot, PerplexityBot) + referral traffic from AI assistants — crawler data as growth insight, not only threat
 - [ ] Content-theft radar: alert when fresh content is scraped minutes after publish; most-scraped pages ranking
