@@ -57,7 +57,9 @@ export function fastPath(
         return {
           verdict,
           family: "raw-tool",
-          verified: true,
+          // A raw tool names itself honestly but no operator vouches for it:
+          // reporting it as verified would file curl as a verified crawler.
+          verified: false,
           reason: "fastpath:raw-tool",
         };
       }

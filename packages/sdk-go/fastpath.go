@@ -100,7 +100,8 @@ func fastPath(f Features, t *compiledTables, p *Policy) (info verdictInfo, ok bo
 	}
 	if rawToolRE.MatchString(f.UA) {
 		if p != nil && p.RawTools.valid() {
-			return verdictInfo{Verdict: p.RawTools, Family: "raw-tool", Verified: true, Reason: "fastpath:raw-tool"}, true
+			// Self-identified, but no operator vouches for it: not verified.
+			return verdictInfo{Verdict: p.RawTools, Family: "raw-tool", Verified: false, Reason: "fastpath:raw-tool"}, true
 		}
 		return verdictInfo{}, false
 	}

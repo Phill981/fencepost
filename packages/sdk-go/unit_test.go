@@ -239,6 +239,10 @@ func TestFastPathRawTool(t *testing.T) {
 	if !ok || info.Verdict != VerdictLimit || info.Family != "raw-tool" {
 		t.Errorf("raw tool: %+v ok=%v", info, ok)
 	}
+	// Events carry Verified; true here would file the tool as a verified crawler.
+	if info.Verified {
+		t.Error("a raw tool must never be reported as verified")
+	}
 	if _, ok := fastPath(fp("curling-fan/1.0", "1.2.3.4"), tables, &Policy{RawTools: VerdictLimit}); ok {
 		t.Error("word boundary: curling-fan is not curl")
 	}

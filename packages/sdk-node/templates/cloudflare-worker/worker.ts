@@ -417,12 +417,15 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
   // Fast path: raw tools decided locally from the policy snapshot.
   let result: DecideResponse | null = null;
   let flagged = false;
+  let fastPath = false;
   if (
     features.ua &&
     RAW_TOOL_RE.test(features.ua) &&
     license?.rawToolVerdict
   ) {
-    result = { verdict: license.rawToolVerdict, family: "raw-tool", verified: true };
+    // Self-identified, but no operator vouches for it: not verified.
+    result = { verdict: license.rawToolVerdict, family: "raw-tool", verified: false };
+    fastPath = true;
   } else {
     result = await decide(apiUrl, jwt, env.FENCEPOST_SITE ?? null, rid, features);
     if (!result) {
@@ -446,7 +449,7 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
       path: features.path,
       method: features.method,
       verdict: result.verdict,
-      source: "api",
+      source: fastPath ? "fastpath" : "api",
       mode: effectiveMode,
       family: result.family,
       verified: result.verified ?? false,

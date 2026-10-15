@@ -144,3 +144,15 @@ describe("fastpath search-engine ties", () => {
     expect(r?.family).toBe("openai:gptbot");
   });
 });
+
+describe("fastpath raw tools", () => {
+  it("never reports a raw tool as verified", () => {
+    // Events carry `verified`; a true here would file curl as a verified crawler.
+    const r = fastPath(features("curl/8.4.0", "203.0.113.50"), TEST_TABLES, {
+      ...TEST_POLICY,
+      raw_tools: "block",
+    });
+    expect(r?.family).toBe("raw-tool");
+    expect(r?.verified).toBe(false);
+  });
+});
