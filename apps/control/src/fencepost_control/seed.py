@@ -264,8 +264,13 @@ async def seed_demo(session: AsyncSession) -> dict:
 async def main() -> None:
     settings = get_settings()
     engine = make_engine(settings.database_url)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # Same rule as app startup: only create tables when the deployment asks
+    # for it (SQLite dev). Where Alembic owns the schema, a create_all here
+    # would add tables without recording them, the next `alembic upgrade`
+    # then fails with DuplicateTable, and later migrations silently never run.
+    if settings.auto_create_db:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
     sessionmaker = make_sessionmaker(engine)
     async with sessionmaker() as session:
         families = await seed_bot_families(session)

@@ -133,6 +133,8 @@ services:
       FENCEPOST_CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
       FENCEPOST_DASHBOARD_URL: http://localhost:8080
       FENCEPOST_BOTS_FILE: /data/bots.json
+      # Postgres schema comes from Alembic only (see control-entrypoint.sh).
+      FENCEPOST_AUTO_CREATE_DB: "0"
       # Traces (needs the control image built with the otel extra; harmless
       # when it is not — setup logs a warning and the app boots regardless).
       FENCEPOST_OTEL_ENDPOINT: http://jaeger:4318

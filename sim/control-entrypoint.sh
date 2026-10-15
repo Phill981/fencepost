@@ -5,9 +5,11 @@ set -e
 cd /app
 
 echo "[simlab] applying alembic migrations"
-if ! python -m alembic upgrade head; then
-    echo "[simlab] alembic failed; falling back to auto-created tables (dev default)"
-fi
+# Alembic is the only schema authority on Postgres (FENCEPOST_AUTO_CREATE_DB=0).
+# A failed migration stops the container: falling back to auto-created tables
+# used to hide drift (tables created outside Alembic made every later upgrade
+# fail with DuplicateTable, so newer migrations never ran).
+python -m alembic upgrade head
 
 echo "[simlab] seeding bot catalog + demo org/site/key (fp_test_dev); idempotent"
 python -m fencepost_control.seed

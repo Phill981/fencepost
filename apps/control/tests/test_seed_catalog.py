@@ -83,3 +83,62 @@ def test_shallow_install_path_does_not_crash(monkeypatch):
     monkeypatch.setattr(seed, "__file__", "/app/src/fencepost_control/seed.py")
     monkeypatch.delenv("FENCEPOST_BOTS_FILE", raising=False)
     assert seed._bots_file() is None
+
+
+async def test_seed_main_never_creates_tables_when_alembic_owns_the_schema(monkeypatch):
+    # create_all outside Alembic left tables unrecorded; the next upgrade then
+    # failed with DuplicateTable and newer migrations never ran.
+    from types import SimpleNamespace
+
+    calls = []
+
+    class FakeConn:
+        async def run_sync(self, fn):
+            calls.append(fn)
+
+    class FakeBegin:
+        async def __aenter__(self):
+            return FakeConn()
+
+        async def __aexit__(self, *_exc):
+            return False
+
+    class FakeEngine:
+        def begin(self):
+            return FakeBegin()
+
+        async def dispose(self):
+            pass
+
+    class FakeSession:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_exc):
+            return False
+
+        async def commit(self):
+            pass
+
+    async def no_families(_session):
+        return 0
+
+    async def no_demo(_session):
+        return {"skipped": True}
+
+    monkeypatch.setattr(seed, "make_engine", lambda _url: FakeEngine())
+    monkeypatch.setattr(seed, "make_sessionmaker", lambda _engine: FakeSession)
+    monkeypatch.setattr(seed, "seed_bot_families", no_families)
+    monkeypatch.setattr(seed, "seed_demo", no_demo)
+
+    monkeypatch.setattr(
+        seed, "get_settings", lambda: SimpleNamespace(database_url="x", auto_create_db=False)
+    )
+    await seed.main()
+    assert calls == [], "seed must not create tables when auto_create_db is off"
+
+    monkeypatch.setattr(
+        seed, "get_settings", lambda: SimpleNamespace(database_url="x", auto_create_db=True)
+    )
+    await seed.main()
+    assert len(calls) == 1, "SQLite dev still gets its tables"
