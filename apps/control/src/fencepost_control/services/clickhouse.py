@@ -220,7 +220,19 @@ class ClickHouse:
         with span("clickhouse.query", **{"db.statement": sql[:200]}):
             return await self._rows(sql, params)
 
+    async def execute(self, sql: str, params: dict[str, str] | None = None) -> None:
+        """Run a statement without a result set (ALTER/DELETE); raises ClickHouseError."""
+        with span("clickhouse.query", **{"db.statement": sql[:200]}):
+            await self._post(sql, params)
+
     async def _rows(self, sql: str, params: dict[str, str] | None = None) -> list[dict]:
+        resp = await self._post(sql, params)
+        try:
+            return resp.json().get("data", [])
+        except ValueError as exc:
+            raise ClickHouseError("ClickHouse returned non-JSON body") from exc
+
+    async def _post(self, sql: str, params: dict[str, str] | None = None) -> httpx.Response:
         # httpx >= 0.28 REPLACES a URL's query string with `params=`, which would
         # silently drop a configured ``?database=...``; carry it over explicitly.
         query = dict(self._url.params)
@@ -241,10 +253,7 @@ class ClickHouse:
             raise ClickHouseError(
                 f"ClickHouse returned {resp.status_code}: {resp.text[:200]}", body=resp.text
             )
-        try:
-            return resp.json().get("data", [])
-        except ValueError as exc:
-            raise ClickHouseError("ClickHouse returned non-JSON body") from exc
+        return resp
 
 
 parse_ch_datetime = _parse_ch_datetime
