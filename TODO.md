@@ -56,7 +56,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 
 ## Phase 4 · Behaviour + launch
 
-- [x] Behaviour layer (partial): rate counters, header-presence heuristics, datacenter ASN seed list
+- [x] Behaviour layer: rate counters, header-presence heuristics, datacenter ASN seed list
 - [x] Behaviour layer: honeypot paths with offender memory, HTML/asset starvation ratio, inter-request timing regularity
 - [x] Alerts: new family seen, traffic spike, block-rate change → email/Slack
 - [x] Alerts screen + Settings screen (members, sites, data region, retention, API tokens)
@@ -77,7 +77,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 
 - [x] JA4 fingerprint layer (UA rotation per fingerprint, raw-tool TLS seed shapes); HTTP-2 SETTINGS fingerprinting still open
 - [x] Shared reputation: scorer builds decayed per-prefix/ASN/JA4 aggregates, decision API reads them as layer 5
-- [ ] Client challenge (JS proof-of-work, signed token)
+- [x] Client challenge: HMAC-signed network-bound tokens with a sha256 proof of work, opt-in per site/route, served by both SDKs on HTML navigations only
 - [ ] Go / Rails / PHP SDKs
 - [ ] Dark mode
 - [ ] SOC2-lite docs, DPA template
