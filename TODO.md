@@ -88,7 +88,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] MCP server (`packages/mcp`): traffic/policy tools, resources, weekly-review prompt; confirm-before-write with previews, read-only mode
 - [x] AI-visibility screen (`/visibility`): AI search/agent crawlers, routes they read, index freshness, blocked-but-valuable callout
 - [x] AI referral traffic on the visibility screen (SDKs report the Referer host only, sample_rate weighting, migration 002)
-- [ ] Weight every aggregate by sample_rate (sampled allows are under-counted ~10x, inflating the automated share) — in progress
+- [x] Weight every aggregate by sample_rate (lab: automated share 92.8% -> 76.1%, settling near 65%)
+- [ ] Doc review leftovers: 001_events.sql header still mentions a raw-IP truncation job that does not exist; Worker template README behaviour table; services/decide and services/scorer READMEs for the event normalisation; the privacy page's region claims (EU/Hetzner, opt-in US PoP) come from the plan and are not enforced in code yet
 - [ ] DECISION (user): SDK `mode` semantics differ — Node lets the dashboard's route mode override a local "monitor"; Python and Go treat a local "monitor" as a hard ceiling. Recommendation: follow the server everywhere (that is what "flip routes in the dashboard, no redeploy" needs) and add an explicit local kill switch (e.g. mode "off")
 - [x] Content-theft radar + most-scraped ranking with an Overview panel
 - [ ] Policy recommendations from shared aggregates ("93% of similar sites block Bytespider — apply?")
