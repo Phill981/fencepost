@@ -97,6 +97,9 @@ func main() {
 	}
 	sink := events.NewSinkWith(clickhouseURL, eventsSink, brokers, kafkaTopic)
 	slog.Info("events sink", "destination", events.ParseSink(eventsSink), "brokers", len(brokers))
+	// Pay-per-crawl (beta) ledger: decide is the only party that sees the
+	// price evaluation, so it writes those rows itself (crawl_ledger table).
+	ledger := events.NewTableSink(clickhouseURL, events.LedgerTable)
 	meter := events.NewMeter(rdb)
 	go meter.Run(ctx, time.Minute)
 
@@ -122,6 +125,7 @@ func main() {
 		Keys:       license.NewKeyValidator(controlURL, internalToken),
 		Limiter:    limiter,
 		Sink:       sink,
+		Ledger:     ledger,
 		Meter:      meter,
 		Behaviour:  behaviourTracker,
 		JA4:        ja4Tracker,
@@ -157,6 +161,7 @@ func main() {
 		slog.Warn("shutdown: forced", "err", err)
 	}
 	sink.Close()
+	ledger.Close()
 	flushCtx, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel2()
 	meter.Flush(flushCtx)

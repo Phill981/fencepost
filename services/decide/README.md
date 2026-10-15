@@ -39,10 +39,12 @@ curl -s -H "Authorization: Bearer $JWT" localhost:8080/v1/decide -d '{
 No other route sends CORS headers: SDKs call decide server-to-server, never
 from a browser.
 
-`/v1/decide` response: `verdict` ∈ allow/limit/cache/tarpit/block, `score`
+`/v1/decide` response: `verdict` ∈ allow/limit/cache/tarpit/block (never
+anything else, pay-per-crawl included — see below), `score`
 0–100, `family` (`operator:botname`, `spoofed:<claimed>` or `unknown`),
 `verified`, `ttl` (verdict cache seconds), `reason`, `status` (HTTP status the
-SDK should return: allow/cache/tarpit 200, limit 429, block 403), and `mode`
+SDK should return: allow/cache/tarpit 200, limit 429, block 403, a
+pay-per-crawl payment demand 402), and `mode`
 (`monitor`: SDK records the verdict but passes the request through, status is
 forced to 200; `enforce`: SDK acts on it).
 
@@ -56,7 +58,7 @@ forced to 200; `enforce`: SDK acts on it).
 | `INTERNAL_TOKEN` | `dev-internal-token` | `X-Internal-Token` header for control-plane calls |
 | `BOTS_FILE` | unset | Explicit bot-tables JSON path; else `../../packages/bots/bots.json` if present, else the embedded fixture |
 | `REDIS_URL` | unset | Redis for rate counters, behaviour and JA4 state, metering, and the read-only shared reputation keys; unset → in-memory state and no reputation layer |
-| `CLICKHOUSE_URL` | unset | ClickHouse HTTP endpoint for event inserts (`events` table, JSONEachRow, async); unset → in-memory ring + count logging |
+| `CLICKHOUSE_URL` | unset | ClickHouse HTTP endpoint for event inserts (`events` table, JSONEachRow, async) and pay-per-crawl ledger rows (`crawl_ledger`, always direct, never Kafka); unset → in-memory ring + count logging |
 | `WBA_EXTRA_ORIGINS` | unset | Extra Web Bot Auth key-directory origins, comma-separated: `https://origin` (verifies as family `wba:<host>`, purpose agent) or `https://origin=family_id` |
 | `WBA_DISABLED` | unset | Any value switches Web Bot Auth verification off |
 | `EVENTS_SINK` | `clickhouse` | Where request events go: `clickhouse` (direct insert), `kafka` (publish only — the scorer owns the insert and builds shared reputation), or `both` (mirror, for migrating between them). Unrecognised values fall back to `clickhouse`; `kafka`/`both` without `KAFKA_BROKERS` behave like `clickhouse` |
@@ -132,6 +134,106 @@ Every row passes through `internal/events/normalize.go` first:
 
 Rows that are not JSON objects are forwarded unchanged (ClickHouse rejects
 them).
+
+### Pay-per-crawl (beta)
+
+"Make AI pay for your content": a policy may answer verified AI crawlers with
+HTTP 402 and a price, and let them through once they declare they will pay.
+**This is protocol + policy + ledger only. Nothing is settled** — no payment
+provider, no invoices, no payouts. "Charged" means "would be billed".
+
+**Policy schema.** `charge` is a sixth policy action (never a verdict, see
+below). The price sits next to the action so `actions` stays a plain string
+map:
+
+```json
+"default_actions": { "ai_training": "charge" },
+"routes": [{ "pattern": "/premium/*", "actions": { "ai_search": "charge" },
+             "prices": { "ai_search": 0.01 } }],
+"family_actions": { "openai:gptbot": "charge" },
+"charge": { "default_price_usd": 0.002, "prices": { "ai_agent": 0.005 }, "fallback": "block" }
+```
+
+Price resolution: route `prices[group]` > `charge.prices[group]` >
+`charge.default_price_usd` (USD per request, 0 < price ≤ 1, compared as integer
+micro-dollars). Precedence is unchanged: allowlist > `family_actions` > route
+action > default action. Only `ai_training`, `ai_search` and `ai_agent` are
+chargeable. The control plane rejects `charge` for search engines (and for
+`unverified_automation` / `unknown`, which have nobody to bill); decide
+re-checks it and resolves such a rule, or a charge without a valid price, to
+the fallback (`internal/policy/charge.go`).
+
+**Evaluation** (`internal/api/charge.go`, wire format in `internal/paycrawl`):
+
+| Request | Mode | Response |
+|---|---|---|
+| verified, `crawler-max-price` ≥ price, or `crawler-exact-price` = price | enforce | `verdict:"allow"`, `status:200`, `charged:true`, `headers:{"crawler-charged":"USD 0.002"}` |
+| verified, no intent / too low / unparseable / both headers sent | enforce | `verdict:"block"`, `status:402`, `headers:{"crawler-price":"USD 0.002"}` (+ `crawler-error: InvalidCrawlerExactPrice` for a wrong exact price), `body` explaining the retry |
+| verified | monitor | would-be verdict (allow if the offer covers the price, else block), `status:200`, no headers — passes through |
+| not verified (IP range or Web Bot Auth), or spoofed | any | the `charge.fallback` action (default `block`), normal TTL |
+
+Every charge response also carries `charge: {outcome, price_usd, currency,
+offer_usd?, beta: true}` and `ttl: 0`, and appends `;charge:<outcome>` to
+`reason`. The crawler is charged the configured price, never its max.
+Fail-open as always: any internal error is an allow, i.e. a free page.
+
+**SDK compatibility (works with the SDKs as shipped).** The node, python and go
+SDKs only know allow/limit/cache/tarpit/block: Go and Node treat any other
+verdict as an invalid decide response and fail open (the crawler would get
+the page for free), Python passes it through. So decide never emits a
+`charge` verdict: a payment demand is `verdict:"block"` + `status:402`, which
+all three already enforce with the given status. `ttl: 0` keeps it out of the
+SDK verdict caches (all three only cache `ttl > 0`), so every request is priced
+and ledgered. What current SDKs do *not* do yet, and newer SDKs need to:
+
+1. forward `crawler-max-price` / `crawler-exact-price` in `hdr` (they are not
+   in the SDKs' selected-header lists today, so through an SDK every verified
+   crawler on an enforced charge rule gets the 402 — the charged-allow path is
+   reachable only by callers that send `hdr` themselves, e.g. the simulator);
+2. set the response `headers` map (today a 402 goes out without
+   `crawler-price`, and with the SDK's "Access denied." body instead of `body`);
+3. report the charge in events (SDK events record the 402 as a plain block).
+
+**Ledger.** Because the SDK events cannot carry it, decide writes one row per
+charge decision itself into the ClickHouse `crawl_ledger` table
+(`infra/clickhouse/004_crawl_ledger.sql`; outcome charged | payment_required |
+would_charge | unverified, price/offer in micro-USD, family, route, mode, no
+IP or UA, `sample_rate` 1). The control plane serves it at
+`GET /api/v1/monetize?range=` (sample-weighted, demo fallback flagged
+`demo: true`) and the dashboard shows it at `/monetize`.
+
+**Header convention and sources.** There is no IETF standard for crawler
+payments. The header names and the `USD 0.01` value format follow
+Cloudflare's pay per crawl, the most established public convention:
+
+- Cloudflare docs, "Crawl pages" (AI owner side): `crawler-price` on the 402,
+  `crawler-exact-price` / `crawler-max-price` on the request (one per request),
+  `crawler-charged` on the 200, `crawler-error: InvalidCrawlerExactPrice`, and
+  the payment header must be a covered component of the Web Bot Auth
+  signature — <https://developers.cloudflare.com/ai-crawl-control/features/pay-per-crawl/use-pay-per-crawl-as-ai-owner/crawl-pages/>
+- Cloudflare blog, "Introducing pay per crawl" (July 2025): the same four
+  headers, `USD XX.XX` format, Web Bot Auth for identity —
+  <https://blog.cloudflare.com/introducing-pay-per-crawl/>
+- x402 (Coinbase, agent payments) is a different 402 scheme with
+  `PAYMENT-REQUIRED` / `PAYMENT-SIGNATURE` / `PAYMENT-RESPONSE` headers
+  carrying base64 payment objects; not implemented (settlement is out of
+  scope) — <https://docs.cdp.coinbase.com/x402/core-concepts/how-it-works>
+- The only IETF item found is the expired 2017 `draft-hope-bailie-http-payments`
+  ("Pay" header) — <https://potaroo.net/ietf/idref/draft-hope-bailie-http-payments>
+
+**Not verified / deliberately not done:**
+
+- Sub-cent prices are emitted as `USD 0.002`. Cloudflare's examples only show
+  two decimals (`USD 0.01`, `USD XX.XX`); whether crawlers accept more
+  precision is unverified.
+- `crawler-error` codes other than `InvalidCrawlerExactPrice` are not
+  published, so none are emitted (e.g. when both request headers are sent the
+  402 carries no error code).
+- Cloudflare requires the payment header to be covered by the Web Bot Auth
+  signature. Decide does not check that (and also accepts IP-range-verified
+  crawlers, which carry no signature at all).
+- Currency is USD only; other currencies are treated as no intent.
+- No settlement, no per-crawler accounts or budgets, no invoicing.
 
 ### Web Bot Auth (signed bots)
 

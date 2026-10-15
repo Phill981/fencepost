@@ -18,6 +18,7 @@ from fencepost_control.api import (
     billing,
     blocked,
     bots,
+    crawl_ledger,
     dashboard,
     events,
     internal,
@@ -126,8 +127,9 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     for router in api_v1_routers:
         app.include_router(router, prefix="/api/v1")
     app.include_router(portfolio.router, prefix="/api/v1")
-    app.include_router(report.router)  # full paths: /api/v1/sites/…/report-share + /public/report
     app.include_router(benchmarks.router, prefix="/api/v1")  # benchmarks + recommendations
+    app.include_router(crawl_ledger.router, prefix="/api/v1")  # pay-per-crawl beta: /monetize
+    app.include_router(report.router)  # full paths: /api/v1/sites/…/report-share + /public/report
 
     return app
 

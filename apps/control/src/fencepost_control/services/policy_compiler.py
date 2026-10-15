@@ -12,6 +12,20 @@ Compiled schema (consumed verbatim by the decision API):
 ``family_actions`` keys are decided family ids ("operator:botname" as the
 decision API emits them). Decision-API precedence:
 allowlist > family_actions > route-rule group action > default group action.
+
+Pay-per-crawl (beta): any of the three action maps may say ``"charge"``. The
+price lives next to it, never inside the action string (so every existing
+consumer of ``actions`` keeps reading plain strings):
+
+  "routes": [{..., "actions": {"ai_training": "charge"}, "prices": {"ai_training": 0.01}}],
+  "charge": {"default_price_usd": 0.002, "prices": {"ai_search": 0.003}, "fallback": "block"}
+
+Price resolution (decide, internal/policy/charge.go): route prices[group] >
+charge.prices[group] > charge.default_price_usd. Prices are USD per request,
+0 < price <= 1. Only AI groups are chargeable; search engines can never be
+charged, and unverified automation / unknown traffic has nobody to bill.
+``fallback`` is what a request on a charge rule gets when its identity cannot
+be verified (default block).
 """
 
 import re
@@ -19,6 +33,13 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 ACTIONS = {"allow", "limit", "cache", "tarpit", "block"}
+CHARGE = "charge"
+#: Every action a policy may name: the five verdicts plus pay-per-crawl.
+POLICY_ACTIONS = ACTIONS | {CHARGE}
+#: Groups a price can apply to. Search engines are never charged.
+CHARGEABLE_CATEGORIES = ("ai_training", "ai_search", "ai_agent")
+MAX_PRICE_USD = 1.0
+DEFAULT_CHARGE_FALLBACK = "block"
 MODES = {"monitor", "enforce"}
 CATEGORIES = (
     "search_engine",
@@ -73,11 +94,91 @@ def family_alias_map(families: Iterable[Any]) -> dict[str, str]:
     return aliases
 
 
+def family_purpose_map(families: Iterable[Any]) -> dict[str, str]:
+    """Canonical decided-family id → catalog purpose (a policy category)."""
+    aliases = family_alias_map(families)
+    by_slug = {fam.id.strip().lower(): (fam.purpose or "") for fam in families}
+    out: dict[str, str] = {}
+    for spelling, canonical in aliases.items():
+        purpose = by_slug.get(spelling)
+        if purpose is not None:
+            out.setdefault(canonical, purpose)
+    return out
+
+
+def _price(value: Any, where: str, errors: list[str]) -> float | None:
+    """A valid USD-per-request price, or None (with an error recorded)."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        errors.append(f"{where} must be a number (USD per request), got {value!r}")
+        return None
+    price = float(value)
+    if not (0 < price <= MAX_PRICE_USD):
+        errors.append(f"{where} must be > 0 and <= {MAX_PRICE_USD:g} USD, got {value!r}")
+        return None
+    return price
+
+
+def _check_action(
+    action: Any, cat: str | None, where: str, invalid: str, errors: list[str]
+) -> bool:
+    """Validate one action for a category (None = category unknown here).
+
+    ``invalid`` prefixes the unknown-action message; ``where`` names the slot.
+    """
+    if action not in POLICY_ACTIONS:
+        errors.append(f"{invalid}: {action!r} (must be one of {sorted(POLICY_ACTIONS)})")
+        return False
+    if action == CHARGE and cat is not None and cat not in CHARGEABLE_CATEGORIES:
+        if cat == "search_engine":
+            errors.append(
+                f"{where}: search engines can never be charged (pay-per-crawl is for AI crawlers)"
+            )
+        else:
+            errors.append(
+                f"{where}: {cat} cannot be charged — only verified crawlers can be billed "
+                f"(chargeable: {', '.join(CHARGEABLE_CATEGORIES)})"
+            )
+        return False
+    return True
+
+
+def _compile_charge(raw: Any, errors: list[str]) -> dict[str, Any] | None:
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        errors.append("charge must be an object")
+        return None
+    out: dict[str, Any] = {}
+    if raw.get("default_price_usd") is not None:
+        price = _price(raw["default_price_usd"], "charge.default_price_usd", errors)
+        if price is not None:
+            out["default_price_usd"] = price
+    prices: dict[str, float] = {}
+    for cat, value in (raw.get("prices") or {}).items():
+        if cat not in CHARGEABLE_CATEGORIES:
+            errors.append(
+                f"charge.prices has a non-chargeable category: {cat!r} "
+                f"(chargeable: {', '.join(CHARGEABLE_CATEGORIES)})"
+            )
+            continue
+        price = _price(value, f"charge.prices[{cat}]", errors)
+        if price is not None:
+            prices[cat] = price
+    if prices:
+        out["prices"] = prices
+    fallback = raw.get("fallback") or DEFAULT_CHARGE_FALLBACK
+    if fallback not in ACTIONS:
+        errors.append(f"charge.fallback must be one of {sorted(ACTIONS)}, got {fallback!r}")
+    out["fallback"] = fallback
+    return out
+
+
 def compile_policy(
     site_id: str,
     version: int,
     draft: dict[str, Any],
     valid_families: Mapping[str, str] | None = None,
+    family_purposes: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Validate ``draft`` and return the compiled policy document.
 
@@ -85,6 +186,8 @@ def compile_policy(
     spellings to canonical decided-family ids; when given, unknown ids in
     ``family_actions`` are rejected. When ``None``, family ids are only
     normalised (lowercased), not checked against a catalog.
+    ``family_purposes`` (see :func:`family_purpose_map`) lets a per-family
+    ``charge`` be checked against the family's group (search engines never).
 
     Raises PolicyValidationError listing every problem found.
     """
@@ -94,15 +197,30 @@ def compile_policy(
     if mode not in MODES:
         errors.append(f"default_mode must be one of {sorted(MODES)}, got {mode!r}")
 
+    charge = _compile_charge(draft.get("charge"), errors)
+    site_prices: dict[str, float] = (charge or {}).get("prices", {})
+    has_default_price = "default_price_usd" in (charge or {})
+
+    def priced(cat: str | None, route_prices: Mapping[str, float] | None = None) -> bool:
+        if has_default_price:
+            return True
+        if cat is None:
+            return False
+        return cat in (route_prices or {}) or cat in site_prices
+
     default_actions = dict(BASELINE_DEFAULT_ACTIONS)
     for cat, action in (draft.get("default_actions") or {}).items():
         if cat not in CATEGORIES:
             errors.append(f"unknown category in default_actions: {cat!r}")
-        elif action not in ACTIONS:
-            errors.append(
-                f"invalid action for {cat}: {action!r} (must be one of {sorted(ACTIONS)})"
-            )
-        else:
+        elif _check_action(
+            action, cat, f"default_actions[{cat}]", f"invalid action for {cat}", errors
+        ):
+            if action == CHARGE and not priced(cat):
+                errors.append(
+                    f"default_actions[{cat}] is charge but no price is set "
+                    "(set charge.default_price_usd or charge.prices)"
+                )
+                continue
             default_actions[cat] = action
 
     routes: list[dict[str, Any]] = []
@@ -114,15 +232,33 @@ def compile_policy(
         rmode = route.get("mode") or mode
         if rmode not in MODES:
             errors.append(f"routes[{i}].mode must be one of {sorted(MODES)}, got {rmode!r}")
+        route_prices: dict[str, float] = {}
+        for cat, value in (route.get("prices") or {}).items():
+            if cat not in CHARGEABLE_CATEGORIES:
+                errors.append(f"routes[{i}].prices has a non-chargeable category: {cat!r}")
+                continue
+            price = _price(value, f"routes[{i}].prices[{cat}]", errors)
+            if price is not None:
+                route_prices[cat] = price
         actions: dict[str, str] = {}
         for cat, action in (route.get("actions") or {}).items():
             if cat not in CATEGORIES:
                 errors.append(f"routes[{i}].actions has unknown category: {cat!r}")
-            elif action not in ACTIONS:
-                errors.append(f"routes[{i}].actions[{cat}] invalid action: {action!r}")
-            else:
+            elif _check_action(
+                action,
+                cat,
+                f"routes[{i}].actions[{cat}]",
+                f"routes[{i}].actions[{cat}] invalid action",
+                errors,
+            ):
+                if action == CHARGE and not priced(cat, route_prices):
+                    errors.append(f"routes[{i}].actions[{cat}] is charge but no price is set")
+                    continue
                 actions[cat] = action
-        routes.append({"pattern": pattern, "mode": rmode, "actions": actions})
+        compiled_route: dict[str, Any] = {"pattern": pattern, "mode": rmode, "actions": actions}
+        if route_prices:
+            compiled_route["prices"] = route_prices
+        routes.append(compiled_route)
 
     family_actions: dict[str, str] = {}
     for fam, action in (draft.get("family_actions") or {}).items():
@@ -140,9 +276,17 @@ def compile_policy(
                 )
                 continue
             key = canonical
-        if action not in ACTIONS:
+        purpose = (family_purposes or {}).get(key)
+        if purpose not in CATEGORIES:
+            purpose = None
+        if not _check_action(
+            action, purpose, f"family_actions[{fam}]", f"invalid action for family {fam}", errors
+        ):
+            continue
+        if action == CHARGE and not priced(purpose):
             errors.append(
-                f"invalid action for family {fam}: {action!r} (must be one of {sorted(ACTIONS)})"
+                f"family_actions[{fam}] is charge but no price applies to it "
+                "(set charge.default_price_usd)"
             )
             continue
         family_actions[key] = action
@@ -162,7 +306,7 @@ def compile_policy(
     if errors:
         raise PolicyValidationError(errors)
 
-    return {
+    compiled: dict[str, Any] = {
         "site": site_id,
         "version": version,
         "default_mode": mode,
@@ -171,6 +315,9 @@ def compile_policy(
         "routes": routes,
         "allowlist": allowlist,
     }
+    if charge is not None:
+        compiled["charge"] = charge
+    return compiled
 
 
 def blocked_categories(compiled: dict[str, Any]) -> set[str]:

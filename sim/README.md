@@ -48,7 +48,11 @@ SIM_SCENARIO=attack docker compose up -d --force-recreate simulator   # or: make
 ```
 
 Knobs (compose env): `SIM_RPS` (default 8), `SIM_SCENARIO`, `SIM_DURATION`
-(seconds; empty = forever).
+(seconds; empty = forever), `SIM_PAY_FRACTION` (default 0.3: share of verified
+GPTBot requests that send `crawler-max-price`, pay-per-crawl beta) and
+`SIM_PAY_MAX_PRICE` (default `USD 0.01`). The header only matters once the site
+policy charges `ai_training`; decide then writes `crawl_ledger` rows
+(`infra/clickhouse/004_crawl_ledger.sql`) that `/monetize` shows.
 
 ## Lab fixtures
 

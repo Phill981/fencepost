@@ -1,8 +1,21 @@
 <script lang="ts">
 	import { api } from '$lib/api';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import type { Action, AllowlistEntry, FamilyGroup, ObservedRoute, PolicyDoc } from '$lib/types';
-	import { ACTIONS, FAMILY_GROUPS, GROUP_LABELS } from '$lib/types';
+	import type {
+		Action,
+		AllowlistEntry,
+		FamilyGroup,
+		ObservedRoute,
+		PolicyAction,
+		PolicyDoc
+	} from '$lib/types';
+	import {
+		ACTIONS,
+		CHARGEABLE_GROUPS,
+		FAMILY_GROUPS,
+		GROUP_LABELS,
+		POLICY_ACTIONS
+	} from '$lib/types';
 	import { fmtNum } from '$lib/utils/format';
 	import { diffPolicy } from '$lib/utils/diff';
 	import SuggestWizard from '$lib/components/wizard/SuggestWizard.svelte';
@@ -25,8 +38,32 @@
 
 	const changes = $derived(saved && draft ? diffPolicy(saved, draft, volumes) : []);
 
-	function setDefault(group: FamilyGroup, action: Action) {
-		if (draft) draft.default_actions[group] = action;
+	function setDefault(group: FamilyGroup, action: PolicyAction) {
+		if (!draft) return;
+		draft.default_actions[group] = action;
+		if (action === 'charge') ensurePricing();
+	}
+
+	/* Pay-per-crawl (beta): "charge" needs a price. Choosing it seeds a visible,
+	   editable default price that shows up in the pending-changes summary. */
+	const chargeable = (g: FamilyGroup) => CHARGEABLE_GROUPS.includes(g);
+	const usesCharge = $derived.by(() => {
+		const d = draft as PolicyDoc | null;
+		if (!d) return false;
+		return (
+			Object.values(d.default_actions).includes('charge') ||
+			d.routes.some((r) => Object.values(r.actions).includes('charge'))
+		);
+	});
+
+	function ensurePricing() {
+		if (draft && draft.charge?.default_price_usd === undefined) {
+			draft.charge = {
+				...draft.charge,
+				default_price_usd: 0.002,
+				fallback: draft.charge?.fallback ?? 'block'
+			};
+		}
 	}
 
 	function moveRoute(i: number, dir: -1 | 1) {
@@ -139,23 +176,34 @@
 					<thead>
 						<tr>
 							<th>Family group</th>
-							{#each ACTIONS as a (a)}<th style="text-align: center;">{a}</th>{/each}
+							{#each POLICY_ACTIONS as a (a)}<th style="text-align: center;"
+									>{a}{#if a === 'charge'}&nbsp;<span class="beta mono">beta</span>{/if}</th
+								>{/each}
 						</tr>
 					</thead>
 					<tbody>
 						{#each FAMILY_GROUPS as g (g)}
 							<tr>
 								<td>{GROUP_LABELS[g]}</td>
-								{#each ACTIONS as a (a)}
+								{#each POLICY_ACTIONS as a (a)}
 									<td style="text-align: center;">
-										<input
-											type="radio"
-											name="default-{g}"
-											value={a}
-											checked={draft.default_actions[g] === a}
-											onchange={() => setDefault(g, a)}
-											aria-label={`${GROUP_LABELS[g]}: ${a}`}
-										/>
+										{#if a === 'charge' && !chargeable(g)}
+											<span
+												class="muted"
+												title={g === 'search_engine'
+													? 'Search engines are never charged'
+													: 'Only verified crawlers can be billed'}>—</span
+											>
+										{:else}
+											<input
+												type="radio"
+												name="default-{g}"
+												value={a}
+												checked={draft.default_actions[g] === a}
+												onchange={() => setDefault(g, a)}
+												aria-label={`${GROUP_LABELS[g]}: ${a}`}
+											/>
+										{/if}
 									</td>
 								{/each}
 							</tr>
@@ -163,6 +211,53 @@
 					</tbody>
 				</table>
 			</div>
+			{#if usesCharge || draft.charge}
+				<div class="panel pricing">
+					<h2>Pay-per-crawl price <span class="beta mono">beta</span></h2>
+					<p class="muted">
+						Verified AI crawlers on a <span class="mono">charge</span> rule get HTTP 402 with a
+						<span class="mono">crawler-price</span> header until they send a matching
+						<span class="mono">crawler-max-price</span>. Settlement is not live — this sets what
+						would be billed. <a href="/monetize">See the ledger</a>.
+					</p>
+					<div class="pricing-row">
+						<label class="override">
+							<small>Default price (USD per request)</small>
+							<input
+								class="input mono"
+								type="number"
+								min="0.0001"
+								max="1"
+								step="0.0005"
+								value={draft.charge?.default_price_usd ?? ''}
+								oninput={(e) => {
+									if (!draft) return;
+									const v = e.currentTarget.valueAsNumber;
+									draft.charge = {
+										...draft.charge,
+										default_price_usd: Number.isFinite(v) ? v : undefined
+									};
+								}}
+								aria-label="Default pay-per-crawl price in USD"
+							/>
+						</label>
+						<label class="override">
+							<small>Unverified traffic on charge rules</small>
+							<select
+								class="input mono"
+								value={draft.charge?.fallback ?? 'block'}
+								onchange={(e) => {
+									if (draft)
+										draft.charge = { ...draft.charge, fallback: e.currentTarget.value as Action };
+								}}
+								aria-label="Fallback for unverified traffic"
+							>
+								{#each ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
+							</select>
+						</label>
+					</div>
+				</div>
+			{/if}
 		{:else if tab === 'routes'}
 			<div class="rules">
 				{#each draft.routes as rule, i (i)}
@@ -213,11 +308,14 @@
 										onchange={(e) => {
 											const v = e.currentTarget.value;
 											if (v === '') delete rule.actions[g];
-											else rule.actions[g] = v as Action;
+											else rule.actions[g] = v as PolicyAction;
+											if (v === 'charge') ensurePricing();
 										}}
 									>
 										<option value="">default ({draft.default_actions[g]})</option>
-										{#each ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
+										{#each POLICY_ACTIONS.filter((a) => a !== 'charge' || chargeable(g)) as a (a)}<option
+												value={a}>{a}{a === 'charge' ? ' (beta)' : ''}</option
+											>{/each}
 									</select>
 								</label>
 							{/each}
@@ -423,6 +521,30 @@
 	}
 	.override select {
 		width: 100%;
+	}
+	.beta {
+		font-size: var(--text-xs);
+		font-weight: normal;
+		padding: 0 4px;
+		border: 1px dashed var(--rule);
+		border-radius: var(--radius);
+	}
+	.pricing {
+		margin-top: var(--gutter);
+		padding: var(--gutter);
+		max-width: 640px;
+	}
+	.pricing h2 {
+		margin-bottom: 8px;
+	}
+	.pricing p {
+		font-size: var(--text-sm);
+		margin-bottom: 12px;
+	}
+	.pricing-row {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+		gap: 12px;
 	}
 	.diff {
 		margin-top: var(--gutter);

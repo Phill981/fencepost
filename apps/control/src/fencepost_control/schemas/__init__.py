@@ -6,6 +6,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, EmailStr, Field
 
 Action = Literal["allow", "limit", "cache", "tarpit", "block"]
+#: Policy actions: the five verdicts plus pay-per-crawl (beta) "charge".
+PolicyAction = Literal["allow", "limit", "cache", "tarpit", "block", "charge"]
 Mode = Literal["monitor", "enforce"]
 Plan = Literal["free", "starter", "growth", "scale"]
 Role = Literal["owner", "admin", "member"]
@@ -128,7 +130,17 @@ class ApiKeyWithSecret(ApiKeyOut):
 class RouteRuleIn(BaseModel):
     pattern: str = Field(min_length=1, max_length=500)
     mode: Mode | None = None
-    actions: dict[str, Action] = Field(default_factory=dict)
+    actions: dict[str, PolicyAction] = Field(default_factory=dict)
+    # Pay-per-crawl prices (USD/request) per group; validated by the compiler.
+    prices: dict[str, float] | None = None
+
+
+class ChargeIn(BaseModel):
+    """Pay-per-crawl (beta) pricing; see services/policy_compiler.py."""
+
+    default_price_usd: float | None = None
+    prices: dict[str, float] = Field(default_factory=dict)
+    fallback: Action = "block"
 
 
 class PolicyAllowlistIn(BaseModel):
@@ -138,10 +150,11 @@ class PolicyAllowlistIn(BaseModel):
 
 class PolicyDraft(BaseModel):
     default_mode: Mode = "monitor"
-    default_actions: dict[str, Action] = Field(default_factory=dict)
-    family_actions: dict[str, Action] = Field(default_factory=dict)
+    default_actions: dict[str, PolicyAction] = Field(default_factory=dict)
+    family_actions: dict[str, PolicyAction] = Field(default_factory=dict)
     routes: list[RouteRuleIn] = Field(default_factory=list)
     allowlist: list[PolicyAllowlistIn] = Field(default_factory=list)
+    charge: ChargeIn | None = None
 
 
 class PolicyOut(BaseModel):

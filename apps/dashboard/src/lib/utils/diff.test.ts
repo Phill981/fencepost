@@ -98,4 +98,24 @@ describe('policy diff summaries', () => {
 		const lines = diffPolicy(basePolicy(), next, { ai_training: 41_000 });
 		expect(lines).toHaveLength(3);
 	});
+	it('summarizes pay-per-crawl charge actions and prices', () => {
+		const next = basePolicy();
+		next.default_actions.ai_training = 'charge';
+		next.charge = { default_price_usd: 0.002, fallback: 'block' };
+		next.routes[0].actions.ai_search = 'charge';
+		next.routes[0].prices = { ai_search: 0.01 };
+		const lines = diffPolicy(basePolicy(), next);
+		expect(lines).toContain(
+			'Charge (pay-per-crawl, beta) AI training crawlers by default (was allow).'
+		);
+		expect(lines).toContain(
+			'Set the pay-per-crawl default price to $0.002 per request (was none).'
+		);
+		expect(lines).toContain('Price AI search crawlers on /blog/* at $0.01 per request (was none).');
+		const later = structuredClone(next);
+		later.charge = { default_price_usd: 0.002, fallback: 'limit' };
+		expect(diffPolicy(next, later)).toEqual([
+			'Unverified traffic on charge rules: limit (was block).'
+		]);
+	});
 });

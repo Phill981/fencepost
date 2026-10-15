@@ -20,6 +20,7 @@
 		{ href: '/policies', label: 'Policies', key: 'p' },
 		{ href: '/blocked', label: 'Blocked', key: 'k' },
 		{ href: '/visibility', label: 'AI visibility', key: 'v' },
+		{ href: '/monetize', label: 'Pay-per-crawl', key: 'e' },
 		{ href: '/flagged', label: 'Flagged', key: 'f' },
 		{ href: '/install', label: 'Install', key: 'i' },
 		{ href: '/alerts', label: 'Alerts', key: 'a' },
@@ -40,7 +41,7 @@
 		});
 	});
 
-	/* Keyboard: "/" focuses search, "g" then m/o/t/b/p/k/v/f jumps, Esc handled by drawers. */
+	/* Keyboard: "/" focuses search, "g" then m/o/t/b/p/k/v/e/f jumps, Esc handled by drawers. */
 	let pendingG = $state(false);
 	let gTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -72,6 +73,7 @@
 				p: '/policies',
 				k: '/blocked',
 				v: '/visibility',
+				e: '/monetize',
 				f: '/flagged'
 			};
 			if (jump[e.key]) {

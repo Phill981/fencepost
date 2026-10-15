@@ -49,6 +49,9 @@ def _draft_from(compiled: dict[str, Any] | None, default_mode: str) -> dict[str,
             "family_actions": dict(compiled.get("family_actions") or {}),
             "routes": [dict(r) for r in compiled.get("routes") or []],
             "allowlist": [dict(e) for e in compiled.get("allowlist") or []],
+            # Pay-per-crawl pricing must survive an override, or every
+            # "charge" action would fail to compile as unpriced.
+            **({"charge": dict(compiled["charge"])} if compiled.get("charge") else {}),
         }
     return {"default_mode": default_mode}
 

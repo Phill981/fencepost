@@ -23,6 +23,7 @@ type Sink struct {
 	client        *http.Client
 	sink          string // clickhouse | kafka | both
 	kafka         *kafkaWriter
+	table         string // ClickHouse table the rows go to (default "events")
 
 	mu      sync.Mutex
 	ring    []json.RawMessage
@@ -57,6 +58,7 @@ func NewSinkWith(clickhouseURL, sink string, brokers []string, topic string) *Si
 		sink:          ParseSink(sink),
 		ring:          make([]json.RawMessage, ringSize),
 		done:          make(chan struct{}),
+		table:         "events",
 	}
 	if s.sink != SinkClickHouse && len(brokers) > 0 {
 		if topic == "" {
@@ -65,6 +67,21 @@ func NewSinkWith(clickhouseURL, sink string, brokers []string, topic string) *Si
 		s.kafka = newKafkaWriter(brokers, topic)
 	}
 	go s.run()
+	return s
+}
+
+// LedgerTable is the ClickHouse table pay-per-crawl ledger rows go to
+// (infra/clickhouse/004_crawl_ledger.sql).
+const LedgerTable = "crawl_ledger"
+
+// NewTableSink builds a sink that inserts straight into a given ClickHouse
+// table (never Kafka: the scorer only understands request events). Empty
+// clickhouseURL means memory-ring mode, exactly like NewSink.
+func NewTableSink(clickhouseURL, table string) *Sink {
+	s := NewSinkWith(clickhouseURL, SinkClickHouse, nil, "")
+	if table != "" {
+		s.table = table
+	}
 	return s
 }
 
@@ -168,7 +185,7 @@ func (s *Sink) ship(batch []json.RawMessage) {
 		buf.WriteByte('\n')
 	}
 	q := url.Values{}
-	q.Set("query", "INSERT INTO events FORMAT JSONEachRow")
+	q.Set("query", "INSERT INTO "+s.table+" FORMAT JSONEachRow")
 	q.Set("async_insert", "1")
 	q.Set("wait_for_async_insert", "0")
 	u := s.clickhouseURL + "/?" + q.Encode()

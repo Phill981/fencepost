@@ -21,6 +21,15 @@ export type Action = 'allow' | 'limit' | 'cache' | 'tarpit' | 'block';
 
 export const ACTIONS: Action[] = ['allow', 'limit', 'cache', 'tarpit', 'block'];
 
+/**
+ * What a policy rule may say: the five verdicts plus pay-per-crawl (beta)
+ * "charge" — verified AI crawlers get HTTP 402 + a price until they declare
+ * they will pay. Never a verdict: decide reports a charge as allow or block.
+ */
+export type PolicyAction = Action | 'charge';
+
+export const POLICY_ACTIONS: PolicyAction[] = [...ACTIONS, 'charge'];
+
 /** The policy matrix rows: groups of bot families. */
 export type FamilyGroup =
 	'search_engine' | 'ai_training' | 'ai_search' | 'ai_agent' | 'unverified_automation' | 'unknown';
@@ -33,6 +42,10 @@ export const FAMILY_GROUPS: FamilyGroup[] = [
 	'unverified_automation',
 	'unknown'
 ];
+
+/** Groups a price can apply to. Search engines are never charged; unverified
+ * automation and unknown traffic have nobody to bill. */
+export const CHARGEABLE_GROUPS: FamilyGroup[] = ['ai_training', 'ai_search', 'ai_agent'];
 
 export const GROUP_LABELS: Record<FamilyGroup, string> = {
 	search_engine: 'Search engines',
@@ -192,7 +205,17 @@ export interface ObservedRoute {
 export interface RouteRule {
 	pattern: string;
 	mode: 'monitor' | 'enforce';
-	actions: Partial<Record<FamilyGroup, Action>>;
+	actions: Partial<Record<FamilyGroup, PolicyAction>>;
+	/** Pay-per-crawl prices (USD per request) for groups this route charges. */
+	prices?: Partial<Record<FamilyGroup, number>>;
+}
+
+/** Pay-per-crawl (beta) pricing. Route prices beat group prices beat the default. */
+export interface ChargeConfig {
+	default_price_usd?: number;
+	prices?: Partial<Record<FamilyGroup, number>>;
+	/** What unverified traffic on a charge rule gets instead (default block). */
+	fallback?: Action;
 }
 
 export interface AllowlistEntry {
@@ -205,9 +228,10 @@ export interface PolicyDoc {
 	site: string;
 	version: number;
 	default_mode: 'monitor' | 'enforce';
-	default_actions: Record<FamilyGroup, Action>;
+	default_actions: Record<FamilyGroup, PolicyAction>;
 	routes: RouteRule[];
 	allowlist: AllowlistEntry[];
+	charge?: ChargeConfig;
 }
 
 export interface SdkStatus {

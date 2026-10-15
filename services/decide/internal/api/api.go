@@ -40,6 +40,9 @@ type Server struct {
 	Limiter   ratelimit.Counter
 	Sink      *events.Sink
 	Meter     *events.Meter
+	// Ledger receives pay-per-crawl ledger rows (crawl_ledger table).
+	// Optional: nil records nothing, decisions are unaffected.
+	Ledger *events.Sink
 
 	// Later-layer detectors. All optional: a nil detector contributes no
 	// signals, which keeps the hot path working when Redis is absent or a
@@ -196,6 +199,15 @@ type DecideResponse struct {
 	ChallengeRequired   bool   `json:"challenge_required,omitempty"`
 	Challenge           string `json:"challenge,omitempty"`
 	ChallengeDifficulty int    `json:"challenge_difficulty,omitempty"`
+
+	// Pay-per-crawl (beta, see charge.go). Headers are response headers the
+	// SDK should set (crawler-price on a 402, crawler-charged on a charged
+	// allow); Body is the 402 explanation. Both are additive: SDKs that do
+	// not know them still enforce the verdict + status correctly.
+	Headers map[string]string `json:"headers,omitempty"`
+	Body    string            `json:"body,omitempty"`
+	Charged bool              `json:"charged,omitempty"`
+	Charge  *ChargeInfo       `json:"charge,omitempty"`
 }
 
 const decideTTLSeconds = 60
@@ -219,6 +231,8 @@ func verdictStatus(verdict string) int {
 		return http.StatusTooManyRequests
 	case "block":
 		return http.StatusForbidden
+	case policy.ActionCharge:
+		return http.StatusPaymentRequired
 	default: // allow, cache, tarpit
 		return http.StatusOK
 	}
@@ -329,6 +343,10 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	if dec.Mode == "monitor" {
 		// Monitor mode: report the verdict but tell the SDK to pass through.
 		resp.Status = http.StatusOK
+	}
+	if dec.Action == policy.ActionCharge {
+		s.applyCharge(&resp, dec, res, headerMap(req.Hdr), site, req)
+		askChallenge = false // a priced crawler is identified; never challenge it
 	}
 	if askChallenge {
 		resp.ChallengeRequired = true

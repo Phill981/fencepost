@@ -5,17 +5,47 @@
  * one-line summaries before it is committed, e.g.
  * "Block AI training crawlers by default on 3 routes, ~41k requests/day affected."
  */
-import type { Action, FamilyGroup, PolicyDoc, RouteRule } from '../types';
+import type { ChargeConfig, FamilyGroup, PolicyAction, PolicyDoc, RouteRule } from '../types';
 import { FAMILY_GROUPS, GROUP_LABELS } from '../types';
 import { fmtNum } from './format';
 
-const ACTION_VERB: Record<Action, string> = {
+const ACTION_VERB: Record<PolicyAction, string> = {
 	allow: 'Allow',
 	limit: 'Rate-limit',
 	cache: 'Serve cached copies to',
 	tarpit: 'Tarpit',
-	block: 'Block'
+	block: 'Block',
+	charge: 'Charge (pay-per-crawl, beta)'
 };
+
+function usd(n: number | undefined): string {
+	return n === undefined ? 'none' : `$${n}`;
+}
+
+/** Plain-language lines for a pay-per-crawl pricing change. */
+function chargeLines(prev: ChargeConfig | undefined, next: ChargeConfig | undefined): string[] {
+	const lines: string[] = [];
+	const a = prev ?? {};
+	const b = next ?? {};
+	if (a.default_price_usd !== b.default_price_usd) {
+		lines.push(
+			`Set the pay-per-crawl default price to ${usd(b.default_price_usd)} per request (was ${usd(a.default_price_usd)}).`
+		);
+	}
+	for (const group of FAMILY_GROUPS) {
+		const pa = a.prices?.[group];
+		const pb = b.prices?.[group];
+		if (pa !== pb) {
+			lines.push(`Price ${groupNoun(group)} at ${usd(pb)} per request (was ${usd(pa)}).`);
+		}
+	}
+	if ((a.fallback ?? 'block') !== (b.fallback ?? 'block')) {
+		lines.push(
+			`Unverified traffic on charge rules: ${b.fallback ?? 'block'} (was ${a.fallback ?? 'block'}).`
+		);
+	}
+	return lines;
+}
 
 function groupNoun(group: FamilyGroup): string {
 	switch (group) {
@@ -79,7 +109,8 @@ export function diffPolicy(
 		const old = prevRoutes.get(pattern);
 		if (!old) {
 			const parts = Object.entries(rule.actions).map(
-				([g, act]) => `${ACTION_VERB[act as Action].toLowerCase()} ${groupNoun(g as FamilyGroup)}`
+				([g, act]) =>
+					`${ACTION_VERB[act as PolicyAction].toLowerCase()} ${groupNoun(g as FamilyGroup)}`
 			);
 			lines.push(`Add rule on ${pattern} (${rule.mode}): ${parts.join(', ') || 'no overrides'}.`);
 			continue;
@@ -103,6 +134,13 @@ export function diffPolicy(
 					);
 				}
 			}
+			const pa = old.prices?.[group];
+			const pb = rule.prices?.[group];
+			if (pa !== pb) {
+				lines.push(
+					`Price ${groupNoun(group)} on ${pattern} at ${usd(pb)} per request (was ${usd(pa)}).`
+				);
+			}
 		}
 	}
 
@@ -111,6 +149,8 @@ export function diffPolicy(
 			lines.push(`Remove the ${pattern} rule — site defaults apply there again.`);
 		}
 	}
+
+	lines.push(...chargeLines(prev.charge, next.charge));
 
 	const key = (e: { kind: string; value: string }) => `${e.kind}:${e.value}`;
 	const prevAllow = new Set(prev.allowlist.map(key));

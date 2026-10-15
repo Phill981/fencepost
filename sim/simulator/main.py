@@ -14,6 +14,8 @@ Env:
   SIM_RPS         target requests/second (default 8)
   SIM_SCENARIO    mixed | bots_only | attack (default mixed)
   SIM_DURATION    seconds to run; empty = forever
+  SIM_PAY_FRACTION  share of verified-GPTBot requests sending crawler-max-price (default 0.3)
+  SIM_PAY_MAX_PRICE the declared ceiling (default "USD 0.01")
 
 Never crashes on network errors; refreshes the license JWT on 401/expiry.
 """
@@ -191,11 +193,22 @@ def crawler_headers(ua: str) -> list[list[str]]:
     return [["accept", "*/*"], ["accept-encoding", "gzip, br"], ["user-agent", ua]]
 
 
-def make_crawler(ua: str, ip_base: str, ip_lo: int, ip_hi: int, routes_fn, asn: int, country: str):
+# Pay-per-crawl (beta): the share of verified-GPTBot requests that declare a
+# price ceiling (Cloudflare-style `crawler-max-price`). Only matters when the
+# site policy charges ai_training; otherwise decide ignores the header.
+PAY_FRACTION = float(os.environ.get("SIM_PAY_FRACTION", "0.3"))
+PAY_MAX_PRICE = os.environ.get("SIM_PAY_MAX_PRICE", "USD 0.01")
+
+
+def make_crawler(ua: str, ip_base: str, ip_lo: int, ip_hi: int, routes_fn, asn: int, country: str,
+                 pay_fraction: float = 0.0):
     def make(state: dict) -> Req:
         ip = f"{ip_base}.{random.randrange(ip_lo, ip_hi)}"
+        hdr = crawler_headers(ua)
+        if pay_fraction > 0 and random.random() < pay_fraction:
+            hdr.append(["crawler-max-price", PAY_MAX_PRICE])
         return Req(ip=ip, ua=ua, method="GET", path=routes_fn(state),
-                   hdr=crawler_headers(ua), ja4="t13d301000_crawler0_00000000",
+                   hdr=hdr, ja4="t13d301000_crawler0_00000000",
                    asn=asn, country=country)
     return make
 
@@ -279,7 +292,8 @@ def build_profiles() -> dict[str, Profile]:
             make_crawler(GOOGLEBOT_UA, "198.51.100", 1, 126, site_sweep, 15169, "US")),
         "gptbot_verified": Profile(
             "gptbot_verified",
-            make_crawler(GPTBOT_UA, "203.0.113", 1, 62, blog_breadth_first, 20473, "US")),
+            make_crawler(GPTBOT_UA, "203.0.113", 1, 62, blog_breadth_first, 20473, "US",
+                         pay_fraction=PAY_FRACTION)),
         "claudebot_verified": Profile(
             "claudebot_verified",
             make_crawler(CLAUDEBOT_UA, "203.0.113", 65, 126, site_sweep, 399358, "US")),

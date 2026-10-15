@@ -13,6 +13,7 @@ from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
     compile_policy,
     family_alias_map,
+    family_purpose_map,
     render_robots_txt,
 )
 from fencepost_control.services.security import audit
@@ -86,7 +87,7 @@ async def compile_site_policy(
     site = await get_site_checked(db, actor, site_id, min_role="admin")
 
     if body is not None:
-        draft_doc = body.model_dump()
+        draft_doc = body.model_dump(exclude_none=True)
     else:
         draft = await get_draft(db, site_id)
         if draft is None or draft.compiled_json is None:
@@ -99,7 +100,11 @@ async def compile_site_policy(
     catalog_rows = (await db.scalars(select(BotFamily))).all()
     try:
         compiled = compile_policy(
-            site_id, version, draft_doc, valid_families=family_alias_map(catalog_rows)
+            site_id,
+            version,
+            draft_doc,
+            valid_families=family_alias_map(catalog_rows),
+            family_purposes=family_purpose_map(catalog_rows),
         )
     except PolicyValidationError as exc:
         raise HTTPException(status_code=422, detail={"errors": exc.errors}) from exc

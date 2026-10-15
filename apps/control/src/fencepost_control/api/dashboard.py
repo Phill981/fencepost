@@ -54,6 +54,7 @@ from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
     compile_policy,
     family_alias_map,
+    family_purpose_map,
 )
 from fencepost_control.services.security import audit, new_api_key_secret, sha256_hex
 from fencepost_control.services.theft import most_scraped
@@ -486,6 +487,8 @@ class DashboardPolicyIn(BaseModel):
     family_actions: dict[str, Any] = Field(default_factory=dict)
     routes: list[dict[str, Any]] = Field(default_factory=list)
     allowlist: list[dict[str, Any]] = Field(default_factory=list)
+    # Pay-per-crawl (beta) pricing; None = keep the current one.
+    charge: dict[str, Any] | None = None
 
 
 @router.get("/policy")
@@ -508,10 +511,19 @@ async def put_policy(
         # Dashboard policy editors that don't know about per-family overrides
         # must not silently wipe them on save.
         draft["family_actions"] = current.compiled_json.get("family_actions") or {}
+    if draft.get("charge") is None:
+        # Same for pay-per-crawl pricing: an editor that does not send it keeps it.
+        draft.pop("charge", None)
+        if current and current.compiled_json and current.compiled_json.get("charge"):
+            draft["charge"] = current.compiled_json["charge"]
     catalog_rows = (await db.scalars(select(BotFamily))).all()
     try:
         compiled = compile_policy(
-            ctx.site.id, version, draft, valid_families=family_alias_map(catalog_rows)
+            ctx.site.id,
+            version,
+            draft,
+            valid_families=family_alias_map(catalog_rows),
+            family_purposes=family_purpose_map(catalog_rows),
         )
     except PolicyValidationError as exc:
         raise HTTPException(status_code=422, detail={"errors": exc.errors}) from exc

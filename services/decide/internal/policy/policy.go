@@ -37,6 +37,10 @@ type Policy struct {
 	Challenge *ChallengeConfig `json:"challenge,omitempty"`
 	Routes    []Route          `json:"routes"`
 	Allowlist []AllowEntry     `json:"allowlist"`
+	// Charge configures pay-per-crawl (beta): prices for the "charge" action
+	// and what unverified traffic gets instead. Absent = no pricing; a
+	// "charge" action without a resolvable price falls back (see charge.go).
+	Charge *ChargeConfig `json:"charge,omitempty"`
 }
 
 // ChallengeConfig configures the client challenge for a site.
@@ -67,6 +71,9 @@ type Route struct {
 	Pattern string            `json:"pattern"`
 	Mode    string            `json:"mode"` // "" inherits default_mode
 	Actions map[string]string `json:"actions"`
+	// Prices are per-group pay-per-crawl prices (USD per request) for groups
+	// this route charges. They beat the site-level charge prices.
+	Prices map[string]float64 `json:"prices,omitempty"`
 }
 
 // AllowEntry always allows matching requests. kind: ua | ip (value may be a
@@ -78,9 +85,16 @@ type AllowEntry struct {
 
 // Decision is the policy outcome for one request.
 type Decision struct {
-	Action string // allow | limit | cache | tarpit | block
+	Action string // allow | limit | cache | tarpit | block | charge
 	Mode   string // monitor | enforce
 	Rule   string // which rule fired, e.g. "route:/blog/*:ai_training"
+
+	// Pay-per-crawl, set only when Action is "charge": the resolved price in
+	// micro-USD (always > 0 — an unpriced charge is resolved to Fallback
+	// before it leaves Decide) and the non-charge action for requests that
+	// cannot be billed (unverified identity).
+	PriceMicros int64
+	Fallback    string
 }
 
 // builtinDefaults is the fallback action matrix when a policy omits a group.
@@ -188,11 +202,13 @@ func (p *Policy) Decide(path, group, family string) Decision {
 	if d.Mode == "" {
 		d.Mode = "monitor"
 	}
+	var matched *Route
 	for i := range p.Routes {
 		r := &p.Routes[i]
 		if !MatchPattern(r.Pattern, path) {
 			continue
 		}
+		matched = r
 		if r.Mode != "" {
 			d.Mode = r.Mode
 		}
@@ -205,6 +221,9 @@ func (p *Policy) Decide(path, group, family string) Decision {
 	if action, ok := p.familyOverride(family); ok {
 		d.Action = action
 		d.Rule = "family_override:" + strings.ToLower(strings.TrimSpace(family))
+	}
+	if d.Action == ActionCharge {
+		p.resolveCharge(&d, group, matched)
 	}
 	return d
 }
