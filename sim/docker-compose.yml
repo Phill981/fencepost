@@ -180,6 +180,12 @@ services:
       REDIS_URL: redis://redis:6379/0
       BOTS_FILE: /data/bots.json
       LOG_LEVEL: info
+      # Traces to the lab Jaeger (service fencepost-decide). Production
+      # default is 0.01 (the hot path is ~15 µs); the lab samples 1 in 5 so a
+      # few minutes of simulator traffic fill Jaeger. Unset the endpoint to
+      # run untraced (zero overhead).
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      OTEL_TRACES_SAMPLER_ARG: "0.2"
     volumes:
       - ./fixtures/bots-with-ranges.json:/data/bots.json:ro
     ports:

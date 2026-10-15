@@ -65,6 +65,9 @@ forced to 200; `enforce`: SDK acts on it).
 | `KAFKA_BROKERS` | unset | Comma-separated Redpanda/Kafka brokers; required for the `kafka` and `both` sinks |
 | `KAFKA_TOPIC` | `fencepost.events` | Topic the event rows are published to |
 | `LOG_LEVEL` | `info` | `debug` enables per-request logs |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP/HTTP collector base URL (spans go to `<url>/v1/traces`). Unset → tracing fully off: no exporter, no span middleware, one nil check on the hot path. See [Tracing](#tracing-opentelemetry) |
+| `OTEL_TRACES_SAMPLER_ARG` | `0.01` | Root-span sampling ratio 0..1 (parent-based); bad values → default, out of range → clamped |
+| `FENCEPOST_ENVIRONMENT` | `dev` | `deployment.environment` resource attribute on traces (same variable as the control plane) |
 
 ### Client challenge (opt-in)
 
@@ -119,6 +122,7 @@ Every row passes through `internal/events/normalize.go` first:
   | `source` | `fastpath` | `"fastpath"` → 1, else 0 |
   | `referer_host` | `referer_host` | sanitised, see below |
   | `sample_rate` | `sample_rate` | clamped, see below |
+  | `charged` | `charged` | pay-per-crawl charged allow: `true` → 1, anything else or absent → 0 (`infra/clickhouse/005_charged.sql`) |
 
   Any other SDK field is discarded, so the raw IP and User-Agent never reach
   the analytics store.
@@ -130,7 +134,9 @@ Every row passes through `internal/events/normalize.go` first:
   `referer_host` is reduced to a bare lower-cased host — scheme, port, path,
   query and a leading `www.` stripped, non-http(s) URLs and anything that is
   not a hostname become `""`; `sample_rate` (the row's weight: 1 row stands
-  for N requests) is clamped to 1..1000, missing or non-numeric → 1.
+  for N requests) is clamped to 1..1000, missing or non-numeric → 1; a
+  boolean `charged` becomes 0/1 (a numeric one passes as is, an absent one
+  stays absent and ClickHouse fills the DEFAULT 0).
 
 Rows that are not JSON objects are forwarded unchanged (ClickHouse rejects
 them).
@@ -191,9 +197,11 @@ also forward `crawler-max-price` / `crawler-exact-price` in `hdr`, set the
 response `headers` map (only names matching `^crawler-[a-z0-9-]{1,48}$`, CR/LF
 -free values, at most 8 — never `Set-Cookie`, `Location` or `Content-Type`),
 use `body` for the 402 (at most 2 KB, request id appended), never cache a charge
-decision and never sample a charged allow away. They send a `charged` field in
-events, but `/v1/events` normalisation does not map it yet — the `crawl_ledger`
-table below is the source of truth for charges.
+decision and never sample a charged allow away. They send a `charged` boolean in
+events, which `/v1/events` normalisation maps to the `events.charged` UInt8
+column (`infra/clickhouse/005_charged.sql`, DEFAULT 0 for older producers) —
+handy for joining traffic and charges, but the `crawl_ledger` table below stays
+the source of truth for charges.
 
 **Ledger.** Decide writes one row per
 charge decision itself into the ClickHouse `crawl_ledger` table
@@ -390,6 +398,37 @@ AI-training crawlers.
   `fp:meter:<site>:<hour>` when available) every minute.
 - **Graceful shutdown**: SIGINT/SIGTERM drains HTTP, flushes events and
   metering.
+
+## Tracing (OpenTelemetry)
+
+Opt-in, same design as the control plane (`apps/control/.../services/telemetry.py`):
+set `OTEL_EXPORTER_OTLP_ENDPOINT` and decide exports OTLP/HTTP spans with
+`service.name=fencepost-decide`, `service.version` (build arg `VERSION`,
+`-ldflags -X …/internal/telemetry.Version=`) and `deployment.environment`;
+`OTEL_RESOURCE_ATTRIBUTES` adds more. Code: `internal/telemetry`.
+
+| Span | Attributes |
+|---|---|
+| `decide.evaluate` (root of `POST /v1/decide`, or child of an incoming `traceparent`) | `site`, `family`, `verdict`, `score`, `verified`, `fastpath` (always `false` — the SDK fast path never reaches decide), `mode`, `reason`, `status`, `challenge_required`, `charge.outcome` |
+| `license.verify` — child of `decide.evaluate` (JWT) and root of `GET /v1/license` (key → entitlement) | `license.method` (`jwt`/`key`), `outcome`, `site`, `plan`, `tables` |
+| `tables.reload` | `trigger` (`sighup`/`mtime`/`manual`), `path`, `previous_version`, `version`, `families`, `search_engines`, `outcome` |
+| `events.ship` (one per flushed batch, events and ledger sinks) | `batch.size`, `sink` (`clickhouse`/`kafka`/`both`/`memory`), `table` |
+
+**Sampling** is `ParentBased(ratio)` with the ratio from
+`OTEL_TRACES_SAMPLER_ARG`, default **0.01**: a decision costs ~15 µs
+in-process (`go test -bench DecideTracing ./internal/api/`), a recorded span adds
+several µs plus export bandwidth, and decisions are highly repetitive — 1 %
+gives a representative latency/verdict sample for ~1 % overhead. The rare
+operational roots `tables.reload` and `license.verify` are always recorded.
+
+**Cost.** Disabled: the router is built without the span middleware, every
+other call site is guarded by a nil check, allocations per decision are
+identical to an untraced build. Enabled but not sampled: +5 allocations
+(~190 B) per decision for the span start and sampling decision. Export is
+batched in the background with a bounded queue (2048 spans, drops on
+overflow); a slow or dead collector never slows or fails a decision, and its
+errors are logged at most once a minute. A malformed endpoint is logged and
+decide boots untraced.
 
 ## Docker
 

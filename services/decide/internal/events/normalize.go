@@ -17,7 +17,9 @@ package events
 //
 // Privacy guard on both shapes: referer_host is reduced to a bare lowercased
 // host (no scheme, port, path or query, leading "www." stripped) even if a
-// producer sends a full URL; sample_rate is clamped to 1..1000.
+// producer sends a full URL; sample_rate is clamped to 1..1000. A boolean
+// `charged` (pay-per-crawl, infra/clickhouse/005_charged.sql) becomes the
+// UInt8 the column holds; rows without it get the column DEFAULT 0.
 
 import (
 	"bytes"
@@ -79,6 +81,12 @@ func sanitizeInPlace(row map[string]any, site string) bool {
 			changed = true
 		}
 	}
+	if v, ok := row["charged"]; ok {
+		if _, isNum := v.(json.Number); !isNum {
+			row["charged"] = truthyFlag(v)
+			changed = true
+		}
+	}
 	if v, ok := row["sample_rate"]; ok {
 		rate := clampRate(v)
 		if f, isNum := toFloat(v); !isNum || f != float64(rate) {
@@ -87,6 +95,22 @@ func sanitizeInPlace(row map[string]any, site string) bool {
 		}
 	}
 	return changed
+}
+
+// truthyFlag maps a JSON flag onto a UInt8 column: true (or a non-zero
+// number) → 1, anything else (false, null, a string, absent) → 0.
+func truthyFlag(v any) uint8 {
+	switch b := v.(type) {
+	case bool:
+		if b {
+			return 1
+		}
+	case json.Number, float64:
+		if f, _ := toFloat(b); f != 0 && !math.IsNaN(f) {
+			return 1
+		}
+	}
+	return 0
 }
 
 // toFloat reads a JSON number decoded with UseNumber (or a plain float64).
@@ -194,6 +218,7 @@ func fromSDK(in map[string]any) map[string]any {
 		"fastpath":     fastpath,
 		"referer_host": RefererHost(str("referer_host")),
 		"sample_rate":  clampRate(in["sample_rate"]),
+		"charged":      truthyFlag(in["charged"]),
 	}
 	if f, ok := num("status"); ok && f >= 0 && f < 1000 {
 		out["status"] = int(f)

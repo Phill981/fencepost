@@ -132,7 +132,7 @@ from the services that have them:
 
 | What | Where |
 |---|---|
-| Traces UI | http://localhost:16686 (service `fencepost-control`) |
+| Traces UI | http://localhost:16686 (services `fencepost-control`, `fencepost-decide`) |
 | Control-plane metrics | http://localhost:8000/metrics |
 | Scorer metrics + health | http://localhost:9100/metrics, `/healthz` |
 
@@ -152,12 +152,31 @@ dashboard screen actually costs. Tracing only initialises when
 image must be built with the optional `otel` extra, and without it the app
 logs a warning and runs untraced rather than failing.
 
-**Pending — decision API.** `services/decide` is not instrumented yet. When it
-is, it should take `OTEL_EXPORTER_OTLP_ENDPOINT` with
-`service.name=fencepost-decide` and emit: `decide.evaluate` (attributes
-`family`, `verdict`, `score`, `fastpath`), `license.verify` and
-`tables.reload`. Its hot path is sub-millisecond, so sampling should be well
-below 1.0 in production.
+**Decision API traces.** `services/decide` exports to the same Jaeger as
+service `fencepost-decide` (compose sets `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318`
+and `OTEL_TRACES_SAMPLER_ARG=0.2`). Spans:
+
+| Span | When | Attributes |
+|---|---|---|
+| `decide.evaluate` | root of every sampled `POST /v1/decide` (child of an incoming W3C `traceparent` if the caller sends one) | `site`, `family`, `verdict`, `score`, `verified`, `fastpath` (always `false`: the SDK fast path never calls decide), `mode`, `reason`, `status`, `challenge_required`, `charge.outcome` (`charged` / `payment_required` / `would_charge` / `unverified`, empty when no charge rule applied) |
+| `license.verify` | child of `decide.evaluate` (JWT check, `license.method=jwt`), and a root for `GET /v1/license` (secret key → entitlement via the control plane, `license.method=key`) | `outcome` (`ok` / `missing` / `invalid` / `suspended` / `upstream_error`), `site`, `plan`, `tables` |
+| `tables.reload` | bot-table reload on SIGHUP or file change | `trigger`, `path`, `previous_version`, `version`, `families`, `search_engines`, `outcome` |
+| `events.ship` | each flushed event batch (request events and the `crawl_ledger` sink) | `batch.size`, `sink` (`clickhouse` / `kafka` / `both` / `memory`), `table` |
+
+Sampling is parent-based with the root ratio from `OTEL_TRACES_SAMPLER_ARG`
+(default **0.01** outside the lab: a decision costs ~15 µs in-process and a
+recorded span a few µs more, so 1 % keeps the overhead near 1 % while still
+giving a usable latency/verdict picture). `tables.reload` and the root
+`license.verify` are rare and always recorded. With the endpoint unset nothing
+is set up at all — the router is built without the span middleware and the
+hot path pays one nil check. Setup problems (e.g. a malformed endpoint) are
+logged and decide runs untraced; export runs in the background with a bounded,
+dropping queue, so a dead collector never slows or fails a decision.
+
+```sh
+curl -s localhost:16686/api/services                         # lists fencepost-decide
+curl -s 'localhost:16686/api/traces?service=fencepost-decide&operation=decide.evaluate&limit=3'
+```
 
 ## Teardown
 
@@ -173,7 +192,7 @@ make clean                       # also removes the locally built images
   which runs every `infra/clickhouse/NNN_*.sql` migration in order (all
   idempotent; `002_referer.sql` adds `referer_host` + `sample_rate`,
   `003_hourly_weighted.sql` makes the `events_hourly` rollup sum
-  `sample_rate`) with
+  `sample_rate`, `005_charged.sql` adds the pay-per-crawl `charged` flag) with
   `--database fencepost` and creates the SQL user `fp` (default database
   `fencepost`) that decide/control connect as. It re-runs on every boot, so an
   existing lab volume picks up new columns on restart; `make migrate` applies

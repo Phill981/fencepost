@@ -14,6 +14,12 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/fencepost-dev/fencepost/services/decide/internal/telemetry"
 )
 
 //go:embed fixture_bots.json
@@ -260,22 +266,49 @@ func (s *Store) sourceName() string {
 func (s *Store) Current() *Tables { return s.cur.Load() }
 
 // Reload re-reads the backing file, if any.
-func (s *Store) Reload() {
+func (s *Store) Reload() { s.reload("manual") }
+
+// reload is Reload with the trigger (sighup | mtime | manual) recorded on the
+// tables.reload span when tracing is on.
+func (s *Store) reload(trigger string) {
 	if s.path == "" {
 		return
+	}
+	var span trace.Span
+	if t := telemetry.Tracer(); t != nil {
+		_, span = t.Start(context.Background(), "tables.reload")
+		defer span.End()
+		span.SetAttributes(attribute.String("trigger", trigger), attribute.String("path", s.path),
+			attribute.String("previous_version", s.Current().Version))
+	}
+	outcome := func(o string, err error) {
+		if span == nil {
+			return
+		}
+		span.SetAttributes(attribute.String("outcome", o))
+		if err != nil {
+			span.SetStatus(codes.Error, err.Error())
+		}
 	}
 	data, err := os.ReadFile(s.path)
 	if err != nil {
 		slog.Warn("tables: reload read failed", "path", s.path, "err", err)
+		outcome("read_failed", err)
 		return
 	}
 	t, err := Parse(data)
 	if err != nil {
 		slog.Warn("tables: reload parse failed, keeping current", "path", s.path, "err", err)
+		outcome("parse_failed", err)
 		return
 	}
 	s.cur.Store(t)
 	slog.Info("tables reloaded", "version", t.Version, "path", s.path)
+	if span != nil {
+		span.SetAttributes(attribute.String("version", t.Version),
+			attribute.Int("families", len(t.Families)), attribute.Int("search_engines", len(t.SearchEngines)))
+	}
+	outcome("ok", nil)
 }
 
 // Watch polls the file mtime and reloads on change, and reloads on each
@@ -289,7 +322,7 @@ func (s *Store) Watch(ctx context.Context, hup <-chan os.Signal) {
 			return
 		case <-hup:
 			slog.Info("tables: SIGHUP, reloading")
-			s.Reload()
+			s.reload("sighup")
 		case <-ticker.C:
 			if s.path == "" {
 				continue
@@ -300,7 +333,7 @@ func (s *Store) Watch(ctx context.Context, hup <-chan os.Signal) {
 			}
 			if fi.ModTime().After(s.mtime) {
 				s.mtime = fi.ModTime()
-				s.Reload()
+				s.reload("mtime")
 			}
 		}
 	}

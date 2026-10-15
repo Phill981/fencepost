@@ -14,6 +14,12 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/fencepost-dev/fencepost/services/decide/internal/telemetry"
 )
 
 // Sink buffers events and ships them asynchronously.
@@ -152,6 +158,25 @@ func (s *Sink) run() {
 }
 
 func (s *Sink) ship(batch []json.RawMessage) {
+	var span trace.Span
+	if t := telemetry.Tracer(); t != nil {
+		_, span = t.Start(context.Background(), "events.ship")
+		defer span.End()
+		dest := s.sink
+		if s.kafka == nil {
+			dest = SinkClickHouse
+		}
+		if s.clickhouseURL == "" && dest == SinkClickHouse {
+			dest = "memory"
+		}
+		span.SetAttributes(attribute.Int("batch.size", len(batch)),
+			attribute.String("sink", dest), attribute.String("table", s.table))
+	}
+	fail := func(msg string) {
+		if span != nil {
+			span.SetStatus(codes.Error, msg)
+		}
+	}
 	if s.kafka != nil {
 		s.kafka.publish(batch)
 		if s.sink == SinkKafka {
@@ -195,17 +220,20 @@ func (s *Sink) ship(batch []json.RawMessage) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, &buf)
 	if err != nil {
 		slog.Warn("events: clickhouse request build failed", "err", err)
+		fail("request build failed")
 		return
 	}
 	req.Header.Set("Content-Type", "application/x-ndjson")
 	resp, err := s.client.Do(req)
 	if err != nil {
 		slog.Warn("events: clickhouse insert failed", "err", err, "batch", len(batch))
+		fail("clickhouse insert failed")
 		return
 	}
 	resp.Body.Close()
 	if resp.StatusCode >= 300 {
 		slog.Warn("events: clickhouse insert rejected", "status", resp.StatusCode, "batch", len(batch))
+		fail("clickhouse insert rejected")
 		return
 	}
 	slog.Debug("events: shipped to clickhouse", "batch", len(batch), "total", total)

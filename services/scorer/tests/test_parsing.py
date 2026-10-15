@@ -64,3 +64,14 @@ def test_mistyped_referer_fields_are_repaired_not_dropped():
     assert parse_row(encode(make_row(sample_rate=10**9)))["sample_rate"] == 1000
     assert parse_row(encode(make_row(sample_rate=True)))["sample_rate"] == 1
     assert parse_row(encode(make_row(sample_rate=10.0)))["sample_rate"] == 10
+
+
+def test_charged_passes_through_and_stays_absent_when_not_sent():
+    """decide maps the SDK `charged` flag to 0/1; the scorer forwards it verbatim.
+
+    Rows without it (older producers, the simulator) stay without it, so the
+    ClickHouse DEFAULT 0 from infra/clickhouse/005_charged.sql applies.
+    """
+    assert parse_row(encode(make_row(charged=1)))["charged"] == 1
+    assert parse_row(encode(make_row(charged=0)))["charged"] == 0
+    assert "charged" not in parse_row(encode(make_row()))

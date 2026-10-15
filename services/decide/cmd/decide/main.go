@@ -24,6 +24,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/telemetry"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/wba"
 )
 
@@ -58,6 +59,10 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// Optional tracing (OTEL_EXPORTER_OTLP_ENDPOINT). Never fails the boot;
+	// must run before the tables load and srv.Router() so both see it.
+	shutdownTracing := telemetry.Setup(ctx, telemetry.FromEnv())
 
 	// Bot-family tables: BOTS_FILE → ../../packages/bots/bots.json → embedded.
 	fallback := filepath.Join("..", "..", "packages", "bots", "bots.json")
@@ -165,5 +170,8 @@ func main() {
 	flushCtx, cancel2 := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel2()
 	meter.Flush(flushCtx)
+	if err := shutdownTracing(flushCtx); err != nil {
+		slog.Warn("telemetry: flush on shutdown failed", "err", err)
+	}
 	slog.Info("bye")
 }

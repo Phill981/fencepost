@@ -17,6 +17,9 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/challenge"
@@ -28,6 +31,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/telemetry"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/wba"
 )
 
@@ -55,7 +59,10 @@ type Server struct {
 	WBA *wba.Service
 }
 
-// Router builds the chi router.
+// Router builds the chi router. Tracing (internal/telemetry) must be set up
+// before this is called: the span middleware is only installed when it is on,
+// so a service without OTEL_EXPORTER_OTLP_ENDPOINT runs the exact same
+// handler chain as one built without tracing support.
 func (s *Server) Router() http.Handler {
 	r := chi.NewRouter()
 	r.Use(middleware.RealIP)
@@ -68,15 +75,26 @@ func (s *Server) Router() http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"ok":true}`))
 	})
-	r.Get("/v1/license", s.handleLicense)
+	r.Method(http.MethodGet, "/v1/license", traced("license.verify", http.HandlerFunc(s.handleLicense)))
+	// decide.evaluate is the root span of a decision; it wraps the license
+	// check so the JWT verification shows up as its license.verify child.
+	r.Method(http.MethodPost, "/v1/decide",
+		traced("decide.evaluate", s.licenseAuth(http.HandlerFunc(s.handleDecide))))
 
 	r.Group(func(r chi.Router) {
 		r.Use(s.licenseAuth)
-		r.Post("/v1/decide", s.handleDecide)
 		r.Get("/v1/tables/{version}", s.handleTables)
 		r.Post("/v1/events", s.handleEvents)
 	})
 	return r
+}
+
+// traced wraps h in a server span only when tracing is on.
+func traced(name string, h http.Handler) http.Handler {
+	if !telemetry.Enabled() {
+		return h
+	}
+	return telemetry.Middleware(name, h)
 }
 
 func requestLogger(next http.Handler) http.Handler {
@@ -109,12 +127,31 @@ func bearer(r *http.Request) string {
 // licenseAuth validates the license JWT and stores claims in the context.
 func (s *Server) licenseAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var span trace.Span
+		if telemetry.Enabled() { // only a sampled decide.evaluate has a parent to hang this on
+			span = telemetry.StartChild(r.Context(), "license.verify")
+		}
 		tok := bearer(r)
 		if tok == "" {
+			if span != nil {
+				span.SetAttributes(attribute.String("license.method", "jwt"), attribute.String("outcome", "missing"))
+				span.End()
+			}
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing bearer token"})
 			return
 		}
 		claims, err := license.Validate(s.JWTSecret, tok)
+		if span != nil {
+			outcome := "ok"
+			if err != nil {
+				outcome = "invalid"
+				span.SetStatus(codes.Error, "invalid license token")
+			} else {
+				span.SetAttributes(attribute.String("site", claims.Site))
+			}
+			span.SetAttributes(attribute.String("license.method", "jwt"), attribute.String("outcome", outcome))
+			span.End() // the check only, not the decision it guards
+		}
 		if err != nil {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid license token"})
 			return
@@ -137,6 +174,22 @@ func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ent, err := s.Keys.Validate(r.Context(), key)
+	if span := telemetry.Recording(r.Context()); span != nil {
+		outcome := "ok"
+		switch {
+		case err == nil:
+			span.SetAttributes(attribute.String("site", ent.SiteID), attribute.String("plan", ent.Plan),
+				attribute.String("tables", s.Tables.Current().Version))
+		case errors.Is(err, license.ErrInvalidKey):
+			outcome = "invalid"
+		case errors.Is(err, license.ErrSuspended):
+			outcome = "suspended"
+		default:
+			outcome = "upstream_error"
+			span.SetStatus(codes.Error, err.Error())
+		}
+		span.SetAttributes(attribute.String("license.method", "key"), attribute.String("outcome", outcome))
+	}
 	switch {
 	case err == nil:
 	case errors.Is(err, license.ErrInvalidKey):
@@ -250,6 +303,9 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if rec := recover(); rec != nil {
 			slog.Error("decide: panic, failing open", "panic", rec)
+			if span := telemetry.Recording(r.Context()); span != nil {
+				span.SetStatus(codes.Error, "panic: failed open")
+			}
 			writeJSON(w, http.StatusOK, failOpen("panic"))
 		}
 	}()
@@ -269,7 +325,37 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 
 	resp := s.decide(r.Context(), claims.Site, &req)
 	s.Meter.Inc(claims.Site, resp.Verdict)
+	if telemetry.Enabled() {
+		annotateDecision(r.Context(), claims.Site, &resp)
+	}
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// annotateDecision puts the outcome on the decide.evaluate span (sampled
+// requests only). fastpath is always false: the SDK fast path answers
+// without calling decide, so every decision decide sees came the slow way.
+func annotateDecision(ctx context.Context, site string, resp *DecideResponse) {
+	span := telemetry.Recording(ctx)
+	if span == nil {
+		return
+	}
+	charge := ""
+	if resp.Charge != nil {
+		charge = resp.Charge.Outcome
+	}
+	span.SetAttributes(
+		attribute.String("site", site),
+		attribute.String("family", resp.Family),
+		attribute.String("verdict", resp.Verdict),
+		attribute.Int("score", resp.Score),
+		attribute.Bool("verified", resp.Verified),
+		attribute.Bool("fastpath", false),
+		attribute.String("mode", resp.Mode),
+		attribute.String("reason", resp.Reason),
+		attribute.Int("status", resp.Status),
+		attribute.Bool("challenge_required", resp.ChallengeRequired),
+		attribute.String("charge.outcome", charge),
+	)
 }
 
 // decide runs the scoring layers and policy. It never returns an error:

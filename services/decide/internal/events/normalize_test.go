@@ -151,3 +151,39 @@ func TestRefererHostSurvivesTheSink(t *testing.T) {
 	}
 	t.Fatal("row never reached the ring")
 }
+
+func TestNormalizeMapsSDKCharged(t *testing.T) {
+	for in, want := range map[string]json.Number{
+		`true`: "1", `false`: "0", `null`: "0", `"yes"`: "0", `1`: "1",
+	} {
+		raw := json.RawMessage(`{"rid":"r","ts":1760522400123,"verdict":"allow","charged":` + in + `}`)
+		if m := decode(t, Normalize(raw, "site_dev")); m["charged"] != want {
+			t.Errorf("charged %s → %v, want %v", in, m["charged"], want)
+		}
+	}
+}
+
+func TestNormalizeSDKRowWithoutChargedDefaultsToZero(t *testing.T) {
+	raw := json.RawMessage(`{"rid":"r","ts":1760522400123,"verdict":"allow"}`)
+	if m := decode(t, Normalize(raw, "site_dev")); m["charged"] != json.Number("0") {
+		t.Errorf("charged = %v, want 0 for an SDK that does not send it", m["charged"])
+	}
+}
+
+func TestNormalizeSchemaRowCharged(t *testing.T) {
+	// Numeric charged already matches the column: forwarded byte-for-byte.
+	raw := json.RawMessage(`{"ts":"2026-10-15 10:00:00.000","site_id":"site_dev","request_id":"r1","charged":1}`)
+	if out := Normalize(raw, "site_dev"); string(out) != string(raw) {
+		t.Fatalf("numeric charged row changed: %s", out)
+	}
+	// A boolean is coerced to the UInt8 the column holds.
+	raw = json.RawMessage(`{"ts":"2026-10-15 10:00:00.000","site_id":"site_dev","request_id":"r1","charged":true}`)
+	if m := decode(t, Normalize(raw, "site_dev")); m["charged"] != json.Number("1") {
+		t.Errorf("charged = %v, want 1", m["charged"])
+	}
+	// Absent stays absent (ClickHouse fills DEFAULT 0; old tables skip it).
+	raw = json.RawMessage(`{"ts":"2026-10-15 10:00:00.000","site_id":"site_dev","request_id":"r1"}`)
+	if m := decode(t, Normalize(raw, "site_dev")); m["charged"] != nil {
+		t.Errorf("charged invented on a schema row: %v", m["charged"])
+	}
+}
