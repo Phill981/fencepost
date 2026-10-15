@@ -29,8 +29,23 @@ type Family struct {
 	Verify   []string `json:"verify"`
 	IPRanges []string `json:"ip_ranges"`
 	DocURL   string   `json:"doc_url"`
+	// WBAOrigins optionally names the Web Bot Auth key-directory origins
+	// (Signature-Agent values) for a family whose Verify lists "wba". When
+	// empty, internal/wba falls back to its built-in per-operator defaults.
+	WBAOrigins []string `json:"wba_origins,omitempty"`
 
 	prefixes []netip.Prefix
+}
+
+// HasVerify reports whether the family lists the given verification method
+// (e.g. "ip", "wba").
+func (f *Family) HasVerify(method string) bool {
+	for _, v := range f.Verify {
+		if strings.EqualFold(v, method) {
+			return true
+		}
+	}
+	return false
 }
 
 // SearchEngine is a verified search engine entry (always-allow by default).
@@ -104,9 +119,12 @@ func (t *Tables) Lookup(ua string, ip netip.Addr) Match {
 			}
 		}
 	}
+	// Search engines win ties: an operator listed both as an AI family and as
+	// a search engine (Bingbot, Applebot) is a search engine first, and a
+	// verified search engine must never fall under an AI-crawler action.
 	for _, e := range t.SearchEngines {
 		for _, tok := range e.UATokens {
-			if len(tok) > bestLen && strings.Contains(lua, strings.ToLower(tok)) {
+			if len(tok) >= bestLen && strings.Contains(lua, strings.ToLower(tok)) {
 				bestLen, bestFam, bestEngine = len(tok), nil, e
 			}
 		}

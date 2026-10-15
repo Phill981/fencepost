@@ -148,3 +148,31 @@ func TestLoadFallsBackToEmbedded(t *testing.T) {
 		t.Error("raw JSON empty")
 	}
 }
+
+func TestSearchEngineWinsTieWithFamily(t *testing.T) {
+	// Bingbot is listed both as an AI family (purpose search) and as a search
+	// engine, with the same UA token. It must resolve as the search engine so
+	// the default policy allows it instead of applying the AI-search action.
+	tbl, err := Parse([]byte(`{
+		"version": "v-test",
+		"families": [{"id": "microsoft:bingbot", "operator": "Microsoft", "name": "Bingbot",
+			"ua_tokens": ["bingbot"], "purpose": "search", "verify": ["ip"],
+			"ip_ranges": ["198.51.100.0/24"]}],
+		"search_engines": [{"id": "microsoft:bingbot", "ua_tokens": ["bingbot"],
+			"verify": ["ip"], "ip_ranges": ["198.51.100.0/24"]}]
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ua := "Mozilla/5.0 (compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm)"
+
+	m := tbl.Lookup(ua, netip.MustParseAddr("198.51.100.7"))
+	if m.Kind != MatchSearchEngine {
+		t.Fatalf("verified Bingbot resolved as %v, want MatchSearchEngine", m.Kind)
+	}
+
+	// Outside the ranges it is still an impersonator, not a pass.
+	if m := tbl.Lookup(ua, netip.MustParseAddr("203.0.113.9")); m.Kind != MatchSpoofed {
+		t.Errorf("out-of-range Bingbot resolved as %v, want MatchSpoofed", m.Kind)
+	}
+}
