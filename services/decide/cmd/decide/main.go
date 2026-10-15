@@ -92,7 +92,7 @@ func main() {
 			slog.Error("redis: bad REDIS_URL", "err", err)
 			os.Exit(1)
 		}
-		rdb = redis.NewClient(opts)
+		rdb = redis.NewClient(hotPathRedis(opts))
 		if err := rdb.Ping(ctx).Err(); err != nil {
 			slog.Warn("redis: unreachable, using in-memory counters", "err", err)
 			rdb = nil
@@ -128,17 +128,18 @@ func main() {
 	reputations := regionalReputation(ctx, rdb)
 
 	srv := &api.Server{
-		JWTSecret:   []byte(jwtSecret),
-		Tables:      store,
-		Policies:    policy.NewProvider(controlURL, internalToken),
-		Keys:        license.NewKeyValidator(controlURL, internalToken),
-		Limiter:     limiter,
-		Sink:        sink,
-		Ledger:      ledger,
-		Meter:       meter,
-		Behaviour:   behaviourTracker,
-		JA4:         ja4Tracker,
-		Reputations: reputations,
+		JWTSecret:    []byte(jwtSecret),
+		Tables:       store,
+		Policies:     policy.NewProvider(controlURL, internalToken),
+		Keys:         license.NewKeyValidator(controlURL, internalToken),
+		Limiter:      limiter,
+		Sink:         sink,
+		Ledger:       ledger,
+		Meter:        meter,
+		Behaviour:    behaviourTracker,
+		JA4:          ja4Tracker,
+		Reputations:  reputations,
+		StoreTimeout: storeTimeout(),
 	}
 	if !wbaDisabled {
 		srv.WBA = wba.NewService(store.Current, wbaExtra)
@@ -184,6 +185,50 @@ func main() {
 	slog.Info("bye")
 }
 
+// hotPathRedis sets the client timeouts decide needs on the request path,
+// where go-redis's defaults (3 s reads, a 4 s pool wait, 3 retries) would
+// stall every decision through a paused or partitioned Redis. The per-decision
+// deadline (REDIS_HOT_PATH_TIMEOUT) is what bounds a request; it only reaches
+// the socket with ContextTimeoutEnabled. The socket timeouts below are the
+// ceiling for calls without a deadline (boot ping, metering flush). Values set
+// in the URL (?dial_timeout=, read_timeout, write_timeout, pool_timeout,
+// max_retries) win.
+func hotPathRedis(o *redis.Options) *redis.Options {
+	o.ContextTimeoutEnabled = true
+	if o.DialTimeout == 0 {
+		o.DialTimeout = time.Second
+	}
+	if o.ReadTimeout == 0 {
+		o.ReadTimeout = 200 * time.Millisecond
+	}
+	if o.WriteTimeout == 0 {
+		o.WriteTimeout = 200 * time.Millisecond
+	}
+	if o.PoolTimeout == 0 {
+		o.PoolTimeout = 100 * time.Millisecond
+	}
+	if o.MaxRetries == 0 {
+		o.MaxRetries = 1
+	}
+	return o
+}
+
+// storeTimeout reads REDIS_HOT_PATH_TIMEOUT (a Go duration, e.g. "10ms"):
+// the Redis budget of one decision. Unset, invalid or non-positive → the
+// default (api.DefaultStoreTimeout).
+func storeTimeout() time.Duration {
+	v := env("REDIS_HOT_PATH_TIMEOUT", "")
+	if v == "" {
+		return api.DefaultStoreTimeout
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		slog.Warn("bad REDIS_HOT_PATH_TIMEOUT, using default", "value", v, "default", api.DefaultStoreTimeout)
+		return api.DefaultStoreTimeout
+	}
+	return d
+}
+
 // regionalReputation builds one shared-reputation reader per data region.
 // Each region's scorer writes fp:rep:* into that region's Redis, and a site
 // only ever reads its own region's (the lookup key, the visitor's IP prefix,
@@ -208,7 +253,7 @@ func regionalReputation(ctx context.Context, rdb *redis.Client) map[string]*repu
 			slog.Error("reputation: bad Redis URL, layer off for region", "region", region, "err", err)
 			continue
 		}
-		c := redis.NewClient(opts)
+		c := redis.NewClient(hotPathRedis(opts))
 		if err := c.Ping(ctx).Err(); err != nil {
 			// Still wired: lookups fail open and recover when Redis returns.
 			slog.Warn("reputation: Redis unreachable for region", "region", region, "err", err)
