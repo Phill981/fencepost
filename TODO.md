@@ -78,7 +78,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] JA4 fingerprint layer (UA rotation per fingerprint, raw-tool TLS seed shapes); HTTP-2 SETTINGS fingerprinting still open
 - [x] Shared reputation: scorer builds decayed per-prefix/ASN/JA4 aggregates, decision API reads them as layer 5
 - [x] Client challenge: HMAC-signed network-bound tokens with a sha256 proof of work, opt-in per site/route, served by both SDKs on HTML navigations only
-- [ ] Go / Rails / PHP SDKs
+- [x] Go SDK (`packages/sdk-go`, stdlib net/http middleware, behaviour parity with Node/Python)
+- [ ] Rails / PHP SDKs
 - [x] Dark mode (system/light/dark, no flash, dark chart steps validated separately)
 - [ ] SOC2-lite docs, DPA template
 - [x] Slack Block/Allow buttons (webhook signed links or signature-verified Slack App)
@@ -87,14 +88,15 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] MCP server (`packages/mcp`): traffic/policy tools, resources, weekly-review prompt; confirm-before-write with previews, read-only mode
 - [x] AI-visibility screen (`/visibility`): AI search/agent crawlers, routes they read, index freshness, blocked-but-valuable callout
 - [ ] AI referral traffic on the visibility screen: SDKs must report the Referer host first (events have no referer column yet)
-- [x] Content-theft radar + most-scraped ranking (`/api/v1/stats/most-scraped`); a dashboard panel for the ranking is still open
+- [x] Content-theft radar + most-scraped ranking with an Overview panel
 - [ ] Policy recommendations from shared aggregates ("93% of similar sites block Bytespider — apply?")
 - [x] Anomaly detection with robust per-route/family/block-rate baselines (hourly, bundled email, console-only)
 - [ ] Benchmarks vs similar sites from consented aggregates ("your automated share 38% vs median 31%")
 - [ ] Bot-free analytics segment: GA4/Plausible export or integration
 - [ ] Marketplace distribution: Vercel/Netlify integration listings, Next.js plugin
 - [x] Free log-analyzer CLI (`packages/cli`, `uvx fencepost-cli access.log`): nginx/Vercel/Caddy/gz, offline, impersonator banner
-- [ ] Viral loop: public shareable per-site bot report (opt-in, anonymized)
+- [x] Public shareable bot report (`/r/<token>`, opt-in, anonymized, revocable)
+- [ ] Server-render or prerender `/r/*` so link previews see the report's OpenGraph tags
 
 ## Phase 6 · Model + monetise
 
@@ -103,5 +105,6 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Web Bot Auth verification (RFC 9421, Ed25519, background key directories) incl. SDK header/authority forwarding
 - [x] Managed llms.txt mirroring the policy
 - [ ] Confirm OpenAI's WBA key-directory origin (built-in default chatgpt.com is unverified)
-- [ ] Agency / white-label multi-site view with white-label reports
+- [x] Agency portfolio view (`/portfolio`) + working site switcher across all screens
+- [ ] White-label reports for agencies
 - [ ] US PoP (opt-in)
