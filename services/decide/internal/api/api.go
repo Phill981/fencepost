@@ -28,6 +28,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/wba"
 )
 
 // Server holds the handler dependencies.
@@ -46,6 +47,9 @@ type Server struct {
 	Behaviour  behaviour.Tracker
 	JA4        ja4.Tracker
 	Reputation *reputation.Client
+
+	// WBA verifies Web Bot Auth signatures (layer 1). Optional: nil skips it.
+	WBA *wba.Service
 }
 
 // Router builds the chi router.
@@ -163,6 +167,12 @@ type DecideRequest struct {
 	Hdr    [][2]string `json:"hdr"`
 	JA4    string      `json:"ja4"`
 	Tok    *string     `json:"tok"`
+
+	// Authority is the Host the customer's server saw (optional). Web Bot
+	// Auth signatures cover "@authority", so without it no signature can
+	// verify. Scheme defaults to "https" (used by @scheme/@target-uri).
+	Authority string `json:"authority,omitempty"`
+	Scheme    string `json:"scheme,omitempty"`
 }
 
 // DecideResponse is the Appendix B response body, plus "mode" so the SDK can
@@ -272,6 +282,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	res := score.Evaluate(score.Input{
 		UA: req.UA, IP: ip, Path: req.Path,
 		Headers: headerMap(req.Hdr), RatePM: ratePM, Match: match,
+		WBA: s.checkWBA(req, match),
 	})
 
 	// Layers 4-5 cost more than the table lookups above, so they only run
@@ -322,6 +333,29 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		resp.ChallengeDifficulty = challengeDifficulty(difficulty)
 	}
 	return resp
+}
+
+// checkWBA runs Web Bot Auth verification. It never blocks: a key-cache miss
+// schedules a background fetch and the request is scored without WBA.
+func (s *Server) checkWBA(req *DecideRequest, match tables.Match) score.WBA {
+	if s.WBA == nil {
+		return score.WBA{}
+	}
+	uaFamily := match.ID
+	if match.Kind == tables.MatchSpoofed {
+		uaFamily = match.Claimed
+	}
+	out, fam, ok := s.WBA.Check(wba.Request{
+		Method: req.Method, Scheme: req.Scheme, Authority: req.Authority,
+		Path: req.Path, Headers: req.Hdr,
+	}, uaFamily)
+	if !ok {
+		if out.Status == wba.StatusInvalid {
+			slog.Debug("wba: invalid signature, ignoring", "origin", out.Origin, "err", out.Err)
+		}
+		return score.WBA{Evidence: out.Evidence()}
+	}
+	return score.WBA{Verified: true, Family: fam.ID, Purpose: fam.Purpose, Evidence: out.Evidence()}
 }
 
 // lateSignals gathers the layer 4-5 evidence: behavioural heuristics, JA4

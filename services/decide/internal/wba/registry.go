@@ -1,0 +1,177 @@
+package wba
+
+import (
+	"log/slog"
+	"strings"
+	"sync"
+
+	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
+)
+
+// DefaultOperatorOrigins maps a table operator to its Signature-Agent
+// origin, used for families that list "wba" but carry no wba_origins.
+// ASSUMPTION: OpenAI signs with Signature-Agent "https://chatgpt.com" (per
+// OpenAI's published bot docs at the time of writing). Override per family
+// with "wba_origins" in the bot tables.
+var DefaultOperatorOrigins = map[string][]string{
+	"openai": {"https://chatgpt.com"},
+}
+
+// Candidate is a bot family an origin may vouch for.
+type Candidate struct {
+	ID      string
+	Purpose string
+}
+
+type regSnap struct {
+	tables *tables.Tables
+	byOrig map[string][]Candidate
+}
+
+// Registry is the origin allowlist: the origins of every family whose table
+// entry lists "wba", plus explicit extras (WBA_EXTRA_ORIGINS). It rebuilds
+// lazily whenever the tables snapshot changes.
+type Registry struct {
+	current func() *tables.Tables
+	extra   map[string][]Candidate
+
+	mu   sync.Mutex
+	snap *regSnap
+}
+
+// NewRegistry builds a registry over a tables source. extra is the raw
+// WBA_EXTRA_ORIGINS value: comma-separated entries "origin" or
+// "origin=family_id". A bare origin that maps to no table family verifies
+// as family "wba:<host>" with purpose "agent".
+func NewRegistry(current func() *tables.Tables, extra string) *Registry {
+	r := &Registry{current: current, extra: map[string][]Candidate{}}
+	for _, ent := range strings.Split(extra, ",") {
+		ent = strings.TrimSpace(ent)
+		if ent == "" {
+			continue
+		}
+		o, fam, _ := strings.Cut(ent, "=")
+		origin, err := NormalizeOrigin(o)
+		if err != nil {
+			slog.Warn("wba: ignoring WBA_EXTRA_ORIGINS entry", "entry", ent, "err", err)
+			continue
+		}
+		r.extra[origin] = append(r.extra[origin], Candidate{ID: strings.TrimSpace(fam)})
+	}
+	return r
+}
+
+func (r *Registry) load() *regSnap {
+	var t *tables.Tables
+	if r.current != nil {
+		t = r.current()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.snap != nil && r.snap.tables == t {
+		return r.snap
+	}
+	byOrig := map[string][]Candidate{}
+	purposeOf := map[string]string{}
+	if t != nil {
+		for _, f := range t.Families {
+			purposeOf[f.ID] = f.Purpose
+			if !f.HasVerify("wba") {
+				continue
+			}
+			origins := f.WBAOrigins
+			if len(origins) == 0 {
+				origins = DefaultOperatorOrigins[strings.ToLower(f.Operator)]
+			}
+			for _, o := range origins {
+				n, err := NormalizeOrigin(o)
+				if err != nil {
+					continue
+				}
+				byOrig[n] = append(byOrig[n], Candidate{ID: f.ID, Purpose: f.Purpose})
+			}
+		}
+	}
+	for origin, cs := range r.extra {
+		for _, c := range cs {
+			if c.ID == "" {
+				if len(byOrig[origin]) > 0 {
+					continue // already vouched for by the tables
+				}
+				host := strings.TrimPrefix(origin, "https://")
+				c = Candidate{ID: "wba:" + host, Purpose: "agent"}
+			} else if p, ok := purposeOf[c.ID]; ok {
+				c.Purpose = p
+			} else {
+				c.Purpose = "agent"
+			}
+			byOrig[origin] = append(byOrig[origin], c)
+		}
+	}
+	r.snap = &regSnap{tables: t, byOrig: byOrig}
+	return r.snap
+}
+
+// Allowed reports whether keys may be fetched for origin.
+func (r *Registry) Allowed(origin string) bool {
+	return len(r.load().byOrig[origin]) > 0
+}
+
+// Candidates returns the families origin may vouch for, in table order.
+func (r *Registry) Candidates(origin string) []Candidate {
+	return r.load().byOrig[origin]
+}
+
+// Resolve picks the family a verified origin vouches for: the UA-claimed
+// family when the origin vouches for it, else the first "agent" family,
+// else the first candidate.
+func (r *Registry) Resolve(origin, uaFamily string) (Candidate, bool) {
+	cs := r.Candidates(origin)
+	if len(cs) == 0 {
+		return Candidate{}, false
+	}
+	for _, c := range cs {
+		if uaFamily != "" && c.ID == uaFamily {
+			return c, true
+		}
+	}
+	for _, c := range cs {
+		if c.Purpose == "agent" {
+			return c, true
+		}
+	}
+	return cs[0], true
+}
+
+// Service bundles the registry (allowlist + family mapping), the key store
+// and the verifier — the one object the decide handler holds.
+type Service struct {
+	Registry *Registry
+	Store    *KeyStore
+	Verifier *Verifier
+}
+
+// NewService wires a Service over a tables source and the raw
+// WBA_EXTRA_ORIGINS value.
+func NewService(current func() *tables.Tables, extraOrigins string) *Service {
+	reg := NewRegistry(current, extraOrigins)
+	store := NewKeyStore(reg.Allowed)
+	return &Service{Registry: reg, Store: store, Verifier: &Verifier{Keys: store}}
+}
+
+// Check verifies the request and, when the signature is valid, resolves the
+// family the origin vouches for. uaFamily is the family the UA claimed (""
+// when none). ok is true only for a verified signature with a family.
+func (s *Service) Check(r Request, uaFamily string) (Outcome, Candidate, bool) {
+	o := s.Verifier.Verify(r)
+	if o.Status != StatusValid {
+		return o, Candidate{}, false
+	}
+	c, ok := s.Registry.Resolve(o.Origin, uaFamily)
+	if !ok {
+		// Allowlist changed between the key fetch and now.
+		o.Status = StatusUntrusted
+		return o, Candidate{}, false
+	}
+	return o, c, true
+}

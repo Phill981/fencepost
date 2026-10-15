@@ -54,6 +54,8 @@ forced to 200; `enforce`: SDK acts on it).
 | `BOTS_FILE` | unset | Explicit bot-tables JSON path; else `../../packages/bots/bots.json` if present, else the embedded fixture |
 | `REDIS_URL` | unset | Redis for rate counters + metering; unset → in-memory sliding window |
 | `CLICKHOUSE_URL` | unset | ClickHouse HTTP endpoint for event inserts (`events` table, JSONEachRow, async); unset → in-memory ring + count logging |
+| `WBA_EXTRA_ORIGINS` | unset | Extra Web Bot Auth key-directory origins, comma-separated: `https://origin` (verifies as family `wba:<host>`, purpose agent) or `https://origin=family_id` |
+| `WBA_DISABLED` | unset | Any value switches Web Bot Auth verification off |
 ### Client challenge (opt-in)
 
 A site policy may carry:
@@ -82,6 +84,78 @@ as no token at all, never as a block.
 | `KAFKA_TOPIC` | `fencepost.events` | Topic the event rows are published to |
 | `LOG_LEVEL` | `info` | `debug` enables per-request logs |
 
+### Web Bot Auth (signed bots)
+
+Layer 1 also verifies **Web Bot Auth** (WBA): HTTP Message Signatures
+(RFC 9421) made with Ed25519 keys the operator publishes in a key directory
+(IETF webbotauth drafts `draft-meunier-web-bot-auth-architecture` and
+`draft-meunier-http-message-signatures-directory`). OpenAI signs its agent
+traffic this way. A valid signature proves the operator regardless of the
+source IP, so it is the strongest identity signal: it sets `verified: true`
+for the family the origin vouches for (evidence `wba:verified`, score 90)
+and **overrides the IP-range check** — a signed agent from an unexpected IP
+is still verified, and a plain-browser UA (e.g. ChatGPT agent) is identified
+by the signature alone. Implementation: `internal/wba`.
+
+**What is verified**
+
+- `Signature-Input` / `Signature` parsed as RFC 8941 dictionaries; labels
+  with `tag="web-bot-auth"` are tried (untagged ones only if none is tagged;
+  other tags ignored). First label that verifies wins.
+- Signature base per RFC 9421 §2.5 for `@method`, `@authority`, `@scheme`,
+  `@path`, `@query`, `@request-target`, `@target-uri` and header fields
+  (trimmed values of repeated lines joined with `, `; `;key="…"` for
+  dictionary fields), ending with the canonically re-serialized
+  `"@signature-params"` line.
+- `@authority` and `signature-agent` must be covered; `created` is required
+  and may be ≤ 60 s in the future; `expires`, when present, must not have
+  passed (without `expires`, `created` must be ≤ 5 min old); `alg`, when
+  present, must be `ed25519`.
+- `keyid` is matched against the RFC 7638 JWK thumbprint of each directory
+  key (`base64url(sha256({"crv":"Ed25519","kty":"OKP","x":"…"}))`).
+
+**Key directory.** Keys come from
+`https://<Signature-Agent origin>/.well-known/http-message-signatures-directory`
+(`{"keys":[JWK…]}`, Ed25519 OKP keys only), fetched **in the background, never
+on the hot path**: cached 1 h (stale keys keep serving while a refresh runs),
+failures negatively cached 5 min, max 64 origins, 2 s timeout, 64 KB cap,
+no redirects. Only allowlisted origins are ever fetched: those of families
+whose table entry lists `"wba"` in `verify` (from the family's optional
+`wba_origins`, else a built-in per-operator default — currently OpenAI →
+`https://chatgpt.com`), plus `WBA_EXTRA_ORIGINS`. When an origin vouches for
+several families (OpenAI: GPTBot, ChatGPT-User, OAI-SearchBot) the
+UA-claimed family wins, else the `agent` family.
+
+**Fail open.** A key-cache miss evaluates the request without WBA (evidence
+`wba:pending`) and schedules the fetch; the next request verifies. An invalid
+signature (`wba:invalid`), an unreachable directory (`wba:keys_unavailable`)
+or a non-allowlisted origin (`wba:untrusted_origin`) is treated as no
+signature at all — never as impersonation by itself (the IP check still
+applies as before).
+
+**Assumptions** (where the drafts are still moving):
+`Signature-Agent` is accepted as an sf-string with an https origin, or as an
+sf-dictionary keyed by signature label (later draft revisions); a URL ending
+in the well-known directory path is reduced to its origin. The directory
+response's own signature is not verified (trust = HTTPS + allowlist). Nonces
+are not tracked (no replay cache; `created`/`expires` bound the window).
+Component parameters other than `;key` (`sf`, `bs`, `req`, `tr`, `name`) are
+unsupported → invalid. The OpenAI origin default is taken from OpenAI's
+published bot docs; set `wba_origins` in the tables to override.
+
+**SDK forwarding requirement.** WBA only works when the SDK sends:
+
+- in `hdr`: `signature`, `signature-input`, `signature-agent` (verbatim,
+  every occurrence), plus any other header the signature covers;
+- `authority`: the `Host` (or `:authority`) the customer's server saw — new
+  optional field on `POST /v1/decide`;
+- `method` and `path` as today; `path` must include `?query` if a signer
+  covers `@query`, `@request-target` or `@target-uri`; optional `scheme`
+  (default `https`).
+
+Without `authority` no signature can verify (the request is simply scored
+without WBA).
+
 ## Scoring (plan §5, layers by cost)
 
 1. **Declared identity** — UA token match against the bot-family tables
@@ -91,6 +165,8 @@ as no token at all, never as a block.
    value (75, unverified) — this also applies to search engines whose
    `ip_ranges` are empty in the tables (unverifiable ≠ spoofed). Verified
    search engines map to policy group `search_engine` (default allow).
+   A valid Web Bot Auth signature (see above) verifies the family
+   independently of the IP and takes precedence over the range check.
 2. **Network** — datacenter CIDR seed list (a few AWS/GCP/Azure/Hetzner/DO
    ranges only — a seed, replaced in production by the table publisher) +25;
    raw tool UAs (python-requests, curl, Go-http-client, Scrapy, …) +50;

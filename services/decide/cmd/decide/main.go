@@ -24,6 +24,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/wba"
 )
 
 func env(key, def string) string {
@@ -51,6 +52,8 @@ func main() {
 		eventsSink    = env("EVENTS_SINK", "clickhouse")
 		kafkaBrokers  = env("KAFKA_BROKERS", "")
 		kafkaTopic    = env("KAFKA_TOPIC", "fencepost.events")
+		wbaExtra      = env("WBA_EXTRA_ORIGINS", "")
+		wbaDisabled   = env("WBA_DISABLED", "") != ""
 	)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -123,6 +126,9 @@ func main() {
 		Behaviour:  behaviourTracker,
 		JA4:        ja4Tracker,
 		Reputation: repClient,
+	}
+	if !wbaDisabled {
+		srv.WBA = wba.NewService(store.Current, wbaExtra)
 	}
 
 	httpSrv := &http.Server{

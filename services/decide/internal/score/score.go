@@ -94,6 +94,18 @@ type Input struct {
 	Headers map[string]string // lower-cased names
 	RatePM  int               // observed requests/min for this IP (layer 3)
 	Match   tables.Match      // layer-1 result from the bot-family tables
+	WBA     WBA               // layer-1 Web Bot Auth outcome (internal/wba)
+}
+
+// WBA is the Web Bot Auth outcome for one request. A verified signature is
+// the strongest identity signal: it names the family regardless of the
+// source IP. Anything else only adds a zero-weight evidence string — an
+// invalid signature is never treated as impersonation by itself.
+type WBA struct {
+	Verified bool
+	Family   string // family the verified origin vouches for
+	Purpose  string
+	Evidence string // "wba:verified", "wba:invalid", "wba:pending", ... or ""
 }
 
 // Result is the scored classification before policy is applied.
@@ -167,6 +179,37 @@ func GroupForPurpose(purpose string) string {
 
 // Evaluate runs the layers and produces the classification.
 func Evaluate(in Input) Result {
+	if in.WBA.Verified && in.WBA.Family != "" {
+		// A valid signature overrides the IP-range check: a signed agent from
+		// an unexpected IP is still the operator it claims to be.
+		s := clamp(WVerifiedBot)
+		ev := []string{"wba:verified"}
+		switch {
+		case in.Match.Kind == tables.MatchNone:
+		case in.Match.ID == in.WBA.Family:
+			ev = append(ev, "ua:family:"+in.Match.ID)
+		case in.Match.Claimed == in.WBA.Family:
+			ev = append(ev, "ua:family:"+in.Match.Claimed, "ip:outside_published_ranges")
+		default:
+			claimed := in.Match.Claimed
+			if claimed == "" {
+				claimed = in.Match.ID
+			}
+			ev = append(ev, "ua:claims:"+claimed)
+		}
+		return Result{
+			Score: s, Family: in.WBA.Family, Verified: true,
+			Group: GroupForPurpose(in.WBA.Purpose), Band: band(s), Evidence: ev,
+		}
+	}
+	r := evaluate(in)
+	if in.WBA.Evidence != "" && !in.WBA.Verified {
+		r.Evidence = append(r.Evidence, in.WBA.Evidence)
+	}
+	return r
+}
+
+func evaluate(in Input) Result {
 	switch in.Match.Kind {
 	case tables.MatchSearchEngine:
 		// Verified search engine: identified by declared identity, so the

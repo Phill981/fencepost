@@ -202,3 +202,37 @@ func TestGroupForPurpose(t *testing.T) {
 		}
 	}
 }
+
+func TestWBAVerifiedOverridesIPRangeCheck(t *testing.T) {
+	res := Evaluate(Input{
+		UA: "Mozilla/5.0 (compatible; ChatGPT-User/1.0)",
+		IP: netip.MustParseAddr("95.216.10.10"),
+		Match: tables.Match{
+			Kind: tables.MatchSpoofed, ID: "spoofed:openai:chatgpt-user",
+			Claimed: "openai:chatgpt-user", Purpose: "agent",
+		},
+		WBA: WBA{Verified: true, Family: "openai:chatgpt-user", Purpose: "agent", Evidence: "wba:verified"},
+	})
+	if !res.Verified || res.Family != "openai:chatgpt-user" || res.Group != "ai_agent" {
+		t.Errorf("got %+v, want verified chatgpt-user/ai_agent", res)
+	}
+	if len(res.Evidence) == 0 || res.Evidence[0] != "wba:verified" {
+		t.Errorf("evidence = %v, want wba:verified first", res.Evidence)
+	}
+}
+
+func TestWBAInvalidIsOnlyEvidence(t *testing.T) {
+	in := Input{
+		UA: "Mozilla/5.0 (Macintosh) Chrome/128.0", IP: netip.MustParseAddr("84.112.33.7"),
+		Headers: browserHeaders(),
+	}
+	base := Evaluate(in)
+	in.WBA = WBA{Evidence: "wba:invalid"}
+	res := Evaluate(in)
+	if res.Score != base.Score || res.Family != "unknown" || res.Verified {
+		t.Errorf("invalid WBA changed the classification: %+v vs %+v", res, base)
+	}
+	if res.Evidence[len(res.Evidence)-1] != "wba:invalid" {
+		t.Errorf("evidence = %v, want trailing wba:invalid", res.Evidence)
+	}
+}
