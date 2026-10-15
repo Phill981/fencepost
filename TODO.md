@@ -6,8 +6,9 @@ Tick items as they land. Phases follow §10 of the build plan.
 
 Identified 2026-10-15. The backend for most of these exists; what is missing is mostly the customer-facing flow.
 
-- [ ] Sign-up and login UI: the control plane has magic-link + GitHub OAuth, but the dashboard has no login, sign-up or logout screen (it only runs in open lab mode)
-- [ ] Onboarding flow: create org -> create site -> get key -> install snippet -> "first event received" check
+- [x] Sign-up and login UI: the control plane has magic-link + GitHub OAuth, but the dashboard has no login, sign-up or logout screen (it only runs in open lab mode)
+  - /login, /signup, /login/verify (single-use links, expired/used states), logout in the user menu, auth guard with same-origin `next=`, `GET /auth/config`, dev-only `dev_link`
+- [x] Onboarding flow: create org -> create site -> get key -> install snippet -> "first event received" check
 - [ ] Billing UI: plan upgrade / Stripe Checkout from the Billing screen (today only a portal link), trial countdown wired to real data
 - [ ] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
 - [ ] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
