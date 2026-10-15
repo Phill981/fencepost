@@ -1,4 +1,5 @@
 /** Shared domain types for the Fencepost dashboard. */
+import { labelMap } from '$lib/i18n/translate';
 
 export type TimeRange = '1h' | '24h' | '7d' | '30d';
 
@@ -47,23 +48,39 @@ export const FAMILY_GROUPS: FamilyGroup[] = [
  * automation and unknown traffic have nobody to bill. */
 export const CHARGEABLE_GROUPS: FamilyGroup[] = ['ai_training', 'ai_search', 'ai_agent'];
 
-export const GROUP_LABELS: Record<FamilyGroup, string> = {
-	search_engine: 'Search engines',
-	ai_training: 'AI training',
-	ai_search: 'AI search',
-	ai_agent: 'AI agents',
-	unverified_automation: 'Unverified automation',
-	unknown: 'Unknown'
-};
+export const GROUP_LABELS = labelMap<FamilyGroup>({
+	search_engine: 'group.search_engine',
+	ai_training: 'group.ai_training',
+	ai_search: 'group.ai_search',
+	ai_agent: 'group.ai_agent',
+	unverified_automation: 'group.unverified_automation',
+	unknown: 'group.unknown'
+});
 
 /** Human-readable labels for verdicts (chart legends, tooltips, tables). */
-export const VERDICT_LABELS: Record<Verdict, string> = {
-	human: 'human',
-	verified_search: 'verified search',
-	verified_ai_crawler: 'verified AI crawler',
-	unverified_automation: 'unverified automation',
-	unknown: 'unknown'
-};
+export const VERDICT_LABELS = labelMap<Verdict>({
+	human: 'verdict.human',
+	verified_search: 'verdict.verified_search',
+	verified_ai_crawler: 'verdict.verified_ai_crawler',
+	unverified_automation: 'verdict.unverified_automation',
+	unknown: 'verdict.unknown'
+});
+
+/** Policy action words (badges, dropdowns, diff lines). */
+export const ACTION_LABELS = labelMap<PolicyAction>({
+	allow: 'action.allow',
+	limit: 'action.limit',
+	cache: 'action.cache',
+	tarpit: 'action.tarpit',
+	block: 'action.block',
+	charge: 'action.charge'
+});
+
+export const PURPOSE_LABELS = labelMap<Purpose>({
+	training: 'purpose.training',
+	search: 'purpose.search',
+	agent: 'purpose.agent'
+});
 
 /**
  * Fixed verdict → chart color mapping. Color follows the entity, never the

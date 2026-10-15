@@ -1,15 +1,23 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Inline from '$lib/docs/Inline.svelte';
-	import { LEGAL_PAGES, TEMPLATE_NOTICE, parseLang } from './index';
-	import type { LegalPageContent } from './types';
+	import { i18n, isLocale, setLocale, t, useLocaleForView } from '$lib/i18n';
+	import { LEGAL_PAGES, TEMPLATE_NOTICE } from './index';
+	import type { Lang, LegalPageContent } from './types';
 
 	let { content }: { content: LegalPageContent } = $props();
 
-	// German is authoritative; ?lang=en switches to the English version.
-	const lang = $derived(parseLang(page.url.searchParams.get('lang')));
+	// The German text is authoritative. The page follows the UI language; an
+	// explicit ?lang=de|en (shareable links) wins and switches the site chrome
+	// for this view too, without storing it.
+	const query = $derived(page.url.searchParams.get('lang'));
+	const lang = $derived<Lang>(isLocale(query) ? query : i18n.locale);
+	$effect(() => {
+		if (isLocale(query) && query !== i18n.locale) useLocaleForView(query);
+	});
 	const doc = $derived(content.docs[lang]);
-	const href = (slug: string, l: string) => `/legal/${slug}${l === 'en' ? '?lang=en' : ''}`;
+	const href = (slug: string, l: Lang) => `/legal/${slug}${isLocale(query) ? `?lang=${l}` : ''}`;
+	const langHref = (l: Lang) => `/legal/${content.slug}?lang=${l}`;
 </script>
 
 <svelte:head>
@@ -17,8 +25,8 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="wrap" {lang}>
-	<nav class="legal-nav" aria-label="Legal">
+<main class="wrap" id="main" tabindex="-1" {lang}>
+	<nav class="legal-nav" aria-label={t('site.legal')}>
 		<div class="pages">
 			{#each LEGAL_PAGES as p (p.slug)}
 				<a href={href(p.slug, lang)} aria-current={p.slug === content.slug ? 'page' : undefined}
@@ -27,11 +35,19 @@
 			{/each}
 		</div>
 		<div class="langs" role="group" aria-label="Sprache / Language">
-			<a href={href(content.slug, 'de')} aria-current={lang === 'de' ? 'true' : undefined}
-				>Deutsch</a
+			<a
+				href={langHref('de')}
+				lang="de"
+				hreflang="de"
+				aria-current={lang === 'de' ? 'true' : undefined}
+				onclick={() => setLocale('de')}>Deutsch</a
 			>
-			<a href={href(content.slug, 'en')} aria-current={lang === 'en' ? 'true' : undefined}
-				>English</a
+			<a
+				href={langHref('en')}
+				lang="en"
+				hreflang="en"
+				aria-current={lang === 'en' ? 'true' : undefined}
+				onclick={() => setLocale('en')}>English</a
 			>
 		</div>
 	</nav>

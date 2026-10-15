@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { t } from '$lib/i18n';
 	import { TIME_RANGES } from '$lib/types';
 	import { refreshData, ui } from '$lib/ui.svelte';
 
@@ -14,12 +15,13 @@
 	<h1>{title}</h1>
 	<div class="right">
 		{#if showRange}
-			<div class="range" role="group" aria-label="Time range">
+			<div class="range" role="group" aria-label={t('header.timeRange')}>
 				{#each TIME_RANGES as r (r)}
 					<button
 						type="button"
 						class="range-btn mono"
 						class:active={ui.range === r}
+						aria-pressed={ui.range === r}
 						onclick={() => (ui.range = r)}>{r}</button
 					>
 				{/each}
@@ -29,8 +31,8 @@
 			type="button"
 			class="refresh-btn"
 			onclick={refreshData}
-			title="Refresh data (r)"
-			aria-label="Refresh data"
+			title={t('header.refreshHint')}
+			aria-keyshortcuts="r"
 		>
 			<svg
 				viewBox="0 0 24 24"
@@ -46,7 +48,7 @@
 				<polyline points="23 4 23 10 17 10" />
 				<path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
 			</svg>
-			Refresh
+			{t('header.refresh')}
 		</button>
 		{@render action?.()}
 	</div>

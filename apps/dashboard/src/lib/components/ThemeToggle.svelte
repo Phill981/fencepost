@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { THEME_LABEL, THEME_ORDER, cycleTheme, theme } from '$lib/theme.svelte';
+	import { t } from '$lib/i18n';
+	import { THEME_LABEL, THEME_NAME, THEME_ORDER, cycleTheme, theme } from '$lib/theme.svelte';
 
 	const next = $derived(THEME_ORDER[(THEME_ORDER.indexOf(theme.choice) + 1) % THEME_ORDER.length]);
 </script>
@@ -8,8 +9,8 @@
 	type="button"
 	class="theme-toggle"
 	onclick={cycleTheme}
-	aria-label="{THEME_LABEL[theme.choice]}. Switch to {next}."
-	title="{THEME_LABEL[theme.choice]} (click for {next})"
+	aria-label={t('theme.switchTo', { current: THEME_LABEL[theme.choice], next: THEME_NAME[next] })}
+	title={t('theme.clickFor', { current: THEME_LABEL[theme.choice], next: THEME_NAME[next] })}
 >
 	<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
 		{#if theme.choice === 'light'}

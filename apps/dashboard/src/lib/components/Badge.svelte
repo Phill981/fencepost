@@ -1,5 +1,6 @@
 <script lang="ts">
-	import type { Action, Verdict } from '$lib/types';
+	import { t } from '$lib/i18n';
+	import { ACTION_LABELS, VERDICT_LABELS, type Action, type Verdict } from '$lib/types';
 
 	let {
 		action,
@@ -19,9 +20,11 @@
 		return '';
 	});
 
-	const text = $derived(action ?? verdict?.replaceAll('_', ' ') ?? '');
+	const text = $derived(
+		action ? ACTION_LABELS[action] : verdict ? (VERDICT_LABELS[verdict] ?? verdict) : ''
+	);
 </script>
 
 <span class="badge {cls}" class:monitor={wouldHave}
-	>{text}{#if wouldHave}&nbsp;<em class="would-have">would have</em>{/if}</span
+	>{text}{#if wouldHave}&nbsp;<em class="would-have">{t('common.wouldHave')}</em>{/if}</span
 >

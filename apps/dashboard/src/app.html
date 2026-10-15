@@ -11,6 +11,26 @@
 				var t = localStorage.getItem('fencepost-theme');
 				if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
 			} catch (e) {}
+			// Same for the UI language (src/lib/i18n/locale.svelte.ts): stored choice,
+			// then the browser languages, then English.
+			try {
+				var l = null;
+				try {
+					l = localStorage.getItem('fencepost-locale');
+				} catch (e) {}
+				if (l !== 'en' && l !== 'de') {
+					var langs = navigator.languages || [navigator.language];
+					l = 'en';
+					for (var i = 0; i < langs.length; i++) {
+						var b = String(langs[i]).toLowerCase().split('-')[0];
+						if (b === 'en' || b === 'de') {
+							l = b;
+							break;
+						}
+					}
+				}
+				document.documentElement.lang = l;
+			} catch (e) {}
 		</script>
 		%sveltekit.head%
 	</head>

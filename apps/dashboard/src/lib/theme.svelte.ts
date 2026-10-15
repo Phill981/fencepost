@@ -7,6 +7,8 @@
  * guarded — private windows and blocked site data must still render.
  */
 
+import { labelMap } from '$lib/i18n/translate';
+
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
 export const THEME_KEY = 'fencepost-theme';
@@ -59,11 +61,17 @@ export function cycleTheme() {
 	setTheme(THEME_ORDER[(i + 1) % THEME_ORDER.length]);
 }
 
-export const THEME_LABEL: Record<ThemeChoice, string> = {
-	system: 'Theme: system',
-	light: 'Theme: light',
-	dark: 'Theme: dark'
-};
+export const THEME_LABEL = labelMap<ThemeChoice>({
+	system: 'theme.system',
+	light: 'theme.light',
+	dark: 'theme.dark'
+});
+
+export const THEME_NAME = labelMap<ThemeChoice>({
+	system: 'theme.nameSystem',
+	light: 'theme.nameLight',
+	dark: 'theme.nameDark'
+});
 
 /** Subscribe to any change of the effective scheme (toggle or OS switch). */
 export function onSchemeChange(fn: () => void): () => void {

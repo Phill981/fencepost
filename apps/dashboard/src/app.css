@@ -67,6 +67,51 @@ small,
 	border-radius: var(--radius);
 }
 
+/* Visually hidden, still read by screen readers */
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+/* First Tab stop on every page; visible only while focused */
+.skip-link {
+	position: fixed;
+	top: 8px;
+	left: 8px;
+	z-index: 100;
+	padding: 6px 12px;
+	background: var(--bg-inset);
+	color: var(--ink);
+	border: 1px solid var(--accent);
+	border-radius: var(--radius);
+	font-size: var(--text-sm);
+	transform: translateY(-200%);
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+	transform: none;
+}
+
+/* Honour the OS "reduce motion" setting everywhere; components with their own
+   animation loops (landing globe, count-ups) also check it in script. */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+}
+
 /* ------------------------------------------------------------------ */
 /* Primitives (no shadows anywhere; depth = rules + panel fills)        */
 /* ------------------------------------------------------------------ */

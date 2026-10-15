@@ -1,14 +1,16 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import { t, type MessageKey } from '$lib/i18n';
 
 	let { children } = $props();
 
-	const links = [
-		{ href: '/#how', label: 'How it works', path: null },
-		{ href: '/crawlers', label: 'Bots', path: '/crawlers' },
-		{ href: '/pricing', label: 'Pricing', path: '/pricing' },
-		{ href: '/docs', label: 'Docs', path: '/docs' }
+	const links: { href: string; label: MessageKey; path: string | null }[] = [
+		{ href: '/#how', label: 'site.howItWorks', path: null },
+		{ href: '/crawlers', label: 'site.bots', path: '/crawlers' },
+		{ href: '/pricing', label: 'site.pricing', path: '/pricing' },
+		{ href: '/docs', label: 'site.docs', path: '/docs' }
 	];
 
 	// A section is current on its index and every page below it (/docs/nextjs).
@@ -16,21 +18,24 @@
 		path !== null && (page.url.pathname === path || page.url.pathname.startsWith(path + '/'));
 </script>
 
+<a class="skip-link" href="#main">{t('a11y.skipToContent')}</a>
+
 <header class="topnav">
 	<div class="wrap nav-inner">
-		<a class="wordmark mono" href="/">fencepost</a>
-		<nav class="nav-links" aria-label="Site">
+		<a class="wordmark mono" href="/" aria-label={t('site.home')}>fencepost</a>
+		<nav class="nav-links" aria-label={t('site.nav')}>
 			{#each links as link (link.href)}
 				<a
 					href={link.href}
 					class:home-anchor={!link.path}
-					aria-current={isCurrent(link.path) ? 'page' : undefined}>{link.label}</a
+					aria-current={isCurrent(link.path) ? 'page' : undefined}>{t(link.label)}</a
 				>
 			{/each}
 		</nav>
 		<div class="nav-end">
+			<LanguageSwitch compact />
 			<ThemeToggle />
-			<a class="btn btn-primary nav-cta" href="/overview">Open dashboard &rarr;</a>
+			<a class="btn btn-primary nav-cta" href="/overview">{t('site.openDashboard')} &rarr;</a>
 		</div>
 	</div>
 </header>
@@ -40,20 +45,23 @@
 <footer class="footer">
 	<div class="wrap footer-inner">
 		<span class="wordmark mono">fencepost</span>
-		<span class="muted">Built in Vienna</span>
-		<nav class="footer-links" aria-label="Footer">
-			<a href="/#how">How it works</a>
-			<a href="/crawlers">Bots</a>
-			<a href="/pricing">Pricing</a>
-			<a href="/docs">Docs</a>
-			<a href="/status">Status</a>
-			<a href="/overview">Open dashboard</a>
+		<span class="muted">{t('site.builtIn')}</span>
+		<nav class="footer-links" aria-label={t('site.footer')}>
+			<a href="/#how">{t('site.howItWorks')}</a>
+			<a href="/crawlers">{t('site.bots')}</a>
+			<a href="/pricing">{t('site.pricing')}</a>
+			<a href="/docs">{t('site.docs')}</a>
+			<a href="/status">{t('site.status')}</a>
+			<a href="/overview">{t('site.openDashboard')}</a>
 		</nav>
-		<nav class="footer-links footer-legal" aria-label="Legal">
-			<a href="/legal/imprint">Impressum</a>
-			<a href="/legal/terms">Terms</a>
-			<a href="/legal/privacy">Privacy</a>
-		</nav>
+		<div class="footer-legal">
+			<LanguageSwitch />
+			<nav class="footer-links" aria-label={t('site.legal')}>
+				<a href="/legal/imprint">{t('site.imprint')}</a>
+				<a href="/legal/terms">{t('site.terms')}</a>
+				<a href="/legal/privacy">{t('site.privacy')}</a>
+			</nav>
+		</div>
 	</div>
 </footer>
 
@@ -160,7 +168,13 @@
 	/* Impressum, terms and privacy: their own row, always one click away. */
 	.footer-legal {
 		width: 100%;
+		display: flex;
+		align-items: center;
 		justify-content: flex-end;
+		gap: 16px;
+	}
+	.footer-legal .footer-links {
+		margin-left: 0;
 	}
 	.footer-legal a {
 		font-size: var(--text-xs);

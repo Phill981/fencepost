@@ -1,11 +1,15 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
+
 	let { title, body }: { title: string; body: string } = $props();
 </script>
 
 <div class="empty panel">
 	<p class="title">{title}</p>
 	<p class="body">{body}</p>
-	<a href="/install" class="btn btn-primary" style="text-decoration: none;">Go to Install</a>
+	<a href="/install" class="btn btn-primary" style="text-decoration: none;"
+		>{t('common.goToInstall')}</a
+	>
 </div>
 
 <style>

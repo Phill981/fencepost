@@ -7,28 +7,32 @@
 	import { decideGuard } from '$lib/auth/guard';
 	import { session } from '$lib/auth/session.svelte';
 	import { selectedSite, selectSite, switchSite } from '$lib/api/site';
+	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { flags } from '$lib/flags.svelte';
+	import { t, type MessageKey } from '$lib/i18n';
+	import { focusables } from '$lib/a11y/focusTrap';
+	import { tick } from 'svelte';
 	import type { Site } from '$lib/types';
 	import { refreshData, ui } from '$lib/ui.svelte';
 
 	let { children } = $props();
 
-	const NAV = [
-		{ href: '/portfolio', label: 'Portfolio', key: 'm' },
-		{ href: '/overview', label: 'Overview', key: 'o' },
-		{ href: '/traffic', label: 'Traffic', key: 't' },
-		{ href: '/bots', label: 'Bots', key: 'b' },
-		{ href: '/policies', label: 'Policies', key: 'p' },
-		{ href: '/blocked', label: 'Blocked', key: 'k' },
-		{ href: '/visibility', label: 'AI visibility', key: 'v' },
-		{ href: '/analytics-check', label: 'Analytics check', key: '' },
-		{ href: '/monetize', label: 'Pay-per-crawl', key: 'e' },
-		{ href: '/flagged', label: 'Flagged', key: 'f' },
-		{ href: '/install', label: 'Install', key: 'i' },
-		{ href: '/alerts', label: 'Alerts', key: 'a' },
-		{ href: '/billing', label: 'Billing', key: '' }
+	const NAV: { href: string; label: MessageKey; key: string }[] = [
+		{ href: '/portfolio', label: 'nav.portfolio', key: 'm' },
+		{ href: '/overview', label: 'nav.overview', key: 'o' },
+		{ href: '/traffic', label: 'nav.traffic', key: 't' },
+		{ href: '/bots', label: 'nav.bots', key: 'b' },
+		{ href: '/policies', label: 'nav.policies', key: 'p' },
+		{ href: '/blocked', label: 'nav.blocked', key: 'k' },
+		{ href: '/visibility', label: 'nav.visibility', key: 'v' },
+		{ href: '/analytics-check', label: 'nav.analyticsCheck', key: '' },
+		{ href: '/monetize', label: 'nav.monetize', key: 'e' },
+		{ href: '/flagged', label: 'nav.flagged', key: 'f' },
+		{ href: '/install', label: 'nav.install', key: 'i' },
+		{ href: '/alerts', label: 'nav.alerts', key: 'a' },
+		{ href: '/billing', label: 'nav.billing', key: '' }
 	];
 
 	/* Guard: without a control plane the shell renders at once on mock data, as
@@ -56,6 +60,41 @@
 	});
 
 	let menuOpen = $state(false);
+	let menuButton: HTMLButtonElement | undefined = $state();
+	let menuEl: HTMLDivElement | undefined = $state();
+
+	async function openMenu() {
+		menuOpen = true;
+		await tick();
+		if (menuEl) focusables(menuEl)[0]?.focus();
+	}
+	function closeMenu(restore = true) {
+		menuOpen = false;
+		if (restore) menuButton?.focus();
+	}
+	/* Escape closes and returns focus to the button; arrows move between items. */
+	function onMenuKeydown(e: KeyboardEvent) {
+		if (!menuEl) return;
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopPropagation();
+			closeMenu();
+			return;
+		}
+		if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+		const items = focusables(menuEl);
+		if (items.length === 0) return;
+		e.preventDefault();
+		const i = items.indexOf(document.activeElement as HTMLElement);
+		const next =
+			e.key === 'Home'
+				? 0
+				: e.key === 'End'
+					? items.length - 1
+					: (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+		items[next].focus();
+	}
+
 	async function signOut() {
 		menuOpen = false;
 		await auth.logout().catch(() => undefined);
@@ -145,13 +184,22 @@
 	onclick={(e) => {
 		if (menuOpen && !(e.target as HTMLElement).closest('.org-menu')) menuOpen = false;
 	}}
+	onfocusin={(e) => {
+		if (menuOpen && !(e.target as HTMLElement).closest?.('.org-menu')) menuOpen = false;
+	}}
 />
 
+<a class="skip-link" href="#main">{t('a11y.skipToContent')}</a>
+
 <div class="shell">
-	<nav class="rail" aria-label="Primary">
+	<nav class="rail" aria-label={t('nav.primary')}>
 		<div class="site-switcher">
 			<span class="mark" aria-hidden="true"></span>
-			<select class="input" aria-label="Site" onchange={(e) => switchSite(e.currentTarget.value)}>
+			<select
+				class="input"
+				aria-label={t('nav.site')}
+				onchange={(e) => switchSite(e.currentTarget.value)}
+			>
 				{#each sites as s (s.id)}
 					<option value={s.id} selected={s.id === ui.siteId}>{s.name}</option>
 				{/each}
@@ -166,50 +214,70 @@
 						class:active={isActive(item.href)}
 						aria-current={isActive(item.href) ? 'page' : undefined}
 					>
-						{item.label}
+						{t(item.label)}
 						{#if item.href === '/flagged' && Object.keys(flags).length > 0}
-							<span class="count">{Object.keys(flags).length}</span>
+							<span class="count" aria-hidden="true">{Object.keys(flags).length}</span>
+							<span class="sr-only"
+								>({t('nav.flaggedCount', { count: Object.keys(flags).length })})</span
+							>
 						{:else if item.key && 'motbpkvf'.includes(item.key)}
-							<kbd>g {item.key}</kbd>
+							<kbd aria-hidden="true">g {item.key}</kbd>
 						{/if}
 					</a>
 				</li>
 			{/each}
 			<li class="settings">
-				<a href="/settings" class:active={isActive('/settings')}>Settings</a>
+				<a
+					href="/settings"
+					class:active={isActive('/settings')}
+					aria-current={isActive('/settings') ? 'page' : undefined}>{t('nav.settings')}</a
+				>
 			</li>
 		</ul>
 
 		<div class="org-menu">
-			{#if session.me}
-				<button
-					type="button"
-					class="who who-btn"
-					aria-haspopup="menu"
-					aria-expanded={menuOpen}
-					onclick={() => (menuOpen = !menuOpen)}
+			<button
+				type="button"
+				class="who who-btn"
+				aria-expanded={menuOpen}
+				aria-controls="user-menu"
+				bind:this={menuButton}
+				onclick={() => (menuOpen ? closeMenu(false) : openMenu())}
+			>
+				<span class="sr-only">{t('menu.account')}:</span>
+				<span class="org"
+					>{session.me ? (session.me.orgs[0]?.name ?? t('menu.noOrg')) : 'Acme Dev'}</span
 				>
-					<div class="org">{session.me.orgs[0]?.name ?? 'No organisation'}</div>
-					<div class="user mono">{session.me.email}</div>
-				</button>
-				{#if menuOpen}
-					<div class="user-menu panel" role="menu">
-						{#if session.me.name}<div class="menu-name">{session.me.name}</div>{/if}
-						<a role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Settings</a>
-						<button type="button" role="menuitem" onclick={signOut}>Sign out</button>
+				<span class="user mono">{session.me ? session.me.email : 'philh.goetz@gmail.com'}</span>
+			</button>
+			{#if menuOpen}
+				<!-- A disclosure, not role="menu": it mixes links, a language group and a button.
+				     The keydown handler only routes keys between its focusable children. -->
+				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+				<div
+					id="user-menu"
+					class="user-menu panel"
+					role="group"
+					aria-label={t('menu.account')}
+					bind:this={menuEl}
+					onkeydown={onMenuKeydown}
+				>
+					{#if session.me?.name}<div class="menu-name">{session.me.name}</div>{/if}
+					<a href="/settings" onclick={() => (menuOpen = false)}>{t('menu.settings')}</a>
+					<div class="menu-lang">
+						<span class="menu-lang-label">{t('menu.language')}</span>
+						<LanguageSwitch />
 					</div>
-				{/if}
-			{:else}
-				<div class="who">
-					<div class="org">Acme Dev</div>
-					<div class="user mono">philh.goetz@gmail.com</div>
+					{#if session.me}
+						<button type="button" onclick={signOut}>{t('menu.signOut')}</button>
+					{/if}
 				</div>
 			{/if}
 			<ThemeToggle />
 		</div>
 	</nav>
 
-	<main>
+	<main id="main" tabindex="-1">
 		<!-- Keyed on refreshTick and the selected site: the refresh button or a
 		     site switch remounts the page, re-creating every data promise (with
 		     the new ?site=) without a full browser reload. -->
@@ -343,8 +411,19 @@
 		padding: 4px;
 		z-index: 20;
 	}
-	.user-menu a,
-	.user-menu button {
+	.menu-lang {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 6px 8px;
+		font-size: var(--text-sm);
+	}
+	.menu-lang-label {
+		color: var(--ink-2);
+	}
+	.user-menu > a,
+	.user-menu > button {
 		display: block;
 		text-align: left;
 		padding: 6px 8px;
@@ -357,8 +436,8 @@
 		text-decoration: none;
 		cursor: pointer;
 	}
-	.user-menu a:hover,
-	.user-menu button:hover {
+	.user-menu > a:hover,
+	.user-menu > button:hover {
 		background: var(--bg-inset);
 	}
 	.menu-name {
@@ -369,16 +448,19 @@
 		margin-bottom: 4px;
 	}
 	.org {
+		display: block;
 		font-size: var(--text-sm);
 		font-weight: 600;
 	}
 	.user {
+		display: block;
 		font-size: var(--text-xs);
 		color: var(--ink-2);
 		overflow: hidden;
 		text-overflow: ellipsis;
 	}
 	main {
+		outline: none;
 		flex: 1;
 		min-width: 0;
 		display: flex;

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { focusTrap } from '$lib/a11y/focusTrap';
+	import { t } from '$lib/i18n';
 
 	let {
 		open = $bindable(false),
@@ -18,11 +20,16 @@
 <svelte:window {onkeydown} />
 
 {#if open}
-	<button class="overlay" aria-label="Close drawer" onclick={() => (open = false)}></button>
-	<div class="drawer" role="dialog" aria-label={title}>
+	<button
+		class="overlay"
+		tabindex="-1"
+		aria-label={t('drawer.close')}
+		onclick={() => (open = false)}
+	></button>
+	<div class="drawer" role="dialog" aria-modal="true" aria-label={title} use:focusTrap>
 		<header>
 			<h2>{title}</h2>
-			<button class="btn" onclick={() => (open = false)}>Esc · close</button>
+			<button class="btn" onclick={() => (open = false)}>{t('drawer.escClose')}</button>
 		</header>
 		<div class="body">
 			{@render children?.()}

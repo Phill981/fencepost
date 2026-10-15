@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
+	import { fmtDec } from '$lib/utils/format';
 	import Sparkline from './Sparkline.svelte';
 
 	let {
@@ -6,7 +8,7 @@
 		value,
 		delta,
 		deltaGood = true,
-		deltaLabel = 'vs prev',
+		deltaLabel,
 		trend
 	}: {
 		label: string;
@@ -34,7 +36,7 @@
 	</div>
 	{#if delta !== undefined}
 		<div class="delta mono" style:color={deltaColor}>
-			{delta >= 0 ? '+' : ''}{delta}% {deltaLabel}
+			{delta >= 0 ? '+' : ''}{fmtDec(delta, 1)}% {deltaLabel ?? t('common.vsPrev')}
 		</div>
 	{/if}
 </div>

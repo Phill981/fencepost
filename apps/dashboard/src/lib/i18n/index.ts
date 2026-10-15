@@ -1,0 +1,14 @@
+export { t, translate, labelMap } from './translate';
+export {
+	i18n,
+	setLocale,
+	useLocaleForView,
+	detectLocale,
+	isLocale,
+	intlTag,
+	LOCALES,
+	LOCALE_KEY,
+	LOCALE_NAME,
+	type Locale
+} from './locale.svelte';
+export type { MessageKey } from './catalogue';
