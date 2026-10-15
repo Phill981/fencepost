@@ -146,7 +146,8 @@ func TestShadowNeverAltersVerdict(t *testing.T) {
 		t.Errorf("hi evaluated %d (want %d), panics %d", ev, len(bodies), panics)
 	}
 	deadline := time.Now().Add(3 * time.Second)
-	for len(hi.Sink().Recent()) < len(bodies) && time.Now().Before(deadline) {
+	for (len(hi.Sink().Recent()) < len(bodies) || len(logOnly.Sink().Recent()) == 0) &&
+		time.Now().Before(deadline) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	rows := hi.Sink().Recent()
