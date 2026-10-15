@@ -31,7 +31,7 @@ export const PORTS = {
 	labDashboard: base + 2
 };
 
-/** Dev default; the internal entitlements call is what decide makes per SDK license fetch. */
+/** Not the shipped dev values, so nothing here relies on them. */
 export const INTERNAL_TOKEN = 'e2e-internal-token';
 export const SECRET_KEY = 'e2e-secret-key';
 
