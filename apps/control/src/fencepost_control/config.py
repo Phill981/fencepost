@@ -52,6 +52,16 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
 
+    # Prometheus-compatible /metrics. Enabled by default because the endpoint
+    # only exposes counters this deployment already owns; set a token when it
+    # is reachable from outside the private network.
+    metrics_enabled: bool = True
+    metrics_token: str = ""
+
+    # OpenTelemetry traces. Empty endpoint = instrumentation never initialises.
+    otel_endpoint: str = ""
+    otel_sample_ratio: float = 1.0
+
     enable_scheduler: bool = False
     trial_days: int = 14
     grace_days: int = 7

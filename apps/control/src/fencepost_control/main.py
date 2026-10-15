@@ -21,6 +21,7 @@ from fencepost_control.api import (
     events,
     internal,
     keys,
+    metrics,
     orgs,
     policies,
     sites,
@@ -95,6 +96,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(internal.router)
     app.include_router(billing.webhook_router)
     app.include_router(actions.router)
+    app.include_router(metrics.router)
 
     api_v1_routers = (
         orgs.router,

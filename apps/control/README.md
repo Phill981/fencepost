@@ -58,6 +58,8 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_ALERT_FROM` | `""` | From address for low-confidence alert emails. Sending stays OFF (console logging) until **both** `FENCEPOST_RESEND_API_KEY` and `FENCEPOST_ALERT_FROM` are set |
 | `FENCEPOST_LOWCONF_MIN` | `50` | unsure-band (score 20–60) events per family×route per hour on enforced traffic before a low-confidence email is composed |
 | `FENCEPOST_DIGEST_WEEKDAY` | `monday` | Weekday the "Your week in bots" digest goes out (English day name, case-insensitive). Empty string disables the digest |
+| `FENCEPOST_METRICS_ENABLED` | `1` | Serve the Prometheus-compatible `GET /metrics` endpoint |
+| `FENCEPOST_METRICS_TOKEN` | `""` | When set, `/metrics` requires `Authorization: Bearer <token>`; unset means unauthenticated, which is fine inside a private network |
 | `FENCEPOST_GITHUB_CLIENT_ID/SECRET` | unset | unset → `/auth/github` returns 503 |
 | `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests) |
 | `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification |
@@ -166,6 +168,15 @@ unverified share → or "nothing needs your attention"). It fires only on
 `weekly_digest` alert_events row per site and ISO week, so re-runs never
 double-send. Without ClickHouse the digest is skipped rather than guessed, and
 delivery is gated exactly like the low-confidence mail.
+
+Metrics: `GET /metrics` serves Prometheus exposition text —
+`fencepost_decisions_total{site,name}` and `fencepost_blocked_total{site,name}`
+from `usage_hourly`, `fencepost_sites_total`, `fencepost_events_ingested_total`
+(last hour, omitted when ClickHouse is absent rather than reported as zero)
+and process uptime. Results are cached for 30 s so frequent scrapes cannot
+become a database load problem, and an unreachable ClickHouse degrades to the
+Postgres-backed counters instead of failing the scrape. Point Grafana at it
+directly.
 
 Stats are aggregated from the ClickHouse `events` table (see
 `infra/clickhouse/001_events.sql`) with parameterized HTTP queries. When
