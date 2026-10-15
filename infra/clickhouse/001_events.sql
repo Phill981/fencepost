@@ -1,6 +1,6 @@
 -- Fencepost analytics store: sampled request events (build plan §9).
--- Raw retention 30 days; ip_prefix is /24 (v4) or /48 (v6), raw IP dropped after 7 days
--- by the truncation job. Apply with:
+-- Raw retention 30 days. No raw IP is ever stored: the decision API reduces it
+-- to ip_prefix (/24 for IPv4, /48 for IPv6) before the row is written. Apply with:
 --   docker exec -i fencepost-dev-clickhouse-1 clickhouse-client \
 --     --user fencepost --password fencepost -d fencepost < infra/clickhouse/001_events.sql
 
