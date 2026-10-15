@@ -89,6 +89,12 @@
 	<!-- stat tiles with deltas vs the previous period -->
 	{#await Promise.all([statsP, seriesP]) then [s, series]}
 		{@const trends = tileTrends(series.current)}
+		{#if s.demo}
+			<p class="col-span-12 muted demo-note" role="status">
+				Example data: no analytics store is connected for this site's data region, so these numbers
+				are not your traffic.
+			</p>
+		{/if}
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
 				label="Requests"
@@ -512,6 +518,12 @@
 	}
 	.health-chart {
 		min-width: 0;
+	}
+	.demo-note {
+		padding: 8px 12px;
+		border: 1px dashed var(--rule);
+		border-radius: var(--radius);
+		font-size: var(--text-sm);
 	}
 	.health-stats {
 		display: flex;
