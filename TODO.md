@@ -106,7 +106,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] GBDT scorer trained on logged feature vectors (replaces hand-tuned weights)
 - [x] Pay-per-crawl beta: charge action, 402 + crawler-price (Cloudflare convention), ledger, /monetize
 - [ ] Pay-per-crawl settlement (real payments, per-crawler accounts/budgets, invoicing) and WBA-signed payment headers
-- [ ] SDKs forward crawler-max-price and apply decide's response headers/body — in progress
+- [x] SDKs forward crawler-max-price and apply decide's response headers/body (strict crawler-* allowlist)
+- [ ] Map the SDKs' `charged` event field in decide's events normalisation (crawl_ledger is the source of truth today)
 - [x] Web Bot Auth verification (RFC 9421, Ed25519, background key directories) incl. SDK header/authority forwarding
 - [x] Managed llms.txt mirroring the policy
 - [x] OpenAI's WBA key-directory origin verified live (https://chatgpt.com, one Ed25519 key)
