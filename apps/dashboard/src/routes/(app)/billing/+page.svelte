@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { afterNavigate, replaceState } from '$app/navigation';
+	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
 		UNAVAILABLE,
@@ -32,10 +32,7 @@
 	// Read the Checkout/portal return status once, then drop it from the URL
 	// so a reload does not show the banner again.
 	const status = returnStatus(page.url.search);
-	// After the router is ready: during init it throws on a full page load.
-	afterNavigate(() => {
-		if (status && page.url.search) replaceState('/billing', {});
-	});
+	if (status) replaceState('/billing', {});
 
 	function capText(cents: number | null): string {
 		return cents === null ? '' : String(cents / 100);
@@ -258,7 +255,12 @@
 			<div class="plans">
 				{#each billing.plans as plan (plan.id)}
 					{@const action = planAction(billing, plan)}
-					<div class="plan-card panel-inset" class:current={plan.id === billing.planId}>
+					<div
+						class="plan-card panel-inset"
+						class:current={plan.id === billing.planId}
+						role="group"
+						aria-label={plan.name}
+					>
 						<div class="plan-head">
 							<strong>{plan.name}</strong>
 							{#if plan.id === billing.planId}<span class="badge badge-allow">current</span>{/if}
