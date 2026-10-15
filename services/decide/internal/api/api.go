@@ -19,6 +19,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/challenge"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
@@ -175,9 +176,29 @@ type DecideResponse struct {
 	Reason   string `json:"reason"`
 	Status   int    `json:"status"`
 	Mode     string `json:"mode"`
+
+	// Client challenge (opt-in per site). When ChallengeRequired is set the
+	// SDK serves the proof-of-work page on HTML routes; everything else
+	// passes through untouched.
+	ChallengeRequired   bool   `json:"challenge_required,omitempty"`
+	Challenge           string `json:"challenge,omitempty"`
+	ChallengeDifficulty int    `json:"challenge_difficulty,omitempty"`
 }
 
 const decideTTLSeconds = 60
+
+// challengeDifficulty mirrors the clamping Issue applies, so the SDK asks the
+// browser for exactly the work the server will verify.
+func challengeDifficulty(d int) int {
+	switch {
+	case d <= 0:
+		return challenge.DefaultDifficulty
+	case d > challenge.MaxDifficulty:
+		return challenge.MaxDifficulty
+	default:
+		return d
+	}
+}
 
 func verdictStatus(verdict string) int {
 	switch verdict {
@@ -259,6 +280,26 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		res = score.Apply(res, s.lateSignals(ctx, site, ip, req, pol))
 	}
 
+	// Layer 4c: the opt-in client challenge. A solved token is evidence the
+	// client ran a browser's JS, so it lowers the score; an unsolved or
+	// invalid one on an enabled route asks for a proof. Verification failures
+	// fail open — they are treated as "no token", never as a block.
+	challengeOn, difficulty := pol.ChallengeFor(req.Path)
+	var askChallenge bool
+	if challengeOn {
+		if req.Tok != nil && *req.Tok != "" {
+			if ok, _ := challenge.Verify(s.JWTSecret, *req.Tok, site, ip, time.Now()); ok {
+				res = score.Apply(res, []score.Signal{{
+					Weight: score.WChallengePassed, Evidence: "challenge:passed",
+				}})
+			} else {
+				askChallenge = res.Band == "unsure"
+			}
+		} else {
+			askChallenge = res.Band == "unsure"
+		}
+	}
+
 	dec := pol.Decide(req.Path, res.Group, res.Family)
 
 	resp := DecideResponse{
@@ -274,6 +315,11 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	if dec.Mode == "monitor" {
 		// Monitor mode: report the verdict but tell the SDK to pass through.
 		resp.Status = http.StatusOK
+	}
+	if askChallenge {
+		resp.ChallengeRequired = true
+		resp.Challenge = challenge.Issue(s.JWTSecret, site, ip, difficulty, time.Now())
+		resp.ChallengeDifficulty = challengeDifficulty(difficulty)
 	}
 	return resp
 }

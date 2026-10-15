@@ -42,6 +42,10 @@ const (
 	// band after layers 1-4.
 	WRepHigh   = 20 // reputation >= 70
 	WRepMedium = 10 // reputation 40-69
+
+	// Layer 4c: a solved client challenge is evidence of a real browser.
+	// Negative: it subtracts from the automation score (Apply floors at 0).
+	WChallengePassed = -30
 )
 
 const (

@@ -10,8 +10,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/challenge"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
@@ -354,5 +356,125 @@ func TestDecideLateLayersSkippedForIdentifiedBots(t *testing.T) {
 	})
 	if out.Family != "google:googlebot" || !out.Verified {
 		t.Errorf("identified bot changed identity: %+v", out)
+	}
+}
+
+// ---- client challenge --------------------------------------------------
+
+// unsureBody is a request shaped like the traffic the challenge exists for:
+// a browser user agent from a datacenter network with none of the headers a
+// real browser sends, which scores in the 20-60 unsure band.
+func unsureBody(ip string) map[string]any {
+	return map[string]any{
+		"site": "site_dev", "ip": ip, "method": "GET", "path": "/blog/x",
+		"ua":  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/128.0 Safari/537.36",
+		"hdr": [][]string{{"accept", "*/*"}},
+	}
+}
+
+// challengePolicy is the default policy plus the opt-in challenge on /blog/*.
+func challengePolicy(site string) *policy.Policy {
+	p := policy.Default(site)
+	p.Challenge = &policy.ChallengeConfig{
+		Enabled: true, Difficulty: 8, Routes: []string{"/blog/*"},
+	}
+	return p
+}
+
+func TestChallengeIssuedOnlyForUnsureTrafficOnEnabledRoutes(t *testing.T) {
+	ts, s := testServer(t)
+	s.Policies.Seed("site_dev", challengePolicy("site_dev"), time.Minute)
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+
+	// Unsure traffic on a challenged route: a raw tool UA with no headers
+	// lands in the unsure band.
+	unsure := unsureBody("95.216.44.20")
+	out, _ := postDecide(t, ts, jwt, unsure)
+	if out.Band() != "unsure" {
+		t.Fatalf("fixture must land in the unsure band, got score %d (%+v)", out.Score, out)
+	}
+	if !out.ChallengeRequired || out.Challenge == "" {
+		t.Fatalf("unsure traffic on /blog/* must be challenged, got %+v", out)
+	}
+	if out.ChallengeDifficulty != 8 {
+		t.Errorf("difficulty = %d, want the policy's 8", out.ChallengeDifficulty)
+	}
+
+	// The same request off the configured routes is never challenged.
+	off := map[string]any{}
+	for k, v := range unsure {
+		off[k] = v
+	}
+	off["path"] = "/pricing"
+	if out, _ := postDecide(t, ts, jwt, off); out.ChallengeRequired {
+		t.Errorf("a route outside challenge.routes must not be challenged, got %+v", out)
+	}
+}
+
+func TestChallengeNeverIssuedWhenPolicyDisablesIt(t *testing.T) {
+	ts, _ := testServer(t) // default policy: no challenge block at all
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+	out, _ := postDecide(t, ts, jwt, map[string]any{
+		"site": "site_dev", "ip": "84.112.33.21", "method": "GET", "path": "/blog/x",
+		"ua": "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101", "hdr": [][]string{{"accept", "*/*"}},
+	})
+	if out.ChallengeRequired || out.Challenge != "" {
+		t.Errorf("challenge is opt-in and must stay off by default, got %+v", out)
+	}
+}
+
+func TestSolvedChallengeLowersTheScore(t *testing.T) {
+	ts, s := testServer(t)
+	s.Policies.Seed("site_dev", challengePolicy("site_dev"), time.Minute)
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+
+	body := unsureBody("95.216.44.22")
+	first, _ := postDecide(t, ts, jwt, body)
+	if first.Challenge == "" {
+		t.Fatalf("the fixture must be challenged before it can be solved, got %+v", first)
+	}
+
+	token := first.Challenge + "." + challenge.Solve(challenge.Nonce(first.Challenge), first.ChallengeDifficulty)
+	body["tok"] = token
+	solved, _ := postDecide(t, ts, jwt, body)
+
+	if solved.Score >= first.Score {
+		t.Errorf("a solved challenge must lower the score: %d -> %d", first.Score, solved.Score)
+	}
+	if solved.ChallengeRequired {
+		t.Error("a client that solved the challenge must not be asked again")
+	}
+}
+
+func TestInvalidChallengeTokenFailsOpen(t *testing.T) {
+	ts, s := testServer(t)
+	s.Policies.Seed("site_dev", challengePolicy("site_dev"), time.Minute)
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+
+	out, code := postDecide(t, ts, jwt, map[string]any{
+		"site": "site_dev", "ip": "84.112.33.23", "method": "GET", "path": "/blog/x",
+		"ua":  "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101",
+		"hdr": [][]string{{"accept", "*/*"}}, "tok": "garbage.token.here",
+	})
+	// A forged token is treated as no token at all — never as a block.
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if out.Verdict == "block" {
+		t.Errorf("a bad token must not block the request, got %+v", out)
+	}
+}
+
+// Band mirrors the scorer's confidence bands, for readable assertions.
+func (r DecideResponse) Band() string {
+	switch {
+	case r.Score < 20:
+		return "human"
+	case r.Score < 60:
+		return "unsure"
+	case r.Score < 85:
+		return "likely_automation"
+	default:
+		return "confirmed"
 	}
 }

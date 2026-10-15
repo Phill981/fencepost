@@ -5,8 +5,8 @@ package tables
 
 import (
 	"context"
-	"encoding/json"
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net/netip"

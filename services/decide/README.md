@@ -54,6 +54,29 @@ forced to 200; `enforce`: SDK acts on it).
 | `BOTS_FILE` | unset | Explicit bot-tables JSON path; else `../../packages/bots/bots.json` if present, else the embedded fixture |
 | `REDIS_URL` | unset | Redis for rate counters + metering; unset → in-memory sliding window |
 | `CLICKHOUSE_URL` | unset | ClickHouse HTTP endpoint for event inserts (`events` table, JSONEachRow, async); unset → in-memory ring + count logging |
+### Client challenge (opt-in)
+
+A site policy may carry:
+
+```json
+"challenge": { "enabled": true, "difficulty": 16, "routes": ["/blog/*"] }
+```
+
+Absent — the default — means no visitor is ever challenged. When enabled and
+a request on a matching route scores in the unsure band (20-60), the decide
+response adds `challenge_required: true`, a `challenge` token and
+`challenge_difficulty`. The SDK then serves a small proof-of-work page on HTML
+routes only; API calls and assets always pass through.
+
+The token is `base64url(payload).base64url(hmac)` over
+`site|network|issued|expiry|difficulty|nonce`, signed with the service secret
+under a separate purpose string so it can never be confused with a license
+JWT. It is bound to the source /24 (or /48) and expires after 30 minutes. The
+proof is a suffix where `sha256(nonce + ":" + suffix)` starts with `difficulty`
+zero bits — about a few milliseconds of browser CPU at 16. A solved token
+subtracts 30 from the automation score; an invalid or expired one is treated
+as no token at all, never as a block.
+
 | `EVENTS_SINK` | `clickhouse` | Where request events go: `clickhouse` (direct insert), `kafka` (publish only — the scorer owns the insert and builds shared reputation), or `both` (mirror, for migrating between them) |
 | `KAFKA_BROKERS` | unset | Comma-separated Redpanda/Kafka brokers; required for the `kafka` and `both` sinks |
 | `KAFKA_TOPIC` | `fencepost.events` | Topic the event rows are published to |

@@ -31,9 +31,35 @@ type Policy struct {
 	// Honeypots are paths no legitimate visitor requests; hitting one is
 	// strong automation evidence. Optional — the control plane does not send
 	// the key yet, and nil means the embedded default list.
-	Honeypots []string     `json:"honeypots,omitempty"`
-	Routes    []Route      `json:"routes"`
-	Allowlist []AllowEntry `json:"allowlist"`
+	Honeypots []string `json:"honeypots,omitempty"`
+	// Challenge is the opt-in client proof-of-work. Absent (the default)
+	// means no visitor is ever challenged.
+	Challenge *ChallengeConfig `json:"challenge,omitempty"`
+	Routes    []Route          `json:"routes"`
+	Allowlist []AllowEntry     `json:"allowlist"`
+}
+
+// ChallengeConfig configures the client challenge for a site.
+type ChallengeConfig struct {
+	Enabled    bool     `json:"enabled"`
+	Difficulty int      `json:"difficulty,omitempty"` // leading zero bits; 0 = default
+	Routes     []string `json:"routes,omitempty"`     // empty = every route
+}
+
+// ChallengeFor reports whether path should be challenged, and how hard.
+func (p *Policy) ChallengeFor(path string) (bool, int) {
+	if p == nil || p.Challenge == nil || !p.Challenge.Enabled {
+		return false, 0
+	}
+	if len(p.Challenge.Routes) == 0 {
+		return true, p.Challenge.Difficulty
+	}
+	for _, pattern := range p.Challenge.Routes {
+		if MatchPattern(pattern, path) {
+			return true, p.Challenge.Difficulty
+		}
+	}
+	return false, 0
 }
 
 // Route is a per-route override. Pattern supports a trailing /* wildcard.
@@ -59,12 +85,12 @@ type Decision struct {
 
 // builtinDefaults is the fallback action matrix when a policy omits a group.
 var builtinDefaults = map[string]string{
-	"search_engine":          "allow",
-	"ai_training":            "block",
-	"ai_search":              "limit",
-	"ai_agent":               "allow",
-	"unverified_automation":  "limit",
-	"unknown":                "allow",
+	"search_engine":         "allow",
+	"ai_training":           "block",
+	"ai_search":             "limit",
+	"ai_agent":              "allow",
+	"unverified_automation": "limit",
+	"unknown":               "allow",
 }
 
 // Default returns the embedded default policy for a site (used when the
@@ -212,6 +238,17 @@ func NewProvider(controlURL, internalToken string) *Provider {
 		cache:         map[string]*cacheEntry{},
 		refreshing:    map[string]bool{},
 	}
+}
+
+// Seed installs a policy for a site directly, bypassing the control plane.
+// It exists for tests and for pinning a policy in a single-tenant PoP.
+func (pr *Provider) Seed(site string, p *Policy, ttl time.Duration) {
+	pr.mu.Lock()
+	defer pr.mu.Unlock()
+	if ttl <= 0 {
+		ttl = pr.ttl
+	}
+	pr.cache[site] = &cacheEntry{p: p, expires: time.Now().Add(ttl)}
 }
 
 // Get returns the policy for a site without ever blocking the hot path.
