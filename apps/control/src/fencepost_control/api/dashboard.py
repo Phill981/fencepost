@@ -32,18 +32,14 @@ from fencepost_control.api.deps import get_actor, get_db, get_site_checked
 from fencepost_control.api.policies import latest_compiled
 from fencepost_control.db import utcnow
 from fencepost_control.models import (
-    AlertEvent,
-    AlertRule,
     ApiKey,
     BotFamily,
     Membership,
-    MgmtToken,
     Org,
     Policy,
     RouteRule,
     Site,
     UsageHourly,
-    User,
 )
 from fencepost_control.services import dashboard_stats as stats
 from fencepost_control.services import demo_dashboard as demo
@@ -65,17 +61,6 @@ log = logging.getLogger("fencepost.dashboard")
 router = APIRouter(tags=["dashboard"])
 
 RangeKey = Literal["1h", "24h", "7d", "30d"]
-
-ALERT_LABELS = {
-    "new_family": "New family seen",
-    "spike": "Traffic spike",
-    "block_rate": "Block-rate change",
-    "low_confidence": "Low-confidence traffic",
-    "weekly_digest": "Weekly digest",
-    "anomaly": "Traffic anomaly",
-    "content_theft": "Fresh content scraped fast",
-}
-ALERT_KIND_OUT = {"block_rate": "block_rate_change"}  # dashboard naming
 
 
 # --------------------------------------------------------------------------
@@ -714,79 +699,7 @@ async def sdk_rotate_key(
 
 
 # --------------------------------------------------------------------------
-# Alerts
-# --------------------------------------------------------------------------
-
-@router.get("/alerts/rules")
-async def alerts_rules(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)):
-    if ctx.site is None:
-        return demo.alert_rules()
-    rows = (
-        await db.scalars(select(AlertRule).where(AlertRule.site_id == ctx.site.id))
-    ).all()
-    if not rows:
-        return demo.alert_rules()
-    return [
-        {
-            "id": r.id,
-            "kind": ALERT_KIND_OUT.get(r.kind, r.kind),
-            "label": ALERT_LABELS.get(r.kind, r.kind),
-            "threshold": "" if r.threshold is None else str(r.threshold),
-            "enabled": r.enabled,
-        }
-        for r in rows
-    ]
-
-
-@router.get("/alerts/destinations")
-async def alerts_destinations(
-    ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)
-):
-    if ctx.site is None:
-        return demo.alert_destinations()
-    rows = (
-        await db.scalars(select(AlertRule).where(AlertRule.site_id == ctx.site.id))
-    ).all()
-    seen: dict[tuple[str, str], dict] = {}
-    for rule in rows:
-        for dest in rule.destinations or []:
-            kind = str(dest.get("kind", "email"))
-            target = str(dest.get("target", ""))
-            seen.setdefault(
-                (kind, target),
-                {"id": f"dst_{len(seen) + 1}", "kind": kind, "target": target, "enabled": True},
-            )
-    return list(seen.values()) if seen else demo.alert_destinations()
-
-
-@router.get("/alerts/events")
-async def alerts_events(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)):
-    if ctx.site is None:
-        return demo.alert_events()
-    rows = (
-        await db.scalars(
-            select(AlertEvent)
-            .where(AlertEvent.site_id == ctx.site.id)
-            .order_by(AlertEvent.fired_at.desc())
-            .limit(50)
-        )
-    ).all()
-    if not rows:
-        return demo.alert_events()
-    return [
-        {
-            "id": e.id,
-            "ts": e.fired_at.isoformat() + "Z",
-            "kind": ALERT_KIND_OUT.get(e.kind, e.kind),
-            "message": e.message,
-            "delivered": list(e.payload.get("delivered", [])) if e.payload else [],
-        }
-        for e in rows
-    ]
-
-
-# --------------------------------------------------------------------------
-# Billing / org
+# Billing
 # --------------------------------------------------------------------------
 
 @router.get("/billing")
@@ -818,60 +731,7 @@ async def billing(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(g
     }
 
 
-@router.get("/org/members")
-async def org_members(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)):
-    if ctx.org is None:
-        return demo.members()
-    rows = (
-        await db.execute(
-            select(Membership, User)
-            .join(User, User.id == Membership.user_id)
-            .where(Membership.org_id == ctx.org.id)
-        )
-    ).all()
-    role_out = {"owner": "owner", "admin": "admin", "member": "viewer"}
-    return [
-        {
-            "id": user.id,
-            "name": user.email.split("@", 1)[0].replace(".", " ").title(),
-            "email": user.email,
-            "role": role_out.get(membership.role, "viewer"),
-        }
-        for membership, user in rows
-    ]
-
-
-@router.get("/org/tokens")
-async def org_tokens(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)):
-    if ctx.org is None:
-        return demo.api_tokens()
-    rows = (
-        await db.scalars(select(MgmtToken).where(MgmtToken.org_id == ctx.org.id))
-    ).all()
-    return [
-        {
-            "id": t.id,
-            "label": t.name,
-            "prefix": f"{t.prefix}…",
-            "createdAt": t.created_at.date().isoformat(),
-            "lastUsed": t.last_used_at.date().isoformat() if t.last_used_at else None,
-        }
-        for t in rows
-    ]
-
-
 #: Raw event retention, matching the ClickHouse TTL in
 #: infra/clickhouse/001_events.sql. Shown to customers, so it must not drift.
+#: Alerts and org/Settings endpoints: api/dashboard_alerts.py, api/dashboard_org.py.
 EVENT_RETENTION_DAYS = 30
-
-
-@router.get("/org/settings")
-async def org_settings(ctx: DashCtx = Depends(dash_ctx)):
-    if ctx.org is None:
-        return demo.org_settings()
-    return {
-        "orgName": ctx.org.name,
-        "dataRegion": "eu-central" if ctx.org.region == "eu" else "us-east",
-        "retentionDays": EVENT_RETENTION_DAYS,
-    }
-

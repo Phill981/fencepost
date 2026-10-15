@@ -55,6 +55,10 @@ class MemberInvite(BaseModel):
     role: Role = "member"
 
 
+class MemberRoleUpdate(BaseModel):
+    role: Role
+
+
 class MemberOut(BaseModel):
     user_id: str
     email: str
@@ -63,6 +67,8 @@ class MemberOut(BaseModel):
 
 class MgmtTokenCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
+    # None = never expires; otherwise one of services.team.TOKEN_EXPIRY_DAYS.
+    expires_in_days: int | None = None
 
 
 class MgmtTokenOut(BaseModel):
@@ -71,6 +77,7 @@ class MgmtTokenOut(BaseModel):
     prefix: str
     created_at: datetime
     last_used_at: datetime | None
+    expires_at: datetime | None = None
 
     model_config = {"from_attributes": True}
 
