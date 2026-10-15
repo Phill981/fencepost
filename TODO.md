@@ -10,8 +10,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - /login, /signup, /login/verify (single-use links, expired/used states), logout in the user menu, auth guard with same-origin `next=`, `GET /auth/config`, dev-only `dev_link`
 - [x] Onboarding flow: create org -> create site -> get key -> install snippet -> "first event received" check
 - [x] Billing UI: plan upgrade / Stripe Checkout from the Billing screen (today only a portal link), trial countdown wired to real data — offline FakeStripe Checkout + Customer Portal through the real webhook path; going live = keys + prices (apps/control/README.md "Going live with Stripe"). Still open: billing overage through Stripe (meter counts all decisions, see README)
-- [ ] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
-- [ ] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
+- [x] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
+- [x] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
+  - [ ] System alerts (low confidence, digest, anomaly, content theft) to Slack/destinations — today owner email only
+  - [ ] Generic webhook destination
 - [ ] Security hardening: CSRF protection for the session cookie, rate limits on login/magic-link and the management API, secure cookie flags, dependency scanning in CI, an external pen test
   - [x] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
   - [x] Constant-time comparison for the internal token

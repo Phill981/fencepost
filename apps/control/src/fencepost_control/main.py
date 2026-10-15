@@ -20,6 +20,8 @@ from fencepost_control.api import (
     bots,
     crawl_ledger,
     dashboard,
+    dashboard_alerts,
+    dashboard_org,
     events,
     export,
     fake_stripe,
@@ -150,6 +152,8 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(whitelabel.router, prefix="/api/v1")  # branding + client report
     app.include_router(export.router, prefix="/api/v1")  # human-traffic export (CSV/JSON)
     app.include_router(regions.router, prefix="/api/v1")  # data region: /site/region, /org/region
+    app.include_router(dashboard_org.router, prefix="/api/v1")  # Settings: team, tokens, sites
+    app.include_router(dashboard_alerts.router, prefix="/api/v1")  # Alerts: rules, destinations
 
     return app
 

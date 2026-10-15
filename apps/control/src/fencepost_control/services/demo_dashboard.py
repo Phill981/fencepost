@@ -450,35 +450,45 @@ def sdk_status(now: datetime | None = None) -> dict:
 # --------------------------------------------------------------------------
 
 def alert_rules() -> list[dict]:
+    """Shape of api/dashboard_alerts.py ``GET /alerts/rules`` (no real site behind it)."""
+
+    def rule(rid, kind, label, threshold, value, enabled, system, dests):
+        return {
+            "id": rid, "kind": kind, "label": label, "threshold": threshold,
+            "thresholdValue": value, "enabled": enabled, "system": system,
+            "destinations": dests, "apiDestinations": 0, "createdAt": None,
+        }
+
     return [
-        {
-            "id": "al_new_family",
-            "kind": "new_family",
-            "label": "New family seen",
-            "threshold": "any family not seen in 90 days",
-            "enabled": True,
-        },
-        {
-            "id": "al_spike",
-            "kind": "spike",
-            "label": "Traffic spike",
-            "threshold": "automated requests > 3× 7-day baseline for 15 min",
-            "enabled": True,
-        },
-        {
-            "id": "al_blockrate",
-            "kind": "block_rate_change",
-            "label": "Block-rate change",
-            "threshold": "blocked share moves ±10 pts in 1 h",
-            "enabled": False,
-        },
+        rule("al_new_family", "new_family", "New family seen",
+             "a bot family was added to or updated in the catalog in the last 24 h",
+             None, True, False, ["dst_slack", "dst_email"]),
+        rule("al_spike", "spike", "Traffic spike",
+             "last full hour's decisions > 3× the trailing 24 h hourly average",
+             3.0, True, False, ["dst_slack"]),
+        rule("al_blockrate", "block_rate_change", "Block-rate change",
+             "last hour's block rate > 2× the trailing 24 h rate (and above 5%)",
+             None, False, False, ["dst_email"]),
+        rule("sys_low_confidence", "low_confidence", "Low-confidence traffic",
+             "≥ 50 unsure-band (score 20–60) requests/hour from one family on one enforced "
+             "route", None, True, True, []),
+        rule("sys_weekly_digest", "weekly_digest", "Weekly digest",
+             "every Monday: last week's numbers", None, True, True, []),
+        rule("sys_anomaly", "anomaly", "Traffic anomaly",
+             "a route or family deviates from its 14-day baseline (robust z ≥ 4 and ≥ 30 "
+             "requests/hour)", None, True, True, []),
+        rule("sys_content_theft", "content_theft", "Fresh content scraped fast",
+             "a page first seen in the last 48 h is fetched within 15 min by ≥ 3 automated "
+             "families or ≥ 2 unverified networks", None, True, True, []),
     ]
 
 
 def alert_destinations() -> list[dict]:
     return [
-        {"id": "dst_slack", "kind": "slack", "target": "#fencepost-alerts", "enabled": True},
-        {"id": "dst_email", "kind": "email", "target": "ops@demo.fencepost.dev", "enabled": True},
+        {"id": "dst_slack", "kind": "slack", "target": "hooks.slack.com/services/…demo",
+         "label": "#fencepost-alerts", "enabled": True, "createdAt": None, "rules": 2},
+        {"id": "dst_email", "kind": "email", "target": "ops@demo.fencepost.dev",
+         "label": None, "enabled": True, "createdAt": None, "rules": 2},
     ]
 
 
@@ -489,15 +499,17 @@ def alert_events(now: datetime | None = None) -> list[dict]:
             "id": "ev_1",
             "ts": _iso(now - timedelta(hours=2)),
             "kind": "new_family",
+            "ruleId": "al_new_family",
             "message": 'New family "scrapy/unlabelled" first seen on /api/public/* (AS9009, NL)',
-            "delivered": ["#fencepost-alerts", "ops@demo.fencepost.dev"],
+            "delivered": ["slack:hooks.slack.com/services/…demo", "email:ops@demo.fencepost.dev"],
         },
         {
             "id": "ev_2",
             "ts": _iso(now - timedelta(hours=26)),
             "kind": "spike",
+            "ruleId": "al_spike",
             "message": "Bytespider at 4.1× baseline on /blog/* for 22 min (tarpit applied)",
-            "delivered": ["#fencepost-alerts"],
+            "delivered": ["slack:hooks.slack.com/services/…demo"],
         },
     ]
 
@@ -553,7 +565,8 @@ def billing(now: datetime | None = None) -> dict:
 
 def members() -> list[dict]:
     return [
-        {"id": "u_1", "name": "Demo Owner", "email": "dev@fencepost.dev", "role": "owner"},
+        {"id": "u_1", "name": "Demo Owner", "email": "dev@fencepost.dev", "role": "owner",
+         "you": False},
     ]
 
 

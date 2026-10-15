@@ -10,6 +10,7 @@ from fencepost_control.models import AuditLog, Membership, MgmtToken, Org, User
 from fencepost_control.schemas import (
     MemberInvite,
     MemberOut,
+    MemberRoleUpdate,
     MgmtTokenCreate,
     MgmtTokenOut,
     OrgCreate,
@@ -17,8 +18,9 @@ from fencepost_control.schemas import (
     OrgUpdate,
 )
 from fencepost_control.services import regions as rg
+from fencepost_control.services import team
 from fencepost_control.services.accounts import create_org_with_owner
-from fencepost_control.services.security import audit, new_mgmt_token_secret, sha256_hex
+from fencepost_control.services.security import audit
 
 router = APIRouter(prefix="/orgs", tags=["orgs"])
 
@@ -111,7 +113,9 @@ async def invite_member(
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
-    await require_org(db, actor, org_id, min_role="admin")
+    role = await require_org(db, actor, org_id, min_role="admin")
+    if body.role == "owner" and role != "owner":
+        raise HTTPException(status_code=403, detail="Only owners can add an owner")
     email = body.email.lower()
     user = await db.scalar(select(User).where(User.email == email))
     if user is None:
@@ -138,15 +142,36 @@ async def remove_member(
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
-    await require_org(db, actor, org_id, min_role="admin")
-    membership = await db.get(Membership, (user_id, org_id))
-    if membership is None:
-        raise HTTPException(status_code=404, detail="Member not found")
-    if membership.role == "owner":
-        raise HTTPException(status_code=403, detail="Cannot remove an owner")
-    await db.delete(membership)
+    role = await require_org(db, actor, org_id, min_role="admin")
+    try:
+        await team.remove_member(db, org_id, role, user_id)
+    except team.TeamError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     audit(db, org_id, actor.label, "member.removed", user_id)
     await db.commit()
+
+
+@router.patch("/{org_id}/members/{user_id}", response_model=MemberOut)
+async def change_member_role(
+    org_id: str,
+    user_id: str,
+    body: MemberRoleUpdate,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    role = await require_org(db, actor, org_id, min_role="admin")
+    before = await db.get(Membership, (user_id, org_id))
+    old_role = before.role if before else None
+    try:
+        membership = await team.change_role(db, org_id, role, user_id, body.role)
+    except team.TeamError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    if old_role != body.role:
+        audit(db, org_id, actor.label, "member.role_changed", user_id,
+              {"from": old_role, "to": body.role})
+    await db.commit()
+    user = await db.get(User, user_id)
+    return MemberOut(user_id=user_id, email=user.email, role=membership.role)
 
 
 # --- management tokens ---
@@ -170,17 +195,17 @@ async def create_mgmt_token(
     db: AsyncSession = Depends(get_db),
 ):
     await require_org(db, actor, org_id, min_role="admin")
-    secret = new_mgmt_token_secret()
-    token = MgmtToken(
-        org_id=org_id, name=body.name, prefix=secret[:12], hash=sha256_hex(secret)
-    )
-    db.add(token)
-    audit(db, org_id, actor.label, "mgmt_token.created", body.name)
+    try:
+        token, secret = await team.create_token(db, org_id, body.name, body.expires_in_days)
+    except team.TeamError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    audit(db, org_id, actor.label, "mgmt_token.created", token.name)
     await db.commit()
     return {
         "id": token.id,
         "name": token.name,
         "prefix": token.prefix,
+        "expires_at": token.expires_at,
         "secret": secret,  # shown exactly once
     }
 

@@ -350,7 +350,7 @@ async def test_scan_bundles_one_email_and_records_events(app):
         }
         assert all(e.payload["delivered"] == ["email:dev@fencepost.dev"] for e in events)
         rule = await session.get(AlertRule, events[0].rule_id)
-        assert rule.kind == "anomaly" and rule.enabled is False
+        assert rule.kind == "anomaly" and rule.enabled is True
 
 
 async def test_six_hour_dedupe(app):

@@ -402,7 +402,7 @@ async def test_run_weekly_digest_sends_and_records(app):
         assert event.payload["requests"] == 12400
         rule = await session.get(AlertRule, event.rule_id)
         assert rule.kind == "weekly_digest"
-        assert rule.enabled is False  # never picked up by evaluate_alerts
+        assert rule.enabled is True  # on; evaluate_alerts skips system kinds
 
 
 async def test_run_weekly_digest_is_idempotent_per_calendar_week(app):

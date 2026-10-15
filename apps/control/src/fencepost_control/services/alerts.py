@@ -16,7 +16,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings, get_settings
 from fencepost_control.emails.messages import alert_email
-from fencepost_control.models import AlertEvent, AlertRule, BotFamily, Site, UsageHourly
+from fencepost_control.models import (
+    EVALUATED_ALERT_KINDS,
+    AlertEvent,
+    AlertRule,
+    BotFamily,
+    Site,
+    UsageHourly,
+)
+from fencepost_control.services.alert_config import delivered_label, expand_destinations
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.slack import (
     SlackAlert,
@@ -177,8 +185,50 @@ async def deliver_slack(
     await notifier.notify_slack(dest["url"], body["text"], body)
 
 
+async def deliver_one(
+    dest: dict[str, Any],
+    *,
+    kind: str,
+    site_id: str,
+    site_name: str,
+    message: str,
+    emailer: EmailSender,
+    notifier: Notifier,
+    payload: dict[str, Any] | None = None,
+    settings: Settings | None = None,
+    fired_at: datetime | None = None,
+) -> bool:
+    """Send one alert to one inline destination. False when the entry is unusable."""
+    if dest.get("type") == "email" and dest.get("to"):
+        mail = alert_email(
+            _resolve_settings(notifier, settings),
+            kind,
+            site_name,
+            message,
+            payload,
+            fired_at,
+        )
+        await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html)
+        return True
+    if dest.get("type") == "slack" and dest.get("url"):
+        await deliver_slack(
+            notifier,
+            dest,
+            kind=kind,
+            site_id=site_id,
+            site_name=site_name,
+            message=message,
+            payload=payload,
+            settings=settings,
+            fired_at=fired_at,
+        )
+        return True
+    return False
+
+
 async def _deliver(
     rule: AlertRule,
+    destinations: list[dict[str, Any]],
     message: str,
     emailer: EmailSender,
     notifier: Notifier,
@@ -186,33 +236,28 @@ async def _deliver(
     site_name: str | None = None,
     settings: Settings | None = None,
     fired_at: datetime | None = None,
-) -> None:
-    for dest in rule.destinations or []:
+) -> list[str]:
+    """Deliver to every destination; returns the labels of those that succeeded."""
+    delivered: list[str] = []
+    for dest in destinations:
         try:
-            if dest.get("type") == "email" and dest.get("to"):
-                mail = alert_email(
-                    _resolve_settings(notifier, settings),
-                    rule.kind,
-                    site_name or rule.site_id,
-                    message,
-                    payload,
-                    fired_at,
-                )
-                await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html)
-            elif dest.get("type") == "slack" and dest.get("url"):
-                await deliver_slack(
-                    notifier,
-                    dest,
-                    kind=rule.kind,
-                    site_id=rule.site_id,
-                    site_name=site_name or rule.site_id,
-                    message=message,
-                    payload=payload,
-                    settings=settings,
-                    fired_at=fired_at,
-                )
+            sent = await deliver_one(
+                dest,
+                kind=rule.kind,
+                site_id=rule.site_id,
+                site_name=site_name or rule.site_id,
+                message=message,
+                emailer=emailer,
+                notifier=notifier,
+                payload=payload,
+                settings=settings,
+                fired_at=fired_at,
+            )
+            if sent:
+                delivered.append(delivered_label(dest))
         except Exception:  # alerting must never take the job down
             log.exception("alert delivery failed for rule %s (%s)", rule.id, dest.get("type"))
+    return delivered
 
 
 def _window(rows: list[UsageHourly], start: datetime, end: datetime) -> list[UsageHourly]:
@@ -227,7 +272,13 @@ async def evaluate_alerts(
 ) -> list[AlertEvent]:
     """Evaluate all enabled rules; persist and deliver fired events. Returns fired events."""
     fired: list[AlertEvent] = []
-    rules = (await session.scalars(select(AlertRule).where(AlertRule.enabled))).all()
+    rules = (
+        await session.scalars(
+            select(AlertRule).where(
+                AlertRule.enabled, AlertRule.kind.in_(EVALUATED_ALERT_KINDS)
+            )
+        )
+    ).all()
     latest_hour = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=1)
 
     new_families: list[BotFamily] | None = None
@@ -297,8 +348,9 @@ async def evaluate_alerts(
             session.add(event)
             fired.append(event)
             site = await session.get(Site, rule.site_id)
-            await _deliver(
+            delivered = await _deliver(
                 rule,
+                await expand_destinations(session, rule),
                 message,
                 emailer,
                 notifier,
@@ -306,6 +358,7 @@ async def evaluate_alerts(
                 site_name=site.name if site else None,
                 fired_at=now,
             )
+            event.payload = {**payload, "delivered": delivered}
 
     await session.flush()
     return fired

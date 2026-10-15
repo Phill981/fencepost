@@ -1,7 +1,7 @@
 """Alert rules CRUD + fired events list."""
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import Actor, get_actor, get_db, get_site_checked
@@ -79,6 +79,7 @@ async def delete_alert_rule(
     if rule is None or rule.site_id != site_id:
         raise HTTPException(status_code=404, detail="Rule not found")
     audit(db, site.org_id, actor.label, "alert_rule.deleted", rule_id)
+    await db.execute(delete(AlertEvent).where(AlertEvent.rule_id == rule_id))
     await db.delete(rule)
     await db.commit()
 

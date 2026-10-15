@@ -242,29 +242,54 @@ export interface SdkStatus {
 	siteKey: string;
 }
 
-export type AlertKind = 'new_family' | 'spike' | 'block_rate_change';
+/** Mirrors apps/control models.ALERT_KINDS (block_rate spelled the dashboard way). */
+export type AlertKind =
+	| 'new_family'
+	| 'spike'
+	| 'block_rate_change'
+	| 'low_confidence'
+	| 'weekly_digest'
+	| 'anomaly'
+	| 'content_theft';
 
 export interface AlertRule {
+	/** `sys_<kind>` for a system alert that has no stored row yet (on, defaults). */
 	id: string;
 	kind: AlertKind;
 	label: string;
+	/** Plain-language "fires when", with the effective threshold. */
 	threshold: string;
+	/** Stored override; null = the kind's default. */
+	thresholdValue: number | null;
 	enabled: boolean;
+	/** Fired by its own scan, one per site, emails the org owner; can be paused, not deleted. */
+	system: boolean;
+	/** Destination ids. */
+	destinations: string[];
+	/** Inline destinations set through the management API (not editable here). */
+	apiDestinations: number;
+	createdAt: string | null;
 }
 
 export interface AlertDestination {
 	id: string;
 	kind: 'slack' | 'email';
+	/** Email address, or a masked webhook hint (the URL itself is a secret). */
 	target: string;
+	label: string | null;
 	enabled: boolean;
+	createdAt: string | null;
+	/** Rules that deliver here. */
+	rules: number;
 }
 
 export interface AlertEvent {
 	id: string;
 	ts: string;
 	kind: AlertKind;
+	ruleId: string | null;
 	message: string;
-	delivered: string[]; // destination labels
+	delivered: string[]; // "email:<address>" / "slack:<masked hook>"
 }
 
 export interface Invoice {
@@ -326,11 +351,16 @@ export interface BillingInfo {
 	demo?: boolean;
 }
 
+/** Mirrors apps/control models.ROLES. */
+export type Role = 'owner' | 'admin' | 'member';
+
 export interface Member {
 	id: string;
 	name: string;
 	email: string;
-	role: 'owner' | 'admin' | 'viewer';
+	role: Role;
+	/** The signed-in caller. */
+	you: boolean;
 }
 
 export interface ApiToken {
@@ -339,6 +369,8 @@ export interface ApiToken {
 	prefix: string;
 	createdAt: string;
 	lastUsed: string | null;
+	/** YYYY-MM-DD, or null for a token that never expires. */
+	expiresAt: string | null;
 }
 
 export interface OrgSettings {

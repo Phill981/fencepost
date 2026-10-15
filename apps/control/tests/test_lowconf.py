@@ -193,7 +193,7 @@ async def test_scan_threshold_gating_and_email_capture(app):
     assert {p["action"] for p in payloads} == {"block", "allow"}
     assert all(p["family"] == "anthropic:claudebot" for p in payloads)
 
-    # alert_events row (kind low_confidence) hangs off a disabled system rule.
+    # alert_events row (kind low_confidence) hangs off the per-site system rule.
     async with app.state.sessionmaker() as session:
         events = (
             await session.scalars(select(AlertEvent).where(AlertEvent.kind == "low_confidence"))
@@ -205,7 +205,7 @@ async def test_scan_threshold_gating_and_email_capture(app):
         assert event.payload["sample_request_id"] == "req_123"
         rule = await session.get(AlertRule, event.rule_id)
         assert rule.kind == "low_confidence"
-        assert rule.enabled is False  # never picked up by evaluate_alerts
+        assert rule.enabled is True  # on; evaluate_alerts skips system kinds
 
 
 async def test_scan_without_clickhouse_is_a_noop(app):
@@ -313,3 +313,32 @@ async def test_action_link_unknown_family_is_422(app, client):
     token = sign_action_token(SECRET, app.state.demo_site_id, "martianbot", "block")
     resp = await client.get("/actions/low-confidence", params={"token": token})
     assert resp.status_code == 422
+
+
+async def test_paused_rule_skips_the_scan_and_threshold_overrides_the_default(app, client):
+    rows = [{"family": "anthropic:claudebot", "route": "/blog/*", "c": 80, "sample": "r"}]
+    settings = make_settings(lowconf_min=50)
+
+    # Paused from the dashboard (the virtual system rule id creates the row).
+    resp = await client.patch("/api/v1/alerts/rules/sys_low_confidence", json={"enabled": False})
+    assert resp.status_code == 200, resp.text
+    emailer = ConsoleEmailer()
+    async with app.state.sessionmaker() as session:
+        assert await scan_low_confidence(session, fake_clickhouse(rows), emailer, settings) == []
+    assert emailer.sent == []
+
+    # Back on with a per-site threshold above the 80 requests/hour: still quiet.
+    resp = await client.patch(
+        "/api/v1/alerts/rules/sys_low_confidence", json={"enabled": True, "threshold": 100}
+    )
+    assert resp.json()["thresholdValue"] == 100
+    async with app.state.sessionmaker() as session:
+        assert await scan_low_confidence(session, fake_clickhouse(rows), emailer, settings) == []
+
+    # Threshold below the count fires, and the event records the effective threshold.
+    await client.patch("/api/v1/alerts/rules/sys_low_confidence", json={"threshold": 60})
+    async with app.state.sessionmaker() as session:
+        fired = await scan_low_confidence(session, fake_clickhouse(rows), emailer, settings)
+        await session.commit()
+    assert len(fired) == 1 and fired[0].payload["threshold"] == 60
+    assert len(emailer.sent) == 1

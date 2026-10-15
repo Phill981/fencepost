@@ -15,6 +15,7 @@ from fencepost_control.api.deps import (
 from fencepost_control.models import Org, Site
 from fencepost_control.schemas import SiteCreate, SiteOut, SiteUpdate
 from fencepost_control.services import regions as rg
+from fencepost_control.services import team
 from fencepost_control.services.billing import PLANS
 from fencepost_control.services.security import audit
 
@@ -106,5 +107,5 @@ async def delete_site(
 ):
     site = await get_site_checked(db, actor, site_id, min_role="owner")
     audit(db, site.org_id, actor.label, "site.deleted", site_id, {"name": site.name})
-    await db.delete(site)
+    await team.delete_site(db, site)
     await db.commit()

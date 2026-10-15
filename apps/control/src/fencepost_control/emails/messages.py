@@ -98,7 +98,13 @@ def magic_link_email(
 
 
 def member_invite_email(
-    settings: Settings, email: str, org_name: str, inviter: str, role: str
+    settings: Settings,
+    email: str,
+    org_name: str,
+    inviter: str,
+    role: str,
+    accept_url: str | None = None,
+    valid_days: int = 7,
 ) -> RenderedEmail:
     return render_email(
         "member_invite",
@@ -109,6 +115,8 @@ def member_invite_email(
         role=role,
         role_text=ROLE_TEXT.get(role, ""),
         sign_in_url=settings.dashboard_url.rstrip("/"),
+        accept_url=accept_url,
+        valid_days=valid_days,
         preheader=f"Join {org_name} on Fencepost.",
     )
 

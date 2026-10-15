@@ -37,6 +37,11 @@ ALERT_KINDS = (
     "anomaly",
     "content_theft",
 )
+#: Kinds evaluate_alerts checks against usage counters and delivers to the
+#: rule's destinations. The other kinds are fired by their own scheduled scans
+#: (one rule per site, owner email); there ``enabled`` pauses the scan.
+EVALUATED_ALERT_KINDS = ("new_family", "spike", "block_rate")
+ALERT_DESTINATION_KINDS = ("email", "slack")
 
 
 class Org(Base):
@@ -208,7 +213,7 @@ class AlertRule(Base):
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("alr"))
     site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
-    kind: Mapped[str] = mapped_column(String(20))  # new_family / spike / block_rate
+    kind: Mapped[str] = mapped_column(String(20))  # one of ALERT_KINDS
     threshold: Mapped[float | None] = mapped_column()  # multiplier / rate, kind-dependent
     destinations: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     enabled: Mapped[bool] = mapped_column(default=True)
@@ -249,8 +254,52 @@ class MgmtToken(Base):
     hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # None = never expires.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime())
 
     __table_args__ = (UniqueConstraint("org_id", "name", name="uq_mgmt_tokens_org_name"),)
+
+
+class OrgInvite(Base):
+    """A pending invitation of an email address into an org (services/team.py).
+
+    Only the sha256 of the link token is stored. Resending mints a new token
+    (the old link stops working) and extends ``expires_at``.
+    """
+
+    __tablename__ = "org_invites"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("inv"))
+    org_id: Mapped[str] = mapped_column(ForeignKey("orgs.id"), index=True)
+    email: Mapped[str] = mapped_column(String(320))
+    role: Mapped[str] = mapped_column(String(20), default="member")
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    invited_by: Mapped[str] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    sent_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime())
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime())
+    accepted_by: Mapped[str | None] = mapped_column(String(40))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+
+class AlertDestination(Base):
+    """Where a site's alerts can go: an email address or a Slack incoming webhook.
+
+    Rules reference destinations as ``{"destination_id": ...}`` entries in
+    ``AlertRule.destinations`` (services/alert_destinations.py); inline
+    ``{"type": ..., "to"/"url": ...}`` entries from the management API keep working.
+    """
+
+    __tablename__ = "alert_destinations"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("dst"))
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    target: Mapped[str] = mapped_column(String(500))
+    label: Mapped[str | None] = mapped_column(String(80))
+    enabled: Mapped[bool] = mapped_column(default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
 
 class ReportShare(Base):
@@ -335,6 +384,7 @@ class FakeStripeObject(Base):
 
 
 __all__ = [
+    "ALERT_DESTINATION_KINDS",
     "ALERT_KINDS",
     "ALLOWLIST_KINDS",
     "KEY_TYPES",
@@ -344,16 +394,19 @@ __all__ = [
     "SITE_STATUSES",
     "AlertEvent",
     "AlertRule",
+    "AlertDestination",
     "AllowlistEntry",
     "ApiKey",
     "AuditLog",
     "BotFamily",
+    "EVALUATED_ALERT_KINDS",
     "FakeStripeObject",
     "MagicLinkRedemption",
     "Membership",
     "MgmtToken",
     "Org",
     "OrgBranding",
+    "OrgInvite",
     "Policy",
     "ReportShare",
     "RouteRule",

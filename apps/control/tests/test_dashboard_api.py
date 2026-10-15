@@ -422,12 +422,17 @@ async def test_rotate_key_returns_new_secret(open_client):
 
 
 async def test_alerts_billing_org_shapes(open_client):
+    # A real site without rules lists its system alerts (on, defaults) — never demo rows.
     rules = (await open_client.get("/api/v1/alerts/rules")).json()
-    assert set(rules[0]) == {"id", "kind", "label", "threshold", "enabled"}
-    dests = (await open_client.get("/api/v1/alerts/destinations")).json()
-    assert set(dests[0]) == {"id", "kind", "target", "enabled"}
-    events = (await open_client.get("/api/v1/alerts/events")).json()
-    assert set(events[0]) == {"id", "ts", "kind", "message", "delivered"}
+    assert {r["kind"] for r in rules} == {
+        "low_confidence", "weekly_digest", "anomaly", "content_theft"
+    }
+    assert set(rules[0]) == {
+        "id", "kind", "label", "threshold", "thresholdValue", "enabled", "system",
+        "destinations", "apiDestinations", "createdAt",
+    }
+    assert (await open_client.get("/api/v1/alerts/destinations")).json() == []
+    assert (await open_client.get("/api/v1/alerts/events")).json() == []
 
     billing = (await open_client.get("/api/v1/billing")).json()
     assert billing["plan"] == "Growth"
@@ -438,6 +443,7 @@ async def test_alerts_billing_org_shapes(open_client):
     members = (await open_client.get("/api/v1/org/members")).json()
     assert members[0]["email"] == "dev@fencepost.dev"
     assert members[0]["role"] == "owner"
+    assert set(members[0]) == {"id", "name", "email", "role", "you"}
     tokens = (await open_client.get("/api/v1/org/tokens")).json()
     assert tokens == []
     settings_out = (await open_client.get("/api/v1/org/settings")).json()
