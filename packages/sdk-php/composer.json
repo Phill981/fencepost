@@ -1,0 +1,36 @@
+{
+    "name": "fencepost/fencepost",
+    "description": "Fencepost SDK for PHP: PSR-15 middleware (Laravel, Symfony, Slim, Mezzio) and a plain-PHP guard that filter AI scrapers. Fails open.",
+    "type": "library",
+    "license": "MIT",
+    "keywords": ["psr-15", "middleware", "bot", "crawler", "scraper", "ai", "fencepost"],
+    "homepage": "https://fencepost.dev",
+    "require": {
+        "php": ">=8.1",
+        "ext-json": "*",
+        "psr/http-message": "^1.1 || ^2.0",
+        "psr/http-server-middleware": "^1.0",
+        "psr/http-factory": "^1.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5 || ^12.0",
+        "nyholm/psr7": "^1.8"
+    },
+    "suggest": {
+        "ext-curl": "Preferred HTTP transport (millisecond timeouts); streams are used otherwise",
+        "ext-apcu": "Shares the license, verdict cache and sampling counter across PHP-FPM workers",
+        "ext-zlib": "Inflates the gzipped tables document with the stream transport"
+    },
+    "autoload": {
+        "psr-4": { "Fencepost\\": "src/" }
+    },
+    "autoload-dev": {
+        "psr-4": { "Fencepost\\Tests\\": "tests/" }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

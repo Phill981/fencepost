@@ -33,3 +33,12 @@ htmlcov/
 
 # The source plan stays local; repo carries docs/ instead
 Fencepost_Build_Plan.pdf
+
+# PHP / Ruby SDKs: dependencies and lockfiles stay local (libraries let the
+# consuming app resolve versions)
+packages/sdk-php/vendor/
+packages/sdk-php/composer.lock
+packages/sdk-php/.phpunit.cache/
+packages/sdk-php/.phpunit.result.cache
+packages/sdk-ruby/Gemfile.lock
+packages/sdk-ruby/.bundle/

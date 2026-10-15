@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checking your browser</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+background:#F6F4EF;color:#2B2B2B;font:15px/1.5 system-ui,-apple-system,sans-serif}
+main{text-align:center;max-width:32rem;padding:24px}
+p{color:#5A5A57;font-size:13px}
+</style></head><body><main>
+<p id="s">Checking your browser…</p>
+<noscript><p>This page needs JavaScript. Please enable it and reload.</p></noscript>
+</main>
+<script>
+(function(){
+  var c = {"cookie":"_fencepost","difficulty":18,"marker":"__fp_c","maxAge":1800,"returnTo":"/blog/x?a=1\u0026b=\u003c/script\u003e\u003cb\u003e\u2028é","secure":true,"token":"eyJhIjoiYiJ9.c2ln"};
+  function hex(buf){var b=new Uint8Array(buf),o="";for(var i=0;i<b.length;i++){o+=("0"+b[i].toString(16)).slice(-2);}return o;}
+  function zeros(h){var n=0;for(var i=0;i<h.length;i++){var v=parseInt(h[i],16);
+    if(v===0){n+=4;continue;}if(v<2){return n+3;}if(v<4){return n+2;}if(v<8){return n+1;}return n;}return n;}
+  var nonce="";
+  try{
+    var payload=c.token.split(".")[0].replace(/-/g,"+").replace(/_/g,"/");
+    nonce=atob(payload).split("|")[5]||"";
+  }catch(e){}
+  if(!nonce||!window.crypto||!crypto.subtle){location.replace(c.returnTo);return;}
+  var i=0;
+  function step(){
+    var batch=0;
+    (function next(){
+      var s=String(i++);
+      crypto.subtle.digest("SHA-256",new TextEncoder().encode(nonce+":"+s)).then(function(d){
+        if(zeros(hex(d))>=c.difficulty){
+          document.cookie=c.cookie+"="+encodeURIComponent(c.token+"."+s)+
+            ";path=/;max-age="+c.maxAge+";samesite=lax"+(c.secure?";secure":"");
+          var u=c.returnTo+(c.returnTo.indexOf("?")<0?"?":"&")+c.marker+"=1";
+          location.replace(u);
+          return;
+        }
+        if(++batch>500){setTimeout(step,0);return;}
+        next();
+      }).catch(function(){location.replace(c.returnTo);});
+    })();
+  }
+  step();
+})();
+</script></body></html>
