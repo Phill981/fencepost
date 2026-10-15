@@ -41,6 +41,9 @@ CSRF_EXEMPT_PREFIXES = (
     "/webhooks/stripe",
     "/slack/interactions",
     "/slack/action",
+    # FakeStripe's hosted pages (dev/test only): the session id in the path is
+    # the credential, like Stripe's own pages; the session cookie is never read.
+    "/fake-stripe/",
 )
 #: Sign-in steps a browser may hit with a stale session cookie (and before the
 #: SPA knows the session's token): Origin/Sec-Fetch-Site checked, no token.

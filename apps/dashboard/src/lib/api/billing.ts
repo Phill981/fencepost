@@ -10,6 +10,7 @@
  */
 import { env } from '$env/dynamic/public';
 import type { BillingInfo, PlanId, PlanOption } from '../types';
+import { csrfHeaders } from './csrf';
 import * as mock from './mock';
 import { withSite } from './site';
 
@@ -30,7 +31,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 		method,
 		signal: AbortSignal.timeout(TIMEOUT_MS),
 		credentials: 'include',
-		headers: { 'content-type': 'application/json', accept: 'application/json' },
+		headers: {
+			'content-type': 'application/json',
+			accept: 'application/json',
+			...csrfHeaders(method)
+		},
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 	if (!res.ok) {

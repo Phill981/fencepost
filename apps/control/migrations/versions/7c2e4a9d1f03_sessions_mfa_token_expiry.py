@@ -5,7 +5,7 @@ default to FENCEPOST_MGMT_TOKEN_DEFAULT_DAYS. Existing session cookies carry no
 server-side session id and stop working: everyone signs in once more.
 
 Revision ID: 7c2e4a9d1f03
-Revises: b4e8c2a6d0f3
+Revises: b2f7c9d4e8a1
 Create Date: 2026-10-15 22:47:24.395175
 
 """
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = '7c2e4a9d1f03'
-down_revision: str | None = 'b4e8c2a6d0f3'
+down_revision: str | None = 'b2f7c9d4e8a1'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
