@@ -201,3 +201,21 @@ describe("challenge through handle()", () => {
     expect(d.plan.kind).toBe("pass");
   });
 });
+
+describe("challenge reload guard and return address", () => {
+  it("never challenges the reload that carries the marker", async () => {
+    // The guard used to look for the marker in the query-stripped path, so it
+    // never fired and a browser that could not pass would reload forever.
+    const d = await decide(challenged, {
+      path: `/blog/post?${CHALLENGE_MARKER}=1`,
+      headers: html,
+    });
+    expect(d.plan.kind).toBe("pass");
+  });
+
+  it("keeps the visitor's query in the return address", async () => {
+    const d = await decide(challenged, { path: "/search?q=shoes", headers: html });
+    expect(d.plan.kind).toBe("respond");
+    expect(d.plan.body).toContain('"returnTo":"/search?q=shoes"');
+  });
+});

@@ -128,11 +128,15 @@ class FencepostMiddleware:
         # call or an asset, and at most once per navigation. Any problem
         # building the page passes the request through instead.
         if decision.challenge_required and decision.challenge:
+            # The reload marker lives in the query string, which "path" does
+            # not carry — check, and return to, the full target.
             path = scope.get("path", "/")
-            if can_challenge(path, _header_pairs(scope)):
+            query = (scope.get("query_string") or b"").decode("latin-1")
+            target = f"{path}?{query}" if query else path
+            if can_challenge(target, _header_pairs(scope)):
                 try:
                     page = challenge_page(
-                        decision.challenge, decision.challenge_difficulty, path
+                        decision.challenge, decision.challenge_difficulty, target
                     )
                 except Exception:
                     logger.debug("challenge page build failed", exc_info=True)

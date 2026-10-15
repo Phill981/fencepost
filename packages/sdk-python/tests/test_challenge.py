@@ -144,3 +144,20 @@ async def test_solved_token_is_sent_back_to_the_api(api: ApiState):
 
     assert api.decide_bodies, "the middleware must have called /v1/decide"
     assert api.decide_bodies[-1]["tok"] == "tok.en.42"
+
+
+async def test_reload_carrying_the_marker_is_never_challenged(api: ApiState):
+    # The guard used to look for the marker in the query-less path, so it
+    # never fired and a browser that could not pass would reload forever.
+    api.decide_response = CHALLENGED
+    async with middleware(api, mode="enforce") as app:
+        status, _, body = await call(app, f"/blog/post?{CHALLENGE_MARKER}=1", headers=HTML)
+    assert status == 200
+    assert b"Checking your browser" not in body
+
+
+async def test_return_address_keeps_the_query(api: ApiState):
+    api.decide_response = CHALLENGED
+    async with middleware(api, mode="enforce") as app:
+        _, _, body = await call(app, "/search?q=shoes", headers=HTML)
+    assert b'"returnTo": "/search?q=shoes"' in body

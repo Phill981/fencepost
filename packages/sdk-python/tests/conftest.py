@@ -163,6 +163,8 @@ async def call(
     scope_type: str = "http",
 ) -> tuple[int, dict[str, str], bytes]:
     """Drive one request through an ASGI app and collect the response."""
+    # Split "/path?query" the way an ASGI server fills the scope.
+    path, _, query = path.partition("?")
     raw_headers = [(b"user-agent", ua.encode())] if ua else []
     for name, value in headers or []:
         raw_headers.append((name.lower().encode(), value.encode()))
@@ -172,7 +174,7 @@ async def call(
         "method": method,
         "path": path,
         "raw_path": path.encode(),
-        "query_string": b"",
+        "query_string": query.encode(),
         "scheme": "http",
         "headers": raw_headers,
         "client": (client_ip, 50000),

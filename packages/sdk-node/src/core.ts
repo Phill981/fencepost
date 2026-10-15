@@ -3,7 +3,7 @@ import {
   challengeHeaders,
   challengePage,
 } from "./challenge.js";
-import { extract, resolvePath } from "./extract.js";
+import { extract, resolvePath, resolveQuery } from "./extract.js";
 import { fastPath } from "./fastpath.js";
 import { EventReporter } from "./events.js";
 import { LicenseManager } from "./license.js";
@@ -255,12 +255,16 @@ class FencepostCore implements Fencepost {
     // Behaviour 4b: the opt-in client challenge. Only ever on an HTML
     // document the visitor navigated to, never on an API call or an asset,
     // and at most once per navigation.
+    // The reload marker lives in the query, which features.path no longer
+    // carries — check and preserve the full target.
+    const query = resolveQuery(request);
+    const target = query ? `${features.path}?${query}` : features.path;
     if (
       info.challengeRequired &&
       info.challenge &&
-      canChallenge(features.path, headerRecord(features.hdr))
+      canChallenge(target, headerRecord(features.hdr))
     ) {
-      const page = this.challengeDecision(info, features, requestId, effectiveMode);
+      const page = this.challengeDecision(info, target, requestId, effectiveMode);
       if (page) {
         this.report(features, page);
         return page;
@@ -327,7 +331,7 @@ class FencepostCore implements Fencepost {
    */
   private challengeDecision(
     info: VerdictInfo,
-    features: Features,
+    returnTo: string,
     requestId: string,
     mode: Mode
   ): Decision | null {
@@ -337,7 +341,8 @@ class FencepostCore implements Fencepost {
       const html = challengePage({
         token: info.challenge as string,
         difficulty: info.challengeDifficulty ?? 16,
-        returnTo: features.path,
+        // Keep the visitor's query (/search?q=x) through the reload.
+        returnTo,
       });
       return {
         verdict: info.verdict,
