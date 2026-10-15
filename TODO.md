@@ -82,7 +82,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Dark mode (system/light/dark, no flash, dark chart steps validated separately)
 - [ ] SOC2-lite docs, DPA template
 - [x] Slack Block/Allow buttons (webhook signed links or signature-verified Slack App)
-- [ ] Jira/Linear ticket creation on alerts
+- [ ] Jira/Linear ticket creation on alerts — deferred, picked up later (user decision 2026-10-15)
 - [x] Metrics API: Prometheus-compatible `/metrics` (per-site decisions/blocks, sites, events ingested, uptime) plus the scorer's pipeline counters
 - [x] MCP server (`packages/mcp`): traffic/policy tools, resources, weekly-review prompt; confirm-before-write with previews, read-only mode
 - [x] AI-visibility screen (`/visibility`): AI search/agent crawlers, routes they read, index freshness, blocked-but-valuable callout
