@@ -80,7 +80,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Shared reputation: scorer builds decayed per-prefix/ASN/JA4 aggregates, decision API reads them as layer 5
 - [x] Client challenge: HMAC-signed network-bound tokens with a sha256 proof of work, opt-in per site/route, served by both SDKs on HTML navigations only
 - [x] Go SDK (`packages/sdk-go`, stdlib net/http middleware, behaviour parity with Node/Python)
-- [ ] Rails / PHP SDKs
+- [x] Ruby (Rack: Rails/Sinatra/Hanami) and PHP (PSR-15: Laravel/Symfony/Slim) SDKs
+- [ ] Docs install pages for the Ruby and PHP SDKs
 - [x] Dark mode (system/light/dark, no flash, dark chart steps validated separately)
 - [ ] SOC2-lite docs, DPA template
 - [x] Slack Block/Allow buttons (webhook signed links or signature-verified Slack App)
