@@ -12,6 +12,7 @@
 	import StatTile from '$lib/components/StatTile.svelte';
 	import { ui } from '$lib/ui.svelte';
 	import { fmtNum } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let view = $state<HumanTrafficExport | null>(null);
 
@@ -23,59 +24,55 @@
 	const download = $derived(csvUrl(ui.range));
 </script>
 
-<PageHeader title="Analytics check">
+<PageHeader title={t('ac.title')}>
 	{#snippet action()}
 		{#if download}
-			<a href={download} class="btn" style="text-decoration: none;" download>Export CSV</a>
+			<a href={download} class="btn" style="text-decoration: none;" download>{t('ac.exportCsv')}</a>
 		{/if}
 	{/snippet}
 </PageHeader>
 
 <div class="content p-6">
 	{#if !view}
-		<p class="loading mono">loading…</p>
+		<p class="loading mono" role="status">{t('ac.loading')}</p>
 	{:else}
 		{#if view.demo}
 			<p class="notice panel" role="status">
-				Demo data: connect the control plane to see this site's real traffic.
+				{t('ac.demo')}
 			</p>
 		{/if}
 
 		<p class="lede">{headline(view.totals)}</p>
 
 		<div class="tiles">
-			<StatTile label="Requests (GET)" value={fmtNum(view.totals.requests)} />
-			<StatTile label="Human" value={fmtNum(view.totals.human)} />
-			<StatTile label="Automated share" value={sharePct(view.totals)} />
-			<StatTile label="Naive count overstates people by" value={overstatement(view.totals)} />
+			<StatTile label={t('ac.requests')} value={fmtNum(view.totals.requests)} />
+			<StatTile label={t('ac.human')} value={fmtNum(view.totals.human)} />
+			<StatTile label={t('ac.automatedShare')} value={sharePct(view.totals)} />
+			<StatTile label={t('ac.overstates')} value={overstatement(view.totals)} />
 		</div>
 
 		<section class="panel explain">
-			<h2>What this means for your analytics</h2>
+			<h2>{t('ac.meansTitle')}</h2>
 			<ul>
 				<li>
-					<strong>Server logs and request counters</strong> count every request, so the full automated
-					share above inflates them.
+					<strong>{t('ac.logsStrong')}</strong>
+					{t('ac.logs')}
 				</li>
 				<li>
-					<strong>JavaScript analytics (GA4, Plausible)</strong> only see visitors that run their
-					tag, and they already drop bots on known lists. Most crawlers never run JavaScript, so for
-					these tools the share above is an <em>upper bound</em>. What still gets through is
-					automation that runs a real browser (headless Chrome and similar), which is exactly what
-					those filters miss and what Fencepost scores.
+					<strong>{t('ac.jsStrong')}</strong>
+					{t('ac.js1')} <em>{t('ac.upperBound')}</em>{t('ac.js2')}
 				</li>
 				<li>
-					To compare, export the CSV and put its <span class="mono">human_requests</span> next to
-					your pageviews per page and day (GA4 Data API: <span class="mono">pagePath</span> x
-					<span class="mono">date</span>; Plausible Stats API:
-					<span class="mono">event:page</span> x <span class="mono">time:day</span>). Fencepost
-					groups by route pattern, so sum your pages into the same patterns first.
+					{t('ac.compare1')} <span class="mono">human_requests</span>
+					{t('ac.compare2')} <span class="mono">pagePath</span> x
+					<span class="mono">date</span>{t('ac.compare3')}
+					<span class="mono">event:page</span> x <span class="mono">time:day</span>{t(
+						'ac.compare4'
+					)}
 				</li>
 			</ul>
 			<p class="hint">
-				Counts are real requests (sampled allows are weighted back up). Only GET requests are
-				counted, the closest server-side match to a pageview. Nothing is ever sent to your analytics
-				tools.
+				{t('ac.hint')}
 			</p>
 		</section>
 
@@ -83,16 +80,14 @@
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Route</th>
-						<th class="num">Requests</th>
-						<th class="num">Human</th>
-						<th class="num">Automated</th>
-						<th>Automated share</th>
-						<th class="num" title="How much a bot-blind count overstates human visits">
-							Overstated by
-						</th>
-						<th class="num" title="Automated requests Fencepost blocked">Blocked</th>
-						<th>Top automated</th>
+						<th>{t('ac.route')}</th>
+						<th class="num">{t('ac.colRequests')}</th>
+						<th class="num">{t('ac.colHuman')}</th>
+						<th class="num">{t('ac.colAutomated')}</th>
+						<th>{t('ac.colShare')}</th>
+						<th class="num" title={t('ac.colOverstatedTitle')}>{t('ac.colOverstated')}</th>
+						<th class="num" title={t('ac.colBlockedTitle')}>{t('ac.colBlocked')}</th>
+						<th>{t('ac.colTop')}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -121,7 +116,7 @@
 							</td>
 						</tr>
 					{:else}
-						<tr><td colspan="8" class="hint">No traffic in this range.</td></tr>
+						<tr><td colspan="8" class="hint">{t('ac.noTraffic')}</td></tr>
 					{/each}
 				</tbody>
 			</table>

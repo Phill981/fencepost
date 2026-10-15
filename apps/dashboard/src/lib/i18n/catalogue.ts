@@ -5,6 +5,7 @@
  * Terminology: GLOSSARY.md next to this file.
  */
 import * as common from './messages/common';
+import * as analytics from './messages/analytics';
 import * as bench from './messages/bench';
 import * as blocked from './messages/blocked';
 import * as bots from './messages/bots';
@@ -20,6 +21,7 @@ import * as wizard from './messages/wizard';
 
 export const NAMESPACES = {
 	common,
+	analytics,
 	bench,
 	blocked,
 	bots,
@@ -37,6 +39,7 @@ export const NAMESPACES = {
 export const catalogue = {
 	en: {
 		...common.en,
+		...analytics.en,
 		...bench.en,
 		...blocked.en,
 		...bots.en,
@@ -52,6 +55,7 @@ export const catalogue = {
 	},
 	de: {
 		...common.de,
+		...analytics.de,
 		...bench.de,
 		...blocked.de,
 		...bots.de,

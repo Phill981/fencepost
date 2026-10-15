@@ -9,6 +9,8 @@
  * Self-contained like ./blocked.ts: own PRNG, fixed anchor and fetch helper,
  * so the mock is deterministic and never races the main api/mock modules.
  */
+import { t } from '$lib/i18n/translate';
+import { fmtPct } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
 import type { TimeRange } from '../types';
 import { withSite } from './site';
@@ -107,7 +109,7 @@ export function csvUrl(range: TimeRange, granularity?: Granularity): string | nu
 /** "41%" style share; "—" when there was no traffic. */
 export function sharePct(c: Pick<TrafficCounts, 'requests' | 'automatedShare'>): string {
 	if (!c.requests) return '—';
-	return `${Math.round(c.automatedShare * 100)}%`;
+	return fmtPct(Math.round(c.automatedShare * 100));
 }
 
 /**
@@ -115,8 +117,8 @@ export function sharePct(c: Pick<TrafficCounts, 'requests' | 'automatedShare'>):
  * "+150%" (2.5x). "all automated" when no request was human.
  */
 export function overstatement(c: Pick<TrafficCounts, 'human' | 'automated'>): string {
-	if (c.human === 0) return c.automated > 0 ? 'all automated' : '—';
-	return `+${Math.round((c.automated / c.human) * 100)}%`;
+	if (c.human === 0) return c.automated > 0 ? t('ac.allAutomated') : '—';
+	return `+${fmtPct(Math.round((c.automated / c.human) * 100))}`;
 }
 
 /** Routes worst first (highest automated share), ties by volume. */
@@ -128,14 +130,11 @@ export function rankRoutes(routes: RouteTraffic[]): RouteTraffic[] {
 }
 
 /** Plain-language headline for the page. */
-export function headline(t: TrafficCounts): string {
-	if (!t.requests) return 'No requests in this range yet.';
-	const pct = Math.round(t.automatedShare * 100);
-	if (t.human === 0) return 'Every request in this range was automated.';
-	return (
-		`${pct}% of requests were automated. A count that cannot tell bots apart ` +
-		`(server logs, request counters) overstates human visits by ${overstatement(t)}.`
-	);
+export function headline(totals: TrafficCounts): string {
+	if (!totals.requests) return t('ac.noRequests');
+	const pct = Math.round(totals.automatedShare * 100);
+	if (totals.human === 0) return t('ac.everyAutomated');
+	return t('ac.headline', { pct: fmtPct(pct), over: overstatement(totals) });
 }
 
 /* ------------------------------------------------------------------ */
