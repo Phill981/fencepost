@@ -125,12 +125,15 @@ services:
       # bare `events` table resolves correctly.
       FENCEPOST_CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
       FENCEPOST_DASHBOARD_URL: http://localhost:8080
+      FENCEPOST_BOTS_FILE: /data/bots.json
       # Traces (needs the control image built with the otel extra; harmless
       # when it is not — setup logs a warning and the app boots regardless).
       FENCEPOST_OTEL_ENDPOINT: http://jaeger:4318
     command: ["/bin/sh", "/sim/control-entrypoint.sh"]
     volumes:
       - ./control-entrypoint.sh:/sim/control-entrypoint.sh:ro
+      # The full operator catalog the seed reads (the image has no repo copy).
+      - ../packages/bots/bots.json:/data/bots.json:ro
     ports:
       - "8000:8000"
     networks: [simlab]

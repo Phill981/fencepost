@@ -4,7 +4,11 @@ Run with:  uv run python -m fencepost_control.seed
 """
 
 import asyncio
+import json
+import logging
+import os
 from datetime import timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -129,9 +133,82 @@ BOT_FAMILIES = [
 ]
 
 
+log = logging.getLogger("fencepost.seed")
+
+_PURPOSES = {"training": "ai_training", "search": "ai_search", "agent": "ai_agent"}
+_VERIFY = {"ip": "published_ips", "rdns": "reverse_dns", "wba": "web_bot_auth"}
+
+
+def _bots_file() -> Path | None:
+    """The canonical operator table: FENCEPOST_BOTS_FILE, else the repo copy."""
+    explicit = os.environ.get("FENCEPOST_BOTS_FILE")
+    candidates = [Path(explicit)] if explicit else []
+    # In the monorepo this file sits at apps/control/src/fencepost_control/;
+    # an installed or containerised copy has no repo above it at all.
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 4:
+        candidates.append(parents[4] / "packages" / "bots" / "bots.json")
+    for path in candidates:
+        if path.is_file():
+            return path
+    return None
+
+
+def _verify_method(verify: list[str]) -> str:
+    for key in ("wba", "ip", "rdns"):
+        if key in verify:
+            return _VERIFY[key]
+    return "ua"
+
+
+def catalog_from_bots_json(data: dict) -> list[dict]:
+    """Map packages/bots/bots.json onto bot_families rows.
+
+    Catalog ids are the slug after the operator prefix ("openai:gptbot" →
+    "gptbot"); the dashboard's alias lookup maps event ids back onto them.
+    An operator listed both as an AI family and as a search engine (Bingbot,
+    Applebot) becomes a search engine, matching how the decision API
+    resolves the same tie.
+    """
+    rows: dict[str, dict] = {}
+
+    def row(entry: dict, purpose: str) -> dict:
+        return {
+            "id": entry["id"].split(":", 1)[-1].lower(),
+            "operator": entry.get("operator") or entry["id"].split(":", 1)[0],
+            "purpose": purpose,
+            "ua_tokens": list(entry.get("ua_tokens") or []),
+            "ip_ranges": list(entry.get("ip_ranges") or []),
+            "verify_method": _verify_method(list(entry.get("verify") or [])),
+            "doc_url": entry.get("doc_url"),
+        }
+
+    for fam in data.get("families") or []:
+        purpose = _PURPOSES.get(fam.get("purpose", ""), "ai_training")
+        r = row(fam, purpose)
+        rows[r["id"]] = r
+    for engine in data.get("search_engines") or []:
+        r = row(engine, "search_engine")
+        rows[r["id"]] = r  # search engine wins a shared slug
+    return list(rows.values())
+
+
+def bot_catalog() -> list[dict]:
+    """The family catalog to seed: bots.json when reachable, else the built-in list."""
+    path = _bots_file()
+    if path is None:
+        return BOT_FAMILIES
+    try:
+        rows = catalog_from_bots_json(json.loads(path.read_text()))
+    except (OSError, ValueError, KeyError) as exc:
+        log.warning("could not read %s (%s); seeding the built-in families", path, exc)
+        return BOT_FAMILIES
+    return rows or BOT_FAMILIES
+
+
 async def seed_bot_families(session: AsyncSession) -> int:
     added = 0
-    for fam in BOT_FAMILIES:
+    for fam in bot_catalog():
         if await session.get(BotFamily, fam["id"]) is None:
             session.add(BotFamily(**fam))
             added += 1
