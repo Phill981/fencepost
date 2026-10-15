@@ -31,6 +31,7 @@ import type {
 	UsagePoint
 } from '../types';
 import * as mock from './mock';
+import { withSite } from './site';
 
 const TIMEOUT_MS = 2500;
 
@@ -42,7 +43,7 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
 	const base = baseUrl();
 	if (!base) return fallback();
 	try {
-		const res = await fetch(`${base}/api/v1${path}`, {
+		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 			headers: { accept: 'application/json' }
 		});
@@ -57,7 +58,7 @@ async function send<T>(method: string, path: string, body: unknown, fallback: ()
 	const base = baseUrl();
 	if (!base) return fallback();
 	try {
-		const res = await fetch(`${base}/api/v1${path}`, {
+		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			method,
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 			headers: { 'content-type': 'application/json', accept: 'application/json' },

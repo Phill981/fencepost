@@ -8,6 +8,7 @@
  */
 import { env } from '$env/dynamic/public';
 import type { TimeRange } from '../types';
+import { withSite } from './site';
 
 /** Fixed anchor so every series is deterministic (same instant as mock.ts). */
 export const METADATA_ANCHOR = Date.parse('2026-10-14T12:00:00Z');
@@ -377,7 +378,7 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
 	const base = baseUrl();
 	if (!base) return fallback();
 	try {
-		const res = await fetch(`${base}/api/v1${path}`, {
+		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 			headers: { accept: 'application/json' }
 		});

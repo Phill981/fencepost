@@ -10,6 +10,7 @@
 import { env } from '$env/dynamic/public';
 import type { Action, FamilyGroup, TimeRange } from '../types';
 import { GROUP_LABELS } from '../types';
+import { withSite } from './site';
 
 /** Fixed anchor so every mock timestamp is deterministic (same instant as mock.ts). */
 export const BLOCKED_ANCHOR = Date.parse('2026-10-14T12:00:00Z');
@@ -270,7 +271,7 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
 	const base = baseUrl();
 	if (!base) return fallback();
 	try {
-		const res = await fetch(`${base}/api/v1${path}`, {
+		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 			headers: { accept: 'application/json' }
 		});
@@ -285,7 +286,7 @@ async function send<T>(path: string, body: unknown, fallback: () => T): Promise<
 	const base = baseUrl();
 	if (!base) return fallback();
 	try {
-		const res = await fetch(`${base}/api/v1${path}`, {
+		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
 			method: 'POST',
 			signal: AbortSignal.timeout(TIMEOUT_MS),
 			headers: { 'content-type': 'application/json', accept: 'application/json' },

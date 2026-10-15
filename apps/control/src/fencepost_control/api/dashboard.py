@@ -100,6 +100,13 @@ async def dash_ctx(request: Request, db: AsyncSession = Depends(get_db)) -> Dash
             .order_by(Site.created_at, Site.id)
             .limit(1)
         )
+        # Lab mode honours ?site= when it names an active site of the same org
+        # (the portfolio/site switcher); anything else keeps the first site.
+        site_param = request.query_params.get("site")
+        if site is not None and site_param and site_param != site.id:
+            picked = await db.get(Site, site_param)
+            if picked is not None and picked.org_id == site.org_id and picked.status == "active":
+                site = picked
         org = await db.get(Org, site.org_id) if site else None
         return DashCtx(site=site, org=org, actor_label="open-dashboard")
 

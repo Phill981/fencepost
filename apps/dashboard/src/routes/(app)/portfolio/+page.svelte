@@ -1,0 +1,63 @@
+<script lang="ts">
+	import { goto } from '$app/navigation';
+	import { portfolioApi, type Portfolio, type PortfolioSite } from '$lib/api/portfolio';
+	import { switchSite } from '$lib/api/site';
+	import EmptyState from '$lib/components/EmptyState.svelte';
+	import PageHeader from '$lib/components/PageHeader.svelte';
+	import PortfolioTable from '$lib/components/portfolio/PortfolioTable.svelte';
+	import TotalsStrip from '$lib/components/portfolio/TotalsStrip.svelte';
+	import { ui } from '$lib/ui.svelte';
+
+	let data: Portfolio | null = $state(null);
+	$effect(() => {
+		const range = ui.range;
+		portfolioApi.portfolio(range).then((p) => (data = p));
+	});
+
+	function open(site: PortfolioSite) {
+		switchSite(site.id);
+		goto('/overview');
+	}
+</script>
+
+<PageHeader title="Portfolio" />
+
+<div class="content p-6">
+	{#if data === null}
+		<p class="muted">Loading sites…</p>
+	{:else if data.sites.length === 0}
+		<EmptyState
+			title="No sites yet"
+			body="Every site in your organisation gets a row here, with its traffic, mode and alerts side by side."
+		/>
+	{:else}
+		{#if data.demo}
+			<p class="demo mono" role="status">Demo data: live stats are unavailable right now.</p>
+		{/if}
+		<TotalsStrip totals={data.totals} sites={data.sites} />
+		<p class="hint">
+			Click a site to open it. Sites in <span class="badge monitor">monitor</span> mode only report
+			what they <em class="would-have">would have</em> blocked.
+		</p>
+		<PortfolioTable sites={data.sites} currentId={ui.siteId} onselect={open} />
+	{/if}
+</div>
+
+<style>
+	.content {
+		display: flex;
+		flex-direction: column;
+		gap: var(--gutter);
+	}
+	.muted,
+	.hint {
+		color: var(--ink-2);
+		font-size: var(--text-sm);
+		margin: 0;
+	}
+	.demo {
+		margin: 0;
+		font-size: var(--text-xs);
+		color: var(--warn);
+	}
+</style>

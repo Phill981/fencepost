@@ -3,6 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
+	import { selectedSite, selectSite, switchSite } from '$lib/api/site';
 	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { flags } from '$lib/flags.svelte';
@@ -12,6 +13,7 @@
 	let { children } = $props();
 
 	const NAV = [
+		{ href: '/portfolio', label: 'Portfolio', key: 'm' },
 		{ href: '/overview', label: 'Overview', key: 'o' },
 		{ href: '/traffic', label: 'Traffic', key: 't' },
 		{ href: '/bots', label: 'Bots', key: 'b' },
@@ -25,11 +27,20 @@
 	];
 
 	let sites: Site[] = $state([]);
+	// The remembered site wins; once the site list arrives, an unknown id (other
+	// account, deleted site) falls back to the first site the caller can see.
+	const remembered = selectedSite();
+	if (remembered) ui.siteId = remembered;
 	$effect(() => {
-		api.sites().then((s) => (sites = s));
+		api.sites().then((s) => {
+			sites = s;
+			if (s.length === 0) return;
+			if (!s.some((x) => x.id === ui.siteId)) switchSite(s[0].id);
+			else if (!selectedSite()) selectSite(ui.siteId);
+		});
 	});
 
-	/* Keyboard: "/" focuses search, "g" then o/t/b/p/k/v/f jumps, Esc handled by drawers. */
+	/* Keyboard: "/" focuses search, "g" then m/o/t/b/p/k/v/f jumps, Esc handled by drawers. */
 	let pendingG = $state(false);
 	let gTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -54,6 +65,7 @@
 			pendingG = false;
 			clearTimeout(gTimer);
 			const jump: Record<string, string> = {
+				m: '/portfolio',
 				o: '/overview',
 				t: '/traffic',
 				b: '/bots',
@@ -94,9 +106,9 @@
 	<nav class="rail" aria-label="Primary">
 		<div class="site-switcher">
 			<span class="mark" aria-hidden="true"></span>
-			<select class="input" aria-label="Site" bind:value={ui.siteId}>
+			<select class="input" aria-label="Site" onchange={(e) => switchSite(e.currentTarget.value)}>
 				{#each sites as s (s.id)}
-					<option value={s.id}>{s.name}</option>
+					<option value={s.id} selected={s.id === ui.siteId}>{s.name}</option>
 				{/each}
 			</select>
 		</div>
@@ -112,7 +124,7 @@
 						{item.label}
 						{#if item.href === '/flagged' && Object.keys(flags).length > 0}
 							<span class="count">{Object.keys(flags).length}</span>
-						{:else if item.key && 'otbpkvf'.includes(item.key)}
+						{:else if item.key && 'motbpkvf'.includes(item.key)}
 							<kbd>g {item.key}</kbd>
 						{/if}
 					</a>
@@ -133,9 +145,10 @@
 	</nav>
 
 	<main>
-		<!-- Keyed on refreshTick: the header refresh button remounts the page,
-		     which re-creates every data promise without a full browser reload. -->
-		{#key ui.refreshTick}
+		<!-- Keyed on refreshTick and the selected site: the refresh button or a
+		     site switch remounts the page, re-creating every data promise (with
+		     the new ?site=) without a full browser reload. -->
+		{#key `${ui.refreshTick}:${ui.siteId}`}
 			{@render children()}
 		{/key}
 	</main>
