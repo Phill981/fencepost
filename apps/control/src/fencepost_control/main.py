@@ -26,6 +26,7 @@ from fencepost_control.api import (
     policies,
     sites,
     usage,
+    visibility,
 )
 from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
@@ -113,6 +114,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         billing.router,
         dashboard.router,
         blocked.router,
+        visibility.router,
     )
     for router in api_v1_routers:
         app.include_router(router, prefix="/api/v1")

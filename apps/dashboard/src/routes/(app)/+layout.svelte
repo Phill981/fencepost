@@ -16,6 +16,7 @@
 		{ href: '/bots', label: 'Bots', key: 'b' },
 		{ href: '/policies', label: 'Policies', key: 'p' },
 		{ href: '/blocked', label: 'Blocked', key: 'k' },
+		{ href: '/visibility', label: 'AI visibility', key: 'v' },
 		{ href: '/flagged', label: 'Flagged', key: 'f' },
 		{ href: '/install', label: 'Install', key: 'i' },
 		{ href: '/alerts', label: 'Alerts', key: 'a' },
@@ -27,7 +28,7 @@
 		api.sites().then((s) => (sites = s));
 	});
 
-	/* Keyboard: "/" focuses search, "g" then o/t/b/p jumps, Esc handled by drawers. */
+	/* Keyboard: "/" focuses search, "g" then o/t/b/p/k/v/f jumps, Esc handled by drawers. */
 	let pendingG = $state(false);
 	let gTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -57,6 +58,7 @@
 				b: '/bots',
 				p: '/policies',
 				k: '/blocked',
+				v: '/visibility',
 				f: '/flagged'
 			};
 			if (jump[e.key]) {
@@ -109,7 +111,7 @@
 						{item.label}
 						{#if item.href === '/flagged' && Object.keys(flags).length > 0}
 							<span class="count">{Object.keys(flags).length}</span>
-						{:else if item.key && 'otbpkf'.includes(item.key)}
+						{:else if item.key && 'otbpkvf'.includes(item.key)}
 							<kbd>g {item.key}</kbd>
 						{/if}
 					</a>
