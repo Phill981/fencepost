@@ -95,3 +95,14 @@ export function fmtClock(iso: string | Date): string {
 	const d = typeof iso === 'string' ? new Date(iso) : iso;
 	return d.toLocaleTimeString(intlTag(), { hour12: false });
 }
+
+/** Country name for an ISO 3166 code in the UI language ("DE" → Germany / Deutschland). */
+export function countryName(code: string, fallback = code): string {
+	try {
+		return (
+			new Intl.DisplayNames([intlTag()], { type: 'region' }).of(code.toUpperCase()) ?? fallback
+		);
+	} catch {
+		return fallback;
+	}
+}

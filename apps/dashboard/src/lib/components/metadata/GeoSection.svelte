@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { metadataApi } from '$lib/api/metadata';
 	import type { TimeRange } from '$lib/types';
-	import { fmtNum } from '$lib/utils/format';
+	import { countryName, fmtNum, fmtPct } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let { range }: { range: TimeRange } = $props();
 
@@ -9,36 +10,39 @@
 </script>
 
 <section class="panel section">
-	<h2>Where it comes from</h2>
+	<h2>{t('meta.geoTitle')}</h2>
 	{#await rowsP}
-		<p class="muted">Loading…</p>
+		<p class="muted" role="status">{t('common.loading')}</p>
 	{:then rows}
 		{@const maxShare = Math.max(...rows.map((r) => r.sharePct), 1)}
 		<div class="table-wrap panel-inset">
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Country</th>
-						<th class="num">Requests</th>
-						<th>Share</th>
-						<th class="num">Automated</th>
-						<th>Top family</th>
+						<th>{t('meta.country')}</th>
+						<th class="num">{t('meta.requests')}</th>
+						<th>{t('meta.share')}</th>
+						<th class="num">{t('meta.automated')}</th>
+						<th>{t('meta.topFamily')}</th>
 					</tr>
 				</thead>
 				<tbody>
 					{#each rows as r (r.code)}
 						<tr>
-							<td><span class="mono code">{r.code}</span> <span class="name">{r.name}</span></td>
+							<td
+								><span class="mono code">{r.code}</span>
+								<span class="name">{countryName(r.code, r.name)}</span></td
+							>
 							<td class="num">{fmtNum(r.requests)}</td>
 							<td>
 								<span class="share">
 									<span class="bar-track" aria-hidden="true">
 										<span class="bar-fill" style:width="{(r.sharePct / maxShare) * 100}%"></span>
 									</span>
-									<span class="mono share-num">{r.sharePct}%</span>
+									<span class="mono share-num">{fmtPct(r.sharePct)}</span>
 								</span>
 							</td>
-							<td class="num">{r.automatedPct}%</td>
+							<td class="num">{fmtPct(r.automatedPct)}</td>
 							<td class="mono">{r.topFamily}</td>
 						</tr>
 					{/each}
@@ -46,7 +50,7 @@
 			</table>
 		</div>
 		<p class="muted footnote">
-			IPs are truncated to /24 before storage; country and ASN come from the prefix.
+			{t('meta.geoNote')}
 		</p>
 	{/await}
 </section>

@@ -4,7 +4,9 @@
 	 * state is owned by the parent (RecommendationsPanel) so every state can be
 	 * rendered in tests.
 	 */
-	import type { ApplyState, Recommendation } from '$lib/api/benchmarks';
+	import { recommendationText, type ApplyState, type Recommendation } from '$lib/api/benchmarks';
+	import { t } from '$lib/i18n';
+	import { ACTION_LABELS } from '$lib/types';
 	import Badge from '$lib/components/Badge.svelte';
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
 
@@ -28,23 +30,27 @@
 <li class="card panel-inset" data-family={rec.family} data-step={mine?.step ?? 'idle'}>
 	<div class="row">
 		<div class="text">
-			<p class="headline">{rec.text}</p>
+			<p class="headline">{recommendationText(rec)}</p>
 			<p class="muted small">
-				{rec.operator} · {rec.direction === 'stricter' ? 'stricter' : 'looser'} than your policy ·
+				{rec.operator} · {t('bench.thanPolicy', {
+					direction: rec.direction === 'stricter' ? t('bench.stricter') : t('bench.looser')
+				})} ·
 				<Badge action={rec.current} /> → <Badge action={rec.suggested} />
 			</p>
 		</div>
 		{#if !mine || mine.step === 'error'}
-			<button class="btn" onclick={onapply}>Apply {rec.suggested}</button>
+			<button class="btn" onclick={onapply}
+				>{t('bench.apply', { action: ACTION_LABELS[rec.suggested] })}</button
+			>
 		{:else if mine.step === 'applying'}
-			<button class="btn" disabled>Applying…</button>
+			<button class="btn" disabled>{t('bench.applying')}</button>
 		{/if}
 	</div>
 	{#if mine?.step === 'confirming'}
 		<div class="confirm">
 			<ConfirmLine
 				summary={mine.summary}
-				confirmLabel={`Apply ${rec.suggested}`}
+				confirmLabel={t('bench.apply', { action: ACTION_LABELS[rec.suggested] })}
 				danger={rec.suggested === 'block'}
 				{onconfirm}
 				{oncancel}
@@ -52,8 +58,7 @@
 		</div>
 	{:else if mine?.step === 'applied'}
 		<p class="ok small" role="status">
-			Applied{mine.demo ? ' (demo — nothing changed)' : ` as policy v${mine.version}`}. SDKs pick it
-			up within 60 s.
+			{mine.demo ? t('bench.appliedDemo') : t('bench.applied', { version: String(mine.version) })}
 		</p>
 	{:else if mine?.step === 'error'}
 		<p class="err small" role="alert">{mine.message}</p>

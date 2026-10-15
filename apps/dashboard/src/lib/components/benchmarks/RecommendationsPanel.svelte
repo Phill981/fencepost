@@ -12,6 +12,7 @@
 		type RecommendationsView
 	} from '$lib/api/benchmarks';
 	import RecommendationCard from './RecommendationCard.svelte';
+	import { t } from '$lib/i18n';
 
 	let view: RecommendationsView | null = $state(null);
 	let flow: ApplyState = $state({ step: 'idle' });
@@ -30,26 +31,27 @@
 
 <section class="panel section" data-testid="recommendations">
 	<h2>
-		Recommended for you
-		{#if view?.demo}<span class="demo mono">demo data</span>{/if}
+		{t('bench.recTitle')}
+		{#if view?.demo}<span class="demo mono">{t('bench.demoData')}</span>{/if}
 	</h2>
 	{#if view === null}
-		<p class="muted">Loading…</p>
+		<p class="muted" role="status">{t('common.loading')}</p>
 	{:else if !view.available}
 		<p class="muted" data-state="unavailable">
 			{view.reason}
-			{#if !view.consent}<a href="/settings#benchmarks">Benchmark settings</a>{/if}
+			{#if !view.consent}<a href="/settings#benchmarks">{t('bench.settings')}</a>{/if}
 		</p>
 	{:else if view.recommendations.length === 0}
 		<p class="muted" data-state="empty">
-			Your policy matches what most similar sites do ({view.cohort.label.toLowerCase()}, {view
-				.cohort.size}).
+			{t('bench.recEmpty', { cohort: view.cohort.label.toLowerCase(), size: view.cohort.size })}
 		</p>
 	{:else}
 		<p class="muted intro">
-			Where at least {Math.round(view.threshold * 100)}% of {view.cohort.label.toLowerCase()} ({view
-				.cohort.size}) treat a bot you see differently. Search engines are never suggested for
-			blocking.
+			{t('bench.recIntro', {
+				pct: Math.round(view.threshold * 100),
+				cohort: view.cohort.label.toLowerCase(),
+				size: view.cohort.size
+			})}
 		</p>
 		<ul class="cards">
 			{#each view.recommendations as rec (rec.family)}

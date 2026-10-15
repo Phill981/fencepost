@@ -2,6 +2,7 @@
 	import { benchRange, fetchBenchmarks } from '$lib/api/benchmarks';
 	import type { TimeRange } from '$lib/types';
 	import BenchmarksView from './BenchmarksView.svelte';
+	import { t } from '$lib/i18n';
 
 	let { range }: { range: TimeRange } = $props();
 
@@ -10,18 +11,17 @@
 
 <section class="panel section">
 	<h2>
-		Benchmarks
+		{t('bench.title')}
 		{#await viewP then view}
-			{#if view.demo}<span class="demo mono">demo data</span>{/if}
+			{#if view.demo}<span class="demo mono">{t('bench.demoData')}</span>{/if}
 		{/await}
 	</h2>
 	{#await viewP}
-		<p class="muted">Loading…</p>
+		<p class="muted" role="status">{t('common.loading')}</p>
 	{:then view}
 		<BenchmarksView {view} />
 		<p class="muted footnote">
-			Only anonymized shares from sites that opted in, never fewer than 5 sites from 3
-			organizations. Your own organization's sites are left out.
+			{t('bench.footnote')}
 		</p>
 	{/await}
 </section>

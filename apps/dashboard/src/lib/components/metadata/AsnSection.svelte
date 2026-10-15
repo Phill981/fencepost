@@ -1,9 +1,15 @@
 <script lang="ts">
 	import { metadataApi } from '$lib/api/metadata';
 	import type { TimeRange } from '$lib/types';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtNum, fmtPct } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let { range }: { range: TimeRange } = $props();
+	const TYPE_LABEL = $derived({
+		datacenter: t('meta.datacenter'),
+		residential: t('meta.residential'),
+		mobile: t('meta.mobile')
+	});
 
 	const rowsP = $derived(metadataApi.asns(range));
 
@@ -27,20 +33,20 @@
 </script>
 
 <section class="panel section">
-	<h2>Which networks</h2>
+	<h2>{t('meta.asnTitle')}</h2>
 	{#await rowsP}
-		<p class="muted">Loading…</p>
+		<p class="muted" role="status">{t('common.loading')}</p>
 	{:then rows}
 		<div class="table-wrap panel-inset">
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Network</th>
-						<th>Type</th>
-						<th class="num">Requests</th>
-						<th class="num">Automated</th>
-						<th>Top family</th>
-						<th>Trend</th>
+						<th>{t('meta.network')}</th>
+						<th>{t('meta.type')}</th>
+						<th class="num">{t('meta.requests')}</th>
+						<th class="num">{t('meta.automated')}</th>
+						<th>{t('meta.topFamily')}</th>
+						<th>{t('meta.trend')}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -49,10 +55,12 @@
 							<td class="mono">{r.asn} {r.org}</td>
 							<td>
 								<!-- datacenter origin is an automation signal, so it carries the warn border -->
-								<span class="badge" class:badge-warn={r.type === 'datacenter'}>{r.type}</span>
+								<span class="badge" class:badge-warn={r.type === 'datacenter'}
+									>{TYPE_LABEL[r.type] ?? r.type}</span
+								>
 							</td>
 							<td class="num">{fmtNum(r.requests)}</td>
-							<td class="num">{r.automatedPct}%</td>
+							<td class="num">{fmtPct(r.automatedPct)}</td>
 							<td class="mono">{r.topFamily}</td>
 							<td>
 								<svg
@@ -60,7 +68,7 @@
 									height={SPARK_H}
 									viewBox="0 0 {SPARK_W} {SPARK_H}"
 									role="img"
-									aria-label="request trend for {r.asn}"
+									aria-label={t('meta.asnTrend', { asn: r.asn })}
 								>
 									<polyline
 										points={sparkPoints(r.trend)}

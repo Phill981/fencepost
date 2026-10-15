@@ -6,6 +6,7 @@
 	 */
 	import { consentApi, type Consent } from '$lib/api/benchmarks';
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
+	import { t } from '$lib/i18n';
 
 	let consent: Consent | null = $state(null);
 	let busy = $state(false);
@@ -16,7 +17,7 @@
 		consentApi
 			.get()
 			.then((c) => (consent = c))
-			.catch(() => (error = 'Could not load the benchmark setting.'));
+			.catch(() => (error = t('bench.loadFailed')));
 	});
 
 	async function set(value: boolean) {
@@ -26,7 +27,7 @@
 		try {
 			consent = await consentApi.set(value);
 		} catch {
-			error = 'Could not change the setting. Owner or admin role required.';
+			error = t('bench.changeFailed');
 		} finally {
 			busy = false;
 		}
@@ -35,53 +36,50 @@
 
 <section class="panel section" id="benchmarks">
 	<h2>
-		Benchmarks &amp; recommendations
-		{#if consent?.demo}<span class="demo mono">demo</span>{/if}
+		{t('bench.consentTitle')}
+		{#if consent?.demo}<span class="demo mono">{t('bench.demo')}</span>{/if}
 	</h2>
 	{#if consent === null}
-		<p class="muted">{error || 'Loading…'}</p>
+		<p class="muted" role="status">{error || t('common.loading')}</p>
 	{:else}
 		<p class="lead">
-			Compare your bot traffic with similar sites and get policy suggestions such as "88% of similar
-			sites block Bytespider". It is give-to-get: only organizations that share can see benchmarks.
-			Off by default.
+			{t('bench.lead')}
 		</p>
 		<div class="cols">
 			<div>
-				<h3>What is shared, as anonymized aggregates</h3>
+				<h3>{t('bench.shared')}</h3>
 				<ul>
 					{#each consent.shared as item (item)}<li>{item}</li>{/each}
 				</ul>
 			</div>
 			<div>
-				<h3>Never shared</h3>
+				<h3>{t('bench.neverShared')}</h3>
 				<ul>
 					{#each consent.neverShared as item (item)}<li>{item}</li>{/each}
 				</ul>
 			</div>
 		</div>
 		<p class="muted small">
-			No number is ever shown from fewer than {consent.minSites} sites across {consent.minOrgs}
-			organizations, and your own organization's sites are never part of the cohort you see.
+			{t('bench.minimum', { sites: consent.minSites, orgs: consent.minOrgs })}
 		</p>
 		<div class="toggle">
 			<span class="mono state" data-state={consent.shareBenchmarks ? 'on' : 'off'}>
-				{consent.shareBenchmarks ? 'Sharing: on' : 'Sharing: off'}
+				{consent.shareBenchmarks ? t('bench.sharingOn') : t('bench.sharingOff')}
 			</span>
 			{#if consent.shareBenchmarks}
 				<button class="btn" disabled={busy} onclick={() => (confirming = true)}
-					>Stop sharing…</button
+					>{t('bench.stopSharingEllipsis')}</button
 				>
 			{:else}
 				<button class="btn btn-primary" disabled={busy} onclick={() => set(true)}
-					>Share and see benchmarks</button
+					>{t('bench.share')}</button
 				>
 			{/if}
 		</div>
 		{#if confirming}
 			<ConfirmLine
-				summary="Stop sharing — your sites leave every cohort at once, and Benchmarks and Recommendations turn off for your org."
-				confirmLabel="Stop sharing"
+				summary={t('bench.stopSummary')}
+				confirmLabel={t('bench.stopSharing')}
 				danger
 				onconfirm={() => set(false)}
 				oncancel={() => (confirming = false)}

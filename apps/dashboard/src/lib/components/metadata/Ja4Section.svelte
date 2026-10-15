@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { hasUaRotation, metadataApi, type Ja4Row } from '$lib/api/metadata';
 	import type { TimeRange } from '$lib/types';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtNum, fmtPct } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let { range }: { range: TimeRange } = $props();
 
@@ -27,24 +28,28 @@
 
 	const pct = (n: number, r: Ja4Row) => Math.round((n / r.requests) * 100);
 	const splitLabel = (r: Ja4Row) =>
-		`allow ${pct(r.verdicts.allow, r)}% · limit ${pct(r.verdicts.limit, r)}% · block ${pct(r.verdicts.block, r)}%`;
+		t('meta.split', {
+			allow: fmtPct(pct(r.verdicts.allow, r)),
+			limit: fmtPct(pct(r.verdicts.limit, r)),
+			block: fmtPct(pct(r.verdicts.block, r))
+		});
 </script>
 
 <section class="panel section">
-	<h2>TLS fingerprints</h2>
+	<h2>{t('meta.ja4Title')}</h2>
 	{#await rowsP}
-		<p class="muted">Loading…</p>
+		<p class="muted" role="status">{t('common.loading')}</p>
 	{:then rows}
 		<div class="table-wrap panel-inset">
 			<table class="data">
 				<thead>
 					<tr>
 						<th>JA4</th>
-						<th class="num">Requests</th>
-						<th class="num">UAs</th>
-						<th class="num">Families</th>
-						<th>Verdicts</th>
-						<th></th>
+						<th class="num">{t('meta.requests')}</th>
+						<th class="num">{t('meta.uas')}</th>
+						<th class="num">{t('meta.families')}</th>
+						<th>{t('meta.verdicts')}</th>
+						<th><span class="sr-only">{t('meta.uaRotation')}</span></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -60,7 +65,7 @@
 									<span
 										class="split-bar"
 										role="img"
-										aria-label="verdict split: {splitLabel(r)}"
+										aria-label={t('meta.splitLabel', { split: splitLabel(r) })}
 										title={splitLabel(r)}
 									>
 										{#if r.verdicts.allow > 0}
@@ -80,7 +85,7 @@
 							</td>
 							<td>
 								{#if hasUaRotation(r)}
-									<span class="badge badge-block">UA rotation</span>
+									<span class="badge badge-block">{t('meta.uaRotation')}</span>
 								{/if}
 							</td>
 						</tr>
@@ -89,8 +94,7 @@
 			</table>
 		</div>
 		<p class="muted footnote">
-			A browser presents one TLS stack and one user-agent; one fingerprint cycling through many
-			user-agents is a scraper changing its name, not its client.
+			{t('meta.ja4Note')}
 		</p>
 	{/await}
 </section>

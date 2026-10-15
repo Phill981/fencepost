@@ -13,7 +13,9 @@
  * "applied" when the policy did not change.
  */
 import { env } from '$env/dynamic/public';
-import type { FamilyGroup, TimeRange } from '../types';
+import { t } from '$lib/i18n/translate';
+import { fmtPct } from '$lib/utils/format';
+import { ACTION_LABELS, type FamilyGroup, type TimeRange } from '../types';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 
@@ -127,14 +129,14 @@ export function benchRange(range: TimeRange): BenchRange {
 }
 
 export function fmtShare(n: number | null): string {
-	return n === null ? '—' : `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+	return n === null ? '—' : fmtPct(n, 1);
 }
 
 /** "above 60% of similar sites" — plain-language percentile rank. */
 export function percentilePhrase(p: number | null): string {
-	if (p === null) return 'no traffic in this range';
-	if (p >= 50) return `higher than ${Math.round(p)}% of similar sites`;
-	return `lower than ${Math.round(100 - p)}% of similar sites`;
+	if (p === null) return t('bench.noTraffic');
+	if (p >= 50) return t('bench.higher', { p: Math.round(p) });
+	return t('bench.lower', { p: Math.round(100 - p) });
 }
 
 /** Position (0–100) of a value on a metric's track, scaled to fit all markers. */
@@ -143,14 +145,30 @@ export function trackScale(m: BenchmarkMetric): (v: number) => number {
 	return (v: number) => Math.max(0, Math.min(100, (v / max) * 100));
 }
 
-const VERB: Record<ActionBucket, string> = { allow: 'Allow', limit: 'Rate-limit', block: 'Block' };
-
 /** The one-line ConfirmLine summary before applying a recommendation. */
 export function applySummary(r: Recommendation): string {
-	return (
-		`${VERB[r.suggested]} ${r.name} (${r.family}) site-wide — a family override that ` +
-		`replaces your current ${r.current}; policy v+1 ships to SDKs within 60 s`
-	);
+	return t('bench.applySummary', {
+		verb: t(`bench.verb.${r.suggested}`),
+		name: r.name,
+		family: r.family,
+		current: ACTION_LABELS[r.current]
+	});
+}
+
+/** Metric label in the UI language (the server sends English). */
+export function metricLabel(m: BenchmarkMetric): string {
+	return t(`bench.metric.${m.key}`);
+}
+
+/** "93% of similar sites block Bytespider (you: limit)", rebuilt client-side
+ *  from the fields so it follows the UI language. */
+export function recommendationText(r: Recommendation): string {
+	return t('bench.recText', {
+		pct: Math.round(r.sharePct),
+		action: ACTION_LABELS[r.suggested],
+		name: r.name,
+		current: ACTION_LABELS[r.current]
+	});
 }
 
 /* ------------------------------------------------------------------ */
@@ -397,7 +415,7 @@ export async function confirmApply(
 		return {
 			step: 'error',
 			rec: state.rec,
-			message: `Could not apply the ${state.rec.name} override. Admin role required.`
+			message: t('bench.applyFailed', { name: state.rec.name })
 		};
 	}
 }

@@ -2,7 +2,8 @@
 	import { fetchMostScraped } from '$lib/api/report';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import type { TimeRange } from '$lib/types';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtNum, fmtPct } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let { range }: { range: TimeRange } = $props();
 
@@ -11,29 +12,26 @@
 
 <section class="panel section">
 	<h2>
-		Most scraped pages
+		{t('scraped.title')}
 		{#await viewP then view}
-			{#if view.demo}<span class="demo mono">demo data</span>{/if}
+			{#if view.demo}<span class="demo mono">{t('bench.demoData')}</span>{/if}
 		{/await}
 	</h2>
 	{#await viewP}
-		<p class="muted">Loading…</p>
+		<p class="muted" role="status">{t('common.loading')}</p>
 	{:then view}
 		{#if view.rows.length === 0}
-			<EmptyState
-				title="Nothing scraped yet"
-				body="Routes appear here once automated clients (anything but humans and verified search engines) request them."
-			/>
+			<EmptyState title={t('scraped.empty')} body={t('scraped.emptyBody')} />
 		{:else}
 			<div class="table-wrap panel-inset">
 				<table class="data">
 					<thead>
 						<tr>
-							<th>Route</th>
-							<th class="num">Automated requests</th>
-							<th class="num">Families</th>
-							<th>Top family</th>
-							<th>Automated share</th>
+							<th>{t('scraped.route')}</th>
+							<th class="num">{t('scraped.automatedRequests')}</th>
+							<th class="num">{t('scraped.families')}</th>
+							<th>{t('scraped.topFamily')}</th>
+							<th>{t('scraped.automatedShare')}</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -51,7 +49,7 @@
 										<span class="track" aria-hidden="true">
 											<span class="fill" style:width="{pct}%"></span>
 										</span>
-										<span class="mono pct">{pct}%</span>
+										<span class="mono pct">{fmtPct(pct)}</span>
 									</span>
 								</td>
 							</tr>
@@ -60,8 +58,7 @@
 				</table>
 			</div>
 			<p class="muted footnote">
-				Automated = everything except humans and verified search engines. Share is of each route's
-				total requests.
+				{t('scraped.footnote')}
 			</p>
 		{/if}
 	{/await}

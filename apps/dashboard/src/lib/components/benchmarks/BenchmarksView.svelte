@@ -6,7 +6,14 @@
 	 * Track: the p25–p75 band is "typical", the tick is the cohort median and
 	 * the dot is this site.
 	 */
-	import { fmtShare, percentilePhrase, trackScale, type BenchmarksView } from '$lib/api/benchmarks';
+	import {
+		fmtShare,
+		metricLabel,
+		percentilePhrase,
+		trackScale,
+		type BenchmarksView
+	} from '$lib/api/benchmarks';
+	import { t } from '$lib/i18n';
 
 	let { view }: { view: BenchmarksView } = $props();
 </script>
@@ -14,40 +21,45 @@
 {#if !view.available}
 	<div class="unavailable panel-inset" data-state="unavailable">
 		<p class="title">
-			{view.consent ? 'Not enough data to compare yet' : 'Benchmarks are off for your org'}
+			{view.consent ? t('bench.notEnough') : t('bench.off')}
 		</p>
 		<p class="muted">{view.reason}</p>
 		{#if !view.consent}
 			<a href="/settings#benchmarks" class="btn" style="text-decoration: none;"
-				>Benchmark settings</a
+				>{t('bench.settings')}</a
 			>
 		{:else}
 			<p class="muted small">
-				Numbers appear once at least {view.minSites ?? 5} sites from 3 or more organizations share anonymized
-				aggregates. Nothing is estimated in the meantime.
+				{t('bench.appearOnce', { min: view.minSites ?? 5 })}
 			</p>
 		{/if}
 	</div>
 {:else}
 	<div data-state="available">
 		<p class="muted cohort">
-			vs <strong>{view.cohort.label}</strong> · {view.cohort.size} · {view.range}
+			{t('bench.vs')} <strong>{view.cohort.label}</strong> · {view.cohort.size} · {view.range}
 		</p>
 		<ul class="metrics">
 			{#each view.metrics as m (m.key)}
 				{@const x = trackScale(m)}
 				<li class="metric">
 					<div class="head">
-						<span class="label">{m.label}</span>
+						<span class="label">{metricLabel(m)}</span>
 						<span class="mono value">
-							you <strong>{fmtShare(m.site)}</strong>
-							<span class="muted">· median {fmtShare(m.median)}</span>
+							{t('bench.you')} <strong>{fmtShare(m.site)}</strong>
+							<span class="muted">· {t('bench.median', { v: fmtShare(m.median) })}</span>
 						</span>
 					</div>
 					<div
 						class="track"
 						role="img"
-						aria-label={`${m.label}: you ${fmtShare(m.site)}, cohort median ${fmtShare(m.median)}, typical ${fmtShare(m.p25)}–${fmtShare(m.p75)}`}
+						aria-label={t('bench.trackLabel', {
+							label: metricLabel(m),
+							site: fmtShare(m.site),
+							median: fmtShare(m.median),
+							p25: fmtShare(m.p25),
+							p75: fmtShare(m.p75)
+						})}
 					>
 						<span class="band" style:left="{x(m.p25)}%" style:width="{x(m.p75) - x(m.p25)}%"></span>
 						<span class="median" style:left="{x(m.median)}%"></span>
@@ -56,7 +68,9 @@
 						{/if}
 					</div>
 					<p class="muted small">
-						Typical {fmtShare(m.p25)}–{fmtShare(m.p75)} · {percentilePhrase(m.percentile)}
+						{t('bench.typical', { p25: fmtShare(m.p25), p75: fmtShare(m.p75) })} · {percentilePhrase(
+							m.percentile
+						)}
 					</p>
 				</li>
 			{/each}
