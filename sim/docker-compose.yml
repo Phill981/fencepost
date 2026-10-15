@@ -61,6 +61,15 @@ services:
       retries: 20
       start_period: 15s
 
+  jaeger:
+    # Traces for the lab: OTLP/HTTP in on 4318, UI on 16686.
+    image: jaegertracing/all-in-one:1.60
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "16686:16686"
+    networks: [simlab]
+
   redpanda:
     image: redpandadata/redpanda:v24.2.7
     command:
@@ -90,6 +99,9 @@ services:
       # user the ClickHouse init script creates (default database fencepost).
       CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
       REDIS_URL: redis://redis:6379/0
+      METRICS_PORT: "9100"
+    ports:
+      - "9100:9100" # scorer /healthz and /metrics
     networks: [simlab]
     depends_on:
       redpanda:
@@ -113,6 +125,9 @@ services:
       # bare `events` table resolves correctly.
       FENCEPOST_CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
       FENCEPOST_DASHBOARD_URL: http://localhost:8080
+      # Traces (needs the control image built with the otel extra; harmless
+      # when it is not — setup logs a warning and the app boots regardless).
+      FENCEPOST_OTEL_ENDPOINT: http://jaeger:4318
     command: ["/bin/sh", "/sim/control-entrypoint.sh"]
     volumes:
       - ./control-entrypoint.sh:/sim/control-entrypoint.sh:ro

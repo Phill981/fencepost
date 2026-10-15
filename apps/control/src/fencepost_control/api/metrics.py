@@ -118,7 +118,7 @@ async def _events_last_hour(request: Request) -> int | None:
         return None
     try:
         rows = await ch.rows(
-            "SELECT count() AS c FROM events WHERE ts >= now() - INTERVAL 1 HOUR"
+            "SELECT count() AS c FROM events WHERE ts >= now() - INTERVAL 1 HOUR FORMAT JSON"
         )
         return int(rows[0]["c"]) if rows else 0
     except Exception:

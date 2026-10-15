@@ -67,6 +67,9 @@ verified (IP inside range), spoofed (GPTBot UA from a Hetzner-style
 | dashboard | http://localhost:8080 | static SvelteKit SPA behind nginx |
 | control | http://localhost:8000 | FastAPI; `/docs` for OpenAPI |
 | decide | http://localhost:8100 | Go decision API (container :8080) |
+| jaeger | http://localhost:16686 | trace UI |
+| scorer | http://localhost:9100 | `/healthz`, `/metrics` |
+| redpanda | localhost:19092 | Kafka API for `rpk` from the host |
 | postgres / redis / clickhouse | not published | reach via `docker compose exec` |
 
 ## Poking it by hand
@@ -117,6 +120,40 @@ docker compose exec redis redis-cli GET 'fp:rep:asn:24940'
 Expect low scores for residential networks and higher ones for datacenter
 ASNs and rotating fingerprints. To go back to direct inserts, set
 `EVENTS_SINK=clickhouse` on the `decide` service and the scorer idles.
+
+## Observability
+
+The lab ships a Jaeger all-in-one for traces and exposes Prometheus metrics
+from the services that have them:
+
+| What | Where |
+|---|---|
+| Traces UI | http://localhost:16686 (service `fencepost-control`) |
+| Control-plane metrics | http://localhost:8000/metrics |
+| Scorer metrics + health | http://localhost:9100/metrics, `/healthz` |
+
+```sh
+# counters the control plane publishes (per-site decisions and blocks, sites,
+# events ingested in the last hour, uptime)
+curl -s localhost:8000/metrics | grep -v '^#'
+
+# the scorer's own pipeline counters
+curl -s localhost:9100/metrics | grep -v '^#'
+```
+
+Spans worth looking for in Jaeger: the FastAPI request spans for
+`/api/v1/...`, with nested `clickhouse.query` spans showing what each
+dashboard screen actually costs. Tracing only initialises when
+`FENCEPOST_OTEL_ENDPOINT` is set (the compose file sets it); the control
+image must be built with the optional `otel` extra, and without it the app
+logs a warning and runs untraced rather than failing.
+
+**Pending — decision API.** `services/decide` is not instrumented yet. When it
+is, it should take `OTEL_EXPORTER_OTLP_ENDPOINT` with
+`service.name=fencepost-decide` and emit: `decide.evaluate` (attributes
+`family`, `verdict`, `score`, `fastpath`), `license.verify` and
+`tables.reload`. Its hot path is sub-millisecond, so sampling should be well
+below 1.0 in production.
 
 ## Teardown
 
