@@ -1,0 +1,288 @@
+<script lang="ts">
+	import {
+		NEVER_PUBLIC,
+		PUBLIC_FIELDS,
+		hasControlPlane,
+		shareApi,
+		type CreatedShare,
+		type ReportRange,
+		type ReportShare
+	} from '$lib/api/report';
+	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
+	import type { Site } from '$lib/types';
+	import { ui } from '$lib/ui.svelte';
+
+	let { sites }: { sites: Site[] } = $props();
+
+	const site = $derived(sites.find((s) => s.id === ui.siteId) ?? sites[0] ?? null);
+
+	let share: ReportShare | null = $state(null);
+	let created: CreatedShare | null = $state(null);
+	let range: ReportRange = $state('7d');
+	let showName = $state(true);
+	let busy = $state(false);
+	let error = $state('');
+	let copied = $state(false);
+	let confirmRevoke = $state(false);
+	let loadedFor = $state('');
+
+	$effect(() => {
+		const id = site?.id;
+		if (!id || id === loadedFor) return;
+		loadedFor = id;
+		created = null;
+		error = '';
+		shareApi
+			.get(id)
+			.then((s) => {
+				share = s;
+				if (s) {
+					range = s.range;
+					showName = s.showName;
+				}
+			})
+			.catch(() => (error = 'Could not load the share settings.'));
+	});
+
+	async function run(fn: () => Promise<void>, failure: string) {
+		busy = true;
+		error = '';
+		try {
+			await fn();
+		} catch {
+			error = failure;
+		} finally {
+			busy = false;
+		}
+	}
+
+	const create = () =>
+		run(async () => {
+			if (!site) return;
+			created = await shareApi.create(site.id, range, showName);
+			share = created.share;
+			copied = false;
+		}, 'Could not create the link. Owner or admin role required.');
+
+	const update = (patch: { range?: ReportRange; showName?: boolean }) =>
+		run(async () => {
+			if (!site || !share) return;
+			share = await shareApi.update(site.id, patch);
+		}, 'Could not update the link.');
+
+	const revoke = () =>
+		run(async () => {
+			if (!site) return;
+			await shareApi.revoke(site.id);
+			share = null;
+			created = null;
+			confirmRevoke = false;
+		}, 'Could not revoke the link.');
+
+	async function copy() {
+		if (!created) return;
+		try {
+			await navigator.clipboard.writeText(created.url);
+			copied = true;
+		} catch {
+			copied = false;
+		}
+	}
+</script>
+
+<section class="panel section">
+	<h2>Public report</h2>
+	<p class="lede">
+		A shareable one-page bot report for <span class="mono">{site?.domain || site?.name || '—'}</span
+		>. Opt-in, anonymized, and revocable at any time — revoking breaks the link immediately.
+		{#if !hasControlPlane()}<span class="demo mono">demo</span>{/if}
+	</p>
+
+	<div class="controls">
+		<label class="field">
+			<small>Period</small>
+			<select
+				class="input"
+				bind:value={range}
+				disabled={busy}
+				onchange={() => share && update({ range })}
+			>
+				<option value="7d">Last 7 days</option>
+				<option value="30d">Last 30 days</option>
+			</select>
+		</label>
+		<label class="check">
+			<input
+				type="checkbox"
+				bind:checked={showName}
+				disabled={busy}
+				onchange={() => share && update({ showName })}
+			/>
+			<span>Show site name <span class="muted">(otherwise “A Fencepost site”)</span></span>
+		</label>
+	</div>
+
+	{#if share}
+		<div class="status panel-inset">
+			<span class="dot" aria-hidden="true"></span>
+			<span>
+				Link active · <span class="mono">/r/{share.prefix}</span> · created
+				<span class="mono">{share.createdAt.slice(0, 10)}</span>
+			</span>
+		</div>
+	{/if}
+
+	{#if created}
+		<div class="minted">
+			<input class="input mono" readonly value={created.url} aria-label="Public report link" />
+			<button class="btn" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+			<a class="btn" href={created.url} target="_blank" rel="noopener">Open</a>
+		</div>
+		<p class="muted">Copy it now — only a hash is stored, so the link is shown once.</p>
+	{/if}
+
+	<div class="actions">
+		<button class="btn btn-primary" onclick={create} disabled={busy || !site}>
+			{share ? 'Create new link' : 'Create link'}
+		</button>
+		{#if share}
+			<button class="btn btn-danger" onclick={() => (confirmRevoke = true)} disabled={busy}>
+				Revoke
+			</button>
+		{/if}
+	</div>
+	{#if share && !created}
+		<p class="muted">Creating a new link revokes the current one.</p>
+	{/if}
+	{#if confirmRevoke}
+		<ConfirmLine
+			summary="Revoke the public report link — anyone who has it gets “not found” from now on."
+			confirmLabel="Revoke"
+			danger
+			onconfirm={revoke}
+			oncancel={() => (confirmRevoke = false)}
+		/>
+	{/if}
+	{#if error}<p class="error" role="alert">{error}</p>{/if}
+
+	<div class="preview">
+		<div>
+			<h3>What becomes public</h3>
+			<ul>
+				{#each PUBLIC_FIELDS as f (f)}<li>{f}</li>{/each}
+			</ul>
+		</div>
+		<div>
+			<h3>Never shown</h3>
+			<ul class="never">
+				{#each NEVER_PUBLIC as f (f)}<li>{f}</li>{/each}
+			</ul>
+		</div>
+	</div>
+</section>
+
+<style>
+	.section {
+		padding: var(--gutter);
+	}
+	.section h2 {
+		margin-bottom: 8px;
+	}
+	.lede {
+		font-size: var(--text-sm);
+		color: var(--ink-2);
+		margin: 0 0 12px;
+	}
+	.demo {
+		font-size: var(--text-xs);
+		padding: 1px 6px;
+		border: 1px dashed var(--rule);
+		border-radius: var(--radius);
+	}
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 12px 24px;
+		margin-bottom: 12px;
+	}
+	.field {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 180px;
+	}
+	.check {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		font-size: var(--text-sm);
+		height: 28px;
+	}
+	.status {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 6px 10px;
+		font-size: var(--text-sm);
+		margin-bottom: 8px;
+	}
+	.dot {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--accent);
+	}
+	.minted {
+		display: flex;
+		gap: 8px;
+		margin-bottom: 4px;
+	}
+	.minted .input {
+		flex: 1;
+		min-width: 0;
+	}
+	.minted a {
+		text-decoration: none;
+	}
+	.actions {
+		display: flex;
+		gap: 8px;
+		margin: 8px 0;
+	}
+	.error {
+		color: var(--block);
+		font-size: var(--text-sm);
+		margin: 8px 0 0;
+	}
+	.preview {
+		display: grid;
+		grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+		gap: var(--gutter);
+		margin-top: 16px;
+		padding-top: 12px;
+		border-top: 1px solid var(--rule);
+	}
+	.preview h3 {
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--ink-2);
+		margin: 0 0 6px;
+	}
+	.preview ul {
+		margin: 0;
+		padding-left: 18px;
+		font-size: var(--text-sm);
+	}
+	.preview li {
+		margin-bottom: 4px;
+	}
+	.never li {
+		color: var(--ink-2);
+	}
+	@media (max-width: 720px) {
+		.preview {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

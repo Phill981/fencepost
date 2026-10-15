@@ -2,6 +2,7 @@
 	import { api } from '$lib/api';
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import PublicReportPanel from '$lib/components/report/PublicReportPanel.svelte';
 	import type { ApiToken, Member, OrgSettings, Site } from '$lib/types';
 
 	let members: Member[] = $state([]);
@@ -146,6 +147,8 @@
 			</p>
 		{/if}
 	</section>
+
+	<div class="col-span-12"><PublicReportPanel {sites} /></div>
 
 	<section class="col-span-12 panel section danger-zone">
 		<h2>Delete organization</h2>

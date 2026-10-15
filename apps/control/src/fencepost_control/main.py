@@ -25,6 +25,7 @@ from fencepost_control.api import (
     orgs,
     policies,
     portfolio,
+    report,
     sites,
     slack,
     usage,
@@ -124,6 +125,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     for router in api_v1_routers:
         app.include_router(router, prefix="/api/v1")
     app.include_router(portfolio.router, prefix="/api/v1")
+    app.include_router(report.router)  # full paths: /api/v1/sites/…/report-share + /public/report
 
     return app
 

@@ -219,6 +219,27 @@ class MgmtToken(Base):
     __table_args__ = (UniqueConstraint("org_id", "name", name="uq_mgmt_tokens_org_name"),)
 
 
+class ReportShare(Base):
+    """An opt-in public bot report link for one site (see services/report.py).
+
+    Only the sha256 of the link token is stored, like API keys. At most one
+    share per site is active (``revoked_at IS NULL``); creating a new one
+    revokes the previous one.
+    """
+
+    __tablename__ = "report_shares"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("rsh"))
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    prefix: Mapped[str] = mapped_column(String(12))
+    range: Mapped[str] = mapped_column(String(8), default="7d")  # "7d" | "30d"
+    show_name: Mapped[bool] = mapped_column(default=True)
+    created_by: Mapped[str | None] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+
 __all__ = [
     "ALERT_KINDS",
     "ALLOWLIST_KINDS",
@@ -237,6 +258,7 @@ __all__ = [
     "MgmtToken",
     "Org",
     "Policy",
+    "ReportShare",
     "RouteRule",
     "Site",
     "UsageHourly",
