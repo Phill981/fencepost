@@ -24,27 +24,38 @@ jobs:
       - run: pnpm -r build
 
   go:
-    name: Go (decision API)
+    name: Go (${{ matrix.project }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [services/decide, packages/sdk-go]
     defaults:
       run:
-        working-directory: services/decide
+        working-directory: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
-          cache-dependency-path: services/decide/go.sum
+          cache-dependency-path: ${{ matrix.project }}/go.sum
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -race ./...
       - run: go build ./...
 
   python:
-    name: Python (control plane + sdk-python + bots)
+    name: Python (${{ matrix.project }})
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        project: [apps/control, packages/sdk-python, packages/bots]
+        project:
+          - apps/control
+          - services/scorer
+          - packages/sdk-python
+          - packages/bots
+          - packages/cli
+          - packages/mcp
     defaults:
       run:
         working-directory: ${{ matrix.project }}
@@ -54,3 +65,44 @@ jobs:
       - run: uv sync --all-extras
       - run: uv run ruff check .
       - run: uv run pytest
+
+  ruby:
+    name: Ruby ${{ matrix.ruby }} (sdk-ruby)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.0 is the gemspec's declared minimum; local development used 4.0.
+        ruby: ["3.0", "3.3", "4.0"]
+    defaults:
+      run:
+        working-directory: packages/sdk-ruby
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+          working-directory: packages/sdk-ruby
+      - run: bundle exec rake test
+
+  php:
+    name: PHP ${{ matrix.php }} (sdk-php)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # 8.1 is composer.json's declared minimum; local development used 8.5.
+        php: ["8.1", "8.3", "8.5"]
+    defaults:
+      run:
+        working-directory: packages/sdk-php
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, json, zlib, apcu
+          ini-values: apc.enable_cli=1
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpunit
