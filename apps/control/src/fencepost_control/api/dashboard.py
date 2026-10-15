@@ -452,15 +452,44 @@ async def families_recent(
 async def traffic(
     request: Request,
     range_: RangeKey = Query("24h", alias="range"),
+    family: str | None = None,
+    verdict: str | None = Query(None, description="enforcement action (allow/limit/...)"),
+    route: str | None = Query(None, description='exact route, or a trailing "*" prefix'),
+    country: str | None = None,
+    asn: str | None = Query(None, description="AS14618 or 14618"),
+    cls: str | None = Query(None, description="classification class(es), comma-separated"),
+    q: str | None = Query(None, description="free text over route, family and ASN"),
+    from_: str | None = Query(None, alias="from", description="ISO start within the range"),
+    to: str | None = Query(None, description="ISO end (exclusive) within the range"),
+    score_min: int | None = Query(None, description="score ≥ this (0–100)"),
+    score_max: int | None = Query(None, description="score < this (0–100; 100 = no cap)"),
+    sort: str | None = None,
+    dir_: str | None = Query(None, alias="dir"),
+    cursor: str | None = None,
+    limit: int | None = Query(None, description="page size, default 100, capped at 500"),
     ctx: DashCtx = Depends(dash_ctx),
     db: AsyncSession = Depends(get_db),
 ):
+    """One page of matching requests: ``{rows, nextCursor, totalApprox}``.
+
+    Every filter is applied server-side as parameterized SQL; paging is keyset
+    (sort key, ts, request_id) via the opaque ``nextCursor``. The demo fallback
+    applies the same filters to the demo rows.
+    """
+    try:
+        query = stats.parse_traffic_query(
+            range_, family=family, verdict=verdict, route=route, country=country, asn=asn,
+            cls=cls, q=q, from_=from_, to=to, score_min=score_min, score_max=score_max,
+            sort=sort, dir_=dir_, cursor=cursor, limit=limit,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     catalog = await _catalog(db)
     policy_doc = await _policy_doc(db, ctx)
     return await _serve(
         request,
-        lambda ch: stats.traffic(ch, ctx.site_id, range_, catalog, policy_doc),
-        lambda: demo.traffic(range_),
+        lambda ch: stats.traffic(ch, ctx.site_id, query, catalog, policy_doc),
+        lambda: {**stats.traffic_page_from_rows(demo.traffic(range_), query), "demo": True},
     )
 
 

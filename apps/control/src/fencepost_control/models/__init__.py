@@ -254,7 +254,6 @@ class ReportShare(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime())
 
 
-
 class OrgBranding(Base):
     """White-label branding for an agency's client reports (services/whitelabel.py).
 
@@ -276,8 +275,26 @@ class OrgBranding(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, onupdate=utcnow)
 
 
+class SavedFilter(Base):
+    """A named Traffic-screen filter set ("saved view") of one site.
+
+    ``query`` is the canonical query string (only known filter keys, values
+    validated; services/saved_filters.py). Names are unique per site.
+    """
+
+    __tablename__ = "saved_filters"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("svf"))
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    query: Mapped[str] = mapped_column(String(2000), default="")
+    created_by: Mapped[str | None] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+    __table_args__ = (UniqueConstraint("site_id", "name", name="uq_saved_filters_site_name"),)
+
+
 __all__ = [
-    "OrgBranding",
     "ALERT_KINDS",
     "ALLOWLIST_KINDS",
     "KEY_TYPES",
@@ -294,9 +311,11 @@ __all__ = [
     "Membership",
     "MgmtToken",
     "Org",
+    "OrgBranding",
     "Policy",
     "ReportShare",
     "RouteRule",
+    "SavedFilter",
     "Site",
     "UsageHourly",
     "User",

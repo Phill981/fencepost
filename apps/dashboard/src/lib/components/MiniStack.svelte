@@ -4,11 +4,15 @@
 
 	let {
 		counts,
-		label
+		label,
+		ondrill
 	}: {
 		counts: Record<Verdict, number>;
 		/** what this bar describes, e.g. the route pattern (for the tooltip title) */
 		label: string;
+		/** optional drill-down: a segment click passes its class; Enter on the
+		 *  focused bar passes null. Without it, clicks only show the tooltip. */
+		ondrill?: (verdict: Verdict | null) => void;
 	} = $props();
 
 	const total = $derived(VERDICTS.reduce((s, v) => s + counts[v], 0));
@@ -44,8 +48,15 @@
 	}
 
 	const aria = $derived(
-		`${label}: ` + VERDICTS.map((v) => `${VERDICT_LABELS[v]} ${pctLabel(v)}%`).join(', ')
+		`${label}: ` +
+			VERDICTS.map((v) => `${VERDICT_LABELS[v]} ${pctLabel(v)}%`).join(', ') +
+			(ondrill ? '. Open these requests' : '')
 	);
+
+	function segmentOf(target: EventTarget | null): Verdict | null {
+		const v = (target as HTMLElement | null)?.dataset?.verdict;
+		return v && (VERDICTS as string[]).includes(v) ? (v as Verdict) : null;
+	}
 </script>
 
 <span
@@ -57,12 +68,17 @@
 	onpointerleave={hide}
 	{onfocus}
 	onblur={hide}
+	class:drill={!!ondrill}
 	onclick={(e) => {
 		e.stopPropagation();
-		hover = true;
+		if (ondrill) ondrill(segmentOf(e.target));
+		else hover = true;
 	}}
 	onkeydown={(e) => {
-		if (e.key === 'Enter' || e.key === ' ') {
+		if (e.key === 'Enter' && ondrill) {
+			e.preventDefault();
+			ondrill(null);
+		} else if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
 			hover = true;
 		}
@@ -70,7 +86,12 @@
 >
 	{#each VERDICTS as v (v)}
 		{#if counts[v] > 0}
-			<span class="seg" style:width="{pct(v)}%" style:background={VERDICT_COLORS[v]}></span>
+			<span
+				class="seg"
+				data-verdict={v}
+				style:width="{pct(v)}%"
+				style:background={VERDICT_COLORS[v]}
+			></span>
 		{/if}
 	{/each}
 </span>
@@ -98,6 +119,9 @@
 		border-radius: 2px;
 		overflow: hidden;
 		vertical-align: middle;
+	}
+	.mini.drill {
+		cursor: pointer;
 	}
 	.seg {
 		display: inline-block;

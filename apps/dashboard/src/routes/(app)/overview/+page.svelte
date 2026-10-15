@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { api } from '$lib/api';
 	import Badge from '$lib/components/Badge.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -18,6 +19,12 @@
 	import { GROUP_VERDICT, VERDICTS, VERDICT_COLORS } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
 	import { fmtNum, fmtPct, shortDate, shortTime } from '$lib/utils/format';
+	import {
+		drillRouteClass,
+		drillScoreBin,
+		drillStackedBar,
+		drillVerification
+	} from '$lib/utils/trafficFilters';
 
 	const statsP = $derived(api.overviewStats(ui.range));
 	const seriesP = $derived(api.classificationSeries(ui.range));
@@ -133,7 +140,11 @@
 					body="Install the SDK on your site and classified traffic will start appearing here within a minute."
 				/>
 			{:else}
-				<StackedBar title="Classification over time" points={series.current} />
+				<StackedBar
+					title="Classification over time"
+					points={series.current}
+					ondrill={(d) => goto(drillStackedBar(series.current, d.index, d.verdict))}
+				/>
 			{/if}
 		{/await}
 	</section>
@@ -236,6 +247,7 @@
 						}
 					]}
 					format={(n) => `${Math.round(n * 10) / 10}%`}
+					ondrill={(d) => goto(drillVerification(series.current, d.index, d.key))}
 				/>
 			{/if}
 		{/await}
@@ -269,7 +281,13 @@
 										<a href="/traffic?route={encodeURIComponent(r.pattern)}">{r.pattern}</a>
 									</td>
 									<td class="num">{fmtNum(r.requests)}</td>
-									<td><MiniStack counts={r.counts} label={r.pattern} /></td>
+									<td>
+										<MiniStack
+											counts={r.counts}
+											label={r.pattern}
+											ondrill={(v) => goto(drillRouteClass(r.pattern, v))}
+										/>
+									</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -291,7 +309,12 @@
 					body="The automation-score distribution appears once the SDK classifies traffic."
 				/>
 			{:else}
-				<Histogram title="Score distribution" {bins} bands={SCORE_BANDS} />
+				<Histogram
+					title="Score distribution"
+					{bins}
+					bands={SCORE_BANDS}
+					ondrill={(b) => goto(drillScoreBin(b))}
+				/>
 			{/if}
 		{/await}
 	</section>

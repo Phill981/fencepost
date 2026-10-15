@@ -29,6 +29,7 @@ from fencepost_control.api import (
     portfolio,
     report,
     report_render,
+    saved_filters,
     sites,
     slack,
     usage,
@@ -125,6 +126,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         dashboard.router,
         blocked.router,
         visibility.router,
+        saved_filters.router,
     )
     for router in api_v1_routers:
         app.include_router(router, prefix="/api/v1")

@@ -167,6 +167,8 @@ async def traffic(
     if not 1 <= limit <= 60:
         raise ValueError("limit must be between 1 and 60")
     rows = await api.get("/traffic", {"range": range_})
+    if isinstance(rows, dict):  # paged shape: {rows, nextCursor, totalApprox}
+        rows = rows.get("rows")
     rows = rows if isinstance(rows, list) else []
     sampled = len(rows)
     if family:

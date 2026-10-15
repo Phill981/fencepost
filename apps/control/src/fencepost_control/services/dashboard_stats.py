@@ -11,23 +11,33 @@ never ``count()``. Distinct counts (``uniqExact``) stay unweighted on purpose.
 
 Classification is NOT done in SQL: events are grouped by
 (family, verified, score < HUMAN_SCORE_MAX) and classified in Python via
-services.classification.classify_event, the single source of truth.
+services.classification.classify_event, the single source of truth. Only the
+paged Traffic listing filters rows by class in SQL, through
+classification.class_predicate_sql (tested to agree with classify_event).
 """
 
+import base64
+import json
+import re
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from fencepost_control.db import utcnow
 from fencepost_control.services.classification import (
     FAMILY_GROUPS,
+    FAMILY_NORM_SQL,
     HUMAN_SCORE_MAX,
     PURPOSE_TO_DASHBOARD,
     VERDICT_CLASSES,
+    catalog_key_sql,
+    catalog_params,
+    class_predicate_sql,
     classify_event,
     group_for_event,
     is_automated,
 )
 from fencepost_control.services.clickhouse import (
+    RANGE_BUCKETS,
     WEIGHT,
     ClickHouse,
     Window,
@@ -393,21 +403,362 @@ def _signals_for_row(row: dict, name: str, verified: bool, score01: float) -> li
     ]
 
 
-async def traffic(
-    ch: ClickHouse, site_id: str, range_key: str, catalog: Catalog, policy_doc: dict
-) -> list[dict]:
-    win = window_for(range_key)
-    params = _window_params(site_id, win)
-    rows = await ch.rows(
-        "SELECT request_id, ts, route, method, status, family, verified, score, "
-        "verdict, mode, asn, country, ja4, latency_us "
-        f"FROM events WHERE {_WHERE} ORDER BY ts DESC LIMIT 60 FORMAT JSON",
+TRAFFIC_LIMIT_DEFAULT = 100
+TRAFFIC_LIMIT_MAX = 500
+
+#: Server-side sort keys → events column. Family and class are derived in
+#: Python (catalog lookups), so the dashboard sorts those within loaded rows.
+TRAFFIC_SORTS: dict[str, str] = {
+    "ts": "ts",
+    "score": "score",
+    "route": "route",
+    "country": "country",
+    "action": "verdict",
+}
+_SORT_PARAM_TYPE = {"score": "UInt8", "route": "String", "country": "String", "action": "String"}
+
+_CH_TS = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(\.\d{1,6})?")
+_ISO_TS = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z")
+
+
+@dataclass(frozen=True)
+class TrafficQuery:
+    """Validated GET /traffic filters (see :func:`parse_traffic_query`).
+
+    ``verdict`` is the enforcement action (events.verdict: allow/limit/...),
+    ``classes`` the dashboard classification classes. ``start``/``end`` narrow
+    the range window (drill-down); ``score_min`` ≤ score < ``score_max`` on the
+    0–100 scale, where a ``score_max`` of 100 includes 100 (the histogram's top
+    bin). ``cursor`` is the decoded keyset position (sort key, ts, request id).
+    """
+
+    range_key: str = "24h"
+    family: str = ""
+    verdict: str = ""
+    route: str = ""
+    country: str = ""
+    asn: int | None = None
+    classes: tuple[str, ...] = ()
+    q: str = ""
+    start: datetime | None = None
+    end: datetime | None = None
+    score_min: int | None = None
+    score_max: int | None = None
+    sort: str = "ts"
+    dir: str = "desc"
+    cursor: tuple | None = None
+    limit: int = TRAFFIC_LIMIT_DEFAULT
+
+
+def _parse_ts(value: str, name: str) -> datetime:
+    try:
+        dt = datetime.fromisoformat(value.strip().replace(" ", "T"))
+    except ValueError as exc:
+        raise ValueError(f"{name} must be an ISO-8601 timestamp") from exc
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(UTC).replace(tzinfo=None)
+    return dt
+
+
+def _parse_asn(value: str) -> int:
+    m = re.fullmatch(r"\s*(?:AS)?(\d{1,10})(?:\s.*)?", value, re.I | re.S)
+    if not m or int(m[1]) > 0xFFFFFFFF:
+        raise ValueError("asn must look like 'AS14618' or '14618'")
+    return int(m[1])
+
+
+def encode_cursor(sort: str, direction: str, key, ts: str, request_id: str) -> str:
+    raw = json.dumps([sort, direction, key, ts, request_id], separators=(",", ":"))
+    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
+
+
+def decode_cursor(cursor: str, sort: str, direction: str) -> tuple:
+    """(key, ts, request_id) of an opaque cursor; ValueError when it is not ours."""
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        c_sort, c_dir, key, ts, rid = json.loads(base64.urlsafe_b64decode(padded))
+    except Exception as exc:
+        raise ValueError("invalid cursor") from exc
+    if (c_sort, c_dir) != (sort, direction):
+        raise ValueError("cursor belongs to a different sort order")
+    if not isinstance(ts, str) or not (_CH_TS.fullmatch(ts) or _ISO_TS.fullmatch(ts)):
+        raise ValueError("invalid cursor")
+    if not isinstance(rid, str) or len(rid) > 200:
+        raise ValueError("invalid cursor")
+    if sort == "ts":
+        key = None
+    elif sort == "score":
+        if not isinstance(key, int) or isinstance(key, bool) or not 0 <= key <= 255:
+            raise ValueError("invalid cursor")
+    elif not isinstance(key, str) or len(key) > 2000:
+        raise ValueError("invalid cursor")
+    return key, ts, rid
+
+
+def parse_traffic_query(
+    range_key: str = "24h",
+    *,
+    family: str | None = None,
+    verdict: str | None = None,
+    route: str | None = None,
+    country: str | None = None,
+    asn: str | None = None,
+    cls: str | None = None,
+    q: str | None = None,
+    from_: str | None = None,
+    to: str | None = None,
+    score_min: int | None = None,
+    score_max: int | None = None,
+    sort: str | None = None,
+    dir_: str | None = None,
+    cursor: str | None = None,
+    limit: int | None = None,
+) -> TrafficQuery:
+    """Validate raw query params; raises ValueError with a client-facing message."""
+    if range_key not in RANGE_BUCKETS:
+        raise ValueError("range must be one of " + ", ".join(RANGE_BUCKETS))
+    classes: list[str] = [c.strip() for c in (cls or "").split(",") if c.strip()]
+    action = (verdict or "").strip().lower()
+    if action in VERDICT_CLASSES:
+        # Older dashboard links used ?verdict=<class>; the class filter is cls now.
+        classes.append(action)
+        action = ""
+    if action and action not in ACTIONS:
+        raise ValueError("verdict must be one of " + ", ".join(ACTIONS))
+    for c in classes:
+        if c not in VERDICT_CLASSES:
+            raise ValueError("cls must be one of " + ", ".join(VERDICT_CLASSES))
+    for name, val in (("score_min", score_min), ("score_max", score_max)):
+        if val is not None and not 0 <= val <= 100:
+            raise ValueError(f"{name} must be between 0 and 100")
+    sort_key = (sort or "ts").strip() or "ts"
+    if sort_key not in TRAFFIC_SORTS:
+        raise ValueError("sort must be one of " + ", ".join(TRAFFIC_SORTS))
+    direction = (dir_ or "desc").strip().lower() or "desc"
+    if direction not in ("asc", "desc"):
+        raise ValueError("dir must be asc or desc")
+    if any(len(v or "") > 500 for v in (family, route, country, q)):
+        raise ValueError("filter values are limited to 500 characters")
+    lim = TRAFFIC_LIMIT_DEFAULT if limit is None else min(max(int(limit), 1), TRAFFIC_LIMIT_MAX)
+    return TrafficQuery(
+        range_key=range_key,
+        family=(family or "").strip(),
+        verdict=action,
+        route=(route or "").strip(),
+        country=(country or "").strip().upper(),
+        asn=_parse_asn(asn) if asn and asn.strip() else None,
+        classes=tuple(dict.fromkeys(classes)),
+        q=(q or "").strip(),
+        start=_parse_ts(from_, "from") if from_ else None,
+        end=_parse_ts(to, "to") if to else None,
+        score_min=score_min,
+        score_max=score_max,
+        sort=sort_key,
+        dir=direction,
+        cursor=decode_cursor(cursor, sort_key, direction) if cursor else None,
+        limit=lim,
+    )
+
+
+def _ch_array(values) -> str:
+    """An Array(String|UInt32) query-parameter value (escaped, never inlined in SQL)."""
+    out = []
+    for v in values:
+        if isinstance(v, int):
+            out.append(str(v))
+        else:
+            out.append("'" + str(v).replace("\\", "\\\\").replace("'", "\\'") + "'")
+    return "[" + ",".join(out) + "]"
+
+
+def _like_contains(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def _effective_window(q: TrafficQuery, win: Window) -> tuple[datetime, datetime]:
+    start = max(win.start, q.start) if q.start else win.start
+    end = min(win.end, q.end) if q.end else win.end
+    return start, end
+
+
+def _traffic_conditions(
+    q: TrafficQuery, site_id: str, start: datetime, end: datetime, catalog: Catalog
+) -> tuple[list[str], dict[str, str]]:
+    """WHERE conditions (AND-ed) + their parameters, cursor excluded."""
+    conds = ["site_id = {site:String}", "ts >= {from:DateTime}", "ts < {to:DateTime}"]
+    params = {
+        "site": site_id,
+        "from": format_ch_datetime(start),
+        "to": format_ch_datetime(end),
+    }
+    needs_catalog = False
+    if q.family:
+        p = q.family.lower()
+        keys = sorted(
+            k for k, f in catalog.items()
+            if k == p or f.slug.lower() == p or f.name.lower() == p
+        )
+        conds.append(
+            f"(has({{fam_raw:Array(String)}}, {FAMILY_NORM_SQL}) "
+            f"OR has({{fam_keys:Array(String)}}, {catalog_key_sql()}))"
+        )
+        params["fam_raw"] = _ch_array([p, ""] if p == "unknown" else [p])
+        params["fam_keys"] = _ch_array(keys)
+        needs_catalog = True
+    if q.classes:
+        preds = [class_predicate_sql(c) for c in q.classes]
+        conds.append("(" + " OR ".join(preds) + ")")
+        needs_catalog = True
+    if q.verdict:
+        conds.append("verdict = {action:String}")
+        params["action"] = q.verdict
+    if q.route:
+        params["route"] = q.route
+        if q.route.endswith("*"):
+            conds.append("(route = {route:String} OR startsWith(route, {route_prefix:String}))")
+            params["route_prefix"] = q.route[:-1]
+        else:
+            conds.append("route = {route:String}")
+    if q.country:
+        conds.append("country = {country:String}")
+        params["country"] = q.country
+    if q.asn is not None:
+        conds.append("asn = {asn:UInt32}")
+        params["asn"] = str(q.asn)
+    if q.score_min is not None:
+        conds.append("score >= {score_min:UInt8}")
+        params["score_min"] = str(q.score_min)
+    if q.score_max is not None and q.score_max < 100:
+        conds.append("score < {score_max:UInt8}")
+        params["score_max"] = str(q.score_max)
+    if q.q:
+        needle = q.q.lower()
+        conds.append(
+            "(route ILIKE {q:String} OR family ILIKE {q:String} "
+            "OR concat('AS', toString(asn)) ILIKE {q:String} "
+            "OR has({q_asns:Array(UInt32)}, asn) "
+            f"OR has({{q_keys:Array(String)}}, {catalog_key_sql()}))"
+        )
+        params["q"] = _like_contains(q.q)
+        params["q_asns"] = _ch_array(
+            sorted(a for a in ASN_DIRECTORY if needle in _asn_label(a).lower())
+        )
+        params["q_keys"] = _ch_array(
+            sorted(k for k, f in catalog.items() if needle in f.name.lower())
+        )
+        needs_catalog = True
+    if needs_catalog:
+        keys, search = catalog_params({k: f.purpose for k, f in catalog.items()})
+        params["cat_keys"] = _ch_array(keys)
+        params["cat_search"] = _ch_array(search)
+    return conds, params
+
+
+def _cursor_condition(q: TrafficQuery) -> tuple[str, dict[str, str]]:
+    key, ts, rid = q.cursor
+    op = "<" if q.dir == "desc" else ">"
+    params = {"c_ts": ts.replace("T", " ").rstrip("Z"), "c_id": rid}
+    if q.sort == "ts":
+        return f"(ts, request_id) {op} ({{c_ts:DateTime64(3)}}, {{c_id:String}})", params
+    col = TRAFFIC_SORTS[q.sort]
+    params["c_key"] = str(key)
+    typ = _SORT_PARAM_TYPE[q.sort]
+    return (
+        f"({col}, ts, request_id) {op} "
+        f"({{c_key:{typ}}}, {{c_ts:DateTime64(3)}}, {{c_id:String}})",
         params,
     )
+
+
+def _order_by(q: TrafficQuery) -> str:
+    d = q.dir.upper()
+    cols = [] if q.sort == "ts" else [TRAFFIC_SORTS[q.sort]]
+    return ", ".join(f"{c} {d}" for c in [*cols, "ts", "request_id"])
+
+
+def traffic_sql(
+    q: TrafficQuery, site_id: str, catalog: Catalog, now: datetime | None = None
+) -> tuple[str, str, dict[str, str], dict[str, str]]:
+    """(rows SQL, total SQL, rows params, total params) for one page."""
+    win = window_for(q.range_key, now=now)
+    start, end = _effective_window(q, win)
+    conds, params = _traffic_conditions(q, site_id, start, end, catalog)
+    total_sql = f"SELECT {weighted()} AS c FROM events WHERE {' AND '.join(conds)} FORMAT JSON"
+    row_conds, row_params = list(conds), dict(params)
+    if q.cursor is not None:
+        cond, extra = _cursor_condition(q)
+        row_conds.append(cond)
+        row_params.update(extra)
+    rows_sql = (
+        "SELECT request_id, ts, route, method, status, family, verified, score, "
+        "verdict, mode, asn, country, ja4, latency_us "
+        f"FROM events WHERE {' AND '.join(row_conds)} "
+        f"ORDER BY {_order_by(q)} LIMIT {q.limit + 1} FORMAT JSON"
+    )
+    return rows_sql, total_sql, row_params, params
+
+
+def _traffic_row(
+    row: dict, catalog: Catalog, policy_doc: dict, sparkline: dict[str, list[int]], points: int
+) -> dict:
+    family = str(row.get("family") or "")
+    verified = bool(row.get("verified"))
+    score = int(row.get("score") or 0)
+    purpose = _purpose(catalog, family)
+    cls = classify_event(family, verified, score, purpose)
+    group = group_for_event(family, verified, score, purpose)
+    action = str(row.get("verdict") or "allow")
+    if action not in ACTIONS:
+        action = "allow"
+    monitor = str(row.get("mode") or "") == "monitor"
+    name = _display_name(catalog, family) or "unknown"
+    score01 = round(score / 100, 2)
+    return {
+        "id": str(row.get("request_id") or ""),
+        "ts": _iso(parse_ch_datetime(str(row["ts"]))),
+        "family": name,
+        "verdict": cls,
+        "route": str(row.get("route") or "/"),
+        "asn": _asn_label(int(row.get("asn") or 0)),
+        "country": str(row.get("country") or ""),
+        "score": score01,
+        "action": action,
+        "monitor": monitor,
+        "sparkline": sparkline.get(family, [0] * points),
+        "signals": _signals_for_row(row, name, verified, score01),
+        "policyFired": _policy_fired(policy_doc, str(row.get("route") or "/"),
+                                     group, action, monitor),
+    }
+
+
+async def traffic(
+    ch: ClickHouse,
+    site_id: str,
+    query: TrafficQuery | str,
+    catalog: Catalog,
+    policy_doc: dict,
+    now: datetime | None = None,
+) -> dict:
+    """One page of matching requests: ``{rows, nextCursor, totalApprox}``.
+
+    Filters are parameterized SQL; paging is keyset on (sort key, ts,
+    request_id) so ties never repeat or skip rows; ``totalApprox`` is the
+    sample-weighted number of matching requests (plain allows are 1-in-10).
+    """
+    q = query if isinstance(query, TrafficQuery) else TrafficQuery(range_key=query)
+    now = now or utcnow()
+    win = window_for(q.range_key, now=now)
+    start, end = _effective_window(q, win)
+    if start >= end:
+        return {"rows": [], "nextCursor": None, "totalApprox": 0}
+    rows_sql, total_sql, row_params, total_params = traffic_sql(q, site_id, catalog, now=now)
+    rows = await ch.rows(rows_sql, row_params)
+    total_rows = await ch.rows(total_sql, total_params)
     spark_rows = await ch.rows(
         f"SELECT family, toStartOfInterval(ts, INTERVAL {win.step_s} SECOND) AS bucket, "
         f"{_C} FROM events WHERE {_WHERE} GROUP BY family, bucket FORMAT JSON",
-        params,
+        _window_params(site_id, win),
     )
     sparkline: dict[str, list[int]] = {}
     for row in spark_rows:
@@ -417,39 +768,110 @@ async def traffic(
         series = sparkline.setdefault(str(row["family"]), [0] * win.count)
         series[idx] = int(row["c"])
 
-    out: list[dict] = []
-    for row in rows:
-        family = str(row.get("family") or "")
-        verified = bool(row.get("verified"))
-        score = int(row.get("score") or 0)
-        purpose = _purpose(catalog, family)
-        cls = classify_event(family, verified, score, purpose)
-        group = group_for_event(family, verified, score, purpose)
-        action = str(row.get("verdict") or "allow")
-        if action not in ACTIONS:
-            action = "allow"
-        monitor = str(row.get("mode") or "") == "monitor"
-        name = _display_name(catalog, family) or "unknown"
-        score01 = round(score / 100, 2)
-        out.append(
-            {
-                "id": str(row.get("request_id") or ""),
-                "ts": _iso(parse_ch_datetime(str(row["ts"]))),
-                "family": name,
-                "verdict": cls,
-                "route": str(row.get("route") or "/"),
-                "asn": _asn_label(int(row.get("asn") or 0)),
-                "country": str(row.get("country") or ""),
-                "score": score01,
-                "action": action,
-                "monitor": monitor,
-                "sparkline": sparkline.get(family, [0] * win.count),
-                "signals": _signals_for_row(row, name, verified, score01),
-                "policyFired": _policy_fired(policy_doc, str(row.get("route") or "/"),
-                                             group, action, monitor),
-            }
+    page, more = rows[: q.limit], len(rows) > q.limit
+    next_cursor = None
+    if more and page:
+        last = page[-1]
+        key = None
+        if q.sort != "ts":
+            raw = last.get(TRAFFIC_SORTS[q.sort])
+            key = int(raw or 0) if q.sort == "score" else str(raw or "")
+        next_cursor = encode_cursor(
+            q.sort, q.dir, key, str(last["ts"]), str(last.get("request_id") or "")
         )
-    return out
+    total = int(total_rows[0].get("c") or 0) if total_rows else 0
+    return {
+        "rows": [_traffic_row(r, catalog, policy_doc, sparkline, win.count) for r in page],
+        "nextCursor": next_cursor,
+        "totalApprox": total,
+    }
+
+
+# --- the same filters over already-shaped rows (the demo fallback) ---------
+
+def _row_sort_key(row: dict, sort: str):
+    if sort == "score":
+        return round(float(row.get("score") or 0) * 100)
+    if sort == "ts":
+        return None
+    return str(row.get(sort) or "")
+
+
+def _row_matches(row: dict, q: TrafficQuery, start: datetime, end: datetime) -> bool:
+    ts = _parse_ts(str(row["ts"]), "ts")
+    if not start <= ts < end:
+        return False
+    if q.family:
+        p = q.family.lower()
+        name = str(row.get("family") or "").lower()
+        if name != p and not (p.split(":")[-1] == name):
+            return False
+    if q.classes and row.get("verdict") not in q.classes:
+        return False
+    if q.verdict and row.get("action") != q.verdict:
+        return False
+    route = str(row.get("route") or "")
+    if q.route and route != q.route and not (
+        q.route.endswith("*") and route.startswith(q.route[:-1])
+    ):
+        return False
+    if q.country and str(row.get("country") or "").upper() != q.country:
+        return False
+    asn_label = str(row.get("asn") or "")
+    if q.asn is not None:
+        try:
+            if _parse_asn(asn_label) != q.asn:
+                return False
+        except ValueError:
+            return False
+    score = round(float(row.get("score") or 0) * 100)
+    if q.score_min is not None and score < q.score_min:
+        return False
+    if q.score_max is not None and q.score_max < 100 and score >= q.score_max:
+        return False
+    if q.q:
+        needle = q.q.lower()
+        hay = (route, str(row.get("family") or ""), asn_label)
+        if not any(needle in h.lower() for h in hay):
+            return False
+    return True
+
+
+def traffic_page_from_rows(rows: list[dict], q: TrafficQuery, now: datetime | None = None) -> dict:
+    """Filter, sort and page TrafficEntry dicts exactly like the SQL path."""
+    now = now or utcnow()
+    win = window_for(q.range_key, now=now)
+    # Demo rows are spread over the trailing window ending "now" (not the
+    # bucket-aligned one), so start the base window a little earlier.
+    trailing = Window(
+        start=min(win.start, now - timedelta(seconds=win.seconds + 60)),
+        end=win.end, count=win.count, step_s=win.step_s,
+    )
+    start, end = _effective_window(q, trailing)
+    matching = [r for r in rows if _row_matches(r, q, start, end)]
+
+    def full_key(r: dict) -> tuple:
+        k = _row_sort_key(r, q.sort)
+        base = (str(r["ts"]), str(r["id"]))
+        return base if k is None else (k, *base)
+
+    reverse = q.dir == "desc"
+    ordered = sorted(matching, key=full_key, reverse=reverse)
+    if q.cursor is not None:
+        key, ts, rid = q.cursor
+        pos = (ts, rid) if q.sort == "ts" else (key, ts, rid)
+        try:
+            ordered = [r for r in ordered if (full_key(r) < pos if reverse else full_key(r) > pos)]
+        except TypeError:  # a cursor from the other (live) source: start over
+            pass
+    page = ordered[: q.limit]
+    next_cursor = None
+    if len(ordered) > q.limit and page:
+        last = page[-1]
+        next_cursor = encode_cursor(
+            q.sort, q.dir, _row_sort_key(last, q.sort), str(last["ts"]), str(last["id"])
+        )
+    return {"rows": page, "nextCursor": next_cursor, "totalApprox": len(matching)}
 
 
 # --------------------------------------------------------------------------

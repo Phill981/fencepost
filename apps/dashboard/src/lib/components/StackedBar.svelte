@@ -8,13 +8,18 @@
 		title,
 		points,
 		height = 220,
-		emphasis = null
+		emphasis = null,
+		ondrill
 	}: {
 		title: string;
 		points: UsagePoint[];
 		height?: number;
 		/** optional series to emphasize; the rest recede */
 		emphasis?: Verdict | null;
+		/** optional drill-down: a column click (verdict null) or a segment click.
+		 *  Enter on a focused column drills the column. Without it, clicks only
+		 *  pin the tooltip, as before. */
+		ondrill?: (d: { index: number; ts: string; verdict: Verdict | null }) => void;
 	} = $props();
 
 	/* --- series visibility (legend toggles; all-off impossible) ----------- */
@@ -100,6 +105,23 @@
 	function onleave() {
 		hoverI = null;
 		hoverSeg = null;
+	}
+	/** the visible segment of column `i` under client-y `clientY`, if any */
+	function segmentAt(i: number, target: SVGElement, clientY: number): Verdict | null {
+		const svg = target.ownerSVGElement ?? target;
+		const y = clientY - svg.getBoundingClientRect().top;
+		for (const s of segsFor(points[i])) {
+			if (s.h > 0 && y >= s.y && y <= s.y + s.h) return visible[s.index];
+		}
+		return null;
+	}
+	function onBarClick(e: MouseEvent, i: number) {
+		if (!ondrill) {
+			onBarFocus(i);
+			return;
+		}
+		const verdict = segmentAt(i, e.currentTarget as SVGElement, e.clientY);
+		ondrill({ index: i, ts: points[i].ts, verdict });
 	}
 	function onBarFocus(i: number) {
 		hoverI = i;
@@ -231,12 +253,16 @@
 						fill="transparent"
 						tabindex="0"
 						role="button"
-						aria-label={barLabel(p)}
+						aria-label={ondrill ? `${barLabel(p)}. Open these requests` : barLabel(p)}
+						style:cursor={ondrill ? 'pointer' : undefined}
 						onfocus={() => onBarFocus(i)}
 						onblur={onleave}
-						onclick={() => onBarFocus(i)}
+						onclick={(e) => onBarClick(e, i)}
 						onkeydown={(e) => {
-							if (e.key === 'Enter' || e.key === ' ') {
+							if (e.key === 'Enter' && ondrill) {
+								e.preventDefault();
+								ondrill({ index: i, ts: p.ts, verdict: null });
+							} else if (e.key === 'Enter' || e.key === ' ') {
 								e.preventDefault();
 								onBarFocus(i);
 							}

@@ -98,8 +98,11 @@ export const api = {
 
 	recentFamilies: (): Promise<Family[]> => get('/families/recent', mock.getRecentFamilies),
 
+	/** First page of the latest requests (the Traffic screen pages via ./traffic). */
 	traffic: (range: TimeRange): Promise<TrafficEntry[]> =>
-		get(`/traffic?range=${range}`, () => mock.getTraffic(range)),
+		get<TrafficEntry[] | { rows?: TrafficEntry[] }>(`/traffic?range=${range}`, () =>
+			mock.getTraffic(range)
+		).then((body) => (Array.isArray(body) ? body : (body.rows ?? []))),
 
 	policy: (): Promise<PolicyDoc> => get('/policy', mock.getPolicy),
 

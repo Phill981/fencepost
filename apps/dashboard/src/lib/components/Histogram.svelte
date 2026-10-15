@@ -15,12 +15,16 @@
 		title,
 		bins,
 		bands = [],
-		height = 180
+		height = 180,
+		ondrill
 	}: {
 		title: string;
 		bins: ScoreBucket[];
 		bands?: HistogramBand[];
 		height?: number;
+		/** optional drill-down: click (or Enter on) a bin. Without it, clicks
+		 *  only pin the tooltip, as before. */
+		ondrill?: (bin: ScoreBucket, index: number) => void;
 	} = $props();
 
 	let cw = $state(640);
@@ -198,12 +202,18 @@
 						role="button"
 						aria-label="score {b.from}–{b.to} ({bandOf(
 							b
-						)}): {b.count.toLocaleString()} requests, {pctOf(b)}%"
+						)}): {b.count.toLocaleString()} requests, {pctOf(b)}%{ondrill
+							? '. Open these requests'
+							: ''}"
+						style:cursor={ondrill ? 'pointer' : undefined}
 						onfocus={() => onBinFocus(i)}
 						onblur={onleave}
-						onclick={() => onBinFocus(i)}
+						onclick={() => (ondrill ? ondrill(b, i) : onBinFocus(i))}
 						onkeydown={(e) => {
-							if (e.key === 'Enter' || e.key === ' ') {
+							if (e.key === 'Enter' && ondrill) {
+								e.preventDefault();
+								ondrill(b, i);
+							} else if (e.key === 'Enter' || e.key === ' ') {
 								e.preventDefault();
 								onBinFocus(i);
 							}

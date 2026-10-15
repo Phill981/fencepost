@@ -362,7 +362,10 @@ async def test_recent_families_demo(open_client):
 
 
 async def test_traffic_demo_shape(open_client):
-    body = (await open_client.get("/api/v1/traffic?range=24h")).json()
+    page = (await open_client.get("/api/v1/traffic?range=24h")).json()
+    assert set(page) == {"rows", "nextCursor", "totalApprox", "demo"}
+    assert page["totalApprox"] == 60 and page["nextCursor"] is None
+    body = page["rows"]
     assert len(body) == 60
     entry = body[0]
     expected = {
@@ -475,7 +478,9 @@ async def test_classification_from_clickhouse_rows(ch_client):
 
 
 async def test_traffic_from_clickhouse_rows(ch_client):
-    body = (await ch_client.get("/api/v1/traffic?range=24h")).json()
+    page = (await ch_client.get("/api/v1/traffic?range=24h")).json()
+    assert page["nextCursor"] is None
+    body = page["rows"]
     assert len(body) == 2
     first = body[0]
     assert first["id"] == "req_ch_1"
@@ -506,7 +511,7 @@ async def test_clickhouse_error_falls_back_to_demo(open_app):
             assert resp.json()["demo"] is True
             resp = await c.get("/api/v1/traffic?range=1h")
             assert resp.status_code == 200
-            assert len(resp.json()) == 60  # demo traffic
+            assert len(resp.json()["rows"]) == 60  # demo traffic
     finally:
         await failing.aclose()
         open_app.state.settings.clickhouse_url = None

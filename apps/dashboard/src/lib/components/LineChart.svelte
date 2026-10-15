@@ -15,13 +15,18 @@
 		labels,
 		series,
 		height = 160,
-		format = (n: number) => n.toLocaleString()
+		format = (n: number) => n.toLocaleString(),
+		ondrill
 	}: {
 		title: string;
 		labels: string[]; // one per x position
 		series: LineSeries[];
 		height?: number;
 		format?: (n: number) => string;
+		/** optional drill-down: a click on column `index`, with the series whose
+		 *  point is nearest the pointer (null when none is close, or on Enter).
+		 *  Without it, clicks only pin the tooltip, as before. */
+		ondrill?: (d: { index: number; key: string | null }) => void;
 	} = $props();
 
 	let cw = $state(640);
@@ -70,6 +75,28 @@
 	function onColFocus(i: number) {
 		hoverI = i;
 		pointer = { x: xAt(i), y: padT + plotH / 2 };
+	}
+	/** the series whose point in column `i` is within 12px of client-y, if any */
+	function seriesAt(i: number, target: SVGElement, clientY: number): string | null {
+		const svg = target.ownerSVGElement ?? target;
+		const y = clientY - svg.getBoundingClientRect().top;
+		let best: string | null = null;
+		let bestD = 12;
+		for (const s of series) {
+			const d = Math.abs(yAt(s.values[i] ?? 0) - y);
+			if (d <= bestD) {
+				best = s.key;
+				bestD = d;
+			}
+		}
+		return best;
+	}
+	function onColClick(e: MouseEvent, i: number) {
+		if (!ondrill) {
+			onColFocus(i);
+			return;
+		}
+		ondrill({ index: i, key: seriesAt(i, e.currentTarget as SVGElement, e.clientY) });
 	}
 	function colLabel(i: number): string {
 		return `${labels[i]}: ${series.map((s) => `${s.label} ${format(s.values[i] ?? 0)}`).join(', ')}`;
@@ -186,12 +213,16 @@
 						fill="transparent"
 						tabindex="0"
 						role="button"
-						aria-label={colLabel(i)}
+						aria-label={ondrill ? `${colLabel(i)}. Open these requests` : colLabel(i)}
+						style:cursor={ondrill ? 'pointer' : undefined}
 						onfocus={() => onColFocus(i)}
 						onblur={onleave}
-						onclick={() => onColFocus(i)}
+						onclick={(e) => onColClick(e, i)}
 						onkeydown={(e) => {
-							if (e.key === 'Enter' || e.key === ' ') {
+							if (e.key === 'Enter' && ondrill) {
+								e.preventDefault();
+								ondrill({ index: i, key: null });
+							} else if (e.key === 'Enter' || e.key === ' ') {
 								e.preventDefault();
 								onColFocus(i);
 							}

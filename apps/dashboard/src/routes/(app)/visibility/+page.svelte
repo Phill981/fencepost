@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import {
 		familyColors,
 		topSearchFamilies,
@@ -15,6 +16,18 @@
 	import ReferralsPanel from '$lib/components/visibility/ReferralsPanel.svelte';
 	import { ui } from '$lib/ui.svelte';
 	import { fmtNum, shortDate, shortTime } from '$lib/utils/format';
+	import { drillFamilyPoint } from '$lib/utils/trafficFilters';
+
+	const STEP_MS: Record<string, number> = {
+		'1h': 5 * 60_000,
+		'24h': 3600_000,
+		'7d': 6 * 3600_000,
+		'30d': 86_400_000
+	};
+	function drillCrawler(index: number, key: string | null) {
+		const name = key ? (top.find((f) => f.id === key)?.name ?? null) : null;
+		goto(drillFamilyPoint(view?.buckets ?? [], index, name, STEP_MS[ui.range]));
+	}
 
 	let view = $state<VisibilityView | null>(null);
 
@@ -110,6 +123,7 @@
 					{labels}
 					{series}
 					height={200}
+					ondrill={(d) => drillCrawler(d.index, d.key)}
 				/>
 			{/if}
 		</section>
