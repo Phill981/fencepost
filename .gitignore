@@ -42,3 +42,6 @@ packages/sdk-php/.phpunit.cache/
 packages/sdk-php/.phpunit.result.cache
 packages/sdk-ruby/Gemfile.lock
 packages/sdk-ruby/.bundle/
+
+# Agent worktrees (Claude Code)
+.claude/worktrees/

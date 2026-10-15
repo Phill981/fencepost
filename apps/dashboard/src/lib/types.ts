@@ -294,20 +294,61 @@ export interface AlertEvent {
 
 export interface Invoice {
 	id: string;
+	number?: string | null;
 	date: string;
+	/** Major currency units (EUR, despite the historical name). */
 	amountUsd: number;
-	status: 'paid' | 'open';
+	amountCents?: number;
+	status: 'paid' | 'open' | 'void' | 'draft' | 'uncollectible';
+	/** Hosted invoice / downloadable document. */
+	url?: string | null;
 }
 
+export type PlanId = 'free' | 'starter' | 'growth' | 'scale';
+
+export interface PlanOption {
+	id: PlanId;
+	name: string;
+	priceEur: number;
+	maxSites: number | null;
+	includedDecisions: number;
+}
+
+export interface SubscriptionInfo {
+	id: string;
+	status: 'active' | 'trialing' | 'past_due' | 'unpaid' | 'incomplete' | 'canceled' | string;
+	currentPeriodEnd: string | null;
+	cancelAtPeriodEnd: boolean;
+}
+
+/** GET /api/v1/billing — mirrors apps/control api/billing.py dashboard_billing. */
 export interface BillingInfo {
 	plan: string;
+	planId: PlanId;
+	/** The plan's monthly price in EUR (field name kept for older clients). */
 	pricePerMonthUsd: number;
+	currency: 'EUR';
 	includedRequests: number;
 	usedRequests: number;
+	overageCents: number;
+	overagePer100kCents: number;
 	spendCapUsd: number;
+	/** null = no cap set. */
+	spendCapCents: number | null;
 	trialDaysLeft: number;
+	trialEndsAt: string | null;
+	graceUntil: string | null;
+	sitesSuspended: boolean;
+	subscription: SubscriptionInfo | null;
 	invoices: Invoice[];
+	/** Deprecated: portal sessions are created on demand (POST /billing/portal). */
 	portalUrl: string;
+	plans: PlanOption[];
+	canManage: boolean;
+	manageReason: string | null;
+	hasBillingAccount: boolean;
+	testMode: boolean;
+	demo?: boolean;
 }
 
 /** Mirrors apps/control models.ROLES. */

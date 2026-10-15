@@ -24,6 +24,7 @@ from fencepost_control.api import (
     dashboard_org,
     events,
     export,
+    fake_stripe,
     internal,
     keys,
     metrics,
@@ -95,6 +96,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     # Low-confidence notifications: console unless BOTH resend key + alert_from set.
     app.state.alert_emailer = make_alert_emailer(settings)
     app.state.stripe = make_stripe(settings)
+    billing.bind_gateway(app)  # FakeStripe: DB persistence + webhook delivery
     app.state.notifier = HttpxNotifier(settings=settings)
     # Slack response_url updates; tests inject an httpx.AsyncClient (MockTransport).
     app.state.slack_http = None
@@ -118,6 +120,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(auth.router)
     app.include_router(internal.router)
     app.include_router(billing.webhook_router)
+    app.include_router(fake_stripe.router)  # offline Stripe's hosted pages (dev/test only)
     app.include_router(actions.router)
     app.include_router(slack.router)
     app.include_router(metrics.router)
@@ -133,6 +136,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         events.router,
         alerts.router,
         billing.router,
+        billing.dashboard_router,
         dashboard.router,
         blocked.router,
         visibility.router,

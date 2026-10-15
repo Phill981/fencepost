@@ -8,12 +8,13 @@ typed-confirm delete with cascade, and the paged audit log.
 """
 
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import timedelta
 
 import httpx
 import pytest
 from sqlalchemy import func, select
 
+from fencepost_control.db import utcnow
 from fencepost_control.models import (
     AlertDestination,
     AlertEvent,
@@ -299,7 +300,7 @@ async def test_token_create_shows_secret_once_with_optional_expiry(app, team):
     assert body["secret"].startswith("fpm_")
     tok = body["token"]
     assert tok["label"] == "terraform"
-    assert tok["expiresAt"] == (date.today() + timedelta(days=90)).isoformat()
+    assert tok["expiresAt"] == (utcnow().date() + timedelta(days=90)).isoformat()
     assert body["secret"].startswith(tok["prefix"].rstrip("…"))
 
     never = (await team["admin"].post(f"/api/v1/org/tokens{q}", json={"label": "ci"})).json()

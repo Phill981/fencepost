@@ -758,19 +758,40 @@ export function getAlertEvents(): AlertEvent[] {
 /* ------------------------------------------------------------------ */
 
 export function getBilling(): BillingInfo {
+	const trialEnd = new Date(Date.UTC(2026, 9, 24, 12)).toISOString();
 	return {
 		plan: 'Growth',
-		pricePerMonthUsd: 99,
-		includedRequests: 10_000_000,
+		planId: 'growth',
+		pricePerMonthUsd: 79,
+		currency: 'EUR',
+		includedRequests: 30_000_000,
 		usedRequests: 6_384_000,
+		overageCents: 0,
+		overagePer100kCents: 100,
 		spendCapUsd: 250,
+		spendCapCents: 25_000,
 		trialDaysLeft: 9,
+		trialEndsAt: trialEnd,
+		graceUntil: null,
+		sitesSuspended: false,
+		subscription: null,
 		invoices: [
-			{ id: 'in_0914', date: '2026-09-14', amountUsd: 99, status: 'paid' },
-			{ id: 'in_0814', date: '2026-08-14', amountUsd: 99, status: 'paid' },
-			{ id: 'in_0714', date: '2026-07-14', amountUsd: 124, status: 'paid' }
+			{ id: 'in_0914', number: 'DEMO-0003', date: '2026-09-14', amountUsd: 94.8, status: 'paid' },
+			{ id: 'in_0814', number: 'DEMO-0002', date: '2026-08-14', amountUsd: 94.8, status: 'paid' },
+			{ id: 'in_0714', number: 'DEMO-0001', date: '2026-07-14', amountUsd: 124.8, status: 'paid' }
 		],
-		portalUrl: 'https://billing.stripe.com/p/session/demo'
+		portalUrl: '',
+		plans: [
+			{ id: 'free', name: 'Free', priceEur: 0, maxSites: 1, includedDecisions: 500_000 },
+			{ id: 'starter', name: 'Starter', priceEur: 19, maxSites: 3, includedDecisions: 5_000_000 },
+			{ id: 'growth', name: 'Growth', priceEur: 79, maxSites: 10, includedDecisions: 30_000_000 },
+			{ id: 'scale', name: 'Scale', priceEur: 249, maxSites: null, includedDecisions: 150_000_000 }
+		],
+		canManage: false,
+		manageReason: 'Demo data: connect a control plane to change plans.',
+		hasBillingAccount: false,
+		testMode: true,
+		demo: true
 	};
 }
 

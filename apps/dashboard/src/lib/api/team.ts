@@ -177,9 +177,8 @@ export function confirmMatches(typed: string, name: string): boolean {
 	return name !== '' && typed.trim() === name;
 }
 
-export function loginHref(next: string): string {
-	return `/login?next=${encodeURIComponent(next)}`;
-}
+/** Sign-in link that returns to `next` (same-origin paths only; see ../auth/next). */
+export { loginHref } from '../auth/next';
 
 export function pageLabel(page: AuditPage): string {
 	if (page.total === 0) return 'No entries';

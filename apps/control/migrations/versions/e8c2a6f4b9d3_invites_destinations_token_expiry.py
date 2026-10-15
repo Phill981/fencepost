@@ -1,7 +1,7 @@
 """org_invites, alert_destinations, mgmt_tokens.expires_at; system alert rules on
 
 Revision ID: e8c2a6f4b9d3
-Revises: a9e4d7b3c1f5
+Revises: b2f7c9d4e8a1
 Create Date: 2026-10-15 23:00:00.000000
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = 'e8c2a6f4b9d3'
-down_revision: str | None = 'a9e4d7b3c1f5'
+down_revision: str | None = 'b2f7c9d4e8a1'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
