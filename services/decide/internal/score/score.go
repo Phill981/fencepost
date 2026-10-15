@@ -37,6 +37,35 @@ const (
 	WJA4Rotation = 25 // one ja4 seen with > 5 distinct UA strings in 10 min
 	WJA4RawTool  = 20 // ja4 matches a known raw-tool TLS shape (seed list)
 
+	// Layer 4d: HTTP/2 client fingerprint (internal/h2fp), Akamai format,
+	// from a fronting proxy header or the Node SDK's node:http2 capture.
+	// Same engagement rule as 4a/4b (inconclusive requests only). The
+	// positive weights together stay below the 60 band edge
+	// (WH2LibraryFP + WH2Rotation = 50), so h2 alone can never make a
+	// request likely_automation: it is evidence, never a block on its own.
+	//
+	// A browser UA on an exact library fingerprint (Go, curl, httpx, node)
+	// is a contradiction a real browser cannot produce — stronger than the
+	// coarse JA4 prefix seed (+20) because all four parts match, weaker than
+	// a raw-tool UA (+50) because the value comes second-hand (a proxy
+	// header, or a TLS-intercepting middlebox re-originating HTTP/2).
+	WH2LibraryFP = 35
+	// The same on a partial capture (settings projection + pseudo order
+	// only): fewer parts compared, so less certain.
+	WH2LibraryFPPartial = 25
+	// A browser UA on another browser's fingerprint (UA says Chrome, the
+	// connection is Firefox's): suspicious but explainable by UA overrides
+	// and privacy extensions, hence well below the library case.
+	WH2BrowserMismatch = 20
+	// One h2 fingerprint with > 5 distinct UA strings from one site:ip in
+	// 10 min (the JA4 counter, scoped per IP because every Chrome shares one
+	// h2 fingerprint — lower entropy than JA4, hence lower than WJA4Rotation).
+	WH2Rotation = 15
+	// The fingerprint matches the browser the UA claims: weak evidence of a
+	// real browser (curl-impersonate reproduces it, and a forged proxy
+	// header could carry it), so small and the only negative h2 signal.
+	WH2BrowserFP = -5
+
 	// Layer 5: shared reputation (internal/reputation, read-only Redis keys
 	// written by the scorer service). Engaged only while still in the unsure
 	// band after layers 1-4.

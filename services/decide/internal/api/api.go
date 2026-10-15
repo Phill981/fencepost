@@ -24,6 +24,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/challenge"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/h2fp"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
@@ -232,6 +233,11 @@ type DecideRequest struct {
 	// verify. Scheme defaults to "https" (used by @scheme/@target-uri).
 	Authority string `json:"authority,omitempty"`
 	Scheme    string `json:"scheme,omitempty"`
+
+	// H2 is the client's HTTP/2 fingerprint in Akamai format (optional,
+	// layer 4d, internal/h2fp): forwarded from a fronting proxy header or
+	// captured on node:http2 ("*" marks parts a capture could not see).
+	H2 string `json:"h2,omitempty"`
 }
 
 // DecideResponse is the Appendix B response body, plus "mode" so the SDK can
@@ -478,6 +484,9 @@ func (s *Server) lateSignals(
 	if s.JA4 != nil && req.JA4 != "" {
 		sigs = append(sigs, ja4.Signals(req.JA4, s.JA4.Observe(ctx, req.JA4, req.UA))...)
 	}
+	// Layer 4d: HTTP/2 fingerprint; reuses the JA4 tracker for the
+	// UA-rotation counter (nil tracker → no rotation signal).
+	sigs = append(sigs, h2fp.Evaluate(ctx, s.JA4, site, ip, req.H2, req.UA)...)
 	if s.Reputation != nil {
 		sigs = append(sigs, s.Reputation.Signals(ctx, ip, req.JA4)...)
 	}
