@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 import httpx
 
 from fencepost_control.db import utcnow
+from fencepost_control.services.telemetry import span
 
 
 def _from_epoch(epoch: float) -> datetime:
@@ -102,6 +103,10 @@ class ClickHouse:
 
     async def rows(self, sql: str, params: dict[str, str] | None = None) -> list[dict]:
         """Run `sql` (must end in FORMAT JSON) and return the `data` rows."""
+        with span("clickhouse.query", **{"db.statement": sql[:200]}):
+            return await self._rows(sql, params)
+
+    async def _rows(self, sql: str, params: dict[str, str] | None = None) -> list[dict]:
         query = {f"param_{k}": v for k, v in (params or {}).items()}
         # UInt64 aggregates must come back as JSON numbers, not strings.
         query["output_format_json_quote_64bit_integers"] = "0"

@@ -60,6 +60,8 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_DIGEST_WEEKDAY` | `monday` | Weekday the "Your week in bots" digest goes out (English day name, case-insensitive). Empty string disables the digest |
 | `FENCEPOST_METRICS_ENABLED` | `1` | Serve the Prometheus-compatible `GET /metrics` endpoint |
 | `FENCEPOST_METRICS_TOKEN` | `""` | When set, `/metrics` requires `Authorization: Bearer <token>`; unset means unauthenticated, which is fine inside a private network |
+| `FENCEPOST_OTEL_ENDPOINT` | `""` | OTLP/HTTP collector base URL (e.g. `http://jaeger:4318`). Empty = tracing never initialises and the OpenTelemetry packages are not even imported |
+| `FENCEPOST_OTEL_SAMPLE_RATIO` | `1.0` | Trace sampling ratio when tracing is on |
 | `FENCEPOST_GITHUB_CLIENT_ID/SECRET` | unset | unset → `/auth/github` returns 503 |
 | `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests) |
 | `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification |
@@ -168,6 +170,12 @@ unverified share → or "nothing needs your attention"). It fires only on
 `weekly_digest` alert_events row per site and ISO week, so re-runs never
 double-send. Without ClickHouse the digest is skipped rather than guessed, and
 delivery is gated exactly like the low-confidence mail.
+
+Tracing: set `FENCEPOST_OTEL_ENDPOINT` and install the optional extra
+(`uv sync --extra otel`) to export OTLP spans — FastAPI requests and httpx
+calls are auto-instrumented, with explicit `clickhouse.query` spans on top.
+Tracing never blocks a boot: a missing package or a broken exporter is logged
+and the control plane starts anyway.
 
 Metrics: `GET /metrics` serves Prometheus exposition text —
 `fencepost_decisions_total{site,name}` and `fencepost_blocked_total{site,name}`

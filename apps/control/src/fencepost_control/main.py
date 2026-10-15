@@ -34,6 +34,7 @@ from fencepost_control.services.billing import make_stripe
 from fencepost_control.services.emailer import make_alert_emailer, make_emailer
 from fencepost_control.services.jobs import start_scheduler
 from fencepost_control.services.security import read_session
+from fencepost_control.services.telemetry import setup_tracing
 
 logging.basicConfig(level=logging.INFO)
 
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
 
     app = FastAPI(title="Fencepost Control Plane", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
+    setup_tracing(app, settings)
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
     app.state.emailer = make_emailer(settings)
