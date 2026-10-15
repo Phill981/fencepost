@@ -23,14 +23,12 @@ family names, the date window and the (possibly hidden) site label. Every
 value is HTML/XML-escaped. The only other things on the page are the share URL
 itself (``og:url``) and the card URL derived from it.
 
-og:image format: an SVG card (``/r/{token}/card.svg``), because Pillow is not
-a dependency and the card should not need one. Caveat, documented on purpose:
-the big unfurlers only accept raster og:images — X/Twitter (JPG/PNG/WEBP/GIF),
-Facebook/Meta and LinkedIn (JPG/PNG/GIF), Slack and Discord do not render SVG
-previews either. They fall back to a text-only preview, which is why
-``twitter:card`` is ``summary`` (not ``summary_large_image``). Rasterizing the
-card (e.g. Pillow or resvg at build time) is the follow-up that unlocks image
-previews; the SVG already has the 1200×630 layout they expect.
+og:image format: a 1200×630 PNG (``/r/{token}/card.png``, rendered with
+Pillow's bundled font), because X/Twitter, Facebook/Meta, LinkedIn, Slack and
+Discord only render raster og:images; ``twitter:card`` is therefore
+``summary_large_image``. The SVG card (``/r/{token}/card.svg``) stays for
+embedding where vector output is nicer. Characters the bundled font lacks are
+mapped to ones it has (``_safe``).
 """
 
 from datetime import date
@@ -124,11 +122,11 @@ def preview_html(report: dict, share_url: str, card_url: str) -> str:
         f'<meta property="og:description" content="{_e(desc)}">',
         f'<meta property="og:url" content="{_e(share_url)}">',
         f'<meta property="og:image" content="{_e(card_url)}">',
-        '<meta property="og:image:type" content="image/svg+xml">',
+        '<meta property="og:image:type" content="image/png">',
         f'<meta property="og:image:width" content="{CARD_W}">',
         f'<meta property="og:image:height" content="{CARD_H}">',
         f'<meta property="og:image:alt" content="{_e(title)}">',
-        '<meta name="twitter:card" content="summary">',
+        '<meta name="twitter:card" content="summary_large_image">',
         f'<meta name="twitter:title" content="{_e(title)}">',
         f'<meta name="twitter:description" content="{_e(desc)}">',
         f'<link rel="canonical" href="{_e(share_url)}">',
@@ -225,3 +223,88 @@ def card_svg(report: dict) -> str:
         + "".join(legend)
         + "</svg>"
     )
+
+
+# --------------------------------------------------------------------------
+# og:image card (PNG) — the format X, Facebook, LinkedIn, Slack and Discord
+# actually render. Same layout and contract fields as card_svg.
+# --------------------------------------------------------------------------
+
+def _hex(color: str) -> tuple[int, int, int]:
+    color = color.lstrip("#")
+    return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
+
+
+#: Characters Pillow's bundled font cannot draw (they render as an empty box),
+#: mapped to ones it can. Found by looking at a rendered card.
+_PNG_SAFE = str.maketrans({"–": "-", "—": "-", "…": "...", "’": "'", "“": '"', "”": '"'})
+
+
+def _safe(text: str) -> str:
+    return text.translate(_PNG_SAFE)
+
+
+def _font(size: int):
+    from PIL import ImageFont
+
+    # Pillow's bundled scalable font: no system font dependency in containers.
+    return ImageFont.load_default(size=size)
+
+
+def card_png(report: dict) -> bytes:
+    """A 1200x630 PNG summary card from the public contract only."""
+    import io
+
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (CARD_W, CARD_H), _hex("#0f1115"))
+    d = ImageDraw.Draw(img)
+    muted, text, bright = _hex("#9ca3af"), _hex("#e5e7eb"), (255, 255, 255)
+
+    d.text((80, 70), "FENCEPOST · BOT REPORT", font=_font(22), fill=muted)
+    d.text((80, 118), _safe(_clip(_who(report), 44)), font=_font(44), fill=text)
+    dates = f"{_long_date(report['from'])} – {_long_date(report['to'])}"
+    d.text((80, 178), _safe(dates), font=_font(22), fill=muted)
+    d.text((76, 220), report["automated"]["text"], font=_font(150), fill=bright)
+    d.text(
+        (80, 400),
+        _safe(f"of requests were automated {_range_phrase(report['range'])}"),
+        font=_font(30),
+        fill=_hex("#cbd5e1"),
+    )
+    for label, key, y in (("Blocked", "blocked", 280), ("Impersonators", "impersonators", 372)):
+        d.text((1120, y), label, font=_font(22), fill=muted, anchor="ra")
+        d.text((1120, y + 28), report[key]["text"], font=_font(36), fill=text, anchor="ra")
+
+    fams = ", ".join(f["name"] for f in report.get("families", [])[:3])
+    if fams:
+        d.text((80, 460), _safe(_clip(f"Top crawlers: {fams}", 90)), font=_font(20), fill=muted)
+
+    widths = [
+        (c, 0.5 if c["pct"] is None else max(0.0, float(c["pct"]))) for c in report["classes"]
+    ]
+    total = sum(v for _, v in widths) or 1.0
+    cursor = 80.0
+    for cls, v in widths:
+        if v <= 0:
+            continue
+        seg = 1040 * v / total
+        color = _hex(CLASS_COLORS.get(cls["class"], "#94a3b8"))
+        d.rectangle([cursor, 508, cursor + seg, 530], fill=color)
+        cursor += seg
+
+    lx = 80
+    for cls in report["classes"]:
+        if cls["pct"] == 0:
+            continue
+        label = _safe(f"{cls['label']} {cls['text']}")
+        d.rounded_rectangle(
+            [lx, 548, lx + 14, 562], radius=3, fill=_hex(CLASS_COLORS.get(cls["class"], "#94a3b8"))
+        )
+        font = _font(16)
+        d.text((lx + 22, 546), label, font=font, fill=muted)
+        lx += 22 + int(d.textlength(label, font=font)) + 24
+
+    out = io.BytesIO()
+    img.save(out, format="PNG", optimize=True)
+    return out.getvalue()

@@ -46,7 +46,25 @@ async def report_preview(token: str, request: Request, db: AsyncSession = Depend
     if report is None:
         return HTMLResponse(render.unavailable_html(), status_code=503, headers=_UNAVAILABLE)
     url = _share_url(request, token)
-    return HTMLResponse(render.preview_html(report, url, f"{url}/card.svg"), headers=_LIVE)
+    return HTMLResponse(render.preview_html(report, url, f"{url}/card.png"), headers=_LIVE)
+
+
+@router.api_route("/r/{token}/card.png", methods=["GET", "HEAD"])
+async def report_card_png(token: str, request: Request, db: AsyncSession = Depends(get_db)):
+    """The og:image the big unfurlers render (they ignore SVG)."""
+    found = await resolve_share(db, token)
+    if found is None:
+        return Response("Not Found", status_code=404, media_type="text/plain",
+                        headers=_NO_STORE)
+    report = await load_report(request, db, *found)
+    if report is None:
+        return Response("Report temporarily unavailable", status_code=503,
+                        media_type="text/plain", headers=_UNAVAILABLE)
+    return Response(
+        render.card_png(report),
+        media_type="image/png",
+        headers={**_LIVE, "Access-Control-Allow-Origin": "*"},
+    )
 
 
 @router.api_route("/r/{token}/card.svg", methods=["GET", "HEAD"])

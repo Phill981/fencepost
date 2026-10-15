@@ -48,10 +48,10 @@ async def test_preview_has_og_tags_from_the_contract(client, site, fake_ch):
     assert f"<title>{headline}</title>" in resp.text
     assert meta["og:title"] == headline and meta["twitter:title"] == headline
     assert meta["og:type"] == "article"
-    assert meta["twitter:card"] == "summary"  # SVG og:image: no large-image card
+    assert meta["twitter:card"] == "summary_large_image"  # raster card exists
     assert meta["og:url"] == out["url"]  # the stable share URL, not ?view=1
-    assert meta["og:image"] == f"{out['url']}/card.svg"
-    assert meta["og:image:type"] == "image/svg+xml"
+    assert meta["og:image"] == f"{out['url']}/card.png"
+    assert meta["og:image:type"] == "image/png"
     desc = meta["og:description"]
     assert desc == meta["description"] == meta["twitter:description"]
     assert "About 10,000 requests" in desc and "4.4% blocked" in desc
@@ -170,3 +170,31 @@ def test_headline_and_description_helpers():
     assert render.description(report) == (
         "Fencepost bot report, 8 Oct 2026 – 15 Oct 2026. No requests in this period."
     )
+
+
+async def test_card_png_is_a_real_1200x630_png(client, site, fake_ch):
+    # X, Facebook, LinkedIn, Slack and Discord ignore SVG og:images.
+    import io
+
+    from PIL import Image
+
+    out = await create_share(client, site["id"])
+    resp = await client.get(f"/r/{out['token']}/card.png")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"] == "image/png"
+    assert resp.headers["cache-control"] == "public, max-age=300"
+    assert resp.content[:8] == b"\x89PNG\r\n\x1a\n"
+    assert Image.open(io.BytesIO(resp.content)).size == (1200, 630)
+
+
+async def test_card_png_404s_for_unknown_tokens(client):
+    resp = await client.get("/r/not-a-real-token-at-all-000000000000000000/card.png")
+    assert resp.status_code == 404
+
+
+def test_png_text_avoids_glyphs_the_bundled_font_lacks():
+    # The en dash in the date range rendered as an empty box on the card.
+    from fencepost_control.services.report_render import _safe
+
+    assert _safe("8 Oct 2026 – 15 Oct 2026") == "8 Oct 2026 - 15 Oct 2026"
+    assert _safe("averylongsitename…") == "averylongsitename..."
