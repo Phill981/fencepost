@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
 		UNAVAILABLE,
@@ -32,7 +32,10 @@
 	// Read the Checkout/portal return status once, then drop it from the URL
 	// so a reload does not show the banner again.
 	const status = returnStatus(page.url.search);
-	if (status) replaceState('/billing', {});
+	// After the router is ready: during init it throws on a full page load.
+	afterNavigate(() => {
+		if (status && page.url.search) replaceState('/billing', {});
+	});
 
 	function capText(cents: number | null): string {
 		return cents === null ? '' : String(cents / 100);
