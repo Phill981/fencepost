@@ -250,15 +250,20 @@ class ReportSite:
 async def fetch_report_rows(
     ch: ClickHouse, site_ids: list[str], win: Window
 ) -> tuple[dict[str, list[dict]], dict[str, list[dict]]]:
-    params = {"sites": _array_param(site_ids), "from": format_ch_datetime(win.start),
-              "to": format_ch_datetime(win.end)}
-    rows = await ch.rows(
+    def params(ids: list[str]) -> dict[str, str]:
+        return {"sites": _array_param(ids), "from": format_ch_datetime(win.start),
+                "to": format_ch_datetime(win.end)}
+
+    # rows_for: per data region when the sites span regions (RegionalClickHouse).
+    rows = await ch.rows_for(
+        site_ids,
         f"SELECT site_id, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, verdict, "
         f"{weighted()} AS c FROM events WHERE {_WHERE} "  # real requests, not rows
         "GROUP BY site_id, family, verified, low_score, verdict FORMAT JSON",
         params,
     )
-    routes = await ch.rows(
+    routes = await ch.rows_for(
+        site_ids,
         f"SELECT site_id, route, family, verified, score < {HUMAN_SCORE_MAX} AS low_score, "
         f"{weighted()} AS c FROM events WHERE {_WHERE} "
         "GROUP BY site_id, route, family, verified, low_score FORMAT JSON",

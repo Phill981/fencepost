@@ -80,7 +80,9 @@ class SiteCreate(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     domains: list[str] = Field(default_factory=list)
     default_mode: Mode = "monitor"
-    data_region: str = "eu"
+    # None → the org's default region. Fixed once the site stores anything
+    # (services/regions.py).
+    data_region: str | None = None
 
 
 class SiteUpdate(BaseModel):
@@ -88,6 +90,8 @@ class SiteUpdate(BaseModel):
     domains: list[str] | None = None
     default_mode: Mode | None = None
     status: Literal["active", "suspended"] | None = None
+    # Accepted only while the site has stored nothing (services/regions.py).
+    data_region: str | None = None
 
 
 class SiteOut(BaseModel):

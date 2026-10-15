@@ -108,23 +108,30 @@ async def _per_site(session: AsyncSession) -> list[tuple[str, str, int, int]]:
 
 
 async def _events_last_hour(request: Request) -> int | None:
-    """Count events stored in the last hour; None when ClickHouse is absent."""
-    ch = getattr(request.app.state, "clickhouse", None)
-    if ch is None:
-        from fencepost_control.api.dashboard import _clickhouse  # local import: avoids a cycle
+    """Count events stored in the last hour, summed over every data region's
+    store (a count, not data, so summing across regions is fine); None when
+    no ClickHouse is configured or any store fails."""
+    injected = getattr(request.app.state, "clickhouse", None)
+    if injected is not None:
+        stores = [injected]
+    else:
+        from fencepost_control.api.dashboard import _clickhouses  # local import: avoids a cycle
 
-        ch = _clickhouse(request)
-    if ch is None:
+        stores = list(_clickhouses(request).values())
+    if not stores:
         return None
+    total = 0
     try:
-        # Deliberately a ROW count: this is pipeline health ("events stored"),
-        # not traffic volume, so sampled allows count once each.
-        rows = await ch.rows(
-            "SELECT count() AS c FROM events WHERE ts >= now() - INTERVAL 1 HOUR FORMAT JSON"
-        )
-        return int(rows[0]["c"]) if rows else 0
+        for ch in stores:
+            # Deliberately a ROW count: this is pipeline health ("events stored"),
+            # not traffic volume, so sampled allows count once each.
+            rows = await ch.rows(
+                "SELECT count() AS c FROM events WHERE ts >= now() - INTERVAL 1 HOUR FORMAT JSON"
+            )
+            total += int(rows[0]["c"]) if rows else 0
     except Exception:
         return None
+    return total
 
 
 @router.get("/metrics")

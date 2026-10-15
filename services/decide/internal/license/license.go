@@ -1,6 +1,13 @@
 // Package license issues and validates the 24 h HS256 license JWTs handed
 // out by GET /v1/license, and validates secret keys (fp_live_/fp_test_)
 // against the control plane's entitlements endpoint (cached 60 s).
+//
+// The license also carries the site's data region ("eu" or "us"): the
+// control plane is the source of truth (Site.data_region, returned by the
+// entitlements endpoint), decide signs it into the JWT, and every event batch
+// is routed to the analytics store of that region (internal/events). Tokens
+// minted before regions existed have no claim and mean DefaultRegion, which
+// is where all data was stored before region routing.
 package license
 
 import (
@@ -23,7 +30,36 @@ type Claims struct {
 	Plan   string `json:"plan"`
 	Quota  int64  `json:"quota"`
 	Tables string `json:"tables"`
+	// Region is the site's data region; empty (pre-region tokens) means
+	// DefaultRegion. Read it through DataRegion, never directly.
+	Region string `json:"region,omitempty"`
 	jwt.RegisteredClaims
+}
+
+// DefaultRegion is the data region of every site that does not opt into
+// another one, and the meaning of a missing region claim.
+const DefaultRegion = "eu"
+
+// Regions are the data regions the platform knows. A region outside this
+// list is still routed by name (and, having no sink, dropped).
+var Regions = []string{"eu", "us"}
+
+// NormalizeRegion canonicalises a region name: trimmed, lower-case, and
+// DefaultRegion when empty.
+func NormalizeRegion(r string) string {
+	r = strings.ToLower(strings.TrimSpace(r))
+	if r == "" {
+		return DefaultRegion
+	}
+	return r
+}
+
+// DataRegion is the normalised region of the licensed site.
+func (c *Claims) DataRegion() string {
+	if c == nil {
+		return DefaultRegion
+	}
+	return NormalizeRegion(c.Region)
 }
 
 // TTL of issued license tokens.
@@ -45,13 +81,19 @@ func PlanQuota(plan string) int64 {
 	}
 }
 
-// Issue signs a license JWT for a site.
+// Issue signs a license JWT for a site in DefaultRegion.
 func Issue(secret []byte, site, plan, tablesVersion string, now time.Time) (string, error) {
+	return IssueRegion(secret, site, plan, DefaultRegion, tablesVersion, now)
+}
+
+// IssueRegion signs a license JWT for a site stored in the given data region.
+func IssueRegion(secret []byte, site, plan, region, tablesVersion string, now time.Time) (string, error) {
 	c := Claims{
 		Site:   site,
 		Plan:   plan,
 		Quota:  PlanQuota(plan),
 		Tables: tablesVersion,
+		Region: NormalizeRegion(region),
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    "fencepost-decide",
 			Subject:   site,
@@ -85,6 +127,9 @@ type Entitlement struct {
 	SiteID string `json:"site_id"`
 	Plan   string `json:"plan"`
 	Status string `json:"status"`
+	// Region is the site's data region (Site.data_region). A control plane
+	// that predates regions omits it, which means DefaultRegion.
+	Region string `json:"region"`
 }
 
 var (
@@ -134,7 +179,7 @@ func (v *KeyValidator) Validate(ctx context.Context, key string) (*Entitlement, 
 	if v.controlURL == "" {
 		// Dev mode: fixed keys only.
 		if key == "fp_test_dev" || key == "fp_live_dev" {
-			return &Entitlement{SiteID: "site_dev", Plan: "growth", Status: "active"}, nil
+			return &Entitlement{SiteID: "site_dev", Plan: "growth", Status: "active", Region: DefaultRegion}, nil
 		}
 		return nil, ErrInvalidKey
 	}
@@ -178,6 +223,7 @@ func (v *KeyValidator) fetch(ctx context.Context, key string) (*Entitlement, err
 		if ent.Status != "active" {
 			return nil, ErrSuspended
 		}
+		ent.Region = NormalizeRegion(ent.Region)
 		return &ent, nil
 	case http.StatusNotFound, http.StatusPaymentRequired:
 		return nil, ErrSuspended

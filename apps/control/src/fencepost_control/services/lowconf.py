@@ -31,6 +31,7 @@ from fencepost_control.db import utcnow
 from fencepost_control.models import AlertEvent, AlertRule, Membership, Site, User
 from fencepost_control.services.clickhouse import ClickHouse, format_ch_datetime, weighted
 from fencepost_control.services.emailer import EmailSender
+from fencepost_control.services.regions import in_region
 
 log = logging.getLogger("fencepost.lowconf")
 
@@ -190,6 +191,7 @@ async def scan_low_confidence(
     emailer: EmailSender,
     settings: Settings,
     now: datetime | None = None,
+    region: str | None = None,
 ) -> list[AlertEvent]:
     """Scan every active site and notify owners of qualifying unsure-band groups.
 
@@ -201,7 +203,8 @@ async def scan_low_confidence(
     now = (now or utcnow()).replace(microsecond=0)
     fired: list[AlertEvent] = []
 
-    sites = (await session.scalars(select(Site).where(Site.status == "active"))).all()
+    active = select(Site).where(Site.status == "active", *in_region(region))
+    sites = (await session.scalars(active)).all()
     for site in sites:
         try:
             groups = await unsure_band_groups(ch, site.id, now)

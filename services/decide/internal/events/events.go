@@ -2,6 +2,10 @@
 // (POST /v1/events) and forwards them to ClickHouse when CLICKHOUSE_URL is
 // set, otherwise it keeps a bounded in-memory ring and logs counts. Pushing
 // never blocks the caller: when the queue is full, events are dropped.
+//
+// Each sink stores for one data region; NewRegionRouter routes batches to the
+// sink of the site's region and drops (never redirects) rows of a region that
+// has no sink. See region.go.
 package events
 
 import (
@@ -19,6 +23,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/telemetry"
 )
 
@@ -30,6 +35,13 @@ type Sink struct {
 	sink          string // clickhouse | kafka | both
 	kafka         *kafkaWriter
 	table         string // ClickHouse table the rows go to (default "events")
+
+	// Data residency (region.go). region is the data region a single-region
+	// sink stores for ("" = license.DefaultRegion). regions is non-nil only
+	// on a router, which ships nothing itself and has no worker.
+	region  string
+	regions map[string]*Sink
+	drops   regionDrops
 
 	mu      sync.Mutex
 	ring    []json.RawMessage
@@ -91,8 +103,14 @@ func NewTableSink(clickhouseURL, table string) *Sink {
 	return s
 }
 
-// Push enqueues events without ever blocking; overflow is dropped.
+// Push enqueues events of a default-region site without ever blocking;
+// overflow is dropped. Callers that know the site's region use PushRegion.
 func (s *Sink) Push(evts []json.RawMessage) {
+	s.PushRegion(license.DefaultRegion, evts)
+}
+
+// enqueue puts rows on this leaf sink's queue; overflow is dropped.
+func (s *Sink) enqueue(evts []json.RawMessage) {
 	for _, e := range evts {
 		select {
 		case s.ch <- e:
@@ -105,8 +123,16 @@ func (s *Sink) Push(evts []json.RawMessage) {
 }
 
 // Recent returns the rows held in the memory ring (memory-ring mode only),
-// oldest first. For tests and debugging; never on the request path.
+// oldest first; on a router, every leaf's rows in region order. For tests and
+// debugging; never on the request path.
 func (s *Sink) Recent() []json.RawMessage {
+	if s.regions != nil {
+		var out []json.RawMessage
+		for _, r := range s.Regions() {
+			out = append(out, s.regions[r].Recent()...)
+		}
+		return out
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]json.RawMessage, 0, ringSize)
@@ -118,8 +144,14 @@ func (s *Sink) Recent() []json.RawMessage {
 	return out
 }
 
-// Close drains what it can and stops the worker.
+// Close drains what it can and stops the worker (on a router: every leaf).
 func (s *Sink) Close() {
+	if s.regions != nil {
+		for _, leaf := range s.regions {
+			leaf.Close()
+		}
+		return
+	}
 	close(s.ch)
 	<-s.done
 	if s.kafka != nil {
@@ -170,7 +202,8 @@ func (s *Sink) ship(batch []json.RawMessage) {
 			dest = "memory"
 		}
 		span.SetAttributes(attribute.Int("batch.size", len(batch)),
-			attribute.String("sink", dest), attribute.String("table", s.table))
+			attribute.String("sink", dest), attribute.String("table", s.table),
+			attribute.String("region", s.DataRegion()))
 	}
 	fail := func(msg string) {
 		if span != nil {

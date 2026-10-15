@@ -49,10 +49,10 @@ func main() {
 		internalToken = env("INTERNAL_TOKEN", "dev-internal-token")
 		botsFile      = env("BOTS_FILE", "")
 		redisURL      = env("REDIS_URL", "")
-		clickhouseURL = env("CLICKHOUSE_URL", "")
-		eventsSink    = env("EVENTS_SINK", "clickhouse")
-		kafkaBrokers  = env("KAFKA_BROKERS", "")
-		kafkaTopic    = env("KAFKA_TOPIC", "fencepost.events")
+		// The default region's ClickHouse (CLICKHOUSE_URL_EU, else the
+		// pre-region CLICKHOUSE_URL). Event sinks read their per-region config
+		// themselves (events.RegionConfigsFromEnv).
+		clickhouseURL = env("CLICKHOUSE_URL_EU", env("CLICKHOUSE_URL", ""))
 		wbaExtra      = env("WBA_EXTRA_ORIGINS", "")
 		wbaDisabled   = env("WBA_DISABLED", "") != ""
 	)
@@ -94,17 +94,14 @@ func main() {
 		}
 	}
 
-	var brokers []string
-	for _, b := range strings.Split(kafkaBrokers, ",") {
-		if b = strings.TrimSpace(b); b != "" {
-			brokers = append(brokers, b)
-		}
-	}
-	sink := events.NewSinkWith(clickhouseURL, eventsSink, brokers, kafkaTopic)
-	slog.Info("events sink", "destination", events.ParseSink(eventsSink), "brokers", len(brokers))
-	// Pay-per-crawl (beta) ledger: decide is the only party that sees the
-	// price evaluation, so it writes those rows itself (crawl_ledger table).
-	ledger := events.NewTableSink(clickhouseURL, events.LedgerTable)
+	// Data residency: one event sink (ClickHouse and/or Kafka topic) per
+	// configured data region; each batch goes to the sink of the region in
+	// the site's license, and a region without a sink drops its rows (never
+	// writes them elsewhere). Pay-per-crawl (beta) ledger rows follow the
+	// same rule: decide is the only party that sees the price evaluation, so
+	// it writes those rows itself (crawl_ledger table, per region).
+	sink, ledger := events.NewRegionalSinks(events.RegionConfigsFromEnv(os.Getenv))
+	slog.Info("data regions with an event sink", "regions", sink.Regions(), "ledger", ledger.Regions())
 	meter := events.NewMeter(rdb)
 	go meter.Run(ctx, time.Minute)
 
@@ -115,26 +112,25 @@ func main() {
 	var (
 		behaviourTracker behaviour.Tracker = behaviour.NewMemory()
 		ja4Tracker       ja4.Tracker       = ja4.NewMemory()
-		repClient        *reputation.Client
 	)
 	if rdb != nil {
 		behaviourTracker = behaviour.NewRedis(rdb)
 		ja4Tracker = ja4.NewRedis(rdb)
-		repClient = reputation.New(reputation.NewRedisKV(rdb))
 	}
+	reputations := regionalReputation(ctx, rdb)
 
 	srv := &api.Server{
-		JWTSecret:  []byte(jwtSecret),
-		Tables:     store,
-		Policies:   policy.NewProvider(controlURL, internalToken),
-		Keys:       license.NewKeyValidator(controlURL, internalToken),
-		Limiter:    limiter,
-		Sink:       sink,
-		Ledger:     ledger,
-		Meter:      meter,
-		Behaviour:  behaviourTracker,
-		JA4:        ja4Tracker,
-		Reputation: repClient,
+		JWTSecret:   []byte(jwtSecret),
+		Tables:      store,
+		Policies:    policy.NewProvider(controlURL, internalToken),
+		Keys:        license.NewKeyValidator(controlURL, internalToken),
+		Limiter:     limiter,
+		Sink:        sink,
+		Ledger:      ledger,
+		Meter:       meter,
+		Behaviour:   behaviourTracker,
+		JA4:         ja4Tracker,
+		Reputations: reputations,
 	}
 	if !wbaDisabled {
 		srv.WBA = wba.NewService(store.Current, wbaExtra)
@@ -174,4 +170,43 @@ func main() {
 		slog.Warn("telemetry: flush on shutdown failed", "err", err)
 	}
 	slog.Info("bye")
+}
+
+// regionalReputation builds one shared-reputation reader per data region.
+// Each region's scorer writes fp:rep:* into that region's Redis, and a site
+// only ever reads its own region's (the lookup key, the visitor's IP prefix,
+// is personal data, so a cross-region lookup is itself a transfer).
+//
+//	REPUTATION_REDIS_URL_<R>  Redis holding region R's fp:rep:* keys
+//
+// The default region falls back to REDIS_URL (the pre-region behaviour); any
+// other region without its own URL has no reputation layer.
+func regionalReputation(ctx context.Context, rdb *redis.Client) map[string]*reputation.Client {
+	out := map[string]*reputation.Client{}
+	for _, region := range license.Regions {
+		u := env("REPUTATION_REDIS_URL_"+strings.ToUpper(region), "")
+		if u == "" {
+			if region == license.DefaultRegion && rdb != nil {
+				out[region] = reputation.New(reputation.NewRedisKV(rdb))
+			}
+			continue
+		}
+		opts, err := redis.ParseURL(u)
+		if err != nil {
+			slog.Error("reputation: bad Redis URL, layer off for region", "region", region, "err", err)
+			continue
+		}
+		c := redis.NewClient(opts)
+		if err := c.Ping(ctx).Err(); err != nil {
+			// Still wired: lookups fail open and recover when Redis returns.
+			slog.Warn("reputation: Redis unreachable for region", "region", region, "err", err)
+		}
+		out[region] = reputation.New(reputation.NewRedisKV(c))
+	}
+	regions := make([]string, 0, len(out))
+	for r := range out {
+		regions = append(regions, r)
+	}
+	slog.Info("shared reputation per data region", "regions", regions)
+	return out
 }

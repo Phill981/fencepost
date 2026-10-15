@@ -28,3 +28,19 @@ def test_env_overrides():
     assert cfg.clickhouse_url.endswith("@clickhouse:8123")
     assert cfg.flush_max_rows == 100
     assert cfg.rep_half_life_s == 3600.0
+
+
+def test_default_region_keeps_the_pre_region_topic():
+    cfg = Config.from_env({})
+    assert cfg.region == "eu"
+    assert cfg.kafka_topic == "fencepost.events"
+
+
+def test_non_default_region_defaults_to_its_own_topic_and_group():
+    cfg = Config.from_env({"REGION": " US "})
+    assert cfg.region == "us"
+    assert cfg.kafka_topic == "fencepost.events.us"
+    assert cfg.kafka_group == "fencepost-scorer-us"
+    # Explicit settings still win (an operator naming the region's topic).
+    cfg = Config.from_env({"REGION": "us", "KAFKA_TOPIC": "custom.us", "KAFKA_GROUP": "g"})
+    assert (cfg.kafka_topic, cfg.kafka_group) == ("custom.us", "g")

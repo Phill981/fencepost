@@ -26,7 +26,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.dashboard import DashCtx, _catalog, _clickhouse, dash_ctx
+from fencepost_control.api.dashboard import DashCtx, _catalog, _regional_clickhouse, dash_ctx
 from fencepost_control.api.deps import get_actor, get_db, org_role, require_org
 from fencepost_control.db import utcnow
 from fencepost_control.models import Org, OrgBranding, Site
@@ -170,7 +170,7 @@ async def client_report(
     org = await db.get(Org, picked[0].org_id)
     branding = _branding(await db.get(OrgBranding, org.id))
 
-    ch = _clickhouse(request)
+    ch = _regional_clickhouse(request, db)  # the picked sites may span data regions
     if ch is None:
         return HTMLResponse(svc.unavailable_report_html(), status_code=503,
                             headers={**_REPORT_HEADERS, "Retry-After": "60"})

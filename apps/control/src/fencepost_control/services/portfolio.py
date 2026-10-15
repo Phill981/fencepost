@@ -236,12 +236,16 @@ async def portfolio_live(
     cur_win = window_for(range_key, now=now, periods_back=0)
     prev_win = window_for(range_key, now=now, periods_back=1)
     if ids:
-        cur_rows = await ch.rows(_grouped_sql(), _params(ids, cur_win))
-        prev_rows = await ch.rows(_grouped_sql(), _params(ids, prev_win))
-        trend_rows = await ch.rows(
+        # rows_for: one query per data region (RegionalClickHouse) or one in
+        # total (a plain client); every query groups by site_id, so the
+        # per-region rows simply concatenate and _totals sums them in Python.
+        cur_rows = await ch.rows_for(ids, _grouped_sql(), lambda part: _params(part, cur_win))
+        prev_rows = await ch.rows_for(ids, _grouped_sql(), lambda part: _params(part, prev_win))
+        trend_rows = await ch.rows_for(
+            ids,
             f"SELECT site_id, toStartOfInterval(ts, INTERVAL {cur_win.step_s} SECOND) AS bucket, "
             f"{weighted()} AS c FROM events WHERE {_WHERE} GROUP BY site_id, bucket FORMAT JSON",
-            _params(ids, cur_win),
+            lambda part: _params(part, cur_win),
         )
     else:
         cur_rows = prev_rows = trend_rows = []

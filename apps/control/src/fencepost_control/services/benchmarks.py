@@ -239,12 +239,13 @@ def _pct(part: int, whole: int) -> float:
 async def _referral_shares(ch: ClickHouse, ids: list[str], win) -> dict[str, float] | None:
     """% of unattributed (human-ish) visits per site that an AI assistant referred."""
     try:
-        rows = await ch.rows(
+        rows = await ch.rows_for(
+            ids,
             "SELECT site_id, "
             f"{weighted_if('referer_host IN {hosts:Array(String)}')} AS ai, {weighted()} AS c "
             "FROM events WHERE site_id IN {sites:Array(String)} AND ts >= {from:DateTime} "
             "AND ts < {to:DateTime} AND family IN ('', 'unknown') GROUP BY site_id FORMAT JSON",
-            {**_params(ids, win), "hosts": _array_param(sorted(AI_ASSISTANT_HOSTS))},
+            lambda part: {**_params(part, win), "hosts": _array_param(sorted(AI_ASSISTANT_HOSTS))},
         )
     except ClickHouseError:
         return None
@@ -273,7 +274,9 @@ async def benchmarks(
     win = window_for(range_key, now=now or utcnow())
     ids = [site.id, *(s.id for s in cohort)]
     try:
-        rows = await ch.rows(_grouped_sql(), _params(ids, win))
+        # Cohorts may span data regions: each region's store returns per-site
+        # aggregates for its own sites only, merged here (services/regions.py).
+        rows = await ch.rows_for(ids, _grouped_sql(), lambda part: _params(part, win))
     except ClickHouseError:
         return unavailable(CH_FAILED_REASON)
     per_site = site_shares(rows, catalog)

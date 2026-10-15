@@ -26,7 +26,7 @@ create a new site in the other region instead.
 
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.models import ApiKey, Site
@@ -57,6 +57,22 @@ def normalize_region(value: str | None) -> str:
 
 def site_region(site: Site | None) -> str:
     return normalize_region(site.data_region if site is not None else None)
+
+
+def in_region(region: str | None) -> list:
+    """SQL filter for the sites of one data region (None → every site).
+
+    Background jobs run once per region with that region's ClickHouse, so a
+    site is only ever scanned against its own store.
+    """
+    if region is None:
+        return []
+    region = normalize_region(region)
+    if region == DEFAULT_REGION:
+        return [
+            or_(Site.data_region == region, Site.data_region.is_(None), Site.data_region == "")
+        ]
+    return [Site.data_region == region]
 
 
 def is_known(region: str) -> bool:
@@ -102,7 +118,9 @@ async def region_lock_reason(db: AsyncSession, site: Site, clients: dict) -> str
     legacy single-store deployment stored everything in one place).
     """
     seen = await db.scalar(
-        select(ApiKey.id).where(ApiKey.site_id == site.id, ApiKey.last_seen_at.is_not(None)).limit(1)
+        select(ApiKey.id)
+        .where(ApiKey.site_id == site.id, ApiKey.last_seen_at.is_not(None))
+        .limit(1)
     )
     if seen is not None:
         return LOCK_LICENSED
@@ -125,7 +143,9 @@ def check_target(region: str, clients: dict) -> str:
     """
     target = normalize_region(region)
     if target not in REGIONS:
-        raise RegionError(f"Unknown data region '{region}'. Choose one of: {', '.join(REGIONS)}.", 422)
+        raise RegionError(
+            f"Unknown data region '{region}'. Choose one of: {', '.join(REGIONS)}.", 422
+        )
     if clients and target not in clients:
         raise RegionError(
             f"The {REGION_INFO[target].label} region is not available on this deployment "

@@ -6,6 +6,15 @@
 	import BenchmarkConsentPanel from '$lib/components/benchmarks/BenchmarkConsentPanel.svelte';
 	import WhiteLabelPanel from '$lib/components/whitelabel/WhiteLabelPanel.svelte';
 	import type { ApiToken, Member, OrgSettings, Site } from '$lib/types';
+	import {
+		UNAVAILABLE as REGION_UNAVAILABLE,
+		changeSummary,
+		explanation,
+		fetchSiteRegion,
+		regionName,
+		saveSiteRegion,
+		type SiteRegion
+	} from '$lib/api/region';
 
 	let members: Member[] = $state([]);
 	let sites: Site[] = $state([]);
@@ -17,7 +26,36 @@
 		api.sites().then((s) => (sites = s));
 		api.apiTokens().then((t) => (tokens = t));
 		api.orgSettings().then((o) => (org = o));
+		fetchSiteRegion().then((r) => {
+			region = r;
+			regionChoice = r?.region ?? '';
+			regionLoaded = true;
+		});
 	});
+
+	// Data region of the selected site: editable only while the control plane
+	// says nothing has been stored under it yet (it explains why otherwise).
+	let region: SiteRegion | null = $state(null);
+	let regionLoaded = $state(false);
+	let regionChoice = $state('');
+	let regionConfirming = $state(false);
+	let regionBusy = $state(false);
+	let regionError = $state('');
+
+	async function saveRegion() {
+		regionBusy = true;
+		regionError = '';
+		regionConfirming = false;
+		try {
+			region = await saveSiteRegion(regionChoice);
+			regionChoice = region.region;
+		} catch (e) {
+			regionError = e instanceof Error ? e.message : 'Could not change the data region.';
+			regionChoice = region?.region ?? regionChoice;
+		} finally {
+			regionBusy = false;
+		}
+	}
 
 	let revoking: ApiToken | null = $state(null);
 	let newTokenLabel = $state('');
@@ -86,13 +124,54 @@
 	{#if org}
 		<section class="col-span-5 panel section">
 			<h2>Data</h2>
-			<label class="field">
-				<small>Data region</small>
-				<select class="input" bind:value={org.dataRegion}>
-					<option value="eu-central">eu-central (Frankfurt)</option>
-					<option value="us-east">us-east (Virginia)</option>
-				</select>
-			</label>
+			<div class="field region" id="data-region">
+				<small>
+					Data region{#if region?.demo}<span class="demo mono">demo</span>{/if}
+				</small>
+				{#if !regionLoaded}
+					<p class="muted">Loading…</p>
+				{:else if region === null}
+					<p class="muted">{REGION_UNAVAILABLE}</p>
+				{:else}
+					<select
+						class="input"
+						aria-label="Data region"
+						bind:value={regionChoice}
+						disabled={!region.editable || regionBusy}
+					>
+						{#each region.regions as r (r.id)}
+							<option value={r.id} disabled={!r.available && r.id !== region.region}>
+								{r.label} ({r.location}){r.available ? '' : ' — not available here'}
+							</option>
+						{/each}
+					</select>
+					<p class="muted small">{explanation(region)}</p>
+					{#if !region.editable && region.lockedReason}
+						<p class="muted small">{region.lockedReason}</p>
+					{/if}
+					{#if region.editable && regionChoice !== region.region}
+						{#if regionConfirming}
+							<ConfirmLine
+								summary={changeSummary(region, regionChoice)}
+								confirmLabel="Change region"
+								onconfirm={saveRegion}
+								oncancel={() => {
+									regionConfirming = false;
+									regionChoice = region?.region ?? regionChoice;
+								}}
+							/>
+						{:else}
+							<button class="btn" disabled={regionBusy} onclick={() => (regionConfirming = true)}
+								>Use {regionName(region, regionChoice)}…</button
+							>
+						{/if}
+					{/if}
+					{#if regionError}<p class="error small">{regionError}</p>{/if}
+					<p class="muted small">
+						New sites in this organization start in {regionName(region, region.orgDefault)}.
+					</p>
+				{/if}
+			</div>
 			<label class="field">
 				<small>Traffic sample retention</small>
 				<select class="input" bind:value={org.retentionDays}>
@@ -209,6 +288,27 @@
 		gap: 2px;
 		margin-bottom: 12px;
 		max-width: 280px;
+	}
+	.field.region {
+		max-width: none;
+		gap: 6px;
+	}
+	.field.region select {
+		max-width: 280px;
+	}
+	.small {
+		font-size: var(--text-xs);
+	}
+	.error {
+		color: var(--block);
+	}
+	.demo {
+		margin-left: 6px;
+		font-size: var(--text-xs);
+		padding: 1px 6px;
+		border: 1px dashed var(--rule);
+		border-radius: var(--radius);
+		color: var(--ink-2);
 	}
 	.danger-zone {
 		border-color: var(--block);

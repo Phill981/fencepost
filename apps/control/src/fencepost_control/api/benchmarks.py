@@ -23,7 +23,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.dashboard import DashCtx, _catalog, _clickhouse, _policy_doc, dash_ctx
+from fencepost_control.api.dashboard import (
+    DashCtx,
+    _catalog,
+    _clickhouse,
+    _policy_doc,
+    _regional_clickhouse,
+    dash_ctx,
+)
 from fencepost_control.api.deps import get_actor, get_db, require_org
 from fencepost_control.services import benchmarks as svc
 from fencepost_control.services.security import audit
@@ -62,7 +69,10 @@ async def get_benchmarks(
 ):
     _require_site(ctx)
     catalog = await _catalog(db)
-    return await svc.benchmarks(_clickhouse(request), db, ctx.site, ctx.org, range_, catalog)
+    # The cohort may span data regions: each region's store reports per-site
+    # aggregates of its own sites only; nothing row-level crosses regions.
+    ch = _regional_clickhouse(request, db)
+    return await svc.benchmarks(ch, db, ctx.site, ctx.org, range_, catalog)
 
 
 @router.get("/recommendations")

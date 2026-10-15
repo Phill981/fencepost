@@ -55,6 +55,9 @@ type Server struct {
 	Behaviour  behaviour.Tracker
 	JA4        ja4.Tracker
 	Reputation *reputation.Client
+	// Reputations, when set, holds one reputation store per data region and
+	// replaces Reputation; see region.go (a site only reads its own region).
+	Reputations map[string]*reputation.Client
 
 	// WBA verifies Web Bot Auth signatures (layer 1). Optional: nil skips it.
 	WBA *wba.Service
@@ -205,7 +208,7 @@ func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	version := s.Tables.Current().Version
-	tok, err := license.Issue(s.JWTSecret, ent.SiteID, ent.Plan, version, time.Now())
+	tok, err := license.IssueRegion(s.JWTSecret, ent.SiteID, ent.Plan, ent.Region, version, time.Now())
 	if err != nil {
 		slog.Error("license: sign failed", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not issue license"})
@@ -437,7 +440,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		resp.Status = http.StatusOK
 	}
 	if dec.Action == policy.ActionCharge {
-		s.applyCharge(&resp, dec, res, headerMap(req.Hdr), site, req)
+		s.applyCharge(ctx, &resp, dec, res, headerMap(req.Hdr), site, req)
 		askChallenge = false // a priced crawler is identified; never challenge it
 	}
 	if askChallenge {
@@ -487,8 +490,8 @@ func (s *Server) lateSignals(
 	// Layer 4d: HTTP/2 fingerprint; reuses the JA4 tracker for the
 	// UA-rotation counter (nil tracker → no rotation signal).
 	sigs = append(sigs, h2fp.Evaluate(ctx, s.JA4, site, ip, req.H2, req.UA)...)
-	if s.Reputation != nil {
-		sigs = append(sigs, s.Reputation.Signals(ctx, ip, req.JA4)...)
+	if rep := s.reputationFor(ctx); rep != nil {
+		sigs = append(sigs, rep.Signals(ctx, ip, req.JA4)...)
 	}
 	return sigs
 }
@@ -565,7 +568,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	for i, e := range batch {
 		batch[i] = events.Normalize(e, site)
 	}
-	s.Sink.Push(batch)
+	s.Sink.PushRegion(regionOf(r.Context()), batch) // only ever the site's own region
 	w.WriteHeader(http.StatusAccepted)
 }
 

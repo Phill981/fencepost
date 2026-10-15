@@ -14,7 +14,7 @@ from fencepost_control.models import Org, Site
 from fencepost_control.services.alerts import Notifier, evaluate_alerts
 from fencepost_control.services.anomaly import scan_anomalies
 from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
-from fencepost_control.services.clickhouse import ClickHouse
+from fencepost_control.services.clickhouse import ClickHouse, clients_for
 from fencepost_control.services.digest import send_weekly_digests
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import scan_low_confidence
@@ -176,8 +176,13 @@ async def run_hourly_tasks(
     emailer: EmailSender,
     settings: Settings,
     now: datetime | None = None,
+    region: str | None = None,
 ) -> dict[str, Any]:
     """The hourly job: low-confidence scan, anomaly detection, content-theft radar.
+
+    ``region`` limits the scans to the sites of one data region; the caller
+    passes that region's ClickHouse (:func:`hourly_scheduler_loop` runs once
+    per configured region), so a site is only ever read from its own store.
 
     Structured like :func:`run_daily_tasks`: callable directly (tests, one-off
     CLI) or from the periodic scheduler task. ``emailer`` should be the alert
@@ -194,7 +199,7 @@ async def run_hourly_tasks(
     )
     for key, scan in scans:
         try:
-            fired = await scan(session, clickhouse, emailer, settings, now)
+            fired = await scan(session, clickhouse, emailer, settings, now, region=region)
             await session.commit()
             report[key] = len(fired)
         except Exception:
@@ -211,8 +216,11 @@ async def run_weekly_digest(
     emailer: EmailSender,
     settings: Settings,
     now: datetime | None = None,
+    region: str | None = None,
 ) -> dict[str, Any]:
     """The weekly job: the "Your week in bots" owner digest.
+
+    ``region``: as for :func:`run_hourly_tasks` (one call per data region).
 
     Callable directly (tests, one-off CLI) or from the scheduler loop — the
     loop may invoke it as often as it likes: it only fires when ``now`` falls
@@ -231,7 +239,7 @@ async def run_weekly_digest(
     if clickhouse is None:
         log.info("weekly digest skipped: no ClickHouse configured, nothing to report")
         return {"weekly_digests": 0, "skipped": "no clickhouse"}
-    fired = await send_weekly_digests(session, clickhouse, emailer, settings, now)
+    fired = await send_weekly_digests(session, clickhouse, emailer, settings, now, region=region)
     await session.commit()
     report = {"weekly_digests": len(fired)}
     log.info("weekly digest job: %s", report)
@@ -268,14 +276,20 @@ async def hourly_scheduler_loop(
     per-week alert_events marker.
     """
     while True:
-        try:
-            ch = ClickHouse(settings.clickhouse_url) if settings.clickhouse_url else None
-            async with sessionmaker() as session:
-                await run_hourly_tasks(session, ch, emailer, settings)
-            async with sessionmaker() as session:
-                await run_weekly_digest(session, ch, emailer, settings)
-        except Exception:
-            log.exception("hourly job failed")
+        # One pass per data region with that region's store; sites of a
+        # region without a store are not scanned (never against another
+        # region's data). No store at all: the old single pass without one.
+        stores: dict[str | None, ClickHouse | None] = dict(clients_for(settings.clickhouse_urls()))
+        if not stores:
+            stores = {None: None}
+        for region, ch in stores.items():
+            try:
+                async with sessionmaker() as session:
+                    await run_hourly_tasks(session, ch, emailer, settings, region=region)
+                async with sessionmaker() as session:
+                    await run_weekly_digest(session, ch, emailer, settings, region=region)
+            except Exception:
+                log.exception("hourly job failed (region %s)", region)
         await asyncio.sleep(interval_seconds)
 
 

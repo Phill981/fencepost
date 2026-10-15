@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -60,7 +61,7 @@ func billable(res score.Result) bool {
 // applyCharge turns a policy "charge" decision into a concrete response and
 // records a ledger row. dec.Action must be "charge" (PriceMicros > 0).
 func (s *Server) applyCharge(
-	resp *DecideResponse, dec policy.Decision, res score.Result,
+	ctx context.Context, resp *DecideResponse, dec policy.Decision, res score.Result,
 	hdr map[string]string, site string, req *DecideRequest,
 ) {
 	info := &ChargeInfo{
@@ -79,7 +80,7 @@ func (s *Server) applyCharge(
 		if dec.Mode == "monitor" {
 			resp.Status = http.StatusOK
 		}
-		s.ledger(site, req, res, dec, info, 0)
+		s.ledger(ctx, site, req, res, dec, info, 0)
 		return
 	}
 
@@ -98,7 +99,7 @@ func (s *Server) applyCharge(
 			resp.Verdict = "block"
 			resp.Reason += ";charge:would_require_payment"
 		}
-		s.ledger(site, req, res, dec, info, ev.OfferMicros)
+		s.ledger(ctx, site, req, res, dec, info, ev.OfferMicros)
 		return
 	}
 
@@ -121,7 +122,7 @@ func (s *Server) applyCharge(
 		}
 		resp.Body = paymentRequiredBody
 	}
-	s.ledger(site, req, res, dec, info, ev.OfferMicros)
+	s.ledger(ctx, site, req, res, dec, info, ev.OfferMicros)
 }
 
 // ledgerRow is one crawl_ledger row (infra/clickhouse/004_crawl_ledger.sql).
@@ -143,7 +144,7 @@ type ledgerRow struct {
 }
 
 func (s *Server) ledger(
-	site string, req *DecideRequest, res score.Result, dec policy.Decision,
+	ctx context.Context, site string, req *DecideRequest, res score.Result, dec policy.Decision,
 	info *ChargeInfo, offer int64,
 ) {
 	if s.Ledger == nil {
@@ -164,5 +165,5 @@ func (s *Server) ledger(
 	if err != nil {
 		return
 	}
-	s.Ledger.Push([]json.RawMessage{row})
+	s.Ledger.PushRegion(regionOf(ctx), []json.RawMessage{row}) // the site's own region only
 }

@@ -74,7 +74,7 @@ verified (IP inside range), spoofed (GPTBot UA from a Hetzner-style
 | jaeger | http://localhost:16686 | trace UI |
 | scorer | http://localhost:9100 | `/healthz`, `/metrics` |
 | redpanda | localhost:19092 | Kafka API for `rpk` from the host |
-| postgres / redis / clickhouse | not published | reach via `docker compose exec` |
+| postgres / redis / clickhouse / clickhouse-us | not published | reach via `docker compose exec` |
 
 ## Poking it by hand
 
@@ -124,6 +124,57 @@ docker compose exec redis redis-cli GET 'fp:rep:asn:24940'
 Expect low scores for residential networks and higher ones for datacenter
 ASNs and rotating fingerprints. To go back to direct inserts, set
 `EVENTS_SINK=clickhouse` on the `decide` service and the scorer idles.
+
+## Data regions
+
+The lab runs two data regions so residency can be checked end to end:
+
+| | eu (default) | us |
+|---|---|---|
+| ClickHouse | `clickhouse` | `clickhouse-us` |
+| Kafka topic | `fencepost.events` | `fencepost.events.us` |
+| scorer | `scorer` | `scorer-us` (`REGION=us`) |
+| reputation | Redis db 0 | Redis db 1 |
+
+The site's region comes from the control plane (`Site.data_region`). Decide
+signs it into the site's license and routes each event batch to that region's
+topic (`KAFKA_TOPIC_US`, `CLICKHOUSE_URL_US`, `REPUTATION_REDIS_URL_US` on the
+`decide` service). Control reads each site only from its region's ClickHouse
+(`FENCEPOST_CLICKHOUSE_URL_US`). Without the `_US` settings, us events are
+dropped (decide logs `no sink configured for data region`), never written to
+the eu store.
+
+Create a us site in the demo org, send it a few events, and check both stores:
+
+```sh
+# 1. log in as the demo owner (the magic link is in the control log)
+curl -s -c /tmp/fp.jar localhost:8000/auth/magic-link -H 'content-type: application/json' \
+  -d '{"email":"dev@fencepost.dev"}' >/dev/null
+TOKEN=$(docker compose logs control | grep -o 'token=[^ ]*' | tail -1 | cut -d= -f2)
+curl -s -b /tmp/fp.jar -c /tmp/fp.jar "localhost:8000/auth/callback?token=$TOKEN" >/dev/null
+ORG=$(curl -s -b /tmp/fp.jar localhost:8000/api/v1/orgs | python3 -c 'import sys,json;print([o["id"] for o in json.load(sys.stdin) if o["name"]=="Demo Org"][0])')
+
+# 2. a us site and its key
+SITE=$(curl -s -b /tmp/fp.jar localhost:8000/api/v1/orgs/$ORG/sites -H 'content-type: application/json' \
+  -d '{"name":"Demo US","domains":["us.demo.fencepost.dev"],"data_region":"us"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["id"])')
+KEY=$(curl -s -b /tmp/fp.jar -X POST localhost:8000/api/v1/sites/$SITE/keys -H 'content-type: application/json' \
+  -d '{"type":"test"}' | python3 -c 'import sys,json;print(json.load(sys.stdin)["secret"])')
+
+# 3. license (carries "region":"us") + an SDK-shaped event batch
+JWT=$(curl -s -H "Authorization: Bearer $KEY" localhost:8100/v1/license | python3 -c 'import sys,json;print(json.load(sys.stdin)["jwt"])')
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $JWT" localhost:8100/v1/events -d '{"events":[
+  {"rid":"us-1","ts":'$(date +%s000)',"ip":"203.0.113.9","ua":"GPTBot/1.2","path":"/a","method":"GET","verdict":"allow","mode":"monitor","source":"api"}]}'
+
+# 4. only the us store has it
+for ch in clickhouse clickhouse-us; do
+  docker compose exec $ch clickhouse-client -u fp --password fencepost \
+    -q "SELECT '$ch', count() FROM events WHERE site_id = '$SITE'"
+done
+```
+
+A site's region can change only until its key is first used or anything is
+stored for it (`GET /api/v1/site/region` says which); moving existing history
+between regions is not supported.
 
 ## Observability
 

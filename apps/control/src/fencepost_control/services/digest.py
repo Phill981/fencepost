@@ -49,6 +49,7 @@ from fencepost_control.services.clickhouse import (
 )
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import UNSURE_MAX, UNSURE_MIN, _owner_email
+from fencepost_control.services.regions import in_region
 
 log = logging.getLogger("fencepost.digest")
 
@@ -366,6 +367,7 @@ async def send_weekly_digests(
     emailer: EmailSender,
     settings: Settings,
     now: datetime | None = None,
+    region: str | None = None,
 ) -> list[AlertEvent]:
     """Compose + deliver the digest for every active site not yet covered this week.
 
@@ -376,7 +378,8 @@ async def send_weekly_digests(
     week = week_key(now)
     fired: list[AlertEvent] = []
 
-    sites = (await session.scalars(select(Site).where(Site.status == "active"))).all()
+    active = select(Site).where(Site.status == "active", *in_region(region))
+    sites = (await session.scalars(active)).all()
     for site in sites:
         if await _already_sent(session, site.id, week):
             continue

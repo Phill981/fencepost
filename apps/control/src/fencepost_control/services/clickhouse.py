@@ -318,6 +318,8 @@ class RegionalClickHouse:
         return await split[0][1].rows(sql, params)
 
 
-def clients_for(urls: Mapping[str, str], client: httpx.AsyncClient | None = None) -> dict[str, ClickHouse]:
+def clients_for(
+    urls: Mapping[str, str], client: httpx.AsyncClient | None = None
+) -> dict[str, ClickHouse]:
     """region → ClickHouse for every configured URL (see Settings.clickhouse_urls)."""
     return {region: ClickHouse(url, client=client) for region, url in urls.items() if url}

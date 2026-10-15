@@ -77,6 +77,7 @@ from fencepost_control.services.clickhouse import (
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily, _lookup
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import _owner_email
+from fencepost_control.services.regions import in_region
 
 log = logging.getLogger("fencepost.anomaly")
 
@@ -619,6 +620,7 @@ async def scan_anomalies(
     emailer: EmailSender,
     settings: Settings,
     now: datetime | None = None,
+    region: str | None = None,
 ) -> list[AlertEvent]:
     """Detect, dedupe, email and record anomalies for every active site. Caller commits."""
     if ch is None:
@@ -629,7 +631,8 @@ async def scan_anomalies(
     z_thr, delta_min = z_threshold(), min_delta()
     fired: list[AlertEvent] = []
 
-    sites = (await session.scalars(select(Site).where(Site.status == "active"))).all()
+    active = select(Site).where(Site.status == "active", *in_region(region))
+    sites = (await session.scalars(active)).all()
     for site in sites:
         try:
             data = await fetch_hourly_data(ch, site.id, hour_start)

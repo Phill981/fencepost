@@ -1,9 +1,10 @@
 """Sites CRUD (plan limits enforced on create)."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fencepost_control.api.dashboard import _clickhouses
 from fencepost_control.api.deps import (
     Actor,
     get_actor,
@@ -13,6 +14,7 @@ from fencepost_control.api.deps import (
 )
 from fencepost_control.models import Org, Site
 from fencepost_control.schemas import SiteCreate, SiteOut, SiteUpdate
+from fencepost_control.services import regions as rg
 from fencepost_control.services.billing import PLANS
 from fencepost_control.services.security import audit
 
@@ -31,6 +33,7 @@ async def list_sites(
 async def create_site(
     org_id: str,
     body: SiteCreate,
+    request: Request,
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
@@ -44,16 +47,21 @@ async def create_site(
                 status_code=402,
                 detail=f"Plan '{org.plan}' allows {plan.max_sites} site(s). Upgrade to add more.",
             )
+    try:
+        region = rg.check_target(body.data_region or org.region, _clickhouses(request))
+    except rg.RegionError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     site = Site(
         org_id=org_id,
         name=body.name,
         domains=body.domains,
         default_mode=body.default_mode,
-        data_region=body.data_region,
+        data_region=region,
     )
     db.add(site)
     await db.flush()
-    audit(db, org_id, actor.label, "site.created", site.id, {"name": body.name})
+    audit(db, org_id, actor.label, "site.created", site.id,
+          {"name": body.name, "data_region": region})
     await db.commit()
     return site
 
@@ -69,12 +77,23 @@ async def get_site(
 async def update_site(
     site_id: str,
     body: SiteUpdate,
+    request: Request,
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
     site = await get_site_checked(db, actor, site_id, min_role="admin")
     changes = body.model_dump(exclude_none=True)
+    region = changes.pop("data_region", None)
+    if region is not None:
+        before = rg.site_region(site)
+        try:
+            if await rg.change_site_region(db, site, region, _clickhouses(request)):
+                changes["data_region"] = {"from": before, "to": site.data_region}
+        except rg.RegionError as exc:
+            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     for k, v in changes.items():
+        if k == "data_region":
+            continue
         setattr(site, k, v)
     audit(db, site.org_id, actor.label, "site.updated", site_id, changes)
     await db.commit()

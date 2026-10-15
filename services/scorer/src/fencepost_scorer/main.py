@@ -63,8 +63,8 @@ class _Prestarted:
 async def amain() -> None:
     cfg = Config.from_env()
     log.info(
-        "starting: brokers=%s topic=%s group=%s clickhouse=%s redis=%s",
-        cfg.kafka_brokers, cfg.kafka_topic, cfg.kafka_group,
+        "starting: region=%s brokers=%s topic=%s group=%s clickhouse=%s redis=%s",
+        cfg.region, cfg.kafka_brokers, cfg.kafka_topic, cfg.kafka_group,
         cfg.clickhouse_url.split("@")[-1], cfg.redis_url,
     )
     kafka = _Prestarted(await _start_kafka(cfg))

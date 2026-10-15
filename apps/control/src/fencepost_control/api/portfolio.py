@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.dashboard import RangeKey, _catalog, _clickhouse
+from fencepost_control.api.dashboard import RangeKey, _catalog, _regional_clickhouse
 from fencepost_control.api.deps import get_actor, get_db
 from fencepost_control.models import Membership, Site
 from fencepost_control.services import portfolio as pf
@@ -65,7 +65,9 @@ async def portfolio(
 ):
     sites = await portfolio_sites(request, db)
     infos = await pf.site_infos(db, sites)
-    ch = _clickhouse(request)
+    # Sites may live in different data regions: each region's store is asked
+    # only about its own sites and the rows are merged here (aggregates only).
+    ch = _regional_clickhouse(request, db)
     if ch is not None and infos:
         try:
             catalog = await _catalog(db)

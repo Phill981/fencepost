@@ -49,7 +49,6 @@ from fencepost_control.services import dashboard_stats as stats
 from fencepost_control.services import demo_dashboard as demo
 from fencepost_control.services.billing import PLANS
 from fencepost_control.services.clickhouse import ClickHouse, RegionalClickHouse, clients_for
-from fencepost_control.services.regions import DEFAULT_REGION, normalize_region, site_region
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily
 from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
@@ -57,6 +56,7 @@ from fencepost_control.services.policy_compiler import (
     family_alias_map,
     family_purpose_map,
 )
+from fencepost_control.services.regions import DEFAULT_REGION, normalize_region, site_region
 from fencepost_control.services.security import audit, new_api_key_secret, sha256_hex
 from fencepost_control.services.theft import most_scraped
 

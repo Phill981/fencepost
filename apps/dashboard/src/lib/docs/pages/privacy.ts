@@ -186,16 +186,25 @@ export const privacy: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'Data residency is not enforced by the software yet. Today each organisation has a `region` and each site a `data_region` field (both default to `eu`), but nothing reads them to route or store data: there is one decision API, one events table and one reputation store, and every event goes to the same place whatever the field says. The data region shown under Settings is a label, and changing it there is not saved.'
+					text: 'Every site has a data region: `eu` (the default) or `us` (opt-in, chosen when the site is created or under Settings → Data). The region decides which analytics store holds the site’s events, and the software enforces it on every write and read:'
+				},
+				{
+					type: 'list',
+					items: [
+						'The license the SDK fetches names the site’s region, and the decision API writes each event batch (and each pay-per-crawl ledger row) only to that region’s store: its ClickHouse and, with the Kafka pipeline, its own topic and scorer.',
+						'If a region has no store configured, its events are dropped and counted. They are never written to another region instead.',
+						'The dashboard, reports, alerts and digests read each site only from its own region’s store. Views over several sites (portfolio, client reports) ask each region about its own sites and combine the totals.',
+						'Shared reputation is kept per region: a region’s scorer writes it to that region’s store, and decisions for a site only look up its own region’s reputation.'
+					]
 				},
 				{
 					type: 'p',
-					text: 'Where your data physically lives is therefore wherever that single deployment runs. The repository ships only a local development and lab setup, no production hosting configuration, so it makes no residency guarantee of its own.'
+					text: 'A site’s region is fixed once its key has been used or anything has been stored, because changing it would split the site’s history across two stores. Moving an existing site to another region is not supported: create a new site in the other region instead.'
 				},
 				{
 					type: 'note',
 					tone: 'warn',
-					text: '**Planned, not built:** EU hosting by default (Hetzner, Germany/Finland) with an opt-in US point of presence, so that EU customers’ events do not leave the EU unless they enable it. Until region routing exists, do not rely on this for compliance.'
+					text: '**What residency does not cover yet.** It covers stored analytics. It does not cover the request path: a decision is made by whichever decision API the SDK calls, and its short-lived counters (rate limits, behaviour, metering, minutes to hours) live there. Running a decision API per region is a deployment choice, not something the software enforces. Benchmarks may compare sites across regions, using only per-site percentages. The control plane is a single deployment that reads each region’s store when you open a view, and keeps what it reads only in short-lived memory caches. The optional feature log for model training writes to the `eu` store only. The repository ships a local lab with an `eu` and a `us` store, not production hosting, so where each region physically runs depends on the deployment.'
 				}
 			]
 		},

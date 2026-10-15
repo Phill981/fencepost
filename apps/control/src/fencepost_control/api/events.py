@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import Actor, get_actor, get_db, get_site_checked
 from fencepost_control.db import utcnow
+from fencepost_control.services.regions import site_region
 
 router = APIRouter(tags=["events"])
 
@@ -68,12 +69,13 @@ async def query_events(
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
-    await get_site_checked(db, actor, site_id)
+    site = await get_site_checked(db, actor, site_id)
     now = utcnow()
     start_n = (start.replace(tzinfo=None) if start else now - timedelta(hours=24))
     end_n = (end.replace(tzinfo=None) if end else now)
 
-    clickhouse_url = request.app.state.settings.clickhouse_url
+    # Only the store of the site's data region; none configured → demo rows.
+    clickhouse_url = request.app.state.settings.clickhouse_urls().get(site_region(site))
     if not clickhouse_url:
         return {
             "demo": True,

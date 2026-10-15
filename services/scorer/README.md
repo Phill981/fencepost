@@ -54,6 +54,19 @@ full formula).
   successful publish catches up. Each failure logs a warning and increments
   `fencepost_scorer_reputation_publish_failures_total`.
 
+## Data regions
+
+One scorer runs **per data region**. Decide publishes each site's events to
+its region's topic (`KAFKA_TOPIC_<REGION>`, e.g. `fencepost.events.us`), and
+that region's scorer inserts them into that region's ClickHouse and writes
+`fp:rep:*` into that region's Redis, which decide reads only for sites of the
+same region (`REPUTATION_REDIS_URL_<REGION>`). Reputation is therefore
+regional: the keys are IP prefixes / JA4s (personal data or close to it), so
+an EU visitor's prefix is never stored in, or looked up against, the US
+store, and vice versa. The cost is that an abusive prefix seen on US sites
+does not raise its score on EU sites; a deployment could share only coarse,
+non-personal aggregates across regions, but this one does not.
+
 ## Environment
 
 | Variable | Default | Meaning |
@@ -69,6 +82,7 @@ full formula).
 | `METRICS_PORT` | `9100` | health (`/healthz`) and Prometheus (`/metrics`) endpoint port; `0` disables it |
 | `REP_TTL_S` | `21600` | TTL on reputation keys (6 h) |
 | `REP_HALF_LIFE_S` | `7200` | reputation decay half-life (2 h) |
+| `REGION` | `eu` | data region this instance serves; for a non-default region the topic/group default to `fencepost.events.<region>` / `fencepost-scorer-<region>` |
 
 ## Run
 

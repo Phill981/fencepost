@@ -9,6 +9,7 @@ from fencepost_control.api.deps import get_db
 from fencepost_control.db import utcnow
 from fencepost_control.models import ApiKey, Org, Policy, Site
 from fencepost_control.schemas import UsageCounterIn
+from fencepost_control.services.regions import site_region
 from fencepost_control.services.security import sha256_hex
 from fencepost_control.services.usage import upsert_usage
 
@@ -42,7 +43,14 @@ async def entitlements(
     org = await db.get(Org, site.org_id)
     await db.commit()
 
-    body = {"site_id": site.id, "plan": org.plan, "status": site.status}
+    # region: the site's data region. Decide signs it into the license JWT and
+    # stores the site's events only in that region (services/regions.py).
+    body = {
+        "site_id": site.id,
+        "plan": org.plan,
+        "status": site.status,
+        "region": site_region(site),
+    }
     if site.status == "suspended":
         return JSONResponse(status_code=402, content=body)
     return body

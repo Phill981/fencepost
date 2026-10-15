@@ -13,6 +13,13 @@ Every knob is a plain environment variable (no prefix magic):
   LOG_EVERY_S        metering log cadence                (default: 30)
   REP_TTL_S          TTL on fp:rep:* keys                (default: 21600 = 6 h)
   REP_HALF_LIFE_S    reputation decay half-life          (default: 7200 = 2 h)
+  REGION             data region this scorer serves      (default: eu)
+
+Data residency: run one scorer per data region, each consuming only its
+region's topic and writing only its region's ClickHouse and Redis. For a
+non-default REGION the topic and group default to ``fencepost.events.<region>``
+and ``fencepost-scorer-<region>`` (decide's ``KAFKA_TOPIC_<REGION>``), so a us
+scorer configured with only REGION=us can never consume the eu topic.
 """
 
 from __future__ import annotations
@@ -35,15 +42,22 @@ class Config:
     rep_half_life_s: float = 2 * 3600.0
     #: Health/metrics port; 0 disables the endpoint.
     metrics_port: int = 9100
+    #: Data region this instance serves (labels logs; picks topic/group defaults).
+    region: str = "eu"
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Config:
         e = os.environ if env is None else env
         d = cls()
+        region = (e.get("REGION") or d.region).strip().lower() or d.region
+        topic, group = d.kafka_topic, d.kafka_group
+        if region != d.region:
+            topic, group = f"{topic}.{region}", f"{group}-{region}"
         return cls(
+            region=region,
             kafka_brokers=e.get("KAFKA_BROKERS", d.kafka_brokers),
-            kafka_topic=e.get("KAFKA_TOPIC", d.kafka_topic),
-            kafka_group=e.get("KAFKA_GROUP", d.kafka_group),
+            kafka_topic=e.get("KAFKA_TOPIC", topic),
+            kafka_group=e.get("KAFKA_GROUP", group),
             clickhouse_url=e.get("CLICKHOUSE_URL", d.clickhouse_url),
             redis_url=e.get("REDIS_URL", d.redis_url),
             flush_interval_s=float(e.get("FLUSH_INTERVAL_S", d.flush_interval_s)),

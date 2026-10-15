@@ -15,6 +15,7 @@ from fencepost_control.schemas import (
     OrgOut,
     OrgUpdate,
 )
+from fencepost_control.services import regions as rg
 from fencepost_control.services.security import audit, new_mgmt_token_secret, sha256_hex
 
 router = APIRouter(prefix="/orgs", tags=["orgs"])
@@ -39,7 +40,9 @@ async def create_org(
 ):
     if actor.user is None:
         raise HTTPException(status_code=403, detail="Management tokens cannot create orgs")
-    org = Org(name=body.name, region=body.region)
+    if not rg.is_known(body.region):
+        raise HTTPException(status_code=422, detail=f"Unknown data region '{body.region}'")
+    org = Org(name=body.name, region=rg.normalize_region(body.region))
     db.add(org)
     await db.flush()
     db.add(Membership(user_id=actor.user.id, org_id=org.id, role="owner"))
@@ -66,6 +69,12 @@ async def update_org(
     await require_org(db, actor, org_id, min_role="admin")
     org = await db.get(Org, org_id)
     changes = body.model_dump(exclude_none=True)
+    if "region" in changes:  # the default for NEW sites only; existing sites keep theirs
+        if not rg.is_known(changes["region"]):
+            raise HTTPException(
+                status_code=422, detail=f"Unknown data region '{changes['region']}'"
+            )
+        changes["region"] = rg.normalize_region(changes["region"])
     for k, v in changes.items():
         setattr(org, k, v)
     audit(db, org_id, actor.label, "org.updated", org_id, changes)

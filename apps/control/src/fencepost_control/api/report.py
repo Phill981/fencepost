@@ -226,7 +226,7 @@ async def load_report(
     now = time.monotonic()
     if hit and hit[0] > now:
         return hit[1]
-    ch = _clickhouse(request)
+    ch = _clickhouse(request, site.data_region)  # public: no dash_ctx, so name the region
     if ch is None:
         return None
     try:

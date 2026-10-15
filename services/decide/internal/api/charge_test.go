@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -161,7 +162,7 @@ func TestChargeUnverifiedGetsFallback(t *testing.T) {
 	var resp DecideResponse
 	resp.Reason = "policy:default:ai_training"
 	dec := policy.Decision{Action: "charge", Mode: "enforce", PriceMicros: 2000, Fallback: "limit"}
-	s.applyCharge(&resp, dec,
+	s.applyCharge(context.Background(), &resp, dec,
 		score.Result{Family: "openai:gptbot", Verified: false, Group: "ai_training"},
 		map[string]string{"crawler-max-price": "USD 1"}, "site_dev", &DecideRequest{Path: "/x"})
 	if resp.Verdict != "limit" || resp.Status != 429 || resp.Charged || resp.Charge.Outcome != "unverified" {

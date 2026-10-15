@@ -33,7 +33,7 @@ curl -s -H "Authorization: Bearer $JWT" localhost:8080/v1/decide -d '{
 | `POST /v1/decide` | Bearer license JWT | Score a request, return verdict (Appendix B contract) |
 | `GET /v1/license` | Bearer secret key (`fp_live_…`/`fp_test_…`) | Issue a 24 h HS256 license JWT → `{"jwt":"...","tables":"v..."}` |
 | `GET /v1/tables/{version}` | Bearer license JWT | Gzipped bot-family tables JSON (current snapshot; `X-Fencepost-Tables` header carries the served version) |
-| `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202, routed by `EVENTS_SINK`; every row is normalised first (see [Event ingestion](#event-ingestion-post-v1events)) |
+| `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202, stored in the site's data region (license `region` claim), routed by `EVENTS_SINK`; every row is normalised first (see [Event ingestion](#event-ingestion-post-v1events)) |
 | `GET /healthz` | none | Liveness → `{"ok":true}`. The only route that sends `Access-Control-Allow-Origin: *`, so a browser status page can poll it; it carries no data and takes no credentials. Not request-logged |
 
 No other route sends CORS headers: SDKs call decide server-to-server, never
@@ -64,10 +64,49 @@ forced to 200; `enforce`: SDK acts on it).
 | `EVENTS_SINK` | `clickhouse` | Where request events go: `clickhouse` (direct insert), `kafka` (publish only — the scorer owns the insert and builds shared reputation), or `both` (mirror, for migrating between them). Unrecognised values fall back to `clickhouse`; `kafka`/`both` without `KAFKA_BROKERS` behave like `clickhouse` |
 | `KAFKA_BROKERS` | unset | Comma-separated Redpanda/Kafka brokers; required for the `kafka` and `both` sinks |
 | `KAFKA_TOPIC` | `fencepost.events` | Topic the event rows are published to |
+| `CLICKHOUSE_URL_EU` / `CLICKHOUSE_URL_US` | unset | Per-region ClickHouse (events + `crawl_ledger`). `_EU` falls back to `CLICKHOUSE_URL`; `_US` has no fallback. See [Data residency](#data-residency-regions) |
+| `KAFKA_TOPIC_EU` / `KAFKA_TOPIC_US` | eu: `KAFKA_TOPIC` | Per-region topic (one scorer per region consumes it); `_US` has no fallback |
+| `KAFKA_BROKERS_EU` / `KAFKA_BROKERS_US` | `KAFKA_BROKERS` | Per-region brokers; `_US` falls back to `KAFKA_BROKERS` only when `KAFKA_TOPIC_US` is set |
+| `EVENTS_SINK_EU` / `EVENTS_SINK_US` | `EVENTS_SINK` | Per-region destination; a us region with only a topic is forced to `kafka` |
+| `REPUTATION_REDIS_URL_EU` / `REPUTATION_REDIS_URL_US` | eu: `REDIS_URL` | Redis holding that region's `fp:rep:*` keys (written by that region's scorer). A us site without `_US` has no reputation layer |
 | `LOG_LEVEL` | `info` | `debug` enables per-request logs |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP/HTTP collector base URL (spans go to `<url>/v1/traces`). Unset → tracing fully off: no exporter, no span middleware, one nil check on the hot path. See [Tracing](#tracing-opentelemetry) |
 | `OTEL_TRACES_SAMPLER_ARG` | `0.01` | Root-span sampling ratio 0..1 (parent-based); bad values → default, out of range → clamped |
 | `FENCEPOST_ENVIRONMENT` | `dev` | `deployment.environment` resource attribute on traces (same variable as the control plane) |
+
+### Data residency (regions)
+
+Each site has a data region (`eu`, the default, or `us`, opt-in) chosen in the
+control plane (`Site.data_region`). Decide enforces it on every write:
+
+1. `GET /v1/license` asks the control plane's entitlements endpoint, which
+   returns the site's `region`; decide signs it into the license JWT
+   (`region` claim). A token without the claim (minted before regions
+   existed) means `eu`, where every event was stored until now.
+2. `POST /v1/events` pushes each batch with the authenticated site's region
+   (`events.Sink.PushRegion`); pay-per-crawl ledger rows do the same.
+3. `events.NewRegionalSinks` builds one sink per configured region from the
+   per-region variables above. The batch goes to its own region's ClickHouse
+   and/or Kafka topic **or nowhere**: a region with no configured sink drops
+   the rows and counts them (`Sink.RegionDropped()`, plus a warning at most
+   every 10 s per region: `events: no sink configured for data region, rows
+   dropped`). Rows are never redirected to another region's store, which is
+   the violation residency exists to prevent.
+4. Shared reputation (layer 5) is read from the request's region only
+   (`REPUTATION_REDIS_URL_<R>`); a cross-region lookup would itself send the
+   visitor's IP prefix to the other region.
+
+Backwards compatibility: with only the old single variables
+(`CLICKHOUSE_URL`, `KAFKA_TOPIC`, `KAFKA_BROKERS`, `EVENTS_SINK`, `REDIS_URL`)
+decide behaves exactly as before for `eu` sites, and `us` sites' events are
+dropped (counted) until `CLICKHOUSE_URL_US` and/or `KAFKA_TOPIC_US` is set.
+
+Not covered by region routing (documented, not enforced): the hot-path
+ephemeral state (rate counters, behaviour `site:ip` keys, JA4 observations,
+metering) lives in the `REDIS_URL` of the decide instance that served the
+request, and the request itself is processed wherever that decide runs. Full
+residency of the hot path means running a decide per region and pointing that
+region's SDKs at it.
 
 ### Client challenge (opt-in)
 
@@ -98,8 +137,9 @@ The body is either a bare JSON array of rows or the SDK envelope
 `{"events":[…]}`. The handler answers 202 at once and queues the rows without
 blocking (overflow is dropped and counted); the sink then inserts them into
 ClickHouse (`events` table, JSONEachRow, async insert), publishes them to
-Kafka, or both, per `EVENTS_SINK`. Without `CLICKHOUSE_URL` the rows go to an
-in-memory ring and a count is logged.
+Kafka, or both, per `EVENTS_SINK` — always the store of the site's data region
+(see [Data residency](#data-residency-regions)). Without `CLICKHOUSE_URL` the
+`eu` rows go to an in-memory ring and a count is logged.
 
 Every row passes through `internal/events/normalize.go` first:
 
@@ -370,6 +410,12 @@ Each detector is optional and fails open to "no signal".
    - **4c Client challenge** — see *Client challenge (opt-in)*; a solved
      token −30. Unlike 4a/4b it runs for every request on an enabled route,
      not only inconclusive ones.
+   - **4d HTTP/2 fingerprint** (`internal/h2fp`, only when the SDK sends
+     `h2`) — see *HTTP/2 fingerprint* below. Browser UA on a library
+     fingerprint +35 (partial capture +25), browser UA on another browser's
+     fingerprint +20, > 5 distinct UAs on one fingerprint from one `site:ip`
+     in 10 min +15, fingerprint matching the claimed browser −5. A missing
+     or malformed `h2` is neutral.
 5. **Shared reputation** (`internal/reputation`, read-only Redis keys the
    scorer writes: `fp:rep:ip:<prefix /24|/48>` and `fp:rep:ja4:<ja4>`,
    values 0–100, cached in-process 60 s) — ≥70 +20, 40–69 +10 per key.
@@ -387,6 +433,62 @@ Per-site policies come from `{CONTROL_URL}/internal/v1/policies/{site}`
 (cached 60 s, refreshed in the background — the hot path never waits) with an
 embedded default: monitor mode everywhere, `/blog/*` enforced against
 AI-training crawlers.
+
+### HTTP/2 fingerprint
+
+`POST /v1/decide` takes an optional `h2` string: the client's HTTP/2
+fingerprint in the Akamai format (E. Shuster, "Passive Fingerprinting of
+HTTP/2 Clients", Black Hat EU 2017):
+
+```
+SETTINGS|WINDOW_UPDATE|PRIORITY|PSEUDO_HEADER_ORDER
+1:65536;2:0;4:6291456;6:262144|15663105|0|m,a,s,p
+```
+
+SETTINGS are the `id:value` pairs of the client's first SETTINGS frame in
+the order sent; WINDOW_UPDATE the first connection-level increment (0 if
+none); PRIORITY the `stream:exclusive:depends_on:weight` tuples sent
+before the first HEADERS (0 if none); the last part the order of
+`:method :authority :scheme :path` as `m a s p`. Parsing normalises case,
+whitespace, `,` between settings, an empty PRIORITY and `masp` without
+commas. A value with `*` for WINDOW_UPDATE and/or PRIORITY is **partial**
+(the Node SDK's `node:http2` capture): its settings are compared as
+non-default values of ids 1–6 and 8, sorted, and only the parts it has are
+compared. Anything that does not parse is ignored.
+
+Where a fingerprint can come from: application middleware never sees the
+HTTP/2 frames, because TLS and HTTP/2 end at the web server or proxy.
+
+| capture point | availability |
+| --- | --- |
+| Fronting proxy header (SDKs forward `x-h2-fingerprint` by default, configurable) | full; e.g. nginx with [nginx-ssl-fingerprint](https://github.com/phuslu/nginx-ssl-fingerprint) `$http2_fingerprint`. No documented built-in in Caddy, Envoy, Cloudflare or Fastly found. The proxy must overwrite the header, or clients can set it. |
+| Node SDK on `node:http2` | partial: `session.remoteSettings` (effective values, no order) + pseudo-header order from `rawHeaders`; no WINDOW_UPDATE / PRIORITY |
+| Go `net/http` | not available: the server does not expose the client's SETTINGS, WINDOW_UPDATE or PRIORITY frames to handlers |
+
+Seed list (`internal/h2fp/seeds.go`, a **seed**, not a fingerprint
+database, extended via the table publisher like the JA4 and datacenter
+seeds):
+
+| seed | fingerprint | source |
+| --- | --- | --- |
+| chrome (Chromium) | `1:65536;2:0;4:6291456;6:262144\|15663105\|0\|m,a,s,p` | curl-impersonate `tests/signatures/chrome_150.0.7871.127_macOS.yaml` |
+| firefox (PRIORITY not compared) | `1:65536;2:0;4:131072;5:16384\|12517377\|0\|m,p,a,s` | curl-impersonate `firefox_144.0.0_linux.yaml`, `firefox_133.0.3_linux.yaml` |
+| safari-18 | `2:0;3:100;4:2097152;8:1;9:1\|10420225\|0\|m,s,a,p` | curl-impersonate `safari_18.0_macOS.yaml` |
+| safari-26 (also iOS) | `2:0;3:100;4:2097152;9:1\|10420225\|0\|m,s,a,p` | curl-impersonate `safari_26.0.1_macOS.yaml`, `safari_26.0_iOS.yaml` |
+| go-net-http | `2:0;4:4194304;5:1048576;6:10485760\|1073741824\|0\|a,m,p,s` | measured, Go 1.27.2; matches `net/http/internal/http2/transport.go` |
+| curl | `3:100;4:10485760;2:0\|1048510465\|0\|m,s,a,p` | measured, curl 8.7.1 / nghttp2 1.62.0 |
+| python-httpx | `1:4096;2:0;4:65535;5:16384;3:100;6:65536\|16777216\|0\|m,a,s,p` | measured, httpx 0.28.1 + h2 4.x |
+| node-http2 (any pseudo order) | `\|0\|0\|m,a,s,p` | measured, Node.js 24.3.0 `http2.connect()` |
+
+"Measured" means captured on 2026-10-15 with a local h2c server built on
+`golang.org/x/net/http2`'s Framer. The browser UA family is read from the
+UA: Chromium (`Chrome/`, `Edg/`), Firefox, Safari — and every iOS browser
+counts as Safari, since they all use WebKit's network stack. Tools that
+copy a browser's fingerprint (curl-impersonate, curl_cffi) are not caught
+by the seed match; the UA-rotation counter (the JA4 tracker, keyed
+`h2:<site>:<ip>:<fp hash>` — per IP because all Chrome users share one
+fingerprint) and the other layers still apply. The weights add up to at
+most +50, so this layer alone never crosses the 60 band edge.
 
 ## Operational notes
 

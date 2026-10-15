@@ -1,6 +1,11 @@
 # Fencepost SIMULATION LAB — full product loop in one stack:
 #   simulator -> decide (Go) -> Redpanda -> scorer -> ClickHouse + Redis fp:rep:*
 #                                -> control (FastAPI) -> dashboard (SvelteKit)
+# Data residency: sites in the "eu" region (default) use clickhouse + scorer
+# (topic fencepost.events, Redis db 0); sites in "us" use clickhouse-us +
+# scorer-us (topic fencepost.events.us, Redis db 1). Decide routes each batch
+# by the region in the site's license; control reads each site from its own
+# region's ClickHouse. See sim/README.md "Data regions".
 # Run from this directory:  docker compose up --build
 name: fencepost-sim
 
@@ -67,6 +72,38 @@ services:
       retries: 20
       start_period: 15s
 
+  clickhouse-us:
+    # The "us" data region's analytics store. Same image, schema and users as
+    # `clickhouse`; it only ever receives rows of sites whose region is us.
+    image: clickhouse/clickhouse-server:24.8-alpine
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: fencepost
+      CLICKHOUSE_PASSWORD: fencepost
+      CLICKHOUSE_DB: fencepost
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS: "1"
+    volumes:
+      - ch-us-data:/var/lib/clickhouse
+      - ../infra/clickhouse:/schema:ro
+      - ./clickhouse/init-schema.sh:/docker-entrypoint-initdb.d/01-init-schema.sh:ro
+      - ./clickhouse/memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    networks: [simlab]
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "clickhouse-client --user fencepost --password fencepost -q 'SELECT count(), any(referer_host), any(sample_rate) FROM fencepost.events' >/dev/null",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+
   jaeger:
     # Traces for the lab: OTLP/HTTP in on 4318, UI on 16686.
     image: jaegertracing/all-in-one:1.60
@@ -118,6 +155,27 @@ services:
       redis:
         condition: service_healthy
 
+  scorer-us:
+    # The us region's consumer: topic fencepost.events.us -> clickhouse-us,
+    # reputation into Redis db 1 (decide reads it only for us sites).
+    build:
+      context: ../services/scorer
+    restart: unless-stopped
+    environment:
+      REGION: us # topic fencepost.events.us, group fencepost-scorer-us
+      KAFKA_BROKERS: redpanda:9092
+      CLICKHOUSE_URL: http://fp:fencepost@clickhouse-us:8123
+      REDIS_URL: redis://redis:6379/1
+      METRICS_PORT: "9100"
+    networks: [simlab]
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      clickhouse-us:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
   control:
     build:
       context: ../apps/control
@@ -131,6 +189,8 @@ services:
       # ClickHouse init script whose default database is `fencepost`, so the
       # bare `events` table resolves correctly.
       FENCEPOST_CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
+      # The us region's store: us sites are read ONLY from here.
+      FENCEPOST_CLICKHOUSE_URL_US: http://fp:fencepost@clickhouse-us:8123
       FENCEPOST_DASHBOARD_URL: http://localhost:8080
       FENCEPOST_BOTS_FILE: /data/bots.json
       # Postgres schema comes from Alembic only (see control-entrypoint.sh).
@@ -178,6 +238,12 @@ services:
       # SQL user created by the ClickHouse init script (default db fencepost).
       CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
       REDIS_URL: redis://redis:6379/0
+      # The us data region: its own topic (scorer-us), its own ClickHouse for
+      # crawl_ledger rows, its own reputation Redis db. Without these, us
+      # sites' events would be dropped (counted), never written to eu.
+      KAFKA_TOPIC_US: fencepost.events.us
+      CLICKHOUSE_URL_US: http://fp:fencepost@clickhouse-us:8123
+      REPUTATION_REDIS_URL_US: redis://redis:6379/1
       BOTS_FILE: /data/bots.json
       LOG_LEVEL: info
       # Traces to the lab Jaeger (service fencepost-decide). Production
@@ -196,6 +262,8 @@ services:
       control:
         condition: service_healthy
       clickhouse:
+        condition: service_healthy
+      clickhouse-us:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -241,3 +309,4 @@ networks:
 volumes:
   pg-data:
   ch-data:
+  ch-us-data:

@@ -60,6 +60,7 @@ from fencepost_control.services.clickhouse import (
 from fencepost_control.services.dashboard_stats import Catalog, _purpose
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import _owner_email
+from fencepost_control.services.regions import in_region
 
 log = logging.getLogger("fencepost.theft")
 
@@ -332,6 +333,7 @@ async def scan_content_theft(
     emailer: EmailSender,
     settings: Settings,
     now: datetime | None = None,
+    region: str | None = None,
 ) -> list[AlertEvent]:
     """Find fast-scraped fresh routes on every active site and notify owners. Caller commits."""
     if ch is None:
@@ -340,7 +342,8 @@ async def scan_content_theft(
     catalog = await load_catalog(session)
     fired: list[AlertEvent] = []
 
-    sites = (await session.scalars(select(Site).where(Site.status == "active"))).all()
+    active = select(Site).where(Site.status == "active", *in_region(region))
+    sites = (await session.scalars(active)).all()
     for site in sites:
         try:
             findings = find_fast_scrapes(await fresh_route_hits(ch, site.id, now), catalog)
