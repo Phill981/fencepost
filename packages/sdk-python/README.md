@@ -48,28 +48,31 @@ entirely.
 
 1. **extract** — client IP (leftmost `X-Forwarded-For`, else the socket
    peer), User-Agent, a small ordered set of headers (`accept*`, `referer`,
-   `sec-fetch-*`), path and method. No bodies, no cookies, no auth headers.
+   `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl
+   `crawler-max-price` / `crawler-exact-price`), path and method. No bodies, no cookies, no auth headers.
 2. **fast-path** — UA + IP check against cached crawler tables (the
    [`packages/bots`](../bots) schema, fetched by version from the API).
    CIDR matching is stdlib `ipaddress`, IPv4 and IPv6. Raw tooling UAs
    (`curl`, `python-requests`, `Scrapy`, ...) are classified locally as
    unverified automation.
 3. **decide** — `POST /v1/decide` with a **hard 25 ms budget**. Verdicts are
-   cached per ip+ua for the server-provided TTL (bounded, max 10k entries).
+   cached per ip+ua for the server-provided TTL (bounded, max 10k entries);
+   a TTL of 0 and every pay-per-crawl decision are never cached.
    On error or timeout the request proceeds per `on_error`.
 4. **enforce** —
    | verdict | behaviour |
    | --- | --- |
-   | `allow` | pass through untouched |
+   | `allow` | pass through untouched (a charged pay-per-crawl allow gets `crawler-charged`) |
    | `limit` | `429` + `Retry-After` |
    | `cache` | pass + `X-Fencepost-Cache-Hint` response header |
    | `tarpit` | delay (hard-capped at 5 s), then pass |
-   | `block` | `403` (or server-provided status) with a short plain body |
+   | `block` | `403` (or server-provided status) with a short plain body; a pay-per-crawl `402` carries `crawler-price` and decide's body |
 
    Responses the SDK generates or annotates carry
    `X-Fencepost-Request-Id`. When the effective mode is monitor (see
    [Mode](#mode)) nothing is ever enforced — verdicts are only recorded.
-5. **report** — sampled events (1-in-10 allows, every non-allow) are
+5. **report** — sampled events (1-in-10 allows, every non-allow and every
+   charged allow) are
    batched to `POST /v1/events` in the background: flushed every 5 seconds
    or at 50 events. Reporting never blocks and never fails a request.
 6. **refresh-license** — on startup and every 6 hours the secret key is
@@ -77,6 +80,28 @@ entirely.
    (`GET /v1/license`). On `402` the SDK becomes a no-op with an hourly
    warning log; if the API is unreachable, the cached JWT is used until it
    expires.
+
+## Pay-per-crawl (beta)
+
+When a site's policy charges verified AI crawlers, the decision API answers
+with HTTP 402 and a price, and lets a crawler through once it declares it
+will pay (`crawler-max-price` or `crawler-exact-price`, forwarded in `hdr`).
+Nothing is settled: "charged" means "would be billed". The middleware
+applies the decision like this:
+
+| decision | enforce | monitor |
+| --- | --- | --- |
+| `block` + `status: 402` | respond 402 with the allowlisted `headers` (`crawler-price`, `crawler-error`) and decide's `body`, plus `X-Fencepost-Request-Id` | pass, nothing added |
+| `allow` + `charged: true` | pass and add the allowlisted `headers` (`crawler-charged`) to the app's response | pass, nothing added |
+
+The `headers` map comes from the network, so only safe entries are applied:
+names matching `^crawler-[a-z0-9-]{1,48}$` (case-insensitive; the only names
+the decision API documents), values of at most 256 printable ASCII
+characters (no CR, LF or NUL), at most 8 entries. Anything else, such as
+`Set-Cookie`, `Location` or `Content-Type`, is dropped. Decide's `body` is
+used when it is at most 2048 bytes (UTF-8) without NUL, with the request id
+appended; otherwise the 402 carries the default `Access denied by site
+policy.` text. A charge decision is never cached.
 
 ## The one rule
 
@@ -105,6 +130,7 @@ fields:
 | `path`, `method` | request path and method |
 | `verdict`, `score`, `family`, `verified`, `mode`, `source`, `flagged` | from the decision (`family` falls back to the fast-path family) |
 | `raw_tool` | whether the fast path saw a raw-tool UA |
+| `charged` | pay-per-crawl (beta) decisions only: `true` for a charged allow, `false` otherwise |
 | `referer_host` | host of a cross-site `Referer`, or `""` |
 | `sample_rate` | requests this row stands for: `10` for a sampled allow, `1` otherwise |
 
@@ -115,8 +141,8 @@ fields:
   same-site navigation is not a referral. The path, query, fragment, scheme,
   port and userinfo are never put in an event.
 - **Sampling.** One allow in ten is kept (`allow_sample_rate`, default 10),
-  with `sample_rate` set to that N. Every non-allow is kept, with
-  `sample_rate: 1`. Unlike the Node and Go SDKs, a flagged allow
+  with `sample_rate` set to that N. Every non-allow and every charged allow
+  is kept, with `sample_rate: 1`. Unlike the Node and Go SDKs, a flagged allow
   (`on_error="allow-flagged"`) is sampled like any other allow. Request
   counts multiply each row by its `sample_rate`.
 - **What the decision API keeps.** `/v1/events` maps each row before it

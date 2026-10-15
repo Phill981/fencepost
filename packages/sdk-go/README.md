@@ -54,6 +54,7 @@ does the waiting, and `Middleware` is `Decide` followed by `Apply`.
 | `Source` | `fastpath` \| `cache` \| `api` \| `error` \| `noop` \| `bypass` \| `off` |
 | `Plan` | `{Kind: pass\|respond, Headers, Status, Body, Delay}` |
 | `Flagged` | set when `OnError: "allow-flagged"` kicked in |
+| `Charged` | pay-per-crawl (beta): `nil` unless a charge decision, `true` for a charged allow |
 | `Score`, `Family`, `Verified`, `TTL`, `Reason` | as returned by the API |
 
 A runnable server lives in [`examples/basic`](./examples/basic/main.go):
@@ -126,7 +127,8 @@ deliberately does not.)
    ip (socket, or `X-Forwarded-For` with `TrustProxy`), the ua, and selected
    headers as ordered `[name, value]` pairs: `accept`, `accept-language`,
    `accept-encoding`, `referer`, `sec-fetch-*`, and the Web Bot Auth headers
-   `signature`, `signature-input`, `signature-agent`. It also holds the
+   `signature`, `signature-input`, `signature-agent`, and the pay-per-crawl
+   `crawler-max-price` / `crawler-exact-price`. It also holds the
    escaped path, the method, and the Fencepost token from the
    `X-Fencepost-Token` header or the `_fencepost` cookie.
 2. **fast-path**: matches the UA and IP against the cached operator tables,
@@ -142,8 +144,8 @@ deliberately does not.)
 3. **decide**: `POST /v1/decide` with `Authorization: Bearer <license-jwt>`
    and the body `{site, rid, ip, method, path, ua, hdr, ja4, tok, authority}`.
    The call has a **hard 25 ms deadline** (`context.WithTimeout`). Verdicts
-   are cached per `ip+ua` for `ttl` seconds in a bounded LRU. Challenged
-   verdicts are never cached. On a timeout or an error, `OnError` applies.
+   are cached per `ip+ua` for `ttl` seconds in a bounded LRU. A `ttl` of 0,
+   challenged verdicts and pay-per-crawl decisions are never cached. On a timeout or an error, `OnError` applies.
 4. **enforce**: `allow` passes. `limit` returns 429 with `Retry-After`
    (the ttl, or 60). `cache` passes and adds `X-Fencepost-Cache-Hint`;
    serving snapshots is the platform's job in v1. `tarpit` waits (at most
@@ -153,8 +155,8 @@ deliberately does not.)
    `monitor` the SDK **never** enforces.
 5. **report**: events are sent asynchronously to `POST /v1/events` as
    `{"events":[...]}`. They are batched and flushed every 5 s or at 50
-   events. One allow in ten is sampled; every non-allow, and every flagged
-   allow, is sent. The queue is bounded: when it is full, events are dropped
+   events. One allow in ten is sampled; every non-allow, every flagged
+   allow and every charged allow is sent. The queue is bounded: when it is full, events are dropped
    rather than blocking a request.
 6. **refresh-license**: `GET /v1/license` with the secret key runs at start
    and then every 6 h. It returns `{jwt, tables}` (plus a policy snapshot).
@@ -191,6 +193,7 @@ fields:
 | `ip`, `ua` | client IP and User-Agent, as extracted (behaviour 1) |
 | `path`, `method` | request path and method |
 | `verdict`, `source`, `mode`, `family`, `verified`, `score`, `flagged` | from the decision |
+| `charged` | pay-per-crawl (beta) decisions only: `true` for a charged allow, `false` otherwise |
 | `referer_host` | host of a cross-site `Referer`, or `""` |
 | `sample_rate` | requests this row stands for: `10` for a sampled allow, `1` otherwise |
 
@@ -199,7 +202,8 @@ fields:
   differs from the request host (`X-Forwarded-Host`, else `Host`). The path,
   query, scheme and userinfo are never kept.
 - **Sampling.** One plain allow in ten is kept, with `sample_rate: 10`.
-  Every non-allow and every flagged allow is kept, with `sample_rate: 1`.
+  Every non-allow, every flagged allow and every charged allow is kept, with
+  `sample_rate: 1`.
 - **What the decision API keeps.** `/v1/events` maps each row before it
   reaches the analytics store: `ip` becomes its /24 (IPv4) or /48 (IPv6)
   network prefix and `ua` a 64-bit hash (the first 8 bytes of its SHA-256),
@@ -208,6 +212,28 @@ fields:
   batch (a row cannot claim another site), `referer_host` is reduced to a
   bare host again and `sample_rate` is clamped to 1..1000. `source` is kept
   only as a fast-path bit; `flagged` is not stored.
+
+## Pay-per-crawl (beta)
+
+When a site's policy charges verified AI crawlers, the decision API answers
+with HTTP 402 and a price, and lets a crawler through once it declares it
+will pay (`crawler-max-price` or `crawler-exact-price`, forwarded in `hdr`).
+Nothing is settled: "charged" means "would be billed". The SDK applies the
+decision like this:
+
+| decision | enforce | monitor |
+| --- | --- | --- |
+| `block` + `status: 402` | respond 402 with the allowlisted `headers` (`crawler-price`, `crawler-error`) and decide's `body`, plus `X-Fencepost-Request-Id` | pass, nothing added |
+| `allow` + `charged: true` | pass and add the allowlisted `headers` (`crawler-charged`) to the response (`Plan.Headers`, set by `Apply`) | pass, nothing added |
+
+The `headers` map comes from the network, so only safe entries are applied:
+names matching `DecideHeaderNamePattern`, `^crawler-[a-z0-9-]{1,48}$`
+(case-insensitive; the only names the decision API documents), values of at
+most 256 printable ASCII characters (no CR, LF or NUL), at most 8 entries.
+Anything else, such as `Set-Cookie`, `Location` or `Content-Type`, is
+dropped. Decide's `body` is used when it is at most 2048 bytes without NUL,
+with the request id appended; otherwise the 402 carries the default
+`Access denied.` text. A charge decision is never cached.
 
 ## Client challenge
 

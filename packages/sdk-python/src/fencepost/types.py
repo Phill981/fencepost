@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from fencepost.paycrawl import is_charge_response, safe_decide_body, safe_decide_headers
+
 Verdict = Literal["allow", "limit", "cache", "tarpit", "block"]
 #: ``mode`` config values. "monitor"/"enforce" are only the default for
 #: decisions that carry no mode of their own; a mode the decision API returns
@@ -55,6 +57,16 @@ class Decision:
     challenge_required: bool = False
     challenge: str | None = None
     challenge_difficulty: int = 16
+    #: Pay-per-crawl (beta): allowlisted response headers from decide
+    #: (``crawler-price``, ``crawler-charged``, ``crawler-error``).
+    headers: dict[str, str] = field(default_factory=dict)
+    #: Pay-per-crawl (beta): decide's 402 body, already length-checked.
+    body: str | None = None
+    #: Pay-per-crawl (beta): None unless this was a charge decision; True for
+    #: a charged allow.
+    charged: bool | None = None
+    #: Pay-per-crawl (beta): a charge decision is never cached.
+    is_charge: bool = False
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Decision:
@@ -73,6 +85,9 @@ class Decision:
                 return None
 
         status = data.get("status")
+        is_charge = is_charge_response(data)
+        charged_raw = data.get("charged")
+        charged = charged_raw is True if is_charge or isinstance(charged_raw, bool) else None
         return cls(
             verdict=str(data.get("verdict") or "allow"),
             score=_float(data.get("score")),
@@ -85,6 +100,10 @@ class Decision:
             challenge_required=bool(data.get("challenge_required")),
             challenge=data.get("challenge") if isinstance(data.get("challenge"), str) else None,
             challenge_difficulty=_int(data.get("challenge_difficulty"), 16),
+            headers=safe_decide_headers(data.get("headers")),
+            body=safe_decide_body(data.get("body")),
+            charged=charged,
+            is_charge=is_charge,
         )
 
 

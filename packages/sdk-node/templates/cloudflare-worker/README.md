@@ -58,12 +58,26 @@ and redeploy to take Fencepost out of the path entirely.
 
 | Behaviour | Implementation |
 | --- | --- |
-| extract | ip (`cf-connecting-ip`), ua, selected headers in order, path, method, fencepost token/cookie |
+| extract | ip (`cf-connecting-ip`), ua, selected headers in order (including the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, fencepost token/cookie |
 | fast-path | raw-tool UAs (curl, python-requests, Go-http-client, Scrapy, ...) decided locally from the license policy snapshot; everything else asks the API |
 | decide | `POST /v1/decide`, hard 25 ms timeout; on timeout/error: allow (fail-open) |
-| enforce | allow → pass · limit → 429 + Retry-After · cache → pass + `X-Fencepost-Cache-Hint` · tarpit → delay ≤ 5 s then pass · block → 403 (or policy status). In `monitor` mode (the decision's, or `FENCEPOST_MODE` when it has none): never enforce, record only |
-| report | batched events (`{"events":[…]}`, flushed at 50 rows or after 5 s) to `POST /v1/events` via `ctx.waitUntil`, fire-and-forget. Sampling: 1 in 10 plain allows, kept with `sample_rate: 10`; every non-allow and every flagged allow (`FENCEPOST_ONERROR = "allow-flagged"`) with `sample_rate: 1`. Each row carries `verified` (the decision's flag, `false` when absent) and `referer_host`: only the host of a **cross-site** Referer (lower-cased, `www.` stripped; `""` when absent, not http(s), or same-site) — never the path, query or full URL |
+| enforce | allow → pass · limit → 429 + Retry-After · cache → pass + `X-Fencepost-Cache-Hint` · tarpit → delay ≤ 5 s then pass · block → 403 (or policy status; a pay-per-crawl 402 carries `crawler-price` and decide's `body`) · a charged allow passes with `crawler-charged`. In `monitor` mode (the decision's, or `FENCEPOST_MODE` when it has none): never enforce, record only |
+| report | batched events (`{"events":[…]}`, flushed at 50 rows or after 5 s) to `POST /v1/events` via `ctx.waitUntil`, fire-and-forget. Sampling: 1 in 10 plain allows, kept with `sample_rate: 10`; every non-allow, every charged allow and every flagged allow (`FENCEPOST_ONERROR = "allow-flagged"`) with `sample_rate: 1`. Charge decisions add `charged` (`true` for a charged allow). Each row carries `verified` (the decision's flag, `false` when absent) and `referer_host`: only the host of a **cross-site** Referer (lower-cased, `www.` stripped; `""` when absent, not http(s), or same-site) — never the path, query or full URL |
 | refresh-license | `GET /v1/license` cached per isolate for 6 h; 402 → no-op (warn once/hour); unreachable → cached jwt until expiry (24 h), then no-op |
+
+## Pay-per-crawl (beta)
+
+| decision | enforce | monitor |
+| --- | --- | --- |
+| `block` + `status: 402` | respond 402 with the allowlisted `headers` (`crawler-price`, `crawler-error`) and decide's `body`, plus `X-Fencepost-Request-Id` | pass, nothing added |
+| `allow` + `charged: true` | forward to the origin and add the allowlisted `headers` (`crawler-charged`) to its response | pass, nothing added |
+
+Only `headers` entries whose name matches `^crawler-[a-z0-9-]{1,48}$` and
+whose value is at most 256 printable ASCII characters (no CR, LF or NUL) are
+applied, at most 8 of them; a decide response can never set `Set-Cookie`,
+`Location` or any other header. Decide's `body` is used when it is at most
+2048 bytes (UTF-8), with the request id appended; otherwise the default text.
+The Worker keeps no verdict cache, so every charge decision reaches decide.
 
 ## Fail-open guarantee
 

@@ -34,6 +34,9 @@ type Event struct {
 	Family  string  `json:"family,omitempty"`
 	Score   int     `json:"score,omitempty"`
 	Flagged bool    `json:"flagged,omitempty"`
+	// Charged (pay-per-crawl, beta) is sent only on charge decisions: true
+	// for a charged allow. Charged allows are never sampled.
+	Charged *bool `json:"charged,omitempty"`
 	// Verified: the operator was verified (IP range, rDNS or WBA). Always
 	// sent — without it every row reads unverified in analytics.
 	Verified bool `json:"verified"`
@@ -76,11 +79,12 @@ func newReporter(apiURL string, client *http.Client, jwt func() string, interval
 }
 
 // record queues an event. Allows are sampled 1-in-10 (the 1st, 11th, ...);
-// every non-allow and every flagged allow is kept.
+// every non-allow, every flagged allow and every charged allow is kept.
 func (r *reporter) record(e Event) {
 	defer func() { _ = recover() }()
 	e.SampleRate = 1
-	if e.Verdict == VerdictAllow && !e.Flagged && r.sample > 1 {
+	charged := e.Charged != nil && *e.Charged
+	if e.Verdict == VerdictAllow && !e.Flagged && !charged && r.sample > 1 {
 		if r.allowN.Add(1)%r.sample != 1 {
 			return
 		}

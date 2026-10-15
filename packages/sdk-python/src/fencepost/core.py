@@ -130,6 +130,8 @@ class Fencepost:
                     decision.source == "api"
                     and decision.ttl > 0
                     and not decision.challenge_required
+                    # Pay-per-crawl: every request is priced and ledgered.
+                    and not decision.is_charge
                 ):
                     self.cache.set(cache_key, decision, float(decision.ttl))
 
@@ -185,28 +187,29 @@ class Fencepost:
         self, request: Extracted, rid: str, decision: Decision, fastpath: FastPathResult
     ) -> None:
         try:
-            self.reporter.record(
-                {
-                    "rid": rid,
-                    "ts": time.time(),
-                    "site": self.config.site,
-                    "ip": request.ip,
-                    "ua": request.ua,
-                    "path": request.path,
-                    "method": request.method,
-                    "verdict": decision.verdict,
-                    "score": decision.score,
-                    "family": decision.family or fastpath.family_id,
-                    "verified": decision.verified,
-                    "raw_tool": fastpath.is_raw_tool,
-                    "mode": self.effective_mode(decision),
-                    "source": decision.source,
-                    "flagged": decision.flagged,
-                    # Cross-site Referer host only; never the URL.
-                    "referer_host": request.referer_host,
-                },
-                decision.verdict,
-            )
+            event = {
+                "rid": rid,
+                "ts": time.time(),
+                "site": self.config.site,
+                "ip": request.ip,
+                "ua": request.ua,
+                "path": request.path,
+                "method": request.method,
+                "verdict": decision.verdict,
+                "score": decision.score,
+                "family": decision.family or fastpath.family_id,
+                "verified": decision.verified,
+                "raw_tool": fastpath.is_raw_tool,
+                "mode": self.effective_mode(decision),
+                "source": decision.source,
+                "flagged": decision.flagged,
+                # Cross-site Referer host only; never the URL.
+                "referer_host": request.referer_host,
+            }
+            if decision.charged is not None:
+                # Pay-per-crawl (beta): True for a charged allow.
+                event["charged"] = decision.charged
+            self.reporter.record(event, decision.verdict)
         except Exception:
             logger.debug("event record failed", exc_info=True)
 

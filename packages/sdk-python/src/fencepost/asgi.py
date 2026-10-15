@@ -8,6 +8,10 @@ Enforcement of server verdicts:
 * ``tarpit`` -> delay (capped at 5 s), then pass through
 * ``block``  -> 403 (or the server-provided status) with a short plain body
 
+Pay-per-crawl (beta): a 402 block carries decide's allowlisted ``headers``
+(``crawler-price``) and its ``body``; a charged allow passes through with
+``crawler-charged`` added. Monitor mode never adds them.
+
 Mode: whenever the decision API returns a mode (the route rule's mode set in
 the dashboard), the middleware follows it; the ``mode`` argument ("enforce"
 or "monitor") is only the default for decisions without one. When the
@@ -127,6 +131,9 @@ class FencepostMiddleware:
     ) -> None:
         verdict = decision.verdict
         rid_header = (REQUEST_ID_HEADER, rid.encode("latin-1"))
+        # Pay-per-crawl headers, already allowlisted (crawler-* names, safe
+        # ASCII values) when the decision was parsed.
+        extra = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in decision.headers.items()]
 
         # The opt-in client challenge: only an HTML navigation, never an API
         # call or an asset, and at most once per navigation. Any problem
@@ -160,22 +167,33 @@ class FencepostMiddleware:
                 send,
                 status=429,
                 body=f"Rate limited by site policy. Request {rid}.\n",
-                headers=[(b"retry-after", str(retry_after).encode("latin-1")), rid_header],
+                headers=[
+                    (b"retry-after", str(retry_after).encode("latin-1")),
+                    rid_header,
+                    *extra,
+                ],
             )
             return
 
         if verdict == "block":
+            text = decision.body
+            if text:
+                # Pay-per-crawl 402: decide's explanation, then the request id.
+                sep = "" if text.endswith("\n") else "\n"
+                body = f"{text}{sep}Request {rid}.\n"
+            else:
+                body = f"Access denied by site policy. Request {rid}.\n"
             await self._respond(
                 send,
                 status=decision.status or 403,
-                body=f"Access denied by site policy. Request {rid}.\n",
-                headers=[rid_header],
+                body=body,
+                headers=[rid_header, *extra],
             )
             return
 
         if verdict == "cache":
             hint = str(decision.ttl if decision.ttl > 0 else 60).encode("latin-1")
-            wrapped = _inject_headers(send, [(CACHE_HINT_HEADER, hint), rid_header])
+            wrapped = _inject_headers(send, [(CACHE_HINT_HEADER, hint), rid_header, *extra])
             await self.app(scope, receive, wrapped)
             return
 
@@ -185,7 +203,13 @@ class FencepostMiddleware:
                 await _tarpit_sleep(delay)
             except Exception:
                 logger.debug("tarpit sleep interrupted", exc_info=True)
-            await self.app(scope, receive, _inject_headers(send, [rid_header]))
+            await self.app(scope, receive, _inject_headers(send, [rid_header, *extra]))
+            return
+
+        if verdict == "allow" and extra:
+            # A charged pay-per-crawl allow: the crawler learns what it was
+            # charged (crawler-charged) on the upstream response.
+            await self.app(scope, receive, _inject_headers(send, [rid_header, *extra]))
             return
 
         # "allow" and anything unrecognized: pass through untouched.

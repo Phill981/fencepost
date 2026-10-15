@@ -16,6 +16,11 @@ export interface FencepostEvent {
   verified?: boolean;
   score?: number;
   flagged?: boolean;
+  /**
+   * Pay-per-crawl (beta): present only on charge decisions; true for a
+   * charged allow. Charged allows are never sampled.
+   */
+  charged?: boolean;
   /** Cross-site Referer host only ("" when none); never the full URL. */
   referer_host?: string;
   /**
@@ -62,7 +67,7 @@ export class EventReporter {
     try {
       if (this.closed) return;
       let sampleRate = 1;
-      if (event.verdict === "allow" && !event.flagged) {
+      if (event.verdict === "allow" && !event.flagged && event.charged !== true) {
         this.allowCounter += 1;
         const n = Math.max(1, Math.floor(this.opts.sampleAllow ?? 10));
         if (this.allowCounter % n !== 1 && n !== 1) return;

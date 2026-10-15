@@ -7,6 +7,7 @@ import { extract, resolvePath, resolveQuery } from "./extract.js";
 import { fastPath } from "./fastpath.js";
 import { EventReporter } from "./events.js";
 import { LicenseManager } from "./license.js";
+import { isChargeResponse, safeDecideBody, safeDecideHeaders } from "./paycrawl.js";
 import { matchesRoute } from "./routes.js";
 import { VerdictCache, verdictCacheKey } from "./verdictCache.js";
 import type {
@@ -113,6 +114,12 @@ interface VerdictInfo {
   reason?: string;
   status?: number;
   mode?: DecisionMode;
+  /** Pay-per-crawl: allowlisted decide `headers` (see paycrawl.ts). */
+  extraHeaders?: Record<string, string>;
+  /** Pay-per-crawl: decide's 402 body, already length-checked. */
+  body?: string;
+  /** Pay-per-crawl: set only when the decision was a charge decision. */
+  charged?: boolean;
 }
 
 /** Ordered header pairs as a lowercase lookup. */
@@ -258,16 +265,34 @@ class FencepostCore implements Fencepost {
       } else {
         const api = await this.decide(features, requestId, jwt);
         if (api) {
+          const charge = isChargeResponse(api);
           info = {
-            ...api,
+            verdict: api.verdict,
+            score: api.score,
+            family: api.family,
+            verified: api.verified,
+            ttl: api.ttl,
+            reason: api.reason,
+            status: api.status,
+            mode: api.mode,
             challengeRequired: api.challenge_required,
             challenge: api.challenge,
             challengeDifficulty: api.challenge_difficulty,
+            extraHeaders: safeDecideHeaders(api.headers),
+            body: safeDecideBody(api.body) ?? undefined,
+            charged: charge || typeof api.charged === "boolean" ? api.charged === true : undefined,
           };
           source = "api";
           // A challenge is per-navigation, so a challenged verdict is never
-          // cached: the next request must get its own token.
-          if (typeof api.ttl === "number" && api.ttl > 0 && !api.challenge_required) {
+          // cached: the next request must get its own token. A pay-per-crawl
+          // decision is never cached either (decide sends ttl 0): every
+          // request is priced and ledgered.
+          if (
+            typeof api.ttl === "number" &&
+            api.ttl > 0 &&
+            !api.challenge_required &&
+            !charge
+          ) {
             this.cache.set(key, info, api.ttl);
           }
         } else {
@@ -413,6 +438,12 @@ class FencepostCore implements Fencepost {
     let enforced = false;
 
     if (mode === "enforce") {
+      // Pay-per-crawl headers (crawler-price on a 402, crawler-charged on a
+      // charged allow). Allowlisted to crawler-* names, never in monitor mode.
+      const extra = info.extraHeaders ?? {};
+      for (const [name, value] of Object.entries(extra)) {
+        if (!(name in headers)) headers[name] = value;
+      }
       switch (info.verdict) {
         case "allow":
           break;
@@ -454,7 +485,9 @@ class FencepostCore implements Fencepost {
             kind: "respond",
             status,
             headers: { ...headers, "content-type": "text/plain; charset=utf-8" },
-            body: `Access denied. (fencepost request ${requestId})\n`,
+            body: info.body
+              ? `${info.body}${info.body.endsWith("\n") ? "" : "\n"}(fencepost request ${requestId})\n`
+              : `Access denied. (fencepost request ${requestId})\n`,
           };
           enforced = true;
           break;
@@ -475,6 +508,7 @@ class FencepostCore implements Fencepost {
       ttl: info.ttl,
       reason: info.reason,
       flagged: flagged || undefined,
+      charged: info.charged,
     };
   }
 
@@ -512,6 +546,8 @@ class FencepostCore implements Fencepost {
         verified: decision.verified,
         score: decision.score,
         flagged: decision.flagged,
+        // Pay-per-crawl: only on charge decisions (true = a charged allow).
+        charged: decision.charged,
         referer_host: features.refererHost ?? "",
       });
     } catch {

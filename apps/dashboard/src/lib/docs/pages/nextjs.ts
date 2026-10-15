@@ -91,7 +91,8 @@ export const NODE_DECISION = {
 		['`enforced`', 'whether `plan` reflects enforcement'],
 		['`source`', '`fastpath` | `cache` | `api` | `error` | `noop` | `bypass` | `off`'],
 		['`plan`', '`{ kind: "pass" | "respond", headers, status?, body?, delayMs? }`'],
-		['`flagged`', 'set when `onError: "allow-flagged"` kicked in']
+		['`flagged`', 'set when `onError: "allow-flagged"` kicked in'],
+		['`charged`', 'pay-per-crawl (beta): set on charge decisions only, `true` for a charged allow']
 	]
 };
 
@@ -104,8 +105,28 @@ export const NODE_EVENTS = {
 		['`ip`, `ua`', 'client IP and User-Agent, as extracted (behaviour 1)'],
 		['`path`, `method`', 'request path and method'],
 		['`verdict`, `source`, `mode`, `family`, `verified`, `score`, `flagged`', 'from the decision'],
+		[
+			'`charged`',
+			'pay-per-crawl (beta) decisions only: `true` for a charged allow, `false` otherwise'
+		],
 		['`referer_host`', 'host of a cross-site `Referer`, or `""`'],
 		['`sample_rate`', 'requests this row stands for: `10` for a sampled allow, `1` otherwise']
+	]
+};
+
+export const NODE_PAYCRAWL = {
+	head: ['decision', 'enforce', 'monitor'],
+	rows: [
+		[
+			'`block` + `status: 402`',
+			"respond 402 with the allowlisted `headers` (`crawler-price`, `crawler-error`) and decide's `body`, plus `X-Fencepost-Request-Id`",
+			'pass, nothing added'
+		],
+		[
+			'`allow` + `charged: true`',
+			'pass and add the allowlisted `headers` (`crawler-charged`) to the response',
+			'pass, nothing added'
+		]
 	]
 };
 
@@ -183,9 +204,9 @@ export const nextjs: DocPage = {
 					type: 'list',
 					ordered: true,
 					items: [
-						'**extract** — ip (socket, or leftmost `x-forwarded-for`), ua, selected headers in order (`accept`, `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`), path, method, and the fencepost token (`X-Fencepost-Token` header or `_fencepost` cookie) if present.',
+						'**extract** — ip (socket, or leftmost `x-forwarded-for`), ua, selected headers in order (`accept`, `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, and the fencepost token (`X-Fencepost-Token` header or `_fencepost` cookie) if present.',
 						'**fast-path** — UA+IP checked against cached operator/search-engine tables. A confident match (UA token **and** IP inside the family’s published ranges, or a raw-tool UA like `python-requests`/`curl`/`Go-http-client`/`Scrapy`) returns a verdict locally with no network call. When in doubt it falls through to the API.',
-						'**decide** — `POST /v1/decide` with a **hard 25 ms timeout**. Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded LRU (max 10k entries). On timeout or error the configured `onError` applies.',
+						'**decide** — `POST /v1/decide` with a **hard 25 ms timeout**. Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded LRU (max 10k entries); a `ttl` of 0 and every pay-per-crawl decision are never cached. On timeout or error the configured `onError` applies.',
 						'**enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass with `X-Fencepost-Cache-Hint` · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided status) with a short plain-text body including the request id. When the effective mode is `monitor` the SDK never enforces.',
 						'**report** — sampled async events to `POST /v1/events`, flushed every 5 s or at 50 events. 1-in-10 sample for plain allows; every non-allow and every flagged allow is reported. See [Events and privacy](#events-and-privacy).',
 						'**refresh-license** — on boot and every 6 h, `GET /v1/license` returns a JWT and tables version. A 402 turns the SDK into a no-op (warned once per hour). If the API is unreachable, the cached JWT and tables keep working until JWT expiry (24 h), then the SDK no-ops.'
@@ -202,9 +223,25 @@ export const nextjs: DocPage = {
 					type: 'list',
 					items: [
 						'`referer_host` is only the host of an `http(s)` Referer — lowercased, no port, no leading `www.` — and `""` when the Referer points at the request’s own host. The path and query of the Referer never go into an event.',
-						'One plain allow in ten is kept with `sample_rate: 10`; every non-allow and every flagged allow is kept with `sample_rate: 1`.',
+						'One plain allow in ten is kept with `sample_rate: 10`; every non-allow, every flagged allow and every charged allow is kept with `sample_rate: 1`.',
 						'The decision API reduces `ip` to its /24 or /48 prefix and `ua` to a hash before anything is stored, and pins the row to the license’s site. Details in [Privacy & data](/docs/privacy#event-rows).'
 					]
+				}
+			]
+		},
+		{
+			heading: 'Pay-per-crawl (beta)',
+			id: 'pay-per-crawl',
+			blocks: [
+				{
+					type: 'p',
+					text: 'When a site’s policy charges verified AI crawlers, the decision API answers with HTTP 402 and a price, and lets a crawler through once it declares it will pay (`crawler-max-price` or `crawler-exact-price`, forwarded in `hdr`). Nothing is settled: “charged” means “would be billed”.'
+				},
+				{ type: 'table', ...NODE_PAYCRAWL },
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Only safe entries of decide’s `headers` map are applied: names matching `^crawler-[a-z0-9-]{1,48}$` (case-insensitive), values of at most 256 printable ASCII characters (no CR, LF or NUL), at most 8 entries — `Set-Cookie`, `Location`, `Content-Type` and anything else are dropped. Decide’s `body` is used when it is at most 2048 bytes (UTF-8), with the request id appended; otherwise the default text. A charge decision is never cached. With the Next.js wrapper a charged allow continues as `NextResponse.next()` with `crawler-charged` set.'
 				}
 			]
 		},

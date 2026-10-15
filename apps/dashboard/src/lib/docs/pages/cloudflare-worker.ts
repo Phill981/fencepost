@@ -37,7 +37,7 @@ export const WORKER_BEHAVIOUR = {
 	rows: [
 		[
 			'extract',
-			'ip (`cf-connecting-ip`), ua, selected headers in order, path, method, fencepost token/cookie'
+			'ip (`cf-connecting-ip`), ua, selected headers in order (including the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, fencepost token/cookie'
 		],
 		[
 			'fast-path',
@@ -46,15 +46,31 @@ export const WORKER_BEHAVIOUR = {
 		['decide', '`POST /v1/decide`, hard 25 ms timeout; on timeout/error: allow (fail-open)'],
 		[
 			'enforce',
-			"allow → pass · limit → 429 + Retry-After · cache → pass + `X-Fencepost-Cache-Hint` · tarpit → delay ≤ 5 s then pass · block → 403 (or policy status). In `monitor` mode (the decision's, or `FENCEPOST_MODE` when it has none): never enforce, record only"
+			"allow → pass · limit → 429 + Retry-After · cache → pass + `X-Fencepost-Cache-Hint` · tarpit → delay ≤ 5 s then pass · block → 403 (or policy status; a pay-per-crawl 402 carries `crawler-price` and decide's `body`) · a charged allow passes with `crawler-charged`. In `monitor` mode (the decision's, or `FENCEPOST_MODE` when it has none): never enforce, record only"
 		],
 		[
 			'report',
-			'batched events (`{"events":[…]}`, flushed at 50 rows or after 5 s) to `POST /v1/events` via `ctx.waitUntil`, fire-and-forget. Sampling: 1 in 10 plain allows, kept with `sample_rate: 10`; every non-allow and every flagged allow (`FENCEPOST_ONERROR = "allow-flagged"`) with `sample_rate: 1`. Each row carries `verified` (the decision\'s flag, `false` when absent) and `referer_host`: only the host of a **cross-site** Referer (lower-cased, `www.` stripped; `""` when absent, not http(s), or same-site) — never the path, query or full URL'
+			'batched events (`{"events":[…]}`, flushed at 50 rows or after 5 s) to `POST /v1/events` via `ctx.waitUntil`, fire-and-forget. Sampling: 1 in 10 plain allows, kept with `sample_rate: 10`; every non-allow, every charged allow and every flagged allow (`FENCEPOST_ONERROR = "allow-flagged"`) with `sample_rate: 1`. Charge decisions add `charged` (`true` for a charged allow). Each row carries `verified` (the decision\'s flag, `false` when absent) and `referer_host`: only the host of a **cross-site** Referer (lower-cased, `www.` stripped; `""` when absent, not http(s), or same-site) — never the path, query or full URL'
 		],
 		[
 			'refresh-license',
 			'`GET /v1/license` cached per isolate for 6 h; 402 → no-op (warn once/hour); unreachable → cached jwt until expiry (24 h), then no-op'
+		]
+	]
+};
+
+export const WORKER_PAYCRAWL = {
+	head: ['decision', 'enforce', 'monitor'],
+	rows: [
+		[
+			'`block` + `status: 402`',
+			"respond 402 with the allowlisted `headers` (`crawler-price`, `crawler-error`) and decide's `body`, plus `X-Fencepost-Request-Id`",
+			'pass, nothing added'
+		],
+		[
+			'`allow` + `charged: true`',
+			'forward to the origin and add the allowlisted `headers` (`crawler-charged`) to its response',
+			'pass, nothing added'
 		]
 	]
 };
@@ -119,6 +135,22 @@ export const cloudflareWorker: DocPage = {
 					type: 'note',
 					tone: 'warn',
 					text: '**Events** carry `verified`, the cross-site `referer_host` (host only) and `sample_rate` (`10` for a sampled allow, `1` otherwise), like the Node and Python SDKs. See [Privacy & data](/docs/privacy#sampling).'
+				}
+			]
+		},
+		{
+			heading: 'Pay-per-crawl (beta)',
+			id: 'pay-per-crawl',
+			blocks: [
+				{
+					type: 'p',
+					text: 'When a site’s policy charges verified AI crawlers, the decision API answers with HTTP 402 and a price, and lets a crawler through once it declares it will pay (`crawler-max-price` or `crawler-exact-price`, forwarded in `hdr`). Nothing is settled: “charged” means “would be billed”.'
+				},
+				{ type: 'table', ...WORKER_PAYCRAWL },
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Only safe entries of decide’s `headers` map are applied: names matching `^crawler-[a-z0-9-]{1,48}$` (case-insensitive), values of at most 256 printable ASCII characters (no CR, LF or NUL), at most 8 entries — `Set-Cookie`, `Location`, `Content-Type` and anything else are dropped. Decide’s `body` is used when it is at most 2048 bytes (UTF-8), with the request id appended; otherwise the default text. A charge decision is never cached. The Worker keeps no verdict cache, so every charge decision reaches decide.'
 				}
 			]
 		},

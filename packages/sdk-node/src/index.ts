@@ -4,6 +4,13 @@ export {
   MAX_TARPIT_MS,
   generateRequestId,
 } from "./core.js";
+export {
+  DECIDE_HEADER_NAME_RE,
+  MAX_DECIDE_BODY_BYTES,
+  MAX_DECIDE_HEADERS,
+  MAX_DECIDE_HEADER_VALUE,
+  PRICE_REQUEST_HEADERS,
+} from "./paycrawl.js";
 export type {
   Decision,
   DecisionMode,

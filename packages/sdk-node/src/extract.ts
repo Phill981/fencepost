@@ -15,6 +15,10 @@ const SELECTED_HEADERS = [
   "signature",
   "signature-input",
   "signature-agent",
+  // Pay-per-crawl (beta): the price a crawler declares it will pay, forwarded
+  // verbatim so the decision API can let it through. Absent otherwise.
+  "crawler-max-price",
+  "crawler-exact-price",
 ] as const;
 
 const TOKEN_HEADER = "x-fencepost-token";

@@ -7,10 +7,11 @@ import { CLI_INSTALL, CLI_OPTIONS, CLI_USAGE } from './pages/cli';
 import {
 	WORKER_BEHAVIOUR,
 	WORKER_MODE,
+	WORKER_PAYCRAWL,
 	WRANGLER_SECRET,
 	WRANGLER_TOML
 } from './pages/cloudflare-worker';
-import { PY_ENFORCE, PY_EVENTS, PY_MODE, PY_QUICKSTART } from './pages/fastapi';
+import { PY_ENFORCE, PY_EVENTS, PY_MODE, PY_PAYCRAWL, PY_QUICKSTART } from './pages/fastapi';
 import {
 	GO_CONFIG,
 	GO_DECIDE,
@@ -18,6 +19,7 @@ import {
 	GO_EVENTS,
 	GO_EXAMPLE,
 	GO_INSTALL,
+	GO_PAYCRAWL,
 	GO_ROUTES,
 	GO_USAGE
 } from './pages/go';
@@ -29,6 +31,7 @@ import {
 	NODE_CORE,
 	NODE_DECISION,
 	NODE_EVENTS,
+	NODE_PAYCRAWL,
 	ROUTE_PATTERNS
 } from './pages/nextjs';
 import { CHALLENGE_JSON } from './pages/policies';
@@ -218,6 +221,7 @@ describe('docs stay verbatim with the READMEs', () => {
 		expect(NODE_CONFIG).toEqual(tableUnder(node, 'Configuration'));
 		expect(NODE_DECISION).toEqual(tableUnder(node, 'Decision shape'));
 		expect(NODE_EVENTS).toEqual(tableUnder(node, 'Events and privacy'));
+		expect(NODE_PAYCRAWL).toEqual(tableUnder(node, 'Pay-per-crawl (beta)'));
 	});
 
 	it('Python SDK, Worker template, MCP, CLI and decide snippets', () => {
@@ -225,10 +229,12 @@ describe('docs stay verbatim with the READMEs', () => {
 		expect(PY_ENFORCE).toEqual(tableUnder(py, 'What it does'));
 		expect(PY_MODE).toEqual(tableUnder(py, 'Mode'));
 		expect(PY_EVENTS).toEqual(tableUnder(py, 'Events and privacy'));
+		expect(PY_PAYCRAWL).toEqual(tableUnder(py, 'Pay-per-crawl (beta)'));
 		expect(WRANGLER_TOML).toBe(codeUnder(worker, 'Setup', 0));
 		expect(WRANGLER_SECRET).toBe(codeUnder(worker, 'Setup', 1));
 		expect(WORKER_BEHAVIOUR).toEqual(tableUnder(worker, 'Behaviour'));
 		expect(WORKER_MODE).toEqual(tableUnder(worker, 'Mode'));
+		expect(WORKER_PAYCRAWL).toEqual(tableUnder(worker, 'Pay-per-crawl (beta)'));
 		expect(MCP_INSTALL).toBe(codeUnder(mcpMd, 'Install'));
 		expect(MCP_DESKTOP).toBe(codeUnder(mcpMd, 'Claude Desktop'));
 		expect(MCP_CLAUDE_CODE).toBe(codeUnder(mcpMd, 'Claude Code'));
@@ -266,6 +272,24 @@ describe('docs stay verbatim with the READMEs', () => {
 		expect(GO_CONFIG).toEqual(tableUnder(goMd, 'Configuration'));
 		expect(GO_ROUTES).toBe(codeUnder(goMd, 'Route patterns'));
 		expect(GO_EVENTS).toEqual(tableUnder(goMd, 'Events and privacy'));
+		expect(GO_PAYCRAWL).toEqual(tableUnder(goMd, 'Pay-per-crawl (beta)'));
+	});
+
+	it('every SDK README and page documents the pay-per-crawl header allowlist', () => {
+		for (const md of [node, py, goMd, worker]) {
+			const section = sectionLines(md, 'Pay-per-crawl (beta)').join('\n');
+			expect(section).toContain('^crawler-[a-z0-9-]{1,48}$');
+			expect(section).toContain('Set-Cookie');
+			expect(section).toContain('2048 bytes');
+		}
+		for (const slug of ['nextjs', 'fastapi', 'go', 'cloudflare-worker']) {
+			const page = JSON.stringify(getPage(slug));
+			expect(page).toContain('^crawler-[a-z0-9-]{1,48}$');
+			expect(page).toContain('crawler-max-price');
+		}
+		for (const t of [NODE_EVENTS, PY_EVENTS, GO_EVENTS]) {
+			expect(t.rows.map((r) => r[0])).toContain('`charged`');
+		}
 	});
 
 	it('every SDK README documents its events, and the docs say what Go lacks', () => {

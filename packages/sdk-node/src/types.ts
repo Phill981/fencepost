@@ -71,6 +71,24 @@ export interface DecideResponse {
   challenge_required?: boolean;
   challenge?: string;
   challenge_difficulty?: number;
+  /**
+   * Pay-per-crawl (beta): response headers to set (`crawler-price`,
+   * `crawler-charged`, `crawler-error`). Only `crawler-*` names with safe
+   * values are applied, see the README.
+   */
+  headers?: Record<string, string>;
+  /** Pay-per-crawl (beta): plain-text body for a 402. */
+  body?: string;
+  /** Pay-per-crawl (beta): true on a charged allow. */
+  charged?: boolean;
+  /** Pay-per-crawl (beta): outcome details (not used by the SDK). */
+  charge?: {
+    outcome?: string;
+    price_usd?: number;
+    currency?: string;
+    offer_usd?: number;
+    beta?: boolean;
+  };
 }
 
 /** Compact feature set extracted from an inbound request. */
@@ -135,6 +153,11 @@ export interface Decision {
   reason?: string;
   /** Set when onError is "allow-flagged" and the API was unreachable. */
   flagged?: boolean;
+  /**
+   * Pay-per-crawl (beta): set when the decision was a charge decision —
+   * true for a charged allow, false for a payment demand or a would-charge.
+   */
+  charged?: boolean;
 }
 
 /** Minimal structural shape of an inbound request handed to `handle`. */

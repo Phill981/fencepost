@@ -81,6 +81,7 @@ fp.close();
 | `source` | `fastpath` \| `cache` \| `api` \| `error` \| `noop` \| `bypass` \| `off` |
 | `plan` | `{ kind: "pass" \| "respond", headers, status?, body?, delayMs? }` |
 | `flagged` | set when `onError: "allow-flagged"` kicked in |
+| `charged` | pay-per-crawl (beta): set on charge decisions only, `true` for a charged allow |
 
 ## Configuration
 
@@ -127,7 +128,9 @@ through. It is the emergency switch: wire it to an env var, for example
 1. **extract** — compact feature set from the inbound request: ip (socket, or
    leftmost `x-forwarded-for`), ua, selected headers in order as
    `[name, value]` pairs (`accept`, `accept-language`, `accept-encoding`,
-   `referer`, `sec-fetch-*`), path, method, and the fencepost token
+   `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the
+   pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method,
+   and the fencepost token
    (`X-Fencepost-Token` header or `_fencepost` cookie) if present.
 2. **fast-path** — UA+IP checked against cached operator/search-engine tables
    (`GET /v1/tables/{version}`). A confident match — UA token **and** IP
@@ -140,8 +143,8 @@ through. It is the emergency switch: wire it to an env var, for example
 3. **decide** — `POST /v1/decide` with `Authorization: Bearer <license-jwt>`
    and body `{site, rid, ip, method, path, ua, hdr, ja4, tok}`. **Hard 25 ms
    timeout.** Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded
-   LRU (max 10k entries). On timeout or error the configured `onError`
-   applies.
+   LRU (max 10k entries); a `ttl` of 0 and every pay-per-crawl decision are
+   never cached. On timeout or error the configured `onError` applies.
 4. **enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass
    with `X-Fencepost-Cache-Hint` (serving snapshots is the platform's job in
    v1) · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided
@@ -179,6 +182,7 @@ fields:
 | `ip`, `ua` | client IP and User-Agent, as extracted (behaviour 1) |
 | `path`, `method` | request path and method |
 | `verdict`, `source`, `mode`, `family`, `verified`, `score`, `flagged` | from the decision |
+| `charged` | pay-per-crawl (beta) decisions only: `true` for a charged allow, `false` otherwise |
 | `referer_host` | host of a cross-site `Referer`, or `""` |
 | `sample_rate` | requests this row stands for: `10` for a sampled allow, `1` otherwise |
 
@@ -190,7 +194,8 @@ fields:
   port and userinfo are never put in an event. (The `referer` header is still
   one of the `hdr` pairs on the decide call, behaviour 3.)
 - **Sampling.** One plain allow in ten is kept, with `sample_rate: 10`.
-  Every non-allow and every flagged allow is kept, with `sample_rate: 1`.
+  Every non-allow, every flagged allow and every charged allow is kept, with
+  `sample_rate: 1`.
   Request counts multiply each row by its `sample_rate`.
 - **What the decision API keeps.** `/v1/events` maps each row before it
   reaches the analytics store: `ip` becomes its /24 (IPv4) or /48 (IPv6)
@@ -200,6 +205,29 @@ fields:
   batch (a row cannot claim another site), `referer_host` is reduced to a
   bare host again and `sample_rate` is clamped to 1..1000. `source` is kept
   only as a fast-path bit; `flagged` is not stored.
+
+## Pay-per-crawl (beta)
+
+When a site's policy charges verified AI crawlers, the decision API answers
+with HTTP 402 and a price, and lets a crawler through once it declares it
+will pay (`crawler-max-price` or `crawler-exact-price`, forwarded in `hdr`).
+Nothing is settled: "charged" means "would be billed". The SDK applies the
+decision like this:
+
+| decision | enforce | monitor |
+| --- | --- | --- |
+| `block` + `status: 402` | respond 402 with the allowlisted `headers` (`crawler-price`, `crawler-error`) and decide's `body`, plus `X-Fencepost-Request-Id` | pass, nothing added |
+| `allow` + `charged: true` | pass and add the allowlisted `headers` (`crawler-charged`) to the response | pass, nothing added |
+
+The `headers` map comes from the network, so only safe entries are applied:
+names matching `^crawler-[a-z0-9-]{1,48}$` (case-insensitive; the only names
+the decision API documents), values of at most 256 printable ASCII
+characters (no CR, LF or NUL), at most 8 entries. Anything else, such as
+`Set-Cookie`, `Location` or `Content-Type`, is dropped. Decide's `body` is
+used when it is at most 2048 bytes (UTF-8) without NUL, with the request id
+appended; otherwise the 402 carries the default `Access denied.` text. A
+charge decision is never cached. With the Next.js wrapper a charged allow
+continues as `NextResponse.next()` with `crawler-charged` set.
 
 ## Cloudflare Worker
 

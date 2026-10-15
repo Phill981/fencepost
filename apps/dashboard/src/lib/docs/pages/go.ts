@@ -33,6 +33,10 @@ export const GO_DECISION = {
 		['`Source`', '`fastpath` | `cache` | `api` | `error` | `noop` | `bypass` | `off`'],
 		['`Plan`', '`{Kind: pass|respond, Headers, Status, Body, Delay}`'],
 		['`Flagged`', 'set when `OnError: "allow-flagged"` kicked in'],
+		[
+			'`Charged`',
+			'pay-per-crawl (beta): `nil` unless a charge decision, `true` for a charged allow'
+		],
 		['`Score`, `Family`, `Verified`, `TTL`, `Reason`', 'as returned by the API']
 	]
 };
@@ -93,8 +97,28 @@ export const GO_EVENTS = {
 		['`ip`, `ua`', 'client IP and User-Agent, as extracted (behaviour 1)'],
 		['`path`, `method`', 'request path and method'],
 		['`verdict`, `source`, `mode`, `family`, `verified`, `score`, `flagged`', 'from the decision'],
+		[
+			'`charged`',
+			'pay-per-crawl (beta) decisions only: `true` for a charged allow, `false` otherwise'
+		],
 		['`referer_host`', 'host of a cross-site `Referer`, or `""`'],
 		['`sample_rate`', 'requests this row stands for: `10` for a sampled allow, `1` otherwise']
+	]
+};
+
+export const GO_PAYCRAWL = {
+	head: ['decision', 'enforce', 'monitor'],
+	rows: [
+		[
+			'`block` + `status: 402`',
+			"respond 402 with the allowlisted `headers` (`crawler-price`, `crawler-error`) and decide's `body`, plus `X-Fencepost-Request-Id`",
+			'pass, nothing added'
+		],
+		[
+			'`allow` + `charged: true`',
+			'pass and add the allowlisted `headers` (`crawler-charged`) to the response (`Plan.Headers`, set by `Apply`)',
+			'pass, nothing added'
+		]
 	]
 };
 
@@ -179,7 +203,23 @@ export const go: DocPage = {
 				},
 				{
 					type: 'p',
-					text: 'One plain allow in ten is kept; every non-allow and every flagged allow is kept. The decision API reduces `ip` to its /24 or /48 prefix and `ua` to a hash before anything is stored, and pins the row to the license’s site. Details in [Privacy & data](/docs/privacy#event-rows).'
+					text: 'One plain allow in ten is kept; every non-allow, every flagged allow and every charged allow is kept. The decision API reduces `ip` to its /24 or /48 prefix and `ua` to a hash before anything is stored, and pins the row to the license’s site. Details in [Privacy & data](/docs/privacy#event-rows).'
+				}
+			]
+		},
+		{
+			heading: 'Pay-per-crawl (beta)',
+			id: 'pay-per-crawl',
+			blocks: [
+				{
+					type: 'p',
+					text: 'When a site’s policy charges verified AI crawlers, the decision API answers with HTTP 402 and a price, and lets a crawler through once it declares it will pay (`crawler-max-price` or `crawler-exact-price`, forwarded in `hdr`). Nothing is settled: “charged” means “would be billed”.'
+				},
+				{ type: 'table', ...GO_PAYCRAWL },
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Only safe entries of decide’s `headers` map are applied: names matching `^crawler-[a-z0-9-]{1,48}$` (case-insensitive), values of at most 256 printable ASCII characters (no CR, LF or NUL), at most 8 entries — `Set-Cookie`, `Location`, `Content-Type` and anything else are dropped. Decide’s `body` is used when it is at most 2048 bytes (UTF-8), with the request id appended; otherwise the default text. A charge decision is never cached. The name pattern is exported as `DecideHeaderNamePattern`.'
 				}
 			]
 		},

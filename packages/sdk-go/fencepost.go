@@ -356,7 +356,9 @@ func (c *Client) decide(r *http.Request, rid string) Decision {
 			if api, ok := c.callDecide(r.Context(), f, rid, jwt); ok {
 				info, source = api, SourceAPI
 				// A challenge is per navigation: never cache a challenged verdict.
-				if api.TTL > 0 && !api.ChallengeRequired {
+				// A pay-per-crawl decision is never cached either: every request
+				// is priced and ledgered (decide sends ttl 0 anyway).
+				if api.TTL > 0 && !api.ChallengeRequired && !api.Charge {
 					c.cache.set(key, api, api.TTL)
 				}
 			} else {
@@ -455,6 +457,13 @@ func (c *Client) callDecide(parent context.Context, f Features, rid, jwt string)
 	if dr.Family != nil {
 		info.Family = *dr.Family
 	}
+	info.Headers = safeDecideHeaders(dr.Headers)
+	info.Body = safeDecideBody(dr.Body)
+	if isChargeResponse(dr, info.Headers) {
+		info.Charge = true
+		charged := dr.Charged != nil && *dr.Charged
+		info.Charged = &charged
+	}
 	return info, true
 }
 
@@ -498,6 +507,11 @@ func (c *Client) buildDecision(info verdictInfo, source Source, mode, rid string
 	enforced := false
 
 	if mode == ModeEnforce {
+		// Pay-per-crawl headers (crawler-price on a 402, crawler-charged on a
+		// charged allow), allowlisted to crawler-* names. Never in monitor.
+		for k, v := range info.Headers {
+			headers[k] = v
+		}
 		switch info.Verdict {
 		case VerdictCache:
 			// Serving snapshots is the platform's job in v1: pass with a hint.
@@ -528,8 +542,16 @@ func (c *Client) buildDecision(info verdictInfo, source Source, mode, rid string
 				status = policy.BlockStatus
 			}
 			headers["Content-Type"] = "text/plain; charset=utf-8"
-			plan = Plan{Kind: PlanRespond, Status: status, Headers: headers,
-				Body: "Access denied. (fencepost request " + rid + ")\n"}
+			body := "Access denied. (fencepost request " + rid + ")\n"
+			if info.Body != "" {
+				// A pay-per-crawl 402: decide's explanation, then the request id.
+				body = info.Body
+				if !strings.HasSuffix(body, "\n") {
+					body += "\n"
+				}
+				body += "(fencepost request " + rid + ")\n"
+			}
+			plan = Plan{Kind: PlanRespond, Status: status, Headers: headers, Body: body}
 			enforced = true
 		}
 	}
@@ -537,7 +559,7 @@ func (c *Client) buildDecision(info verdictInfo, source Source, mode, rid string
 	return Decision{
 		Verdict: info.Verdict, RequestID: rid, Mode: mode, Enforced: enforced, Source: source,
 		Plan: plan, Score: info.Score, Family: info.Family, Verified: info.Verified,
-		TTL: info.TTL, Reason: info.Reason, Flagged: flagged,
+		TTL: info.TTL, Reason: info.Reason, Flagged: flagged, Charged: info.Charged,
 	}
 }
 
@@ -556,7 +578,7 @@ func (c *Client) report(f Features, d Decision) {
 		RID: d.RequestID, TS: c.now().UnixMilli(), Site: c.site, IP: f.IP, UA: f.UA,
 		Path: f.Path, Method: f.Method, Verdict: d.Verdict, Source: d.Source, Mode: d.Mode,
 		Family: d.Family, Score: d.Score, Flagged: d.Flagged,
-		Verified: d.Verified, RefererHost: f.RefererHost,
+		Verified: d.Verified, RefererHost: f.RefererHost, Charged: d.Charged,
 	})
 }
 

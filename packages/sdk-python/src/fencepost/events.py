@@ -47,7 +47,8 @@ class EventReporter:
         """
         try:
             sample_rate = 1
-            if verdict == "allow":
+            # A charged pay-per-crawl allow is never sampled away.
+            if verdict == "allow" and event.get("charged") is not True:
                 self._allow_seen += 1
                 if (self._allow_seen - 1) % self._allow_sample_rate != 0:
                     return

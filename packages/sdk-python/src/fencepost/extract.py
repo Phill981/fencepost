@@ -21,6 +21,10 @@ SELECTED_HEADERS = frozenset(
         "signature",
         "signature-input",
         "signature-agent",
+        # Pay-per-crawl (beta): the price a crawler declares it will pay,
+        # forwarded verbatim so the decision API can let it through.
+        "crawler-max-price",
+        "crawler-exact-price",
     }
 )
 

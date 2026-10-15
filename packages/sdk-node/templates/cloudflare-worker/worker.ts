@@ -21,6 +21,11 @@
  * FENCEPOST_MODE = "off" is the kill switch: the Worker forwards every
  * request untouched, with no API calls, no events and no headers.
  *
+ * Pay-per-crawl (beta): crawler-max-price / crawler-exact-price are forwarded
+ * to the decision API; its `headers` map (crawler-* names only, safe values)
+ * is set on a 402 and on a charged allow, and its `body` (<= 2 KB) is used
+ * for the 402. Monitor mode never adds them.
+ *
  * wrangler.toml:
  *   [vars]
  *   FENCEPOST_API_URL = "https://api.fencepost.dev"
@@ -54,6 +59,11 @@ interface DecideResponse {
   reason?: string;
   status?: number;
   mode?: "monitor" | "enforce";
+  // Pay-per-crawl (beta), additive fields.
+  headers?: Record<string, string>;
+  body?: string;
+  charged?: boolean;
+  charge?: { outcome?: string };
 }
 
 const DECIDE_TIMEOUT_MS = 25;
@@ -167,7 +177,43 @@ const SELECTED_HEADERS = [
   "sec-fetch-mode",
   "sec-fetch-site",
   "sec-fetch-user",
+  // Pay-per-crawl (beta): the price a crawler declares it will pay.
+  "crawler-max-price",
+  "crawler-exact-price",
 ];
+
+/* ------------------------------------------------------------------ */
+/* pay-per-crawl (beta) — never trust the decide response's headers    */
+/* ------------------------------------------------------------------ */
+
+// Only crawler-* names (what decide documents), printable values without
+// CR/LF, at most 8 of them: a decide response can never set Set-Cookie,
+// Location or any other header.
+const DECIDE_HEADER_NAME_RE = /^crawler-[a-z0-9-]{1,48}$/;
+const SAFE_VALUE_RE = /^[\x20-\x7e\t]*$/;
+const MAX_DECIDE_BODY_BYTES = 2048;
+
+function safeDecideHeaders(raw: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+  let n = 0;
+  for (const [name, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (n >= 8) break;
+    if (typeof value !== "string") continue;
+    const key = name.toLowerCase();
+    const v = value.trim();
+    if (!DECIDE_HEADER_NAME_RE.test(key)) continue;
+    if (v.length === 0 || v.length > 256 || !SAFE_VALUE_RE.test(v)) continue;
+    out[key] = v;
+    n += 1;
+  }
+  return out;
+}
+
+function safeDecideBody(raw: unknown): string | null {
+  if (typeof raw !== "string" || raw.length === 0 || raw.includes("\u0000")) return null;
+  return new TextEncoder().encode(raw).length <= MAX_DECIDE_BODY_BYTES ? raw : null;
+}
 
 /**
  * Data-minimised Referer: only the HOST of a cross-site referer ("" when
@@ -268,11 +314,12 @@ let allowCounter = 0;
 function recordEvent(event: {
   verdict: Verdict;
   flagged?: boolean;
+  charged?: boolean;
   [k: string]: unknown;
 }, apiUrl: string, jwt: string, ctx: Ctx): void {
   try {
     let sampleRate = 1;
-    if (event.verdict === "allow" && !event.flagged) {
+    if (event.verdict === "allow" && !event.flagged && event.charged !== true) {
       allowCounter += 1;
       if (allowCounter % 10 !== 1) return; // 1-in-10 sample for allows
       sampleRate = 10; // this kept row stands for the ten it was drawn from
@@ -439,6 +486,11 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
   const effectiveMode =
     result.mode === "monitor" || result.mode === "enforce" ? result.mode : mode;
 
+  // Pay-per-crawl: allowlisted headers, applied only when enforcing.
+  const isCharge = result.charge != null || typeof result.charged === "boolean";
+  const charged = isCharge ? result.charged === true : undefined;
+  const extra = effectiveMode === "enforce" ? safeDecideHeaders(result.headers) : {};
+
   recordEvent(
     {
       rid,
@@ -455,6 +507,7 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
       verified: result.verified ?? false,
       score: result.score,
       flagged: flagged || undefined,
+      charged,
       referer_host: refererHost(request.headers.get("referer"), new URL(request.url).hostname),
     },
     apiUrl,
@@ -465,7 +518,7 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
   // Enforce (behaviour 4). In monitor mode, record only — never enforce.
   if (effectiveMode !== "enforce" || result.verdict === "allow") {
     const res = await fetch(request);
-    return withHeader(res, "x-fencepost-request-id", rid);
+    return withHeaders(res, { ...extra, "x-fencepost-request-id": rid });
   }
 
   switch (result.verdict) {
@@ -474,13 +527,14 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
         status: 429,
         headers: {
           "retry-after": String(result.ttl && result.ttl > 0 ? result.ttl : 60),
+          ...extra,
           "content-type": "text/plain; charset=utf-8",
           "x-fencepost-request-id": rid,
         },
       });
     case "cache": {
       const res = await fetch(request);
-      const out = withHeader(res, "x-fencepost-request-id", rid);
+      const out = withHeaders(res, { ...extra, "x-fencepost-request-id": rid });
       out.headers.set(
         "x-fencepost-cache-hint",
         String(result.ttl && result.ttl > 0 ? result.ttl : 1)
@@ -490,30 +544,38 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
     case "tarpit": {
       await new Promise((r) => setTimeout(r, Math.min(TARPIT_MS, 5000)));
       const res = await fetch(request);
-      return withHeader(res, "x-fencepost-request-id", rid);
+      return withHeaders(res, { ...extra, "x-fencepost-request-id": rid });
     }
-    case "block":
-      return new Response(`Access denied. (fencepost request ${rid})\n`, {
+    case "block": {
+      // A pay-per-crawl 402 carries decide's explanation; the request id
+      // stays in the header and at the end of the body.
+      const text = safeDecideBody(result.body);
+      const body = text
+        ? `${text}${text.endsWith("\n") ? "" : "\n"}(fencepost request ${rid})\n`
+        : `Access denied. (fencepost request ${rid})\n`;
+      return new Response(body, {
         status:
           typeof result.status === "number" && result.status >= 400
             ? result.status
             : 403,
         headers: {
+          ...extra,
           "content-type": "text/plain; charset=utf-8",
           "x-fencepost-request-id": rid,
         },
       });
+    }
     default: {
       const res = await fetch(request);
-      return withHeader(res, "x-fencepost-request-id", rid);
+      return withHeaders(res, { ...extra, "x-fencepost-request-id": rid });
     }
   }
 }
 
-function withHeader(res: Response, name: string, value: string): Response {
+function withHeaders(res: Response, headers: Record<string, string>): Response {
   try {
     const out = new Response(res.body, res);
-    out.headers.set(name, value);
+    for (const [name, value] of Object.entries(headers)) out.headers.set(name, value);
     return out;
   } catch {
     return res;

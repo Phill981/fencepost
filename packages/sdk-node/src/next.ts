@@ -77,6 +77,16 @@ export function fencepost(config: NextFencepostConfig): NextMiddlewareLike {
         });
       }
       // Pass through (tarpit delay, if any, was already awaited in handle()).
+      // A charged pay-per-crawl allow must still reach the crawler with
+      // crawler-charged: that is NextResponse.next() with response headers,
+      // i.e. a Response carrying x-middleware-next: 1 (what NextResponse.next
+      // builds). Every other pass continues untouched, as before.
+      const pass = decision.plan.headers;
+      if (Object.keys(pass).some((name) => name.startsWith("crawler-"))) {
+        return new Response(null, {
+          headers: { ...pass, "x-middleware-next": "1" },
+        });
+      }
       return undefined;
     } catch {
       return undefined; // fail-open: never break the customer's request path

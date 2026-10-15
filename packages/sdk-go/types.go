@@ -1,6 +1,9 @@
 package fencepost
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Verdict is one of the five decisions Fencepost can return.
 type Verdict string
@@ -89,6 +92,9 @@ type Decision struct {
 	Reason   string
 	// Flagged is set when OnError is "allow-flagged" and the API was unavailable.
 	Flagged bool
+	// Charged (pay-per-crawl, beta) is nil unless this was a charge decision;
+	// true for a charged allow, false for a payment demand or a would-charge.
+	Charged *bool
 }
 
 // TableFamily is one entry of the operator tables.
@@ -139,6 +145,12 @@ type decideResponse struct {
 	ChallengeRequired   bool    `json:"challenge_required"`
 	Challenge           string  `json:"challenge"`
 	ChallengeDifficulty int     `json:"challenge_difficulty"`
+	// Pay-per-crawl (beta), additive. Raw so a malformed field never fails
+	// the whole response; see paycrawl.go.
+	Headers json.RawMessage `json:"headers"`
+	Body    string          `json:"body"`
+	Charged *bool           `json:"charged"`
+	Charge  json.RawMessage `json:"charge"`
 }
 
 // decideRequest is the body of POST /v1/decide.
@@ -168,4 +180,10 @@ type verdictInfo struct {
 	Reason              string
 	Status              int
 	Mode                string
+	// Pay-per-crawl (beta): allowlisted headers, decide's 402 body, and
+	// Charged (nil unless a charge decision).
+	Headers map[string]string
+	Body    string
+	Charged *bool
+	Charge  bool
 }
