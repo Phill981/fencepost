@@ -6,7 +6,6 @@
 	 * with each assistant's share of visits over the range as a sparkline.
 	 */
 	import {
-		REFERRALS_EMPTY,
 		REFERRALS_NOTE,
 		referralRows,
 		referralsState,
@@ -15,6 +14,7 @@
 	} from '$lib/api/visibility';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import { fmtNum } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let {
 		referrals,
@@ -28,23 +28,20 @@
 </script>
 
 <section class="panel section" aria-labelledby="ref-title">
-	<h2 id="ref-title">Referrals from AI assistants</h2>
+	<h2 id="ref-title">{t('vis.refTitle')}</h2>
 	{#if panelState === 'note'}
 		<div class="empty panel-inset" data-state="note">
-			<p class="title">Not tracked yet</p>
+			<p class="title">{t('vis.refNotTracked')}</p>
 			<p class="body">{note ?? REFERRALS_NOTE}</p>
 			<p class="body">
-				Once it is, visits from chatgpt.com, perplexity.ai, claude.ai, gemini.google.com and
-				copilot.microsoft.com appear here next to the crawler activity that earned them.
+				{t('vis.refOnce')}
 			</p>
 		</div>
 	{:else if panelState === 'empty'}
 		<div class="empty panel-inset" data-state="empty">
-			<p class="title">{REFERRALS_EMPTY}</p>
+			<p class="title">{t('vis.refEmpty')}</p>
 			<p class="body">
-				Visits count here when the Referer host is an AI assistant such as chatgpt.com,
-				perplexity.ai, claude.ai or gemini.google.com. Only the host is recorded, never the full
-				URL.
+				{t('vis.refEmptyBody')}
 			</p>
 		</div>
 	{:else}
@@ -52,11 +49,11 @@
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Assistant</th>
-						<th>Referrer host</th>
-						<th class="num">Visits</th>
-						<th class="num">Share of visits</th>
-						<th>Share over time</th>
+						<th>{t('vis.assistant')}</th>
+						<th>{t('vis.refHost')}</th>
+						<th class="num">{t('vis.visits')}</th>
+						<th class="num">{t('vis.shareVisits')}</th>
+						<th>{t('vis.shareTime')}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -74,7 +71,7 @@
 				</tbody>
 				<tfoot>
 					<tr>
-						<td colspan="2">All AI assistants</td>
+						<td colspan="2">{t('vis.allAssistants')}</td>
 						<td class="num">{fmtNum(total)}</td>
 						<td class="num">{shareLabel(rows.reduce((s, r) => s + r.sharePct, 0))}</td>
 						<td></td>
@@ -83,10 +80,9 @@
 			</table>
 			<p class="hint">
 				{#if demo}
-					Demo data.
+					{t('vis.demo')}
 				{/if}
-				Visits are scaled up from sampled events (1 in 10 allowed requests is reported). Only the Referer
-				host is recorded.
+				{t('vis.refHint')}
 			</p>
 		</div>
 	{/if}

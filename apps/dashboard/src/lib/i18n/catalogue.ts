@@ -15,6 +15,7 @@ import * as policies from './messages/policies';
 import * as shell from './messages/shell';
 import * as site from './messages/site';
 import * as traffic from './messages/traffic';
+import * as visibility from './messages/visibility';
 import * as wizard from './messages/wizard';
 
 export const NAMESPACES = {
@@ -29,6 +30,7 @@ export const NAMESPACES = {
 	shell,
 	site,
 	traffic,
+	visibility,
 	wizard
 } as const;
 
@@ -45,6 +47,7 @@ export const catalogue = {
 		...shell.en,
 		...site.en,
 		...traffic.en,
+		...visibility.en,
 		...wizard.en
 	},
 	de: {
@@ -59,6 +62,7 @@ export const catalogue = {
 		...shell.de,
 		...site.de,
 		...traffic.de,
+		...visibility.de,
 		...wizard.de
 	}
 };

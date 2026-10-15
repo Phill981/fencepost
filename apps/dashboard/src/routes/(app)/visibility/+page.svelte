@@ -17,6 +17,7 @@
 	import { ui } from '$lib/ui.svelte';
 	import { fmtNum, shortDate, shortTime } from '$lib/utils/format';
 	import { drillFamilyPoint } from '$lib/utils/trafficFilters';
+	import { t } from '$lib/i18n';
 
 	const STEP_MS: Record<string, number> = {
 		'1h': 5 * 60_000,
@@ -68,37 +69,36 @@
 	});
 </script>
 
-<PageHeader title="AI visibility">
+<PageHeader title={t('vis.title')}>
 	{#snippet action()}
-		<a href="/blocked" class="btn" style="text-decoration: none;">Open blocked</a>
+		<a href="/blocked" class="btn" style="text-decoration: none;">{t('vis.openBlocked')}</a>
 	{/snippet}
 </PageHeader>
 
 <div class="content grid grid-cols-12 gap-4 p-6">
 	{#if !view || !totals}
-		<p class="col-span-12 muted mono">loading…</p>
+		<p class="col-span-12 muted mono" role="status">{t('vis.loading')}</p>
 	{:else}
 		<p class="col-span-12 lede">
-			Which AI search engines and assistants read this site, what they read, and how fresh their
-			copy is.{#if view.demo}&nbsp;<span class="demo mono">demo data</span>{/if}
+			{t('vis.lede')}{#if view.demo}&nbsp;<span class="demo mono">{t('vis.demoData')}</span>{/if}
 		</p>
 
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
-				label="AI search requests"
+				label={t('vis.searchRequests')}
 				value={fmtNum(totals.aiSearchRequests)}
 				trend={searchTrend}
 			/>
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
-			<StatTile label="AI crawlers seen" value={String(totals.crawlersSeen)} />
+			<StatTile label={t('vis.crawlersSeen')} value={String(totals.crawlersSeen)} />
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
-			<StatTile label="Routes indexed by AI search" value={fmtNum(totals.routesIndexed)} />
+			<StatTile label={t('vis.routesIndexed')} value={fmtNum(totals.routesIndexed)} />
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
-				label="Visits from AI assistants"
+				label={t('vis.visitsFromAi')}
 				value={aiReferrals == null ? '—' : fmtNum(aiReferrals)}
 				trend={referralTrend}
 			/>
@@ -112,14 +112,11 @@
 
 		<section class="col-span-12 panel section">
 			{#if series.length === 0}
-				<h2>AI search requests over time</h2>
-				<p class="muted">
-					No AI search crawler fetched this site in the selected range. Once OAI-SearchBot,
-					Claude-SearchBot, PerplexityBot and friends start reading, their requests chart here.
-				</p>
+				<h2>{t('vis.overTime')}</h2>
+				<p class="muted">{t('vis.noSearch')}</p>
 			{:else}
 				<LineChart
-					title="AI search requests over time, top {series.length} crawlers"
+					title={t('vis.overTimeTop', { n: series.length })}
 					{labels}
 					{series}
 					height={200}
@@ -129,18 +126,18 @@
 		</section>
 
 		<section class="col-span-12 panel section">
-			<h2>AI crawler families</h2>
+			<h2>{t('vis.families')}</h2>
 			{#if view.families.length === 0}
-				<p class="muted">No AI search or agent crawler seen in the selected range.</p>
+				<p class="muted">{t('vis.noFamilies')}</p>
 			{:else}
 				<CrawlerFamiliesTable families={view.families} />
 			{/if}
 		</section>
 
 		<section class="col-span-12 panel section">
-			<h2>What AI reads</h2>
+			<h2>{t('vis.whatReads')}</h2>
 			{#if view.routes.length === 0}
-				<p class="muted">No route was fetched by an AI crawler in the selected range.</p>
+				<p class="muted">{t('vis.noRoutes')}</p>
 			{:else}
 				<AiRoutesTable routes={view.routes} />
 			{/if}

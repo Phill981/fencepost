@@ -15,6 +15,8 @@
  * ClickHouse without the referer_host column). Mock referrals are flagged
  * `demo: true`.
  */
+import { labelMap, t } from '$lib/i18n/translate';
+import { fmtNum, fmtPct } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
 import type { Action, TimeRange } from '../types';
 import { withSite } from './site';
@@ -152,20 +154,20 @@ export function referralRows(referrals: Referral[]): ReferralRow[] {
 
 /** "3.3%", "<0.1%", "0%". */
 export function shareLabel(pct: number): string {
-	if (pct <= 0) return '0%';
-	if (pct < 0.1) return '<0.1%';
-	return `${Math.round(pct * 10) / 10}%`;
+	if (pct <= 0) return fmtPct(0);
+	if (pct < 0.1) return `<${fmtPct(0.1)}`;
+	return fmtPct(Math.round(pct * 10) / 10);
 }
 
 /* ------------------------------------------------------------------ */
 /* Mapping logic (shared by the page and the mock; unit-tested)        */
 /* ------------------------------------------------------------------ */
 
-export const PURPOSE_LABELS: Record<VisibilityPurpose, string> = {
-	ai_search: 'AI search',
-	ai_agent: 'AI agent',
-	search_engine: 'search engine'
-};
+export const PURPOSE_LABELS = labelMap<VisibilityPurpose>({
+	ai_search: 'vis.purpose.ai_search',
+	ai_agent: 'vis.purpose.ai_agent',
+	search_engine: 'vis.purpose.search_engine'
+});
 
 export const isAi = (p: VisibilityPurpose | undefined): boolean =>
 	p === 'ai_search' || p === 'ai_agent';
@@ -229,16 +231,14 @@ export function topSearchFamilies(view: VisibilityView, n = 5): VisibilityFamily
 /** "3h", "<1h", "2d", or an em dash when no AI search crawler fetched it. */
 export function freshnessLabel(hours: number | null | undefined): string {
 	if (hours === null || hours === undefined) return '—';
-	if (hours < 1) return '<1h';
-	if (hours < 48) return `${Math.round(hours)}h`;
-	return `${Math.round(hours / 24)}d`;
+	if (hours < 1) return t('vis.lessThanHour');
+	if (hours < 48) return t('vis.hours', { n: Math.round(hours) });
+	return t('vis.days', { n: Math.round(hours / 24) });
 }
 
 /** 1234 → "1.2k", 950 → "950" (the callout's "~1.2k fetches/day"). */
 function approx(n: number): string {
-	if (n >= 1_000_000) return `${Math.round(n / 100_000) / 10}M`;
-	if (n >= 1_000) return `${Math.round(n / 100) / 10}k`;
-	return String(Math.round(n));
+	return fmtNum(n);
 }
 
 /** Which AI product a crawler's reads end up in. */
@@ -256,12 +256,13 @@ const FEEDS: Record<string, string> = {
 	Microsoft: 'Copilot'
 };
 
-const VERB: Partial<Record<Action, string>> = {
-	block: 'blocks',
-	limit: 'rate-limits',
-	tarpit: 'tarpits',
-	cache: 'serves cached pages to'
-};
+const VERB = labelMap<Action>({
+	block: 'vis.verb.block',
+	limit: 'vis.verb.limit',
+	tarpit: 'vis.verb.tarpit',
+	cache: 'vis.verb.cache',
+	allow: 'vis.verb.allow'
+});
 
 /** The callout's plain sentence for one withheld AI crawler. */
 export function blockedSentence(b: BlockedButValuable): string {
@@ -269,21 +270,18 @@ export function blockedSentence(b: BlockedButValuable): string {
 	const product = (b.operator && FEEDS[b.operator]) || b.operator || 'AI';
 	const verb = VERB[b.action] ?? b.action;
 	const feeds =
-		b.purpose === 'ai_agent'
-			? `which fetches pages live for ${product} users`
-			: `which feeds ${product} answers`;
+		b.purpose === 'ai_agent' ? t('vis.feedsAgent', { product }) : t('vis.feeds', { product });
 	const volume =
-		b.requestsPerDay > 0
-			? `~${approx(b.requestsPerDay)} fetches/day you are not getting cited for`
-			: 'no fetches in this range, so nothing of yours can be cited';
-	return `Your policy ${verb} ${name}, ${feeds} — ${volume}.`;
+		b.requestsPerDay > 0 ? t('vis.volume', { n: approx(b.requestsPerDay) }) : t('vis.noVolume');
+	return t('vis.sentence', { verb, name, feeds, volume });
 }
 
 /** Where the action comes from, in a few words. */
 export function sourceShort(source: string): string {
-	if (source === 'family_override') return 'override';
-	if (source.startsWith('route:')) return `rule ${source.slice('route:'.length)}`;
-	return 'site default';
+	if (source === 'family_override') return t('vis.srcOverride');
+	if (source.startsWith('route:'))
+		return t('vis.srcRule', { route: source.slice('route:'.length) });
+	return t('vis.srcDefault');
 }
 
 /* ------------------------------------------------------------------ */

@@ -6,7 +6,8 @@
 	import { PURPOSE_LABELS, isAi, sourceShort, type VisibilityFamily } from '$lib/api/visibility';
 	import Badge from '$lib/components/Badge.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
-	import { fmtNum, timeAgo } from '$lib/utils/format';
+	import { fmtNum, fmtPct, timeAgo } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let { families, now }: { families: VisibilityFamily[]; now?: number } = $props();
 </script>
@@ -15,15 +16,15 @@
 	<table class="data">
 		<thead>
 			<tr>
-				<th>Family</th>
-				<th>Operator</th>
-				<th>Purpose</th>
-				<th class="num">Requests</th>
-				<th class="num">Routes</th>
-				<th class="num">Verified</th>
-				<th>Trend</th>
-				<th>Last fetch</th>
-				<th>Current action</th>
+				<th>{t('vis.colFamily')}</th>
+				<th>{t('vis.colOperator')}</th>
+				<th>{t('vis.colPurpose')}</th>
+				<th class="num">{t('vis.colRequests')}</th>
+				<th class="num">{t('vis.colRoutes')}</th>
+				<th class="num">{t('vis.colVerified')}</th>
+				<th>{t('vis.colTrend')}</th>
+				<th>{t('vis.colLastFetch')}</th>
+				<th>{t('vis.colAction')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -37,7 +38,7 @@
 					<td><span class="badge">{PURPOSE_LABELS[f.purpose]}</span></td>
 					<td class="num">{fmtNum(f.requests)}</td>
 					<td class="num">{fmtNum(f.routes)}</td>
-					<td class="num" class:low={f.verifiedPct < 50}>{f.verifiedPct}%</td>
+					<td class="num" class:low={f.verifiedPct < 50}>{fmtPct(f.verifiedPct)}</td>
 					<td><Sparkline data={f.trend} width={80} height={18} /></td>
 					<td class="mono">{timeAgo(f.lastSeen, now)}</td>
 					<td>
@@ -49,8 +50,7 @@
 		</tbody>
 	</table>
 	<p class="hint">
-		Verified = fetches whose IP or signature matched the operator's published ranges. Search engines
-		are listed for context; they are not counted in the AI totals.
+		{t('vis.familiesHint')}
 	</p>
 </div>
 

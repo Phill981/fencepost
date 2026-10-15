@@ -5,18 +5,18 @@
 	 */
 	import { blockedSentence, sourceShort, type BlockedButValuable } from '$lib/api/visibility';
 	import Badge from '$lib/components/Badge.svelte';
+	import { t } from '$lib/i18n';
 
 	let { items }: { items: BlockedButValuable[] } = $props();
 </script>
 
 <section class="callout panel" aria-labelledby="bbv-title">
 	<div class="head">
-		<h2 id="bbv-title">Blocked but valuable</h2>
-		<a href="/blocked" class="btn" style="text-decoration: none;">Review in Blocked</a>
+		<h2 id="bbv-title">{t('vis.bbvTitle')}</h2>
+		<a href="/blocked" class="btn" style="text-decoration: none;">{t('vis.reviewBlocked')}</a>
 	</div>
 	<p class="lede">
-		These crawlers feed AI answers. While the policy withholds them, the pages they cannot read
-		cannot be cited.
+		{t('vis.bbvLede')}
 	</p>
 	<ul>
 		{#each items as b (b.id)}

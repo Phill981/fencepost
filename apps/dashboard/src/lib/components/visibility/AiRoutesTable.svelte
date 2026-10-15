@@ -2,6 +2,7 @@
 	/** "What AI reads": routes by AI fetches, which crawlers read them, index freshness. */
 	import { freshnessLabel, type VisibilityRoute } from '$lib/api/visibility';
 	import { fmtNum } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let { routes }: { routes: VisibilityRoute[] } = $props();
 
@@ -13,11 +14,11 @@
 	<table class="data">
 		<thead>
 			<tr>
-				<th>Route</th>
-				<th class="num">AI fetches</th>
-				<th>Share</th>
-				<th>Read by</th>
-				<th class="num" title="Hours since the most recent AI search crawler fetch">Freshest</th>
+				<th>{t('vis.route')}</th>
+				<th class="num">{t('vis.aiFetches')}</th>
+				<th>{t('vis.share')}</th>
+				<th>{t('vis.readBy')}</th>
+				<th class="num" title={t('vis.freshestTitle')}>{t('vis.freshest')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -50,8 +51,7 @@
 		</tbody>
 	</table>
 	<p class="hint">
-		Freshest = hours since an AI search crawler last fetched the route; "—" means only AI agents
-		(live, user-triggered fetches) read it, so it is not in any AI search index yet.
+		{t('vis.routesHint')}
 	</p>
 </div>
 
