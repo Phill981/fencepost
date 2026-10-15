@@ -71,9 +71,24 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("usr"))
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    name: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
+
+
+class MagicLinkRedemption(Base):
+    """A redeemed sign-in link's nonce: a link works exactly once.
+
+    Rows only matter while the link could still verify (magic_link_max_age);
+    older ones are pruned on the next redemption.
+    """
+
+    __tablename__ = "magic_link_redemptions"
+
+    nonce: Mapped[str] = mapped_column(String(64), primary_key=True)
+    email: Mapped[str] = mapped_column(String(320))
+    used_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, index=True)
 
 
 class Membership(Base):
@@ -334,6 +349,7 @@ __all__ = [
     "AuditLog",
     "BotFamily",
     "FakeStripeObject",
+    "MagicLinkRedemption",
     "Membership",
     "MgmtToken",
     "Org",

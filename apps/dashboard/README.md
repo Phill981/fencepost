@@ -45,6 +45,29 @@ Other scripts (run with `pnpm --filter dashboard <script>`):
 | `/billing`  | Billing  | plan card, monthly usage meter, spend cap, invoices (Stripe portal), trial countdown                                                                                     |
 | `/settings` | Settings | members, sites, data region, retention, management-API tokens, delete org (typed confirm)                                                                                |
 
+## Sign-in and onboarding
+
+Outside the app shell (`src/routes/(auth)`): `/login` (magic link; "Continue
+with GitHub" when `/auth/config` reports it), `/signup` (email, name,
+organisation, terms/privacy checkbox), a "check your inbox" state, the link
+landing `/login/verify` (expired / used / invalid states) and `/onboarding`.
+
+The `(app)` shell's guard (`src/lib/auth/guard.ts`): without
+`PUBLIC_CONTROL_URL`, or when the control plane is unreachable, it renders on
+mock data as before; in open lab mode (`FENCEPOST_OPEN_DASHBOARD=1`) it renders
+without a session; otherwise no session → `/login?next=<page>` (same-origin
+paths only, `src/lib/auth/next.ts`), and a user whose orgs have no site →
+`/onboarding`. Sign out is in the user menu at the bottom of the rail.
+
+The wizard (org → site with data region → API key shown once → install
+snippets → "first event" poll of `/sdk/status`, with "skip for now") derives its
+step from the control plane plus the step saved in localStorage
+(`src/lib/onboarding/wizard.ts`), so a reload resumes where the user left off.
+
+Emails are never sent in dev: when the control plane runs with
+`FENCEPOST_ENVIRONMENT=dev`/`test`, the check-your-inbox screen shows a dashed
+"dev only" button that opens the link directly.
+
 ## Keyboard
 
 - `/` focuses the search field on screens that have one

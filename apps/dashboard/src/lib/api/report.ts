@@ -352,6 +352,7 @@ export async function fetchMostScraped(range: TimeRange): Promise<MostScrapedVie
 	try {
 		const res = await fetch(`${base}/api/v1${withSite(`/stats/most-scraped?range=${range}`)}`, {
 			signal: AbortSignal.timeout(TIMEOUT_MS),
+			credentials: 'include',
 			headers: { accept: 'application/json' }
 		});
 		if (!res.ok) throw new Error(`control plane responded ${res.status}`);

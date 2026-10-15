@@ -18,8 +18,10 @@ uv run uvicorn fencepost_control.main:app --reload --port 8000
 
 - Health: `GET http://localhost:8000/healthz`
 - OpenAPI docs: `http://localhost:8000/docs`
-- Sign in: `POST /auth/magic-link {"email": "you@example.com"}` — in dev the link
-  is logged to the console instead of being emailed; open it to get a session cookie.
+- Sign in: `POST /auth/magic-link {"email": "you@example.com"}` — emails are never
+  sent in dev (the link is logged to the console), and in `dev`/`test` the JSON
+  response also carries it as `dev_link`, so the dashboard can offer an "open
+  link" button. Open it to get a session cookie.
 - Demo internal call:
   `curl -H 'X-Internal-Token: dev-internal-token' 'localhost:8000/internal/v1/entitlements?key=fp_test_dev'`
 
@@ -76,9 +78,31 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 
 ## API overview
 
-Auth (`/auth/*`): `POST /auth/magic-link`, `GET /auth/callback?token=`,
-`GET /auth/github` (+callback), `POST /auth/logout`, `GET /auth/me`.
-Sessions are itsdangerous-signed cookies.
+Auth (`/auth/*`, JSON POSTs): `GET /auth/config`, `POST /auth/magic-link
+{email, next?}`, `POST /auth/signup {email, name, org_name, accept_terms, next?}`,
+`POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
+(+callback), `POST /auth/logout`, `GET /auth/me`. Sessions are itsdangerous-signed
+cookies.
+
+- Sign-in links point at the dashboard's `/login/verify?token=…`, which redeems
+  them with `POST /auth/verify` (sets the cookie, returns `{ok, next, created}`).
+  A link works **once** (its nonce is stored in `magic_link_redemptions`) and for
+  15 minutes; failures are 400 with `detail.code` = `expired` | `used` |
+  `invalid`. `GET /auth/callback` redeems the same way and redirects (scripts).
+- `POST /auth/signup` creates nothing until the link is opened; then it creates
+  the user (with `name`), the org and the owner membership. A user's **first**
+  org (sign-up, first login or `POST /orgs`) gets the 14-day growth trial
+  (`services/accounts.create_org_with_owner`). Signing up with a known address
+  only emails a sign-in link; the response is identical.
+- `dev_link` is included only when `FENCEPOST_ENVIRONMENT` is `dev` or `test`
+  **and** `FENCEPOST_RESEND_API_KEY` is unset (`dev_links_enabled`); never in
+  production or staging.
+- `next`: only same-origin relative paths survive (`safe_next`: no `//host`,
+  backslashes, control characters, absolute URLs or `/login`/`/signup` loops);
+  anything else becomes `/overview`.
+- `GET /auth/config` (public, no secrets): `{open_dashboard, github,
+  environment, dev_links}`, which the dashboard uses to choose between lab mode
+  and its login guard. `/auth/me` returns `name` and a per-org `sites` count.
 
 Dashboard/management API (`/api/v1/*`, session cookie **or** `Authorization:
 Bearer <mgmt token>`, org-scoped):

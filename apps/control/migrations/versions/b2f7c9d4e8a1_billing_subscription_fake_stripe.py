@@ -1,7 +1,7 @@
 """org subscription mirror + fake_stripe_objects (offline Stripe)
 
 Revision ID: b2f7c9d4e8a1
-Revises: a9e4d7b3c1f5
+Revises: b4e8c2a6d0f3
 Create Date: 2026-10-15 23:30:00.000000
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = 'b2f7c9d4e8a1'
-down_revision: str | None = 'a9e4d7b3c1f5'
+down_revision: str | None = 'b4e8c2a6d0f3'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
