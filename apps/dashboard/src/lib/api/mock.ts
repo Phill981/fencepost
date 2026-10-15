@@ -617,36 +617,101 @@ export function getSdkStatus(): SdkStatus {
 /* Alerts                                                              */
 /* ------------------------------------------------------------------ */
 
+const rule = (
+	id: string,
+	kind: AlertRule['kind'],
+	label: string,
+	threshold: string,
+	extra: Partial<AlertRule> = {}
+): AlertRule => ({
+	id,
+	kind,
+	label,
+	threshold,
+	thresholdValue: null,
+	enabled: true,
+	system: false,
+	destinations: [],
+	apiDestinations: 0,
+	createdAt: null,
+	...extra
+});
+
+/** Same shape as the control plane's GET /alerts/rules (api/dashboard_alerts.py). */
 export function getAlertRules(): AlertRule[] {
 	return [
-		{
-			id: 'al_new_family',
-			kind: 'new_family',
-			label: 'New family seen',
-			threshold: 'any family not seen in 90 days',
-			enabled: true
-		},
-		{
-			id: 'al_spike',
-			kind: 'spike',
-			label: 'Traffic spike',
-			threshold: 'automated requests > 3× 7-day baseline for 15 min',
-			enabled: true
-		},
-		{
-			id: 'al_blockrate',
-			kind: 'block_rate_change',
-			label: 'Block-rate change',
-			threshold: 'blocked share moves ±10 pts in 1 h',
-			enabled: false
-		}
+		rule(
+			'al_new_family',
+			'new_family',
+			'New family seen',
+			'a bot family was added to or updated in the catalog in the last 24 h',
+			{ destinations: ['dst_slack', 'dst_email'] }
+		),
+		rule(
+			'al_spike',
+			'spike',
+			'Traffic spike',
+			"last full hour's decisions > 3× the trailing 24 h hourly average",
+			{ thresholdValue: 3, destinations: ['dst_slack'] }
+		),
+		rule(
+			'al_blockrate',
+			'block_rate_change',
+			'Block-rate change',
+			"last hour's block rate > 2× the trailing 24 h rate (and above 5%)",
+			{ enabled: false, destinations: ['dst_email'] }
+		),
+		rule(
+			'sys_low_confidence',
+			'low_confidence',
+			'Low-confidence traffic',
+			'≥ 50 unsure-band (score 20–60) requests/hour from one family on one enforced route',
+			{ system: true }
+		),
+		rule(
+			'sys_weekly_digest',
+			'weekly_digest',
+			'Weekly digest',
+			"every Monday: last week's numbers",
+			{ system: true }
+		),
+		rule(
+			'sys_anomaly',
+			'anomaly',
+			'Traffic anomaly',
+			'a route or family deviates from its 14-day baseline (robust z ≥ 4 and ≥ 30 requests/hour)',
+			{ system: true }
+		),
+		rule(
+			'sys_content_theft',
+			'content_theft',
+			'Fresh content scraped fast',
+			'a page first seen in the last 48 h is fetched within 15 min by ≥ 3 automated families or ≥ 2 unverified networks',
+			{ system: true }
+		)
 	];
 }
 
 export function getAlertDestinations(): AlertDestination[] {
 	return [
-		{ id: 'dst_slack', kind: 'slack', target: '#fencepost-alerts', enabled: true },
-		{ id: 'dst_email', kind: 'email', target: 'ops@acme.dev', enabled: true }
+		{
+			id: 'dst_slack',
+			kind: 'slack',
+			target: 'hooks.slack.com/services/…demo',
+			label: '#fencepost-alerts',
+			enabled: true,
+			createdAt: null,
+			rules: 2
+		},
+		{
+			id: 'dst_email',
+			kind: 'email',
+			target: 'ops@acme.dev',
+			label: null,
+			enabled: true,
+			createdAt: null,
+			rules: 2
+		}
 	];
 }
 
@@ -656,22 +721,34 @@ export function getAlertEvents(): AlertEvent[] {
 			id: 'ev_1',
 			ts: new Date(ANCHOR - 2 * 3600_000).toISOString(),
 			kind: 'new_family',
+			ruleId: 'al_new_family',
 			message: 'New family "scrapy/unlabelled" first seen on /api/public/* (AS9009, NL)',
-			delivered: ['#fencepost-alerts', 'ops@acme.dev']
+			delivered: ['slack:hooks.slack.com/services/…demo', 'email:ops@acme.dev']
 		},
 		{
 			id: 'ev_2',
 			ts: new Date(ANCHOR - 26 * 3600_000).toISOString(),
 			kind: 'spike',
+			ruleId: 'al_spike',
 			message: 'Bytespider at 4.1× baseline on /blog/* for 22 min (tarpit applied)',
-			delivered: ['#fencepost-alerts']
+			delivered: ['slack:hooks.slack.com/services/…demo']
 		},
 		{
 			id: 'ev_3',
 			ts: new Date(ANCHOR - 5 * 86_400_000).toISOString(),
 			kind: 'block_rate_change',
+			ruleId: 'al_blockrate',
 			message: 'Blocked share rose from 8% to 19% after policy v6 → v7',
-			delivered: ['ops@acme.dev']
+			delivered: ['email:ops@acme.dev']
+		},
+		{
+			id: 'ev_4',
+			ts: new Date(ANCHOR - 6 * 86_400_000).toISOString(),
+			kind: 'weekly_digest',
+			ruleId: 'sys_weekly_digest',
+			message:
+				'Weekly digest for acme-docs (2026-W41): 1204331 requests, 38.2% automated; owner emailed',
+			delivered: ['email:philh.goetz@gmail.com']
 		}
 	];
 }
@@ -703,9 +780,9 @@ export function getBilling(): BillingInfo {
 
 export function getMembers(): Member[] {
 	return [
-		{ id: 'u_1', name: 'Phil Goetz', email: 'philh.goetz@gmail.com', role: 'owner' },
-		{ id: 'u_2', name: 'Dana Reeve', email: 'dana@acme.dev', role: 'admin' },
-		{ id: 'u_3', name: 'Sam Iyer', email: 'sam@acme.dev', role: 'viewer' }
+		{ id: 'u_1', name: 'Phil Goetz', email: 'philh.goetz@gmail.com', role: 'owner', you: true },
+		{ id: 'u_2', name: 'Dana Reeve', email: 'dana@acme.dev', role: 'admin', you: false },
+		{ id: 'u_3', name: 'Sam Iyer', email: 'sam@acme.dev', role: 'member', you: false }
 	];
 }
 
@@ -716,18 +793,20 @@ export function getApiTokens(): ApiToken[] {
 			label: 'terraform',
 			prefix: 'fp_mgmt_k3J9…',
 			createdAt: '2026-08-02',
-			lastUsed: '2026-10-13'
+			lastUsed: '2026-10-13',
+			expiresAt: null
 		},
 		{
 			id: 'tok_2',
 			label: 'ci-deploy',
 			prefix: 'fp_mgmt_p7Qw…',
 			createdAt: '2026-09-18',
-			lastUsed: null
+			lastUsed: null,
+			expiresAt: '2026-12-17'
 		}
 	];
 }
 
 export function getOrgSettings(): OrgSettings {
-	return { orgName: 'Acme Dev', dataRegion: 'eu-central', retentionDays: 90 };
+	return { orgName: 'Acme Dev', dataRegion: 'eu-central', retentionDays: 30 };
 }
