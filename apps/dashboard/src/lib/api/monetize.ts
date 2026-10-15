@@ -10,6 +10,8 @@
  * deterministic mock (flagged `demo: true`) so the page demos standalone and
  * tests can assert exact values.
  */
+import { t } from '$lib/i18n/translate';
+import { fmtMoney, fmtPct } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
 import type { Action, FamilyGroup, TimeRange } from '../types';
 import { withSite } from './site';
@@ -102,7 +104,10 @@ export interface MonetizeView {
 /** A per-request price: "$0.002", "$0.01", "$1". Sub-cent prices keep their digits. */
 export function fmtPrice(usd: number | null | undefined): string {
 	if (usd === null || usd === undefined || !Number.isFinite(usd)) return '—';
-	return '$' + Number(usd.toFixed(6)).toString();
+	return fmtMoney(Number(usd.toFixed(6)), 'USD', {
+		minimumFractionDigits: 0,
+		maximumFractionDigits: 6
+	});
 }
 
 /**
@@ -110,27 +115,26 @@ export function fmtPrice(usd: number | null | undefined): string {
  * to four decimals so a handful of $0.002 requests do not read as "$0".
  */
 export function fmtRevenue(usd: number): string {
-	if (!Number.isFinite(usd) || usd === 0) return '$0';
+	if (!Number.isFinite(usd) || usd === 0) return fmtMoney(0, 'USD', { maximumFractionDigits: 0 });
 	const abs = Math.abs(usd);
-	const digits = abs >= 1 ? 2 : 4;
-	const s = abs.toLocaleString('en-US', {
+	return fmtMoney(usd, 'USD', {
 		minimumFractionDigits: abs >= 1 ? 2 : 0,
-		maximumFractionDigits: digits
+		maximumFractionDigits: abs >= 1 ? 2 : 4
 	});
-	return (usd < 0 ? '-$' : '$') + s;
 }
 
 /** "58%" or "—" when nothing was priced. */
 export function fmtRate(rate: number | null): string {
-	return rate === null ? '—' : `${Math.round(rate * 100)}%`;
+	return rate === null ? '—' : fmtPct(Math.round(rate * 100));
 }
 
 /** One line describing a pricing rule, e.g. "/premium/* · AI training". */
 export function ruleLabel(rule: PricingRule, groupLabels: Record<string, string>): string {
-	if (rule.scope === 'default') return `Site default · ${groupLabels[rule.target] ?? rule.target}`;
+	if (rule.scope === 'default')
+		return t('ppc.ruleDefault', { group: groupLabels[rule.target] ?? rule.target });
 	if (rule.scope === 'route')
 		return `${rule.target} · ${rule.group ? (groupLabels[rule.group] ?? rule.group) : ''}`;
-	return `Family ${rule.target}`;
+	return t('ppc.ruleFamily', { target: rule.target });
 }
 
 /* ------------------------------------------------------------------ */

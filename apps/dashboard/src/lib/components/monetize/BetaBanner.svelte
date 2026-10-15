@@ -3,15 +3,17 @@
 	 * The pay-per-crawl beta banner: always shown on /monetize. Settlement is
 	 * not live, so every amount on the page is what WOULD be billed.
 	 */
+	import { t } from '$lib/i18n';
+
 	let { note, demo = false }: { note: string; demo?: boolean } = $props();
 </script>
 
-<aside class="banner panel" role="note" aria-label="Pay-per-crawl beta">
-	<span class="tag mono">beta</span>
+<aside class="banner panel" role="note" aria-label={t('ppc.bannerLabel')}>
+	<span class="tag mono">{t('ppc.beta')}</span>
 	<p>
-		<strong>Settlement is not live yet.</strong>
+		<strong>{t('ppc.notLive')}</strong>
 		{note}
-		{#if demo}<span class="demo mono">demo data</span>{/if}
+		{#if demo}<span class="demo mono">{t('ppc.demoData')}</span>{/if}
 	</p>
 </aside>
 

@@ -1,39 +1,41 @@
 <script lang="ts">
 	/** Explanation strip: the 402 round trip in three steps, with the real header names. */
 	import type { Protocol } from '$lib/api/monetize';
+	import { t } from '$lib/i18n';
 
 	let { protocol }: { protocol: Protocol } = $props();
 </script>
 
 <section class="strip panel" aria-labelledby="ppc-how">
-	<h2 id="ppc-how">How pay-per-crawl works</h2>
+	<h2 id="ppc-how">{t('ppc.howTitle')}</h2>
 	<ol>
 		<li>
 			<span class="step mono">1</span>
 			<div>
-				A <strong>verified</strong> AI crawler (published IP range or Web Bot Auth signature) hits a
-				route you price. It gets <span class="mono">HTTP {protocol.status}</span> with
+				{t('ppc.how1a')} <strong>{t('ppc.verified')}</strong>
+				{t('ppc.how1b')} <span class="mono">HTTP {protocol.status}</span>
+				{t('ppc.with')}
 				<span class="mono">{protocol.priceHeader}: {protocol.format}</span>.
 			</div>
 		</li>
 		<li>
 			<span class="step mono">2</span>
 			<div>
-				It retries with <span class="mono">{protocol.maxPriceHeader}</span> at or above the price
-				(or
-				<span class="mono">{protocol.exactPriceHeader}</span> equal to it) and gets the page plus
+				{t('ppc.how2a')} <span class="mono">{protocol.maxPriceHeader}</span>
+				{t('ppc.how2b')}
+				<span class="mono">{protocol.exactPriceHeader}</span>
+				{t('ppc.how2c')}
 				<span class="mono">{protocol.chargedHeader}</span>.
 			</div>
 		</li>
 		<li>
 			<span class="step mono">3</span>
 			<div>
-				The request lands in the ledger below. Unverified or spoofed crawlers are never billed —
-				they get your fallback action. Search engines are never charged.
+				{t('ppc.how3')}
 			</div>
 		</li>
 	</ol>
-	<p class="hint">Header convention: {protocol.convention}.</p>
+	<p class="hint">{t('ppc.convention', { convention: protocol.convention })}</p>
 </section>
 
 <style>

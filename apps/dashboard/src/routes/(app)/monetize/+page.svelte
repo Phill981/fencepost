@@ -8,6 +8,7 @@
 	import PricingSummary from '$lib/components/monetize/PricingSummary.svelte';
 	import { ui } from '$lib/ui.svelte';
 	import { fmtNum } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let view = $state<MonetizeView | null>(null);
 
@@ -16,15 +17,15 @@
 	});
 </script>
 
-<PageHeader title="Pay-per-crawl · beta">
+<PageHeader title={t('ppc.title')}>
 	{#snippet action()}
-		<a href="/policies" class="btn" style="text-decoration: none;">Set prices</a>
+		<a href="/policies" class="btn" style="text-decoration: none;">{t('ppc.setPrices')}</a>
 	{/snippet}
 </PageHeader>
 
 <div class="content grid grid-cols-12 gap-4 p-6">
 	{#if !view}
-		<p class="col-span-12 muted mono">loading…</p>
+		<p class="col-span-12 muted mono" role="status">{t('ppc.loading')}</p>
 	{:else}
 		<div class="col-span-12">
 			<BetaBanner note={view.betaNote} demo={view.demo} />
@@ -34,27 +35,27 @@
 		{/if}
 
 		<p class="col-span-12 lede">
-			Make AI pay for your content: verified AI crawlers get an HTTP 402 with your price until they
-			agree to pay it. Earnings shown are what would be billed.
+			{t('ppc.lede')}
 		</p>
 
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
-			<StatTile label="Would be billed" value={fmtRevenue(view.totals.revenueUsd)} />
+			<StatTile label={t('ppc.wouldBeBilled')} value={fmtRevenue(view.totals.revenueUsd)} />
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
-			<StatTile label="Charged requests" value={fmtNum(view.totals.charged)} />
+			<StatTile label={t('ppc.charged')} value={fmtNum(view.totals.charged)} />
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
-			<StatTile label="Declined (HTTP 402)" value={fmtNum(view.totals.declined402)} />
+			<StatTile label={t('ppc.declined')} value={fmtNum(view.totals.declined402)} />
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
-			<StatTile label="Accept rate" value={fmtRate(view.totals.acceptRate)} />
+			<StatTile label={t('ppc.acceptRate')} value={fmtRate(view.totals.acceptRate)} />
 		</div>
 		{#if view.totals.wouldCharge > 0}
 			<p class="col-span-12 lede would">
-				Monitor mode: {fmtNum(view.totals.wouldCharge)} more requests would have been priced (≈
-				{fmtRevenue(view.totals.wouldRevenueUsd)}). Switch those rules to enforce to start sending
-				402s.
+				{t('ppc.monitorMore', {
+					n: fmtNum(view.totals.wouldCharge),
+					revenue: fmtRevenue(view.totals.wouldRevenueUsd)
+				})}
 			</p>
 		{/if}
 
@@ -67,11 +68,10 @@
 		</div>
 
 		<section class="col-span-12 lg:col-span-7 panel section">
-			<h2>Ledger by crawler family</h2>
+			<h2>{t('ppc.ledgerTitle')}</h2>
 			{#if view.perFamily.length === 0}
 				<p class="muted">
-					No priced request in the selected range. Once a charge rule matches a verified AI crawler,
-					its 402s and charged requests show up here.
+					{t('ppc.noLedger')}
 				</p>
 			{:else}
 				<LedgerTable rows={view.perFamily} />

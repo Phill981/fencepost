@@ -11,6 +11,7 @@ import * as blocked from './messages/blocked';
 import * as bots from './messages/bots';
 import * as charts from './messages/charts';
 import * as metadata from './messages/metadata';
+import * as monetize from './messages/monetize';
 import * as overview from './messages/overview';
 import * as policies from './messages/policies';
 import * as shell from './messages/shell';
@@ -27,6 +28,7 @@ export const NAMESPACES = {
 	bots,
 	charts,
 	metadata,
+	monetize,
 	overview,
 	policies,
 	shell,
@@ -45,6 +47,7 @@ export const catalogue = {
 		...bots.en,
 		...charts.en,
 		...metadata.en,
+		...monetize.en,
 		...overview.en,
 		...policies.en,
 		...shell.en,
@@ -61,6 +64,7 @@ export const catalogue = {
 		...bots.de,
 		...charts.de,
 		...metadata.de,
+		...monetize.de,
 		...overview.de,
 		...policies.de,
 		...shell.de,

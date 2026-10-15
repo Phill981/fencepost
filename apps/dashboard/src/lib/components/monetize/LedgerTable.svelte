@@ -2,6 +2,7 @@
 	/** Per-family ledger: what each verified crawler would be billed, and who declined. */
 	import { fmtRevenue, type LedgerFamily } from '$lib/api/monetize';
 	import { fmtNum } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let { rows }: { rows: LedgerFamily[] } = $props();
 </script>
@@ -10,14 +11,14 @@
 	<table class="data">
 		<thead>
 			<tr>
-				<th>Family</th>
-				<th>Operator</th>
-				<th>Identity</th>
-				<th class="num">Charged</th>
-				<th class="num">Declined (402)</th>
-				<th class="num">Would charge</th>
-				<th class="num">Unverified</th>
-				<th class="num">Would be billed</th>
+				<th>{t('ppc.colFamily')}</th>
+				<th>{t('ppc.colOperator')}</th>
+				<th>{t('ppc.colIdentity')}</th>
+				<th class="num">{t('ppc.colCharged')}</th>
+				<th class="num">{t('ppc.colDeclined')}</th>
+				<th class="num">{t('ppc.colWouldCharge')}</th>
+				<th class="num">{t('ppc.colUnverified')}</th>
+				<th class="num">{t('ppc.colBilled')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -30,10 +31,9 @@
 					<td>{f.operator}</td>
 					<td>
 						{#if f.verified}
-							<span class="badge badge-allow">verified</span>
+							<span class="badge badge-allow">{t('bots.verified')}</span>
 						{:else}
-							<span class="badge badge-warn" title="Cannot be billed: identity not verified"
-								>unverified</span
+							<span class="badge badge-warn" title={t('ppc.cannotBill')}>{t('ppc.unverified')}</span
 							>
 						{/if}
 					</td>
@@ -44,7 +44,9 @@
 					<td class="num mono">
 						{fmtRevenue(f.revenueUsd)}
 						{#if f.wouldRevenueUsd > 0}
-							<span class="sub would-have">+{fmtRevenue(f.wouldRevenueUsd)} monitor</span>
+							<span class="sub would-have"
+								>{t('ppc.monitorSuffix', { amount: fmtRevenue(f.wouldRevenueUsd) })}</span
+							>
 						{/if}
 					</td>
 				</tr>
@@ -52,9 +54,7 @@
 		</tbody>
 	</table>
 	<p class="hint">
-		Charged = verified crawler agreed to the price (<span class="mono">crawler-max-price</span>) and
-		got the page. Declined = got HTTP 402. Would charge = the rule is in monitor mode, nothing was
-		changed. Amounts are what would be billed; nothing is settled.
+		{t('ppc.ledgerHint1')}<span class="mono">crawler-max-price</span>{t('ppc.ledgerHint2')}
 	</p>
 </div>
 
