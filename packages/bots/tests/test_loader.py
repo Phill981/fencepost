@@ -100,3 +100,46 @@ def test_empty_ua_token_rejected():
     data["families"][0]["ua_tokens"] = ["  "]
     with pytest.raises(ValidationError):
         BotsFile.model_validate(data)
+
+
+def test_wba_origins_optional_and_validated():
+    data = _minimal()
+    assert BotsFile.model_validate(data).families[0].wba_origins is None
+    data["families"][0]["wba_origins"] = ["https://chatgpt.com"]
+    assert BotsFile.model_validate(data).families[0].wba_origins == ["https://chatgpt.com"]
+    for bad in (
+        [],
+        ["http://chatgpt.com"],
+        ["https://chatgpt.com/"],
+        ["https://chatgpt.com/.well-known/http-message-signatures-directory"],
+        ["https://Chatgpt.com"],
+        ["https://user@chatgpt.com"],
+    ):
+        data["families"][0]["wba_origins"] = bad
+        with pytest.raises(ValidationError):
+            BotsFile.model_validate(data)
+
+
+def test_repo_bots_json_wba_origins():
+    bots = load(BOTS_JSON)
+    origins = {family.id: family.wba_origins for family in bots.families}
+    # Verified 2026-10-15 against OpenAI's help center and the live directory.
+    assert origins["openai:chatgpt-user"] == ["https://chatgpt.com"]
+    for family in bots.families:
+        if family.wba_origins:
+            assert "wba" in family.verify, family.id
+
+
+def test_dump_omits_unset_wba_origins(tmp_path):
+    from fencepost_bots.loader import dump
+
+    data = _minimal()
+    data["families"].append(
+        {**data["families"][0], "id": "openai:chatgpt-user", "wba_origins": ["https://chatgpt.com"]}
+    )
+    out = tmp_path / "bots.json"
+    dump(BotsFile.model_validate(data), out)
+    written = json.loads(out.read_text())
+    assert "wba_origins" not in written["families"][0]
+    assert written["families"][1]["wba_origins"] == ["https://chatgpt.com"]
+    assert load(out) == BotsFile.model_validate(data)

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2026.10.15.3
+
+- `openai:chatgpt-user`: Web Bot Auth key directory `https://chatgpt.com` (verified live; OpenAI's "ChatGPT agent allowlisting" help article).
+- `openai:gptbot`, `openai:oai-searchbot`: `wba` removed from `verify` — OpenAI documents signing only for the agent product; these crawlers verify by published IP ranges.
+
 ## v2026.10.15.2 — 2026-10-15
 
 - `apple:applebot`: +24 ranges, -0 ranges

@@ -638,3 +638,48 @@ func TestRegistryAllowlistAndResolve(t *testing.T) {
 		t.Errorf("mapped extra origin = %+v", c)
 	}
 }
+
+// openAIDirectorySnapshot is https://chatgpt.com/.well-known/http-message-signatures-directory
+// as served on 2026-10-15. It pins that ParseDirectory accepts the real
+// shape (extra members, nbf/exp in seconds) and that OpenAI's kid is the
+// RFC 7638 thumbprint the verifier keys on.
+const openAIDirectorySnapshot = `{"keys":[{"crv":"Ed25519","kty":"OKP","x":"P_1c4SX6fCavDcq6FRegWcVvaOKsp_aXHPEN1FcKDIA","kid":"ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY","use":"sig","nbf":1735689600,"exp":1792685600}],"signature_agent":"https://chatgpt.com","purpose":"ai"}`
+
+func TestParseDirectoryOpenAISnapshot(t *testing.T) {
+	keys, err := ParseDirectory([]byte(openAIDirectorySnapshot))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := keys["ArwjqcCqtA5oxEWkzXGC-To_0A9whHmajCHtfe8I9aY"]; !ok || len(keys) != 1 {
+		t.Errorf("keys = %v, want OpenAI's published kid", keys)
+	}
+}
+
+func TestDefaultOperatorOriginsAreBareHTTPS(t *testing.T) {
+	if got := DefaultOperatorOrigins["openai"]; len(got) != 1 || got[0] != "https://chatgpt.com" {
+		t.Errorf("openai default = %v, want [https://chatgpt.com] (verified 2026-10-15)", got)
+	}
+	for op, origins := range DefaultOperatorOrigins {
+		if op != strings.ToLower(op) {
+			t.Errorf("operator key %q must be lower case", op)
+		}
+		for _, o := range origins {
+			if n, err := NormalizeOrigin(o); err != nil || n != o {
+				t.Errorf("%s: origin %q is not a normalised https origin (%v)", op, o, err)
+			}
+		}
+	}
+}
+
+func TestRegistryFamilyOriginsOverrideDefault(t *testing.T) {
+	tb, err := tables.Parse([]byte(`{"version":"t1","families":[
+	  {"id":"openai:chatgpt-user","operator":"OpenAI","purpose":"agent","verify":["ip","wba"],"ua_tokens":["ChatGPT-User"],"wba_origins":["https://agent.example"]}
+	]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg := NewRegistry(func() *tables.Tables { return tb }, "")
+	if !reg.Allowed("https://agent.example") || reg.Allowed("https://chatgpt.com") {
+		t.Errorf("explicit wba_origins must replace the operator default")
+	}
+}

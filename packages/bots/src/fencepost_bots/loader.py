@@ -20,6 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 VERSION_PATTERN = r"^v\d{4}\.\d{2}\.\d{2}\.\d+$"
 VERSION_RE = re.compile(VERSION_PATTERN)
 
+#: A bare, lower-case https origin: no userinfo, path, query or fragment.
+_ORIGIN_RE = re.compile(r"https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::\d{1,5})?")
+
 Purpose = Literal["training", "search", "agent"]
 Verify = Literal["ip", "rdns", "wba", "none"]
 
@@ -60,6 +63,27 @@ class Family(_Entry):
     """An AI crawler family: one entry per UA token with a single purpose."""
 
     purpose: Purpose
+    #: Web Bot Auth key-directory origins (the ``Signature-Agent`` value)
+    #: that may vouch for this family. Bare ``https://host[:port]`` origins;
+    #: the key directory lives at
+    #: ``<origin>/.well-known/http-message-signatures-directory``. Optional:
+    #: omitted when the operator publishes no verified directory.
+    wba_origins: list[str] | None = None
+
+    @field_validator("wba_origins")
+    @classmethod
+    def _bare_https_origins(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        if not value:
+            raise ValueError("wba_origins must be omitted rather than empty")
+        for origin in value:
+            if not _ORIGIN_RE.fullmatch(origin):
+                raise ValueError(
+                    f"wba_origins entry {origin!r} is not a bare https origin "
+                    "(https://host[:port], lower case, no path)"
+                )
+        return value
 
 
 class SearchEngine(_Entry):
@@ -111,5 +135,10 @@ def load(path: str | Path) -> BotsFile:
 
 def dump(bots: BotsFile, path: str | Path) -> None:
     """Write a ``BotsFile`` back to disk, stable and diff-friendly."""
-    text = json.dumps(bots.model_dump(mode="json"), indent=2, ensure_ascii=False)
+    data = bots.model_dump(mode="json")
+    for family in data["families"]:
+        # Optional and rare: keep it out of the file unless it is set.
+        if family.get("wba_origins") is None:
+            family.pop("wba_origins", None)
+    text = json.dumps(data, indent=2, ensure_ascii=False)
     Path(path).write_text(text + "\n", encoding="utf-8")

@@ -8,11 +8,35 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
 )
 
-// DefaultOperatorOrigins maps a table operator to its Signature-Agent
-// origin, used for families that list "wba" but carry no wba_origins.
-// ASSUMPTION: OpenAI signs with Signature-Agent "https://chatgpt.com" (per
-// OpenAI's published bot docs at the time of writing). Override per family
-// with "wba_origins" in the bot tables.
+// DefaultOperatorOrigins maps a table operator (lower-cased) to the
+// Signature-Agent origins it is known to sign with. It is used only for
+// families that list "wba" but carry no "wba_origins" of their own; the bot
+// tables (packages/bots/bots.json) are the primary source and win.
+//
+// Only origins verified against the operator's own documentation AND a live
+// key directory belong here. Last checked 2026-10-15:
+//
+//   - OpenAI → https://chatgpt.com. OpenAI's help article "ChatGPT agent
+//     allowlisting" (https://help.openai.com/en/articles/11845367, now titled
+//     "Cloud browser allowlisting" in some locales) says each ChatGPT agent
+//     request carries Signature and Signature-Input (RFC 9421) plus
+//     Signature-Agent "https://chatgpt.com", with keys published at
+//     https://chatgpt.com/.well-known/http-message-signatures-directory.
+//     That URL returned 200, application/http-message-signatures-directory+json,
+//     {"keys":[one OKP/Ed25519 JWK, kid = its RFC 7638 thumbprint]},
+//     "signature_agent":"https://chatgpt.com", "purpose":"ai".
+//     Note: OpenAI's crawler page (developers.openai.com/api/docs/bots)
+//     documents only published IP ranges for GPTBot, OAI-SearchBot and
+//     ChatGPT-User; signing is documented for the agent product only.
+//
+// Checked and NOT included (no directory at the obvious origins, all 404 on
+// 2026-10-15): Anthropic (anthropic.com, www.anthropic.com, claude.ai,
+// claude.com, api.anthropic.com), Perplexity (perplexity.ai,
+// www.perplexity.ai), Mistral (mistral.ai), Google (google.com,
+// gemini.google.com). Browserbase (https://www.browserbase.com) and Anchor
+// Browser (https://api.anchorbrowser.io) do serve Ed25519 directories, but
+// they are browser platforms with no family in the tables; enable them per
+// deployment with WBA_EXTRA_ORIGINS.
 var DefaultOperatorOrigins = map[string][]string{
 	"openai": {"https://chatgpt.com"},
 }

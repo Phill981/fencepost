@@ -33,8 +33,11 @@ curl -s -H "Authorization: Bearer $JWT" localhost:8080/v1/decide -d '{
 | `POST /v1/decide` | Bearer license JWT | Score a request, return verdict (Appendix B contract) |
 | `GET /v1/license` | Bearer secret key (`fp_live_…`/`fp_test_…`) | Issue a 24 h HS256 license JWT → `{"jwt":"...","tables":"v..."}` |
 | `GET /v1/tables/{version}` | Bearer license JWT | Gzipped bot-family tables JSON (current snapshot; `X-Fencepost-Tables` header carries the served version) |
-| `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202 (ClickHouse async insert or in-memory ring). Accepts a bare array or the SDK envelope `{"events":[...]}`; SDK rows are mapped to the `events` columns (raw IP → /24 or /48 prefix, UA → hash), `site_id` is pinned to the license, `referer_host` is reduced to a bare host and `sample_rate` clamped (`internal/events/normalize.go`) |
-| `GET /healthz` | none | Liveness |
+| `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202, routed by `EVENTS_SINK`; every row is normalised first (see [Event ingestion](#event-ingestion-post-v1events)) |
+| `GET /healthz` | none | Liveness → `{"ok":true}`. The only route that sends `Access-Control-Allow-Origin: *`, so a browser status page can poll it; it carries no data and takes no credentials. Not request-logged |
+
+No other route sends CORS headers: SDKs call decide server-to-server, never
+from a browser.
 
 `/v1/decide` response: `verdict` ∈ allow/limit/cache/tarpit/block, `score`
 0–100, `family` (`operator:botname`, `spoofed:<claimed>` or `unknown`),
@@ -52,10 +55,15 @@ forced to 200; `enforce`: SDK acts on it).
 | `CONTROL_URL` | unset | Control plane base URL. Unset → dev mode: keys `fp_test_dev`/`fp_live_dev` map to `site_dev` (plan growth), policies are embedded defaults |
 | `INTERNAL_TOKEN` | `dev-internal-token` | `X-Internal-Token` header for control-plane calls |
 | `BOTS_FILE` | unset | Explicit bot-tables JSON path; else `../../packages/bots/bots.json` if present, else the embedded fixture |
-| `REDIS_URL` | unset | Redis for rate counters + metering; unset → in-memory sliding window |
+| `REDIS_URL` | unset | Redis for rate counters, behaviour and JA4 state, metering, and the read-only shared reputation keys; unset → in-memory state and no reputation layer |
 | `CLICKHOUSE_URL` | unset | ClickHouse HTTP endpoint for event inserts (`events` table, JSONEachRow, async); unset → in-memory ring + count logging |
 | `WBA_EXTRA_ORIGINS` | unset | Extra Web Bot Auth key-directory origins, comma-separated: `https://origin` (verifies as family `wba:<host>`, purpose agent) or `https://origin=family_id` |
 | `WBA_DISABLED` | unset | Any value switches Web Bot Auth verification off |
+| `EVENTS_SINK` | `clickhouse` | Where request events go: `clickhouse` (direct insert), `kafka` (publish only — the scorer owns the insert and builds shared reputation), or `both` (mirror, for migrating between them). Unrecognised values fall back to `clickhouse`; `kafka`/`both` without `KAFKA_BROKERS` behave like `clickhouse` |
+| `KAFKA_BROKERS` | unset | Comma-separated Redpanda/Kafka brokers; required for the `kafka` and `both` sinks |
+| `KAFKA_TOPIC` | `fencepost.events` | Topic the event rows are published to |
+| `LOG_LEVEL` | `info` | `debug` enables per-request logs |
+
 ### Client challenge (opt-in)
 
 A site policy may carry:
@@ -79,18 +87,59 @@ zero bits — about a few milliseconds of browser CPU at 16. A solved token
 subtracts 30 from the automation score; an invalid or expired one is treated
 as no token at all, never as a block.
 
-| `EVENTS_SINK` | `clickhouse` | Where request events go: `clickhouse` (direct insert), `kafka` (publish only — the scorer owns the insert and builds shared reputation), or `both` (mirror, for migrating between them) |
-| `KAFKA_BROKERS` | unset | Comma-separated Redpanda/Kafka brokers; required for the `kafka` and `both` sinks |
-| `KAFKA_TOPIC` | `fencepost.events` | Topic the event rows are published to |
-| `LOG_LEVEL` | `info` | `debug` enables per-request logs |
+### Event ingestion (`POST /v1/events`)
+
+The body is either a bare JSON array of rows or the SDK envelope
+`{"events":[…]}`. The handler answers 202 at once and queues the rows without
+blocking (overflow is dropped and counted); the sink then inserts them into
+ClickHouse (`events` table, JSONEachRow, async insert), publishes them to
+Kafka, or both, per `EVENTS_SINK`. Without `CLICKHOUSE_URL` the rows go to an
+in-memory ring and a count is logged.
+
+Every row passes through `internal/events/normalize.go` first:
+
+- **SDK rows** (they carry `rid` and no `request_id`) are mapped onto the
+  `events` columns:
+
+  | SDK field | Column | Mapping |
+  |---|---|---|
+  | `rid` | `request_id` | as is |
+  | `ts` | `ts` | epoch ms (Node, Go) or epoch s (Python, any value < 1e11) → `DateTime64(3)` UTC; missing/invalid → now |
+  | `path` | `route` | query and fragment cut off; empty → `/` |
+  | `method` | `method` | upper-cased |
+  | `family` | `family` | empty → `unknown` |
+  | `verified` | `verified` | `true` → 1, anything else → 0 |
+  | `score` | `score` | rounded, clamped 0–100 |
+  | `verdict`, `mode` | `verdict`, `mode` | as is; empty verdict → `allow` |
+  | `status` | `status` | kept when 0–999 |
+  | `ip` | `ip_prefix` | **/24 (IPv4) or /48 (IPv6) network only**; the address is dropped |
+  | `ua` | `ua_hash` | **first 8 bytes of SHA-256(ua)** as UInt64 (the simulator's hash, so both group together); the string is dropped |
+  | `source` | `fastpath` | `"fastpath"` → 1, else 0 |
+  | `referer_host` | `referer_host` | sanitised, see below |
+  | `sample_rate` | `sample_rate` | clamped, see below |
+
+  Any other SDK field is discarded, so the raw IP and User-Agent never reach
+  the analytics store.
+- **Schema-shaped rows** (the lab simulator, or any producer already speaking
+  the `events` columns) pass through byte-for-byte unless one of the guards
+  below has to change them.
+- **Guards on both shapes:** `site_id` is always overwritten with the
+  license's site (a producer cannot write into another site);
+  `referer_host` is reduced to a bare lower-cased host — scheme, port, path,
+  query and a leading `www.` stripped, non-http(s) URLs and anything that is
+  not a hostname become `""`; `sample_rate` (the row's weight: 1 row stands
+  for N requests) is clamped to 1..1000, missing or non-numeric → 1.
+
+Rows that are not JSON objects are forwarded unchanged (ClickHouse rejects
+them).
 
 ### Web Bot Auth (signed bots)
 
 Layer 1 also verifies **Web Bot Auth** (WBA): HTTP Message Signatures
 (RFC 9421) made with Ed25519 keys the operator publishes in a key directory
 (IETF webbotauth drafts `draft-meunier-web-bot-auth-architecture` and
-`draft-meunier-http-message-signatures-directory`). OpenAI signs its agent
-traffic this way. A valid signature proves the operator regardless of the
+`draft-meunier-http-message-signatures-directory`). OpenAI signs its ChatGPT
+agent traffic this way (see *Known signers* below). A valid signature proves the operator regardless of the
 source IP, so it is the strongest identity signal: it sets `verified: true`
 for the family the origin vouches for (evidence `wba:verified`, score 90)
 and **overrides the IP-range check** — a signed agent from an unexpected IP
@@ -121,8 +170,9 @@ on the hot path**: cached 1 h (stale keys keep serving while a refresh runs),
 failures negatively cached 5 min, max 64 origins, 2 s timeout, 64 KB cap,
 no redirects. Only allowlisted origins are ever fetched: those of families
 whose table entry lists `"wba"` in `verify` (from the family's optional
-`wba_origins`, else a built-in per-operator default — currently OpenAI →
-`https://chatgpt.com`), plus `WBA_EXTRA_ORIGINS`. When an origin vouches for
+`wba_origins` in `packages/bots/bots.json`, else the built-in per-operator
+default in `internal/wba/registry.go` — only OpenAI → `https://chatgpt.com`),
+plus `WBA_EXTRA_ORIGINS`. When an origin vouches for
 several families (OpenAI: GPTBot, ChatGPT-User, OAI-SearchBot) the
 UA-claimed family wins, else the `agent` family.
 
@@ -140,8 +190,26 @@ in the well-known directory path is reduced to its origin. The directory
 response's own signature is not verified (trust = HTTPS + allowlist). Nonces
 are not tracked (no replay cache; `created`/`expires` bound the window).
 Component parameters other than `;key` (`sf`, `bs`, `req`, `tr`, `name`) are
-unsupported → invalid. The OpenAI origin default is taken from OpenAI's
-published bot docs; set `wba_origins` in the tables to override.
+unsupported → invalid.
+
+**Known signers** (checked 2026-10-15; only verified origins are built in):
+
+| Operator | Origin | Status | Source |
+|---|---|---|---|
+| OpenAI (ChatGPT agent) | `https://chatgpt.com` | **Verified, built in.** Directory 200, `application/http-message-signatures-directory+json`, one Ed25519 OKP key whose `kid` is its RFC 7638 thumbprint, `"signature_agent":"https://chatgpt.com"` | OpenAI help center, [ChatGPT agent allowlisting](https://help.openai.com/en/articles/11845367) (Signature, Signature-Input, `Signature-Agent: "https://chatgpt.com"`, keys at the well-known directory); the live directory. Set as `wba_origins` on `openai:chatgpt-user` in `bots.json` and as the OpenAI operator default |
+| Browserbase | `https://www.browserbase.com` | Directory 200 with Ed25519 keys; no table family | Cloudflare signed-agents launch partner. Enable with `WBA_EXTRA_ORIGINS` if wanted |
+| Anchor Browser | `https://api.anchorbrowser.io` | Directory 200 with an Ed25519 key; no table family | Cloudflare signed-agents launch partner. Enable with `WBA_EXTRA_ORIGINS` if wanted |
+| Anthropic | — | No directory (404 at anthropic.com, www.anthropic.com, claude.ai, claude.com, api.anthropic.com); no published signing docs found | not built in |
+| Perplexity | — | No directory (404 at perplexity.ai, www.perplexity.ai); no published signing docs found | not built in |
+
+OpenAI's crawler page ([developers.openai.com/api/docs/bots](https://developers.openai.com/api/docs/bots))
+documents only IP ranges for GPTBot, OAI-SearchBot and ChatGPT-User; signing
+is documented for the agent product only. Because the OpenAI default applies
+to every OpenAI family that lists `"wba"`, a signature from `chatgpt.com`
+resolves to the UA-claimed OpenAI family, else to `openai:chatgpt-user`
+(the `agent` family). Re-check this table when an operator announces
+signing; add the origin to `wba_origins` in `bots.json` (preferred) rather
+than to the built-in map.
 
 **SDK forwarding requirement.** WBA only works when the SDK sends:
 
@@ -171,8 +239,31 @@ without WBA).
    ranges only — a seed, replaced in production by the table publisher) +25;
    raw tool UAs (python-requests, curl, Go-http-client, Scrapy, …) +50;
    missing Accept-Language/Accept/Referer +10/+8/+5.
-3. **Behaviour** — per-IP sliding-window rate (Redis or memory): ≥30/min +10,
+3. **Rate** — per-IP sliding-window rate (Redis or memory): ≥30/min +10,
    ≥120/min +20.
+
+Layers 4–5 cost more, so they run only when layers 1–3 were inconclusive:
+family still `unknown` and score below 60 (`score.Result.Inconclusive`).
+Each detector is optional and fails open to "no signal".
+
+4. Late heuristics:
+   - **4a Behaviour** (`internal/behaviour`, per `site:ip`, Redis or
+     memory) — honeypot path hit +40 (embedded default list such as
+     `/wp-login.php`, `/.env`, `/.git/*`, or the policy's `honeypots`), an
+     IP that hit a honeypot in the last hour +20, ≥10 requests with almost
+     no asset fetches +15, metronomic timing (≥8 gaps, mean < 10 s,
+     CV < 0.15) +15.
+   - **4b JA4** (`internal/ja4`, only when the SDK sends `ja4`) — one
+     fingerprint with > 5 distinct UAs in 10 min +25, a raw-tool TLS shape
+     from a small embedded seed list +20. A missing `ja4` is neutral.
+   - **4c Client challenge** — see *Client challenge (opt-in)*; a solved
+     token −30. Unlike 4a/4b it runs for every request on an enabled route,
+     not only inconclusive ones.
+5. **Shared reputation** (`internal/reputation`, read-only Redis keys the
+   scorer writes: `fp:rep:ip:<prefix /24|/48>` and `fp:rep:ja4:<ja4>`,
+   values 0–100, cached in-process 60 s) — ≥70 +20, 40–69 +10 per key.
+   `REDIS_URL` unset or key missing → skipped. `fp:rep:asn:*` is reserved
+   but not read (decide has no ASN database).
 
 Bands: 0–20 human · 20–60 unsure · 60–85 likely automation · 85–100
 confirmed. Family stays `unknown` below 60 without a declared identity.

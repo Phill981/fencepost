@@ -29,6 +29,31 @@ in-memory buffer (oldest dropped with a counter) so a batch is never lost
 silently. One metering line is logged every 30 s:
 `consumed= inserted= malformed= rep_keys_written= spill= dropped=`.
 
+## Reputation
+
+Each flush first inserts the batch, then folds it into the reputation
+aggregates and publishes them (`src/fencepost_scorer/reputation.py` has the
+full formula).
+
+- **Weighted by `sample_rate`.** Every row adds its `sample_rate` (clamped to
+  1..1000; missing, non-numeric or boolean → 1) to the decayed counters, not
+  1. The SDKs keep only 1 in 10 plain allows and mark each kept one
+  `sample_rate = 10`, while every non-allow and flagged allow is kept at 1.
+  Counting rows instead would over-state the bad and hard shares about 10x
+  for any key that also carries real human traffic (a shared residential
+  /24, a popular ASN, a browser JA4). With the weighting both shares are
+  unbiased estimates of the real request mix, and the volume damping
+  constant (K = 20) is measured in real requests.
+- **Pipelined writes.** All live `fp:rep:*` keys are written with `SET … EX`
+  (6 h TTL) in one non-transactional Redis pipeline — one round trip per
+  flush, not one per key. A client without `pipeline()` falls back to
+  per-key `SET`s.
+- **Survives Redis outages.** A failed publish never stops the consumer and
+  never loses the events (the ClickHouse insert already ran). The aggregates
+  stay in memory and every flush writes the full snapshot, so the next
+  successful publish catches up. Each failure logs a warning and increments
+  `fencepost_scorer_reputation_publish_failures_total`.
+
 ## Environment
 
 | Variable | Default | Meaning |
@@ -65,7 +90,8 @@ In the sim lab it is built and wired by `sim/docker-compose.yml`
 `GET /healthz` and `GET /metrics` on `METRICS_PORT` (9100 by default). The
 metrics are the consumer's own counters in Prometheus exposition format:
 `fencepost_scorer_consumed_total`, `_inserted_total`, `_malformed_total`,
-`_reputation_keys_total`, `_spilled_total` and `_dropped_total`. It is a
+`_reputation_keys_total`, `_reputation_publish_failures_total`,
+`_spilled_total` and `_dropped_total`. It is a
 plain asyncio responder rather than a web framework — two routes do not
 justify the dependency — and it runs as its own task, so a failed scrape can
 never interrupt consumption.
