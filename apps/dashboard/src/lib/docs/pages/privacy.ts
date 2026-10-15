@@ -204,7 +204,7 @@ export const privacy: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'IP addresses and fingerprints are personal data under the GDPR. Fencepost processes them on behalf of its customers. Detection is best-effort; Fencepost is not a security guarantee.'
+					text: 'IP addresses and fingerprints are personal data under the GDPR. Fencepost processes them on behalf of its customers, under a data processing agreement: see [Trust & security](/docs/trust#dpa). Detection is best-effort; Fencepost is not a security guarantee.'
 				}
 			]
 		}

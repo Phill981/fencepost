@@ -6,7 +6,13 @@ export const gettingStarted: DocPage = {
 	title: 'Getting started',
 	group: 'Start here',
 	lead: 'Install the middleware, watch your traffic in monitor mode, review what would have been blocked, then enforce — route by route.',
-	sources: ['docs/build-plan.txt', 'packages/sdk-node/README.md', 'packages/sdk-python/README.md'],
+	sources: [
+		'docs/build-plan.txt',
+		'packages/sdk-node/README.md',
+		'packages/sdk-python/README.md',
+		'packages/sdk-ruby/README.md',
+		'packages/sdk-php/README.md'
+	],
 	sections: [
 		{
 			heading: 'How Fencepost fits in',
@@ -33,7 +39,7 @@ export const gettingStarted: DocPage = {
 				{ type: 'code', lang: 'ts', code: NEXT_MIDDLEWARE, title: 'middleware.ts' },
 				{
 					type: 'p',
-					text: 'Not on Next.js? Use the [FastAPI / ASGI middleware](/docs/fastapi), the [Go middleware](/docs/go), the [Cloudflare Worker template](/docs/cloudflare-worker), or the core `createFencepost()` API from [the Node SDK](/docs/nextjs#core-api-any-node-server) in any Node server.'
+					text: 'Not on Next.js? Use the [FastAPI / ASGI middleware](/docs/fastapi), the [Go middleware](/docs/go), the [Ruby (Rack) middleware](/docs/ruby), the [PHP (PSR-15) middleware](/docs/php), the [Cloudflare Worker template](/docs/cloudflare-worker), or the core `createFencepost()` API from [the Node SDK](/docs/nextjs#core-api-any-node-server) in any Node server.'
 				}
 			]
 		},

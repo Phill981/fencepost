@@ -10,7 +10,10 @@ import { managementApi } from './pages/management-api';
 import { mcp } from './pages/mcp';
 import { nextjs } from './pages/nextjs';
 import { policies } from './pages/policies';
+import { php } from './pages/php';
 import { privacy } from './pages/privacy';
+import { ruby } from './pages/ruby';
+import { trust } from './pages/trust';
 import type { DocPage, DocSection } from './types';
 
 /** All pages, in reading order (this order drives prev/next). */
@@ -19,10 +22,13 @@ export const PAGES: DocPage[] = [
 	nextjs,
 	fastapi,
 	go,
+	ruby,
+	php,
 	cloudflareWorker,
 	detection,
 	policies,
 	privacy,
+	trust,
 	managementApi,
 	mcp,
 	cli

@@ -35,6 +35,33 @@ import {
 	ROUTE_PATTERNS
 } from './pages/nextjs';
 import { CHALLENGE_JSON } from './pages/policies';
+import {
+	PHP_CONFIG,
+	PHP_DECIDE,
+	PHP_DECISION,
+	PHP_EVENTS,
+	PHP_EXAMPLE,
+	PHP_INSTALL,
+	PHP_LARAVEL,
+	PHP_LIFECYCLE,
+	PHP_PAYCRAWL,
+	PHP_PLAIN,
+	PHP_SLIM,
+	PHP_SYMFONY
+} from './pages/php';
+import {
+	RB_CONFIG,
+	RB_DECIDE,
+	RB_DECISION,
+	RB_EVENTS,
+	RB_EXAMPLE,
+	RB_HANAMI,
+	RB_INSTALL,
+	RB_PAYCRAWL,
+	RB_RACK,
+	RB_RAILS,
+	RB_SINATRA
+} from './pages/ruby';
 import { buildIndex, hitHref, searchDocs } from './search';
 import type { DocPage } from './types';
 
@@ -45,7 +72,7 @@ describe('docs content module', () => {
 		const navSlugs = NAV.flatMap((g) => g.items.map((i) => i.slug));
 		for (const slug of navSlugs) expect(getPage(slug), slug).toBeDefined();
 		expect(new Set(navSlugs)).toEqual(new Set(PAGES.map((p) => p.slug)));
-		expect(navSlugs).toHaveLength(11);
+		expect(navSlugs).toHaveLength(14);
 	});
 
 	it('slugs and section anchors are unique and url-safe', () => {
@@ -212,6 +239,8 @@ describe('docs stay verbatim with the READMEs', () => {
 	const mcpMd = repo('packages/mcp/README.md');
 	const cliMd = repo('packages/cli/README.md');
 	const decide = repo('services/decide/README.md');
+	const rb = repo('packages/sdk-ruby/README.md');
+	const phpMd = repo('packages/sdk-php/README.md');
 
 	it('Node SDK snippets and tables', () => {
 		expect(NEXT_INSTALL).toBe(codeUnder(node, 'Install'));
@@ -275,19 +304,68 @@ describe('docs stay verbatim with the READMEs', () => {
 		expect(GO_PAYCRAWL).toEqual(tableUnder(goMd, 'Pay-per-crawl (beta)'));
 	});
 
+	it('Ruby SDK snippets and tables', () => {
+		expect(RB_INSTALL).toBe(codeUnder(rb, 'Install'));
+		expect(RB_RAILS).toBe(codeUnder(rb, 'Rails'));
+		expect(RB_SINATRA).toBe(codeUnder(rb, 'Sinatra'));
+		expect(RB_HANAMI).toBe(codeUnder(rb, 'Hanami'));
+		expect(RB_RACK).toBe(codeUnder(rb, 'Plain Rack'));
+		expect(RB_EXAMPLE).toBe(codeUnder(rb, 'Plain Rack', 1));
+		expect(RB_DECIDE).toBe(codeUnder(rb, 'Decision only'));
+		expect(RB_DECISION).toEqual(tableUnder(rb, 'Decision only'));
+		expect(RB_CONFIG).toEqual(tableUnder(rb, 'Configuration'));
+		expect(GO_ROUTES).toBe(codeUnder(rb, 'Route patterns'));
+		expect(RB_EVENTS).toEqual(tableUnder(rb, 'Events and privacy'));
+		expect(RB_PAYCRAWL).toEqual(tableUnder(rb, 'Pay-per-crawl (beta)'));
+	});
+
+	it('PHP SDK snippets and tables', () => {
+		expect(PHP_INSTALL).toBe(codeUnder(phpMd, 'Install'));
+		expect(PHP_SLIM).toBe(codeUnder(phpMd, 'Slim (PSR-15)'));
+		expect(PHP_LARAVEL).toBe(codeUnder(phpMd, 'Laravel'));
+		expect(PHP_SYMFONY).toBe(codeUnder(phpMd, 'Symfony'));
+		expect(PHP_PLAIN).toBe(codeUnder(phpMd, 'Plain PHP'));
+		expect(PHP_EXAMPLE).toBe(codeUnder(phpMd, 'Plain PHP', 1));
+		expect(PHP_DECIDE).toBe(codeUnder(phpMd, 'Decision only'));
+		expect(PHP_DECISION).toEqual(tableUnder(phpMd, 'Decision only'));
+		expect(PHP_CONFIG).toEqual(tableUnder(phpMd, 'Configuration'));
+		expect(GO_ROUTES).toBe(codeUnder(phpMd, 'Route patterns'));
+		expect(PHP_LIFECYCLE).toEqual(tableUnder(phpMd, 'The PHP request lifecycle'));
+		expect(PHP_EVENTS).toEqual(tableUnder(phpMd, 'Events and privacy'));
+		expect(PHP_PAYCRAWL).toEqual(tableUnder(phpMd, 'Pay-per-crawl (beta)'));
+	});
+
+	it('the Ruby and PHP pages document the kill switch and the PHP lifecycle', () => {
+		for (const [slug, md] of [
+			['ruby', rb],
+			['php', phpMd]
+		] as const) {
+			const section = sectionLines(md, 'Mode precedence and the kill switch').join('\n');
+			expect(section).toContain('FENCEPOST_MODE=off');
+			const mode = getPage(slug)!.sections.find((s) => sectionId(s) === 'mode');
+			expect(JSON.stringify(mode), slug).toContain('FENCEPOST_MODE=off');
+		}
+		const lifecycle = JSON.stringify(
+			getPage('php')!.sections.find((s) => sectionId(s) === 'lifecycle')
+		);
+		for (const fact of ['fastcgi_finish_request()', 'APCu', '`0600`', 'readyTimeoutMs']) {
+			expect(lifecycle).toContain(fact);
+		}
+	});
+
 	it('every SDK README and page documents the pay-per-crawl header allowlist', () => {
-		for (const md of [node, py, goMd, worker]) {
+		for (const md of [node, py, goMd, worker, rb, phpMd]) {
 			const section = sectionLines(md, 'Pay-per-crawl (beta)').join('\n');
 			expect(section).toContain('^crawler-[a-z0-9-]{1,48}$');
 			expect(section).toContain('Set-Cookie');
 			expect(section).toContain('2048 bytes');
 		}
-		for (const slug of ['nextjs', 'fastapi', 'go', 'cloudflare-worker']) {
+		for (const slug of ['nextjs', 'fastapi', 'go', 'ruby', 'php', 'cloudflare-worker']) {
 			const page = JSON.stringify(getPage(slug));
 			expect(page).toContain('^crawler-[a-z0-9-]{1,48}$');
 			expect(page).toContain('crawler-max-price');
 		}
-		for (const t of [NODE_EVENTS, PY_EVENTS, GO_EVENTS]) {
+		for (const t of [NODE_EVENTS, PY_EVENTS, GO_EVENTS, RB_EVENTS, PHP_EVENTS]) {
 			expect(t.rows.map((r) => r[0])).toContain('`charged`');
 		}
 	});
@@ -299,8 +377,13 @@ describe('docs stay verbatim with the READMEs', () => {
 			expect(section).toContain('/48');
 			expect(section).toContain('never reach analytics');
 		}
+		for (const md of [rb, phpMd]) {
+			const section = sectionLines(md, 'Events and privacy').join('\n');
+			expect(section).toContain('/24');
+			expect(section).toContain('/48');
+		}
 		const sent = (t: { rows: string[][] }) => t.rows.map((r) => r[0]).join(' ');
-		for (const t of [NODE_EVENTS, PY_EVENTS, GO_EVENTS]) {
+		for (const t of [NODE_EVENTS, PY_EVENTS, GO_EVENTS, RB_EVENTS, PHP_EVENTS]) {
 			expect(sent(t)).toContain('`referer_host`');
 			expect(sent(t)).toContain('`sample_rate`');
 		}
@@ -308,5 +391,16 @@ describe('docs stay verbatim with the READMEs', () => {
 			// The "not yet" caveats were retired when Go and the Worker caught up.
 			expect(JSON.stringify(getPage(slug))).not.toContain('Not yet');
 		}
+	});
+
+	it('the trust page points at the security docs and DPA that exist in the repo', () => {
+		const page = getPage('trust')!;
+		for (const src of page.sources) expect(() => repo(src), src).not.toThrow();
+		const dpa = repo('docs/legal/dpa-template.md');
+		expect(dpa).toContain('Template — not legal advice');
+		expect(dpa).toContain('[to be confirmed before signing');
+		expect(JSON.stringify(page)).toContain('docs/legal/dpa-template.md');
+		const privacyPage = JSON.stringify(getPage('privacy'));
+		expect(privacyPage).toContain('/docs/trust#dpa');
 	});
 });

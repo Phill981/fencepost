@@ -4,7 +4,7 @@
  * — see ./inline.ts — and nothing else, so content stays reviewable.
  */
 
-export type CodeLang = 'ts' | 'go' | 'python' | 'sh' | 'json' | 'toml' | 'text';
+export type CodeLang = 'ts' | 'go' | 'python' | 'ruby' | 'php' | 'sh' | 'json' | 'toml' | 'text';
 
 export type Block =
 	| { type: 'p'; text: string }

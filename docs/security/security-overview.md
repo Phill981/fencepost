@@ -1,0 +1,93 @@
+# Security overview
+
+Fencepost is a hosted AI-scraper filtering service. This document describes how it is built and what it stores,
+loosely following the SOC 2 Trust Services Criteria (security, availability, confidentiality, privacy).
+**Fencepost holds no SOC 2 report or other certification.** Every statement below either names the file that
+implements it or is marked **Policy** (a process we commit to, not enforced by code) or **Plan** (not in place
+yet). What is missing for a real SOC 2 audit is listed in [gap-analysis.md](gap-analysis.md).
+
+Related documents: [access-control.md](access-control.md) · [incident-response.md](incident-response.md) ·
+[vulnerability-management.md](vulnerability-management.md) · [business-continuity.md](business-continuity.md) ·
+[../legal/dpa-template.md](../legal/dpa-template.md)
+
+## Architecture
+
+| Component | What it does | Code |
+| --- | --- | --- |
+| SDKs (Node/Next.js, Python/ASGI, Go, Ruby/Rack, PHP/PSR-15, Cloudflare Worker template) | Run inside the customer's app. Extract a few request facts, ask the decision API, enforce the verdict, report sampled events. Open source, fail-open. | `packages/sdk-*` |
+| Decision API (`decide`, Go) | Hot path: scores a request 0–100, applies the site policy in memory, returns a verdict. Issues license JWTs, ingests events. No database on the request path. | `services/decide` |
+| Scorer (Python) | Optional: consumes events from Kafka/Redpanda, writes them to ClickHouse and builds shared reputation in Redis. | `services/scorer` |
+| Control plane (FastAPI) | Tenants, users, sites, keys, policies, alerts, billing, audit log; internal API for `decide`. | `apps/control` |
+| Dashboard (SvelteKit SPA) | Customer UI and public docs/status pages. | `apps/dashboard` |
+| Stores | Postgres (control plane; SQLite in development), ClickHouse (events, ledger), Redis (counters, reputation), Redpanda/Kafka (optional event stream). | `infra/`, `sim/docker-compose.yml` |
+
+There is no CDN or DNS proxy: the customer's traffic never routes through Fencepost, only request metadata does.
+
+## Data flow
+
+1. A visitor requests a page on the customer's site. The SDK checks the route against its configured patterns;
+   requests outside them are not processed at all.
+2. The SDK tries a local fast-path decision from the cached bot tables. Otherwise it calls `POST /v1/decide`
+   with a hard 25 ms deadline, sending: IP, User-Agent, a few headers (`accept*`, `referer`, `sec-fetch-*`,
+   Web Bot Auth and pay-per-crawl headers), path without query, method, challenge token. (SDK READMEs, "The six
+   behaviours".)
+3. `decide` scores the request using in-memory tables and short-lived counters (Redis or memory) and returns a
+   verdict. Nothing about the request is written to disk on this path.
+4. The SDK posts a sampled batch of event rows to `POST /v1/events`. `decide` normalises each row before it is
+   queued: IP → /24 or /48 prefix, User-Agent → 64-bit SHA-256 hash, Referer → cross-site host only, `site_id` →
+   the license's site, unknown fields dropped (`services/decide/internal/events/normalize.go`).
+5. Rows go to ClickHouse (directly or through Kafka and the scorer). The control plane reads them to render the
+   dashboard.
+
+## What is stored, and for how long
+
+| Data | Store | Retention | Source |
+| --- | --- | --- | --- |
+| Event rows (IP prefix, UA hash, route, verdict, family, score, referer host, sample weight) | ClickHouse `events` | 30 days (TTL) | `infra/clickhouse/001_events.sql` |
+| Hourly counts per site, family, verdict (no personal data) | ClickHouse `events_hourly` | 13 months (TTL) | `infra/clickhouse/001_events.sql` |
+| Pay-per-crawl ledger (no IP, no UA) | ClickHouse `crawl_ledger` | 400 days (TTL) | `infra/clickhouse/004_crawl_ledger.sql` |
+| Per-IP rate counters, per-site-and-IP behaviour counters, per-JA4 counters | Redis or memory | 2 min – 1 h | `services/decide/internal/{ratelimit,behaviour,ja4}` |
+| Shared reputation per IP prefix / JA4 | Redis | 6 h | `services/scorer`, `services/decide/internal/reputation` |
+| Users (email), orgs, memberships, sites, policies, alert rules and destinations, audit log | Postgres | Until deleted | `apps/control/src/fencepost_control/models/__init__.py` |
+| API keys, management tokens, report-share tokens | Postgres | Until revoked; **SHA-256 hash only** | `apps/control/src/fencepost_control/services/security.py` |
+
+The raw IP address and User-Agent string are never written to the analytics store. They exist only in memory
+during the decision, and as part of short-lived Redis counter keys.
+
+## Encryption
+
+- **In transit, SDK → decision API:** every SDK defaults to `https://api.fencepost.dev`.
+- **In production: TLS terminates at [reverse proxy / load balancer], to be configured.** The services listen on
+  plain HTTP; the lab's nginx (`sim/nginx.conf`) listens on port 80. No TLS configuration is in the repository.
+- **Session cookies** are marked `Secure` when `FENCEPOST_ENVIRONMENT=production`
+  (`apps/control/src/fencepost_control/api/auth.py`).
+- **Internal traffic** (decide ↔ control plane, ClickHouse, Redis, Kafka): **Plan** — not encrypted in the
+  repository's configuration; to be placed on a private network and/or TLS in production.
+- **At rest:** **Plan** — no disk or database encryption is configured in the repository; to be provided by
+  encrypted volumes at the hosting provider.
+- **Secrets at rest:** API keys and tokens are stored as SHA-256 hashes; the plaintext is shown once at creation.
+
+## Tenant isolation
+
+- Every control-plane request resolves the caller's role in the organisation that owns the requested site
+  (`apps/control/src/fencepost_control/api/deps.py`).
+- Every event is pinned to the site of the license that posted it (`normalize.go`).
+- Shared reputation only stores aggregate scores per network identifier.
+
+## Availability
+
+The core availability property is **fail-open**: if anything in Fencepost fails, the customer's site keeps
+serving, unfiltered. See [business-continuity.md](business-continuity.md).
+
+## Known weaknesses (honest list)
+
+- Development defaults for `FENCEPOST_SECRET_KEY`, `FENCEPOST_JWT_SECRET` and `FENCEPOST_INTERNAL_TOKEN` are
+  shipped in code (`config.py`, `services/decide/cmd/decide/main.go`), and nothing refuses to start with them.
+  Production must override all three. **Plan:** refuse to boot in production with a default.
+- `decide` validates a secret key by calling the control plane with the key in a query parameter
+  (`services/decide/internal/license/license.go`); request logs on that internal hop must not record query
+  strings. The control plane compares the internal token with `!=`, not a constant-time comparison
+  (`api/internal.py`).
+- No rate limiting on the sign-in endpoints of the control plane.
+- `FENCEPOST_OPEN_DASHBOARD=1` disables dashboard authentication (lab mode, `config.py`); it must never be set in
+  production.
