@@ -1,0 +1,208 @@
+# fencepost (Go)
+
+Fencepost SDK for Go (1.23+): `net/http` middleware. Fencepost is a hosted
+AI-scraper filtering service. This SDK is an open-source shell: it extracts
+request features, asks the Fencepost decision API, and enforces the verdict
+(`allow | limit | cache | tarpit | block`). All the intelligence (tables,
+weights, policy) comes from the server and is unlocked by a license JWT.
+
+- **Zero dependencies.** Standard library only (`net/http`, `net/netip`).
+- **Fails open, always.** The SDK never panics or returns an error on your
+  request path, and reporting never blocks a request.
+
+## Install
+
+```sh
+go get github.com/fencepost-dev/fencepost/packages/sdk-go
+```
+
+## Usage
+
+```go
+fp := fencepost.New(fencepost.Config{Key: os.Getenv("FENCEPOST_KEY"), Mode: "monitor",
+	Routes: []string{"/blog/:path*"}})
+defer fp.Close()
+
+http.ListenAndServe(":8080", fp.Middleware(mux))
+```
+
+`Middleware` has the standard `func(http.Handler) http.Handler` shape, so it
+plugs straight into chi (`r.Use(fp.Middleware)`), gorilla/mux, and anything
+else built on `net/http`. Your module needs no extra dependency.
+
+### Decision only
+
+If your framework wants the decision but not the enforcement:
+
+```go
+d := fp.Decide(r)         // never panics; waits at most 25 ms for the API
+if fp.Apply(w, r, d) {    // writes 403/429/challenge, or waits out a tarpit
+	return                // and sets headers, then returns false
+}
+next.ServeHTTP(w, r)
+```
+
+`Decide` reports a tarpit as `d.Plan.Delay` and does not sleep. `Apply`
+does the waiting, and `Middleware` is `Decide` followed by `Apply`.
+
+| `Decision` field | meaning |
+| --- | --- |
+| `Verdict` | `allow` \| `limit` \| `cache` \| `tarpit` \| `block` |
+| `RequestID` | ulid-like id, sent to the API as `rid` and echoed in `X-Fencepost-Request-Id` |
+| `Mode` | effective mode (`monitor` never enforces) |
+| `Enforced` | whether `Plan` reflects enforcement |
+| `Source` | `fastpath` \| `cache` \| `api` \| `error` \| `noop` \| `bypass` |
+| `Plan` | `{Kind: pass\|respond, Headers, Status, Body, Delay}` |
+| `Flagged` | set when `OnError: "allow-flagged"` kicked in |
+| `Score`, `Family`, `Verified`, `TTL`, `Reason` | as returned by the API |
+
+A runnable server lives in [`examples/basic`](./examples/basic/main.go):
+
+```sh
+FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 \
+  go run ./examples/basic -addr :8080 -trust-proxy
+curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.9' localhost:8080/blog/hello
+```
+
+## Configuration
+
+| field | default | description |
+| --- | --- | --- |
+| `Key` | — | Fencepost secret key. If it is missing, the SDK warns once and does nothing. |
+| `APIURL` | `$FENCEPOST_API_URL` or `https://api.fencepost.dev` | API base URL. |
+| `Site` | — | Site identifier sent with decide and event calls. |
+| `Mode` | `"monitor"` | `"monitor"` records but never enforces. `"enforce"` acts on verdicts. The server can relax a decision to monitor, but it can never escalate a local monitor. |
+| `Routes` | all | Route patterns. Requests that match none pass with **no** processing. |
+| `OnError` | `"allow"` | What to do when decide times out or fails: `"allow"`, or `"allow-flagged"`, which adds `X-Fencepost-Flagged: 1`. |
+| `TarpitDelay` | `2s` | Tarpit delay, capped at 5 s. |
+| `TrustProxy` | `false` | Take the client IP from the leftmost `X-Forwarded-For` entry (see below). |
+| `MaxCacheEntries` | `10000` | Upper bound on the per-`ip+ua` verdict LRU. |
+| `ReadyTimeout` | `500ms` | How long the first requests after `New` wait for the boot license. |
+| `FlushInterval` | `5s` | Event batch flush interval. |
+| `LicenseRefresh` | `6h` | License refresh interval. |
+| `HTTPClient` | pooled client | Client for API calls. Each call carries its own deadline. |
+| `Logf` | `log.Printf` | Where warnings go. |
+
+### Client IP and `TrustProxy`
+
+By default the client IP is the socket peer (`r.RemoteAddr`). In
+`net/http` that value always exists, so this matches the Node SDK, which
+prefers the platform-provided IP. Set `TrustProxy: true` only when a proxy
+you control (a load balancer, a CDN, nginx) sets `X-Forwarded-For`. Any
+client can write that header itself, and trusting it without a proxy lets
+anyone claim an IP inside GPTBot's published ranges and pass the fast-path
+IP check. (The Python SDK trusts `X-Forwarded-For` by default; the Go SDK
+deliberately does not.)
+
+### Route patterns
+
+```
+/blog            exact
+/blog/:slug      one segment
+/blog/:path*     zero or more segments (also matches /blog)
+/docs/:rest+     one or more segments
+/docs/*          one or more segments
+/api/*/items     '*' mid-pattern = exactly one segment
+```
+
+## The six behaviours
+
+1. **extract**: builds a compact feature set from the request. It holds the
+   ip (socket, or `X-Forwarded-For` with `TrustProxy`), the ua, and selected
+   headers as ordered `[name, value]` pairs: `accept`, `accept-language`,
+   `accept-encoding`, `referer`, `sec-fetch-*`, and the Web Bot Auth headers
+   `signature`, `signature-input`, `signature-agent`. It also holds the
+   escaped path, the method, and the Fencepost token from the
+   `X-Fencepost-Token` header or the `_fencepost` cookie.
+2. **fast-path**: matches the UA and IP against the cached operator tables,
+   with CIDR matching (IPv4 and IPv6) done locally by `net/netip`. A
+   confident match is decided locally from the policy snapshot that ships
+   with the license, with no network call. Confident means a UA token **and**
+   an IP inside the family's published ranges, or a raw-tool UA such as
+   `curl`, `python-requests` or `Go-http-client`. Everything else goes to the
+   API: impersonators (token match, IP outside the ranges), families with no
+   policy entry, and **any UA that names a search engine**. Some operators
+   are both an AI family and a search engine (Bingbot, Applebot), and the API
+   resolves that tie in the search engine's favour.
+3. **decide**: `POST /v1/decide` with `Authorization: Bearer <license-jwt>`
+   and the body `{site, rid, ip, method, path, ua, hdr, ja4, tok, authority}`.
+   The call has a **hard 25 ms deadline** (`context.WithTimeout`). Verdicts
+   are cached per `ip+ua` for `ttl` seconds in a bounded LRU. Challenged
+   verdicts are never cached. On a timeout or an error, `OnError` applies.
+4. **enforce**: `allow` passes. `limit` returns 429 with `Retry-After`
+   (the ttl, or 60). `cache` passes and adds `X-Fencepost-Cache-Hint`;
+   serving snapshots is the platform's job in v1. `tarpit` waits (at most
+   5 s) and then passes. `block` returns 403, or the server or policy status,
+   with a short plain-text body that includes the request id. Every enforced
+   response carries `X-Fencepost-Request-Id`. In `monitor` mode the SDK
+   **never** enforces.
+5. **report**: events are sent asynchronously to `POST /v1/events` as
+   `{"events":[...]}`. They are batched and flushed every 5 s or at 50
+   events. One allow in ten is sampled; every non-allow, and every flagged
+   allow, is sent. The queue is bounded: when it is full, events are dropped
+   rather than blocking a request.
+6. **refresh-license**: `GET /v1/license` with the secret key runs at start
+   and then every 6 h. It returns `{jwt, tables}` (plus a policy snapshot).
+   When `tables` is a version string, the document is fetched from
+   `GET /v1/tables/{version}` (gzip). A **402** makes the SDK a no-op: it
+   fails open and warns at most once per hour. If the API is unreachable,
+   the cached jwt and tables keep working until the jwt expires (its `exp`,
+   or 24 h), and then the SDK becomes a no-op.
+
+## Fail-open guarantees
+
+- `Decide`, `Apply` and the SDK part of `Middleware` run under `recover()`.
+  Any internal panic or error turns into an allow and the request goes on.
+  Panics raised by **your** handler are not swallowed.
+- Background goroutines (license refresh, event flushing) recover too, so
+  they can never crash the process.
+- Event reporting is fire-and-forget. A slow or dead events endpoint never
+  slows a request.
+- License problems (402, expiry, unreachable API) degrade to a pass-through
+  no-op with an hourly warning. Your site stays up, unfiltered.
+- Requests outside `Routes` pass with zero processing.
+- `Close()` is idempotent. A closed client passes everything.
+
+## Client challenge
+
+When the site policy enables it, the decision API can answer
+`challenge_required` for traffic it is unsure about. The SDK then serves a
+small self-contained proof-of-work page. It is the same page as in the Node
+and Python SDKs, with no external assets. The browser hashes until it finds
+a suffix whose SHA-256 begins with N zero bits, stores the solved token in
+the `_fencepost` cookie and reloads once. On the next request the cookie
+goes back to the API as `tok`, where a valid proof lowers the automation
+score.
+
+- Only HTML navigations are challenged (`Accept` includes `text/html`).
+  API calls and assets (`.js`, `.css`, images, fonts, `.json`, …) never are.
+- A challenge happens at most once per navigation. The reload carries the
+  `__fp_c` query marker, and a request with the marker is never challenged
+  again, so a client that cannot solve it is never stuck in a loop.
+- Monitor mode never serves the challenge.
+- A challenged verdict is never cached, so each navigation gets its own token.
+- Any failure building the page passes the request through.
+
+It raises the cost of scraping. It is not a CAPTCHA and does not claim to
+stop a determined adversary.
+
+## Web Bot Auth
+
+Signed crawlers (RFC 9421 HTTP Message Signatures, the IETF webbotauth
+drafts) are verified by the decision API, not by the SDK. The SDK forwards
+what verification needs:
+
+- `signature`, `signature-input` and `signature-agent` go in `hdr`
+  verbatim. Repeated lines are joined with `, `.
+- **Only when the request is signed** (it carries `Signature-Input`), it
+  also sends `authority` (the `Host` the server saw) and appends `?query`
+  to `path`. Unsigned traffic keeps sending the bare path, because query
+  strings can carry personal data.
+
+## Development
+
+```sh
+go vet ./...
+go test -race ./...
+go build ./...
+```

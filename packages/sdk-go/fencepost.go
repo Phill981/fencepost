@@ -1,0 +1,558 @@
+// Package fencepost is the Fencepost SDK for Go: net/http middleware that
+// extracts request features, consults the Fencepost decision API and
+// enforces its verdicts (allow | limit | cache | tarpit | block).
+//
+// The one absolute rule: nothing here panics or errors on your request path.
+// Every internal failure resolves to an allow decision (fail-open).
+package fencepost
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log"
+	"math/rand/v2"
+	"net/http"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+const (
+	// DecideTimeout is the hard budget of one POST /v1/decide.
+	DecideTimeout = 25 * time.Millisecond
+	// MaxTarpit caps the tarpit delay.
+	MaxTarpit = 5 * time.Second
+
+	defaultTarpit       = 2 * time.Second
+	defaultAPIURL       = "https://api.fencepost.dev"
+	defaultReadyTimeout = 500 * time.Millisecond
+	closeWait           = 2 * time.Second
+
+	HeaderRequestID = "X-Fencepost-Request-Id"
+	HeaderCacheHint = "X-Fencepost-Cache-Hint"
+	HeaderFlagged   = "X-Fencepost-Flagged"
+)
+
+// Config configures a Client. Only Key is required; a missing Key makes the
+// SDK a warn-once no-op.
+type Config struct {
+	// Key is the Fencepost secret key (fp_live_… / fp_test_…).
+	Key string
+	// APIURL defaults to $FENCEPOST_API_URL, else https://api.fencepost.dev.
+	APIURL string
+	// Site is the site identifier sent with decide/event calls.
+	Site string
+	// Mode: "monitor" (default) records only and never enforces;
+	// "enforce" acts on verdicts.
+	Mode string
+	// Routes are path patterns ("/blog/:path*", "/docs/*"). Requests that
+	// match none bypass the SDK entirely. Empty means every path.
+	Routes []string
+	// OnError on decide timeout/failure: "allow" (default) or
+	// "allow-flagged" (adds X-Fencepost-Flagged: 1).
+	OnError string
+	// TarpitDelay defaults to 2 s and is capped at 5 s.
+	TarpitDelay time.Duration
+	// TrustProxy uses the leftmost X-Forwarded-For entry as the client IP.
+	// Leave it off unless a proxy you control sets that header: otherwise
+	// any client can claim a crawler's IP.
+	TrustProxy bool
+	// MaxCacheEntries bounds the ip+ua verdict LRU (default 10000).
+	MaxCacheEntries int
+	// ReadyTimeout is how long the first requests wait for the boot license
+	// fetch (default 500 ms). Requests never wait after that.
+	ReadyTimeout time.Duration
+	// FlushInterval for event batches (default 5 s).
+	FlushInterval time.Duration
+	// LicenseRefresh interval (default 6 h).
+	LicenseRefresh time.Duration
+	// HTTPClient overrides the client used for API calls. Its Timeout is
+	// not relied on: every call carries its own deadline.
+	HTTPClient *http.Client
+	// Logf receives warnings (default log.Printf).
+	Logf func(format string, args ...any)
+}
+
+// Client is a configured Fencepost SDK instance. Safe for concurrent use.
+type Client struct {
+	apiURL       string
+	site         string
+	mode         string
+	onError      string
+	routes       []string
+	tarpit       time.Duration
+	trustProxy   bool
+	readyTimeout time.Duration
+	logf         func(format string, args ...any)
+	now          func() time.Time
+	http         *http.Client
+
+	cache *verdictCache
+	lic   *licenseManager
+	rep   *reporter
+
+	stop        chan struct{}
+	closeOnce   sync.Once
+	closed      atomic.Bool
+	warnedNoKey atomic.Bool
+
+	// hook is a test seam called at each pipeline stage.
+	hook func(stage string)
+}
+
+type options struct {
+	now  func() time.Time
+	hook func(stage string)
+}
+
+// New creates a Client and starts the license refresh in the background.
+// It never fails: a bad config degrades to a pass-through no-op.
+func New(cfg Config) *Client { return newClient(cfg, options{}) }
+
+func newClient(cfg Config, o options) (c *Client) {
+	defer func() {
+		if recover() != nil {
+			c = &Client{mode: ModeMonitor, logf: func(string, ...any) {}, stop: make(chan struct{})}
+			c.closed.Store(true)
+		}
+	}()
+	now := o.now
+	if now == nil {
+		now = time.Now
+	}
+	logf := cfg.Logf
+	if logf == nil {
+		logf = log.Printf
+	}
+	apiURL := cfg.APIURL
+	if apiURL == "" {
+		apiURL = os.Getenv("FENCEPOST_API_URL")
+	}
+	if apiURL == "" {
+		apiURL = defaultAPIURL
+	}
+	apiURL = strings.TrimRight(apiURL, "/")
+
+	tarpit := cfg.TarpitDelay
+	if tarpit == 0 {
+		tarpit = defaultTarpit
+	}
+	tarpit = min(max(tarpit, 0), MaxTarpit)
+
+	ready := cfg.ReadyTimeout
+	if ready <= 0 {
+		ready = defaultReadyTimeout
+	}
+
+	hc := cfg.HTTPClient
+	if hc == nil {
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.MaxIdleConnsPerHost = 64
+		hc = &http.Client{Transport: tr}
+	}
+
+	c = &Client{
+		apiURL:       apiURL,
+		site:         cfg.Site,
+		mode:         ModeMonitor,
+		onError:      OnErrorAllow,
+		routes:       append([]string(nil), cfg.Routes...),
+		tarpit:       tarpit,
+		trustProxy:   cfg.TrustProxy,
+		readyTimeout: ready,
+		logf:         logf,
+		now:          now,
+		http:         hc,
+		cache:        newVerdictCache(cfg.MaxCacheEntries, now),
+		stop:         make(chan struct{}),
+		hook:         o.hook,
+	}
+	if cfg.Mode == ModeEnforce {
+		c.mode = ModeEnforce
+	}
+	if cfg.OnError == OnErrorAllowFlagged {
+		c.onError = OnErrorAllowFlagged
+	}
+
+	if cfg.Key != "" {
+		refresh := cfg.LicenseRefresh
+		if refresh <= 0 {
+			refresh = licenseRefreshDefault
+		}
+		c.lic = &licenseManager{
+			key: cfg.Key, apiURL: apiURL, client: hc, now: now, logf: logf,
+			refresh: refresh, ready: make(chan struct{}),
+		}
+		go c.lic.run(c.stop)
+		c.rep = newReporter(apiURL, hc, c.lic.jwt, cfg.FlushInterval)
+	}
+	return c
+}
+
+// Close stops background work and flushes pending events (waiting at most
+// 2 s). Safe to call more than once; the Client then passes everything.
+func (c *Client) Close() {
+	if c == nil {
+		return
+	}
+	defer func() { _ = recover() }()
+	c.closeOnce.Do(func() {
+		c.closed.Store(true)
+		close(c.stop)
+		if c.rep != nil {
+			c.rep.close(closeWait)
+		}
+	})
+}
+
+// Middleware wraps next with Fencepost. Enforced verdicts terminate the
+// request; everything else (including every SDK failure) reaches next.
+// Panics raised by next itself are not swallowed.
+func (c *Client) Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		d := c.Decide(r)
+		if c.Apply(w, r, d) {
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// Apply carries out a decision: it writes the response and returns true for
+// a "respond" plan, or waits out any tarpit delay, sets the plan headers and
+// returns false for a "pass" plan (the caller then continues the chain).
+// It never panics; on any failure it returns false.
+func (c *Client) Apply(w http.ResponseWriter, r *http.Request, d Decision) (handled bool) {
+	defer func() {
+		if recover() != nil {
+			handled = false
+		}
+	}()
+	if d.Plan.Kind == PlanRespond {
+		h := w.Header()
+		for k, v := range d.Plan.Headers {
+			h.Set(k, v)
+		}
+		status := d.Plan.Status
+		if status == 0 {
+			status = http.StatusForbidden
+		}
+		h.Set("Content-Length", strconv.Itoa(len(d.Plan.Body)))
+		w.WriteHeader(status)
+		if r.Method != http.MethodHead {
+			_, _ = io.WriteString(w, d.Plan.Body)
+		}
+		return true
+	}
+	if d.Plan.Delay > 0 {
+		t := time.NewTimer(min(d.Plan.Delay, MaxTarpit))
+		select {
+		case <-t.C:
+		case <-r.Context().Done():
+			t.Stop()
+		}
+	}
+	h := w.Header()
+	for k, v := range d.Plan.Headers {
+		h.Set(k, v)
+	}
+	return false
+}
+
+// Decide classifies one request without touching the response. It never
+// panics and never blocks on reporting; it may wait up to DecideTimeout for
+// the API (and, right after New, up to ReadyTimeout for the license).
+// A tarpit verdict is returned as Plan.Delay, not slept.
+func (c *Client) Decide(r *http.Request) (d Decision) {
+	rid := newRequestID(time.Now())
+	if c == nil || r == nil {
+		return Decision{Verdict: VerdictAllow, RequestID: rid, Mode: ModeMonitor, Source: SourceError, Plan: Plan{Kind: PlanPass}}
+	}
+	defer func() {
+		if recover() != nil {
+			d = c.passDecision(rid, SourceError)
+		}
+	}()
+	return c.decide(r, rid)
+}
+
+func (c *Client) stage(name string) {
+	if c.hook != nil {
+		c.hook(name)
+	}
+}
+
+func (c *Client) decide(r *http.Request, rid string) Decision {
+	c.stage("routes")
+	if !matchesRoute(requestPath(r), c.routes) {
+		return Decision{Verdict: VerdictAllow, RequestID: rid, Mode: c.mode, Source: SourceBypass,
+			Plan: Plan{Kind: PlanPass, Headers: map[string]string{}}}
+	}
+
+	if c.lic == nil || c.closed.Load() {
+		if c.lic == nil && !c.warnedNoKey.Swap(true) {
+			c.logf("[fencepost] no key configured; SDK is a no-op (requests pass through)")
+		}
+		return c.passDecision(rid, SourceNoop)
+	}
+
+	// Wait briefly for the boot license fetch; never block for longer.
+	select {
+	case <-c.lic.ready:
+	default:
+		t := time.NewTimer(c.readyTimeout)
+		select {
+		case <-c.lic.ready:
+		case <-t.C:
+		case <-r.Context().Done():
+		}
+		t.Stop()
+	}
+	jwt := c.lic.jwt()
+	if jwt == "" {
+		return c.passDecision(rid, SourceNoop) // 402, expired or not loaded
+	}
+
+	c.stage("extract")
+	f := extract(r, c.trustProxy)
+	tables, policy := c.lic.snapshot()
+
+	var (
+		info    verdictInfo
+		source  Source
+		flagged bool
+	)
+	c.stage("fastpath")
+	if fp, ok := fastPath(f, tables, policy); ok {
+		info, source = fp, SourceFastPath
+	} else {
+		key := cacheKey(f.IP, f.UA)
+		if cached, ok := c.cache.get(key); ok {
+			info, source = cached, SourceCache
+		} else {
+			c.stage("decide")
+			if api, ok := c.callDecide(r.Context(), f, rid, jwt); ok {
+				info, source = api, SourceAPI
+				// A challenge is per navigation: never cache a challenged verdict.
+				if api.TTL > 0 && !api.ChallengeRequired {
+					c.cache.set(key, api, api.TTL)
+				}
+			} else {
+				info = verdictInfo{Verdict: VerdictAllow, Reason: "decide-unavailable"}
+				source = SourceError
+				flagged = c.onError == OnErrorAllowFlagged
+			}
+		}
+	}
+
+	mode := c.effectiveMode(info.Mode)
+
+	c.stage("enforce")
+	if info.ChallengeRequired && info.Challenge != "" && mode == ModeEnforce {
+		query := ""
+		if r.URL != nil {
+			query = r.URL.RawQuery
+		}
+		if canChallenge(f.Path, query, headerValue(f.Hdr, "accept")) {
+			if d, ok := c.challengeDecision(info, f.Path, query, rid, mode); ok {
+				c.report(f, d)
+				return d
+			}
+		}
+	}
+
+	d := c.buildDecision(info, source, mode, rid, flagged, policy)
+	c.report(f, d)
+	return d
+}
+
+// effectiveMode: monitor wins from either side. The local config can never
+// be escalated to enforcement by the server, and the server can always
+// relax a request to monitor.
+func (c *Client) effectiveMode(server string) string {
+	if c.mode == ModeMonitor || server == ModeMonitor {
+		return ModeMonitor
+	}
+	return ModeEnforce
+}
+
+// callDecide is behaviour 3: POST /v1/decide with a hard 25 ms deadline.
+func (c *Client) callDecide(parent context.Context, f Features, rid, jwt string) (info verdictInfo, ok bool) {
+	defer func() {
+		if recover() != nil {
+			info, ok = verdictInfo{}, false
+		}
+	}()
+	ctx, cancel := context.WithTimeout(parent, DecideTimeout)
+	defer cancel()
+
+	path := f.Path
+	if f.Query != "" {
+		path += "?" + f.Query
+	}
+	body := decideRequest{
+		RID: rid, IP: f.IP, Method: f.Method, Path: path, UA: f.UA,
+		Authority: f.Authority, Hdr: f.Hdr,
+	}
+	if c.site != "" {
+		body.Site = &c.site
+	}
+	if f.Tok != "" {
+		tok := f.Tok
+		body.Tok = &tok
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		return verdictInfo{}, false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.apiURL+"/v1/decide", bytes.NewReader(raw))
+	if err != nil {
+		return verdictInfo{}, false
+	}
+	req.Header.Set("Authorization", "Bearer "+jwt)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := c.http.Do(req)
+	if err != nil {
+		return verdictInfo{}, false
+	}
+	defer res.Body.Close()
+	if res.StatusCode < 200 || res.StatusCode > 299 {
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
+		return verdictInfo{}, false
+	}
+	var dr decideResponse
+	if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&dr) != nil || !dr.Verdict.valid() {
+		return verdictInfo{}, false
+	}
+	info = verdictInfo{
+		Verdict: dr.Verdict, ChallengeRequired: dr.ChallengeRequired, Challenge: dr.Challenge,
+		ChallengeDifficulty: dr.ChallengeDifficulty, Score: dr.Score, Verified: dr.Verified,
+		TTL: dr.TTL, Reason: dr.Reason, Status: dr.Status, Mode: dr.Mode,
+	}
+	if dr.Family != nil {
+		info.Family = *dr.Family
+	}
+	return info, true
+}
+
+// challengeDecision serves the proof-of-work page; ok=false passes the
+// request instead — a challenge is never worth failing a request.
+func (c *Client) challengeDecision(info verdictInfo, path, query, rid, mode string) (d Decision, ok bool) {
+	defer func() {
+		if recover() != nil {
+			ok = false
+		}
+	}()
+	returnTo := path
+	if query != "" {
+		returnTo += "?" + query
+	}
+	html, err := challengePage(info.Challenge, info.ChallengeDifficulty, returnTo)
+	if err != nil {
+		return Decision{}, false
+	}
+	return Decision{
+		Verdict: info.Verdict, RequestID: rid, Mode: mode, Enforced: true, Source: SourceAPI,
+		Score: info.Score, Family: info.Family, Verified: info.Verified, Reason: "challenge",
+		Plan: Plan{
+			Kind: PlanRespond, Status: http.StatusOK, Body: html,
+			Headers: map[string]string{
+				"Content-Type":  "text/html; charset=utf-8",
+				"Cache-Control": "no-store",
+				HeaderRequestID: rid,
+			},
+		},
+	}, true
+}
+
+// buildDecision is behaviour 4: the enforcement plan. Monitor never enforces.
+func (c *Client) buildDecision(info verdictInfo, source Source, mode, rid string, flagged bool, policy *Policy) Decision {
+	headers := map[string]string{HeaderRequestID: rid}
+	if flagged {
+		headers[HeaderFlagged] = "1"
+	}
+	plan := Plan{Kind: PlanPass, Headers: headers}
+	enforced := false
+
+	if mode == ModeEnforce {
+		switch info.Verdict {
+		case VerdictCache:
+			// Serving snapshots is the platform's job in v1: pass with a hint.
+			hint := "1"
+			if info.TTL > 0 {
+				hint = strconv.Itoa(info.TTL)
+			}
+			headers[HeaderCacheHint] = hint
+			enforced = true
+		case VerdictLimit:
+			retry := 60
+			if info.TTL > 0 {
+				retry = info.TTL
+			}
+			headers["Retry-After"] = strconv.Itoa(retry)
+			headers["Content-Type"] = "text/plain; charset=utf-8"
+			plan = Plan{Kind: PlanRespond, Status: http.StatusTooManyRequests, Headers: headers,
+				Body: "Too many requests. (fencepost request " + rid + ")\n"}
+			enforced = true
+		case VerdictTarpit:
+			plan.Delay = c.tarpit
+			enforced = true
+		case VerdictBlock:
+			status := http.StatusForbidden
+			if info.Status >= 400 && info.Status <= 599 {
+				status = info.Status
+			} else if policy != nil && policy.BlockStatus >= 400 && policy.BlockStatus <= 599 {
+				status = policy.BlockStatus
+			}
+			headers["Content-Type"] = "text/plain; charset=utf-8"
+			plan = Plan{Kind: PlanRespond, Status: status, Headers: headers,
+				Body: "Access denied. (fencepost request " + rid + ")\n"}
+			enforced = true
+		}
+	}
+
+	return Decision{
+		Verdict: info.Verdict, RequestID: rid, Mode: mode, Enforced: enforced, Source: source,
+		Plan: plan, Score: info.Score, Family: info.Family, Verified: info.Verified,
+		TTL: info.TTL, Reason: info.Reason, Flagged: flagged,
+	}
+}
+
+func (c *Client) passDecision(rid string, source Source) Decision {
+	return Decision{
+		Verdict: VerdictAllow, RequestID: rid, Mode: c.mode, Source: source,
+		Plan: Plan{Kind: PlanPass, Headers: map[string]string{HeaderRequestID: rid}},
+	}
+}
+
+func (c *Client) report(f Features, d Decision) {
+	if c.rep == nil {
+		return
+	}
+	c.rep.record(Event{
+		RID: d.RequestID, TS: c.now().UnixMilli(), Site: c.site, IP: f.IP, UA: f.UA,
+		Path: f.Path, Method: f.Method, Verdict: d.Verdict, Source: d.Source, Mode: d.Mode,
+		Family: d.Family, Score: d.Score, Flagged: d.Flagged,
+	})
+}
+
+const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+
+// newRequestID: ulid-like, 10 chars Crockford base32 time + 16 random.
+func newRequestID(now time.Time) string {
+	var b [26]byte
+	t := uint64(max(now.UnixMilli(), 0))
+	for i := 9; i >= 0; i-- {
+		b[i] = crockford[t%32]
+		t /= 32
+	}
+	for i := 10; i < 26; i++ {
+		b[i] = crockford[rand.IntN(32)]
+	}
+	return string(b[:])
+}
