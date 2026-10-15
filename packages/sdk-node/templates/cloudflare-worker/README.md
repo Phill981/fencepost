@@ -65,6 +65,14 @@ and redeploy to take Fencepost out of the path entirely.
 | report | batched events (`{"events":[…]}`, flushed at 50 rows or after 5 s) to `POST /v1/events` via `ctx.waitUntil`, fire-and-forget. Sampling: 1 in 10 plain allows, kept with `sample_rate: 10`; every non-allow, every charged allow and every flagged allow (`FENCEPOST_ONERROR = "allow-flagged"`) with `sample_rate: 1`. Charge decisions add `charged` (`true` for a charged allow). Each row carries `verified` (the decision's flag, `false` when absent) and `referer_host`: only the host of a **cross-site** Referer (lower-cased, `www.` stripped; `""` when absent, not http(s), or same-site) — never the path, query or full URL |
 | refresh-license | `GET /v1/license` cached per isolate for 6 h; 402 → no-op (warn once/hour); unreachable → cached jwt until expiry (24 h), then no-op |
 
+## Web Bot Auth
+
+Signed agents (RFC 9421 HTTP Message Signatures) are verified by the decision
+API. The Worker forwards `signature`, `signature-input` and `signature-agent`
+verbatim and, for signed requests only, also the host as `authority` and the
+query with the path — the signature base covers them. Unsigned traffic keeps
+the bare path and no host.
+
 ## Pay-per-crawl (beta)
 
 | decision | enforce | monitor |

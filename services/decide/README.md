@@ -184,17 +184,18 @@ the page for free), Python passes it through. So decide never emits a
 `charge` verdict: a payment demand is `verdict:"block"` + `status:402`, which
 all three already enforce with the given status. `ttl: 0` keeps it out of the
 SDK verdict caches (all three only cache `ttl > 0`), so every request is priced
-and ledgered. What current SDKs do *not* do yet, and newer SDKs need to:
+and ledgered.
 
-1. forward `crawler-max-price` / `crawler-exact-price` in `hdr` (they are not
-   in the SDKs' selected-header lists today, so through an SDK every verified
-   crawler on an enforced charge rule gets the 402 — the charged-allow path is
-   reachable only by callers that send `hdr` themselves, e.g. the simulator);
-2. set the response `headers` map (today a 402 goes out without
-   `crawler-price`, and with the SDK's "Access denied." body instead of `body`);
-3. report the charge in events (SDK events record the 402 as a plain block).
+Since 7654783 the Node, Python and Go SDKs and the Cloudflare Worker template
+also forward `crawler-max-price` / `crawler-exact-price` in `hdr`, set the
+response `headers` map (only names matching `^crawler-[a-z0-9-]{1,48}$`, CR/LF
+-free values, at most 8 — never `Set-Cookie`, `Location` or `Content-Type`),
+use `body` for the 402 (at most 2 KB, request id appended), never cache a charge
+decision and never sample a charged allow away. They send a `charged` field in
+events, but `/v1/events` normalisation does not map it yet — the `crawl_ledger`
+table below is the source of truth for charges.
 
-**Ledger.** Because the SDK events cannot carry it, decide writes one row per
+**Ledger.** Decide writes one row per
 charge decision itself into the ClickHouse `crawl_ledger` table
 (`infra/clickhouse/004_crawl_ledger.sql`; outcome charged | payment_required |
 would_charge | unverified, price/offer in micro-USD, family, route, mode, no

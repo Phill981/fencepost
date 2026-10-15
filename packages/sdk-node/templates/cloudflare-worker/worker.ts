@@ -180,6 +180,11 @@ const SELECTED_HEADERS = [
   // Pay-per-crawl (beta): the price a crawler declares it will pay.
   "crawler-max-price",
   "crawler-exact-price",
+  // Web Bot Auth (RFC 9421): forwarded verbatim so the decision API can
+  // verify a signed agent. Absent on ordinary traffic.
+  "signature",
+  "signature-input",
+  "signature-agent",
 ];
 
 /* ------------------------------------------------------------------ */
@@ -258,13 +263,19 @@ function extract(request: Request) {
       }
     }
   }
+  // Only a signed request needs the host and query: the signature base
+  // covers them. Everything else keeps the data-minimised bare path.
+  const url = new URL(request.url);
+  const signed = h.get("signature-input") !== null;
   return {
     ip,
     ua: h.get("user-agent"),
     hdr,
-    path: new URL(request.url).pathname,
+    path: url.pathname,
     method: request.method.toUpperCase(),
     tok,
+    authority: signed ? url.host : null,
+    query: signed && url.search.length > 1 ? url.search.slice(1) : null,
   };
 }
 
@@ -403,8 +414,9 @@ async function decide(
           rid,
           ip: features.ip,
           method: features.method,
-          path: features.path,
+          path: features.query ? `${features.path}?${features.query}` : features.path,
           ua: features.ua,
+          authority: features.authority ?? undefined,
           hdr: features.hdr,
           ja4: null,
           tok: features.tok,
