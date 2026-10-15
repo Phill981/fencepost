@@ -18,7 +18,8 @@
 	import type { Family, UsagePoint } from '$lib/types';
 	import { GROUP_VERDICT, VERDICTS, VERDICT_COLORS } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
-	import { fmtNum, fmtPct, shortDate, shortTime } from '$lib/utils/format';
+	import { fmtDec, fmtNum, fmtPct, shortDate, shortTime } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 	import {
 		drillRouteClass,
 		drillScoreBin,
@@ -68,20 +69,20 @@
 		return a === 0 ? 0 : Math.round(((b - a) / a) * 1000) / 10;
 	}
 
-	const SCORE_BANDS = [
-		{ from: 0, to: 20, label: 'human' },
-		{ from: 20, to: 60, label: 'unsure' },
-		{ from: 60, to: 85, label: 'likely automation' },
-		{ from: 85, to: 100, label: 'confirmed' }
-	];
+	const SCORE_BANDS = $derived([
+		{ from: 0, to: 20, label: t('overview.bandHuman') },
+		{ from: 20, to: 60, label: t('overview.bandUnsure') },
+		{ from: 60, to: 85, label: t('overview.bandLikely') },
+		{ from: 85, to: 100, label: t('overview.bandConfirmed') }
+	]);
 
 	const shareOf = (n: number, total: number) =>
 		total === 0 ? 0 : Math.round((n / total) * 1000) / 10;
 </script>
 
-<PageHeader title="Overview">
+<PageHeader title={t('overview.title')}>
 	{#snippet action()}
-		<a href="/traffic" class="btn" style="text-decoration: none;">Open traffic</a>
+		<a href="/traffic" class="btn" style="text-decoration: none;">{t('overview.openTraffic')}</a>
 	{/snippet}
 </PageHeader>
 
@@ -91,39 +92,39 @@
 		{@const trends = tileTrends(series.current)}
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
-				label="Requests"
+				label={t('overview.requests')}
 				value={fmtNum(s.requests)}
 				delta={s.deltas.requests}
-				deltaLabel="vs prev {ui.range}"
+				deltaLabel={t('overview.vsPrev', { range: ui.range })}
 				trend={trends.requests}
 			/>
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
-				label="Automated"
+				label={t('overview.automated')}
 				value={fmtPct(s.automatedPct)}
 				delta={s.deltas.automatedPct}
 				deltaGood={false}
-				deltaLabel="vs prev {ui.range}"
+				deltaLabel={t('overview.vsPrev', { range: ui.range })}
 				trend={trends.automatedPct}
 			/>
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
-				label="Blocked"
+				label={t('overview.blocked')}
 				value={fmtNum(s.blocked)}
 				delta={s.deltas.blocked}
-				deltaLabel="vs prev {ui.range}"
+				deltaLabel={t('overview.vsPrev', { range: ui.range })}
 				trend={trends.blocked}
 			/>
 		</div>
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
-				label="Unverified automation"
+				label={t('overview.unverified')}
 				value={fmtNum(sumUnverified(series.current))}
 				delta={unverifiedDelta(series.current, series.previous)}
 				deltaGood={false}
-				deltaLabel="vs prev {ui.range}"
+				deltaLabel={t('overview.vsPrev', { range: ui.range })}
 				trend={trends.unverified}
 			/>
 		</div>
@@ -132,16 +133,13 @@
 	<!-- classification over time -->
 	<section class="col-span-12 panel section">
 		{#await seriesP}
-			<p class="muted">Loading…</p>
+			<p class="muted" role="status">{t('common.loading')}</p>
 		{:then series}
 			{#if series.current.length === 0}
-				<EmptyState
-					title="No traffic yet"
-					body="Install the SDK on your site and classified traffic will start appearing here within a minute."
-				/>
+				<EmptyState title={t('overview.noTraffic')} body={t('overview.noTrafficBody')} />
 			{:else}
 				<StackedBar
-					title="Classification over time"
+					title={t('overview.classification')}
 					points={series.current}
 					ondrill={(d) => goto(drillStackedBar(series.current, d.index, d.verdict))}
 				/>
@@ -151,15 +149,12 @@
 
 	<!-- top families -->
 	<section class="col-span-12 md:col-span-8 panel section">
-		<h2>Top families</h2>
+		<h2>{t('overview.topFamilies')}</h2>
 		{#await familiesP}
-			<p class="muted">Loading…</p>
+			<p class="muted" role="status">{t('common.loading')}</p>
 		{:then families}
 			{#if families.length === 0}
-				<EmptyState
-					title="No bot families seen yet"
-					body="Once the SDK reports traffic, the most active operator families appear here."
-				/>
+				<EmptyState title={t('overview.noFamilies')} body={t('overview.noFamiliesBody')} />
 			{:else}
 				{@const sorted = families
 					.slice()
@@ -170,13 +165,13 @@
 					<table class="data">
 						<thead>
 							<tr>
-								<th>Family</th>
-								<th>Share</th>
-								<th class="num">Requests</th>
-								<th>Trend</th>
-								<th class="num">Change</th>
-								<th class="num">Verified</th>
-								<th>Action</th>
+								<th>{t('overview.colFamily')}</th>
+								<th>{t('overview.colShare')}</th>
+								<th class="num">{t('overview.colRequests')}</th>
+								<th>{t('overview.colTrend')}</th>
+								<th class="num">{t('overview.colChange')}</th>
+								<th class="num">{t('overview.colVerified')}</th>
+								<th>{t('overview.colAction')}</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -187,7 +182,13 @@
 									<td>
 										<span
 											class="share-track"
-											title="{((f.requests / totalReq) * 100).toFixed(1)}% of family traffic"
+											role="img"
+											aria-label={t('overview.shareOfFamily', {
+												pct: fmtDec((f.requests / totalReq) * 100, 1)
+											})}
+											title={t('overview.shareOfFamily', {
+												pct: fmtDec((f.requests / totalReq) * 100, 1)
+											})}
 										>
 											<span
 												class="share-fill"
@@ -198,8 +199,10 @@
 									</td>
 									<td class="num">{fmtNum(f.requests)}</td>
 									<td><Sparkline data={f.trend} /></td>
-									<td class="num change">{change >= 0 ? '+' : ''}{change}%</td>
-									<td class="num" class:low-verified={f.verifiedPct < 50}>{f.verifiedPct}%</td>
+									<td class="num change">{change >= 0 ? '+' : ''}{fmtPct(change)}</td>
+									<td class="num" class:low-verified={f.verifiedPct < 50}
+										>{fmtPct(f.verifiedPct)}</td
+									>
 									<td><Badge action={f.action} /></td>
 								</tr>
 							{/each}
@@ -207,7 +210,7 @@
 					</table>
 				</div>
 				<p class="muted footnote">
-					Verified = share of the family's requests passing rdns/ip-range verification.
+					{t('overview.verifiedNote')}
 				</p>
 			{/if}
 		{/await}
@@ -217,19 +220,16 @@
 	<section class="col-span-12 md:col-span-4 panel section">
 		{#await seriesP then series}
 			{#if series.current.length === 0}
-				<EmptyState
-					title="No traffic yet"
-					body="Verification shares appear once the SDK reports classified traffic."
-				/>
+				<EmptyState title={t('overview.noTraffic')} body={t('overview.noVerification')} />
 			{:else}
 				<LineChart
-					title="Verification of automated traffic"
+					title={t('overview.verification')}
 					height={180}
 					labels={bucketLabels(series.current)}
 					series={[
 						{
 							key: 'verified',
-							label: 'verified',
+							label: t('overview.verified'),
 							color: 'var(--cat-3)',
 							values: series.current.map((p) =>
 								automatedOf(p) === 0 ? 0 : Math.round((verifiedOf(p) / automatedOf(p)) * 1000) / 10
@@ -237,7 +237,7 @@
 						},
 						{
 							key: 'unverified',
-							label: 'unverified',
+							label: t('overview.unverifiedShort'),
 							color: 'var(--cat-4)',
 							values: series.current.map((p) =>
 								automatedOf(p) === 0
@@ -246,7 +246,7 @@
 							)
 						}
 					]}
-					format={(n) => `${Math.round(n * 10) / 10}%`}
+					format={(n) => fmtPct(n)}
 					ondrill={(d) => goto(drillVerification(series.current, d.index, d.key))}
 				/>
 			{/if}
@@ -255,23 +255,20 @@
 
 	<!-- traffic by route -->
 	<section class="col-span-12 md:col-span-7 panel section">
-		<h2>Traffic by route</h2>
+		<h2>{t('overview.byRoute')}</h2>
 		{#await routesP}
-			<p class="muted">Loading…</p>
+			<p class="muted" role="status">{t('common.loading')}</p>
 		{:then routes}
 			{#if routes.length === 0}
-				<EmptyState
-					title="No routes observed"
-					body="Route patterns are inferred from observed traffic once the SDK reports requests."
-				/>
+				<EmptyState title={t('overview.noRoutes')} body={t('overview.noRoutesBody')} />
 			{:else}
 				<div class="table-wrap panel-inset">
 					<table class="data">
 						<thead>
 							<tr>
-								<th>Route</th>
-								<th class="num">Requests</th>
-								<th>Classification</th>
+								<th>{t('overview.colRoute')}</th>
+								<th class="num">{t('overview.colRequests')}</th>
+								<th>{t('overview.colClassification')}</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -293,7 +290,7 @@
 						</tbody>
 					</table>
 				</div>
-				<p class="muted footnote">Click a route to inspect its sampled requests.</p>
+				<p class="muted footnote">{t('overview.routeHint')}</p>
 			{/if}
 		{/await}
 	</section>
@@ -301,16 +298,13 @@
 	<!-- score distribution -->
 	<section class="col-span-12 md:col-span-5 panel section">
 		{#await scoreP}
-			<p class="muted">Loading…</p>
+			<p class="muted" role="status">{t('common.loading')}</p>
 		{:then bins}
 			{#if bins.every((b) => b.count === 0)}
-				<EmptyState
-					title="No scores yet"
-					body="The automation-score distribution appears once the SDK classifies traffic."
-				/>
+				<EmptyState title={t('overview.noScores')} body={t('overview.noScoresBody')} />
 			{:else}
 				<Histogram
-					title="Score distribution"
+					title={t('overview.scoreDistribution')}
 					{bins}
 					bands={SCORE_BANDS}
 					ondrill={(b) => goto(drillScoreBin(b))}
@@ -332,7 +326,7 @@
 
 	<!-- http & decision mix -->
 	<section class="col-span-12 md:col-span-5 panel section">
-		<h2>HTTP &amp; decision mix</h2>
+		<h2>{t('overview.mix')}</h2>
 		{#await mixP then mix}
 			{@const methodTotal = mix.methods.reduce((s, m) => s + m.requests, 0)}
 			{@const methodMax = Math.max(...mix.methods.map((m) => m.requests), 1)}
@@ -340,7 +334,7 @@
 			{@const statusMax = Math.max(...mix.statuses.map((m) => m.requests), 1)}
 			{@const modeTotal = mix.modes.monitor + mix.modes.enforce}
 			{@const modeMax = Math.max(mix.modes.monitor, mix.modes.enforce, 1)}
-			<h3 class="mix-h">Methods</h3>
+			<h3 class="mix-h">{t('overview.methods')}</h3>
 			{#each mix.methods as m (m.method)}
 				<div class="mix-row">
 					<span class="mix-label mono">{m.method}</span>
@@ -348,11 +342,11 @@
 						<span class="mix-fill" style:width="{(m.requests / methodMax) * 100}%"></span>
 					</span>
 					<span class="mix-val mono">{fmtNum(m.requests)}</span>
-					<span class="mix-pct mono">{shareOf(m.requests, methodTotal)}%</span>
+					<span class="mix-pct mono">{fmtPct(shareOf(m.requests, methodTotal))}</span>
 				</div>
 			{/each}
 
-			<h3 class="mix-h">Status classes</h3>
+			<h3 class="mix-h">{t('overview.statusClasses')}</h3>
 			{#each mix.statuses as s (s.klass)}
 				<div class="mix-row">
 					<span class="mix-label mono">{s.klass}</span>
@@ -360,51 +354,51 @@
 						<span class="mix-fill" style:width="{(s.requests / statusMax) * 100}%"></span>
 					</span>
 					<span class="mix-val mono">{fmtNum(s.requests)}</span>
-					<span class="mix-pct mono">{shareOf(s.requests, statusTotal)}%</span>
+					<span class="mix-pct mono">{fmtPct(shareOf(s.requests, statusTotal))}</span>
 				</div>
 			{/each}
 
-			<h3 class="mix-h">Decision mode</h3>
-			{#each [{ label: 'monitor', n: mix.modes.monitor }, { label: 'enforce', n: mix.modes.enforce }] as m (m.label)}
+			<h3 class="mix-h">{t('overview.decisionMode')}</h3>
+			{#each [{ label: t('overview.modeMonitor'), n: mix.modes.monitor }, { label: t('overview.modeEnforce'), n: mix.modes.enforce }] as m (m.label)}
 				<div class="mix-row">
 					<span class="mix-label mono">{m.label}</span>
 					<span class="mix-track">
 						<span class="mix-fill" style:width="{(m.n / modeMax) * 100}%"></span>
 					</span>
 					<span class="mix-val mono">{fmtNum(m.n)}</span>
-					<span class="mix-pct mono">{shareOf(m.n, modeTotal)}%</span>
+					<span class="mix-pct mono">{fmtPct(shareOf(m.n, modeTotal))}</span>
 				</div>
 			{/each}
-			<p class="muted footnote">4xx includes responses served to blocked and limited requests.</p>
+			<p class="muted footnote">{t('overview.mixNote')}</p>
 		{/await}
 	</section>
 
 	<!-- SDK health -->
 	<section class="col-span-12 md:col-span-7 panel section">
-		<h2>SDK health</h2>
+		<h2>{t('overview.sdkHealth')}</h2>
 		{#await healthP then h}
 			<div class="health">
 				<dl class="health-stats mono">
 					<div>
-						<dt>decision p50</dt>
-						<dd>{h.decisionP50Ms.toFixed(2)}ms</dd>
+						<dt>{t('overview.p50')}</dt>
+						<dd>{fmtDec(h.decisionP50Ms, 2)} ms</dd>
 					</div>
 					<div>
-						<dt>decision p99</dt>
-						<dd>{h.decisionP99Ms.toFixed(2)}ms</dd>
+						<dt>{t('overview.p99')}</dt>
+						<dd>{fmtDec(h.decisionP99Ms, 2)} ms</dd>
 					</div>
 					<div>
-						<dt>fast-path ratio</dt>
-						<dd>{(h.fastPathRatio * 100).toFixed(1)}%</dd>
+						<dt>{t('overview.fastPath')}</dt>
+						<dd>{fmtPct(h.fastPathRatio * 100)}</dd>
 					</div>
 					<div>
-						<dt>events sampled</dt>
+						<dt>{t('overview.eventsSampled')}</dt>
 						<dd>{fmtNum(h.eventsSampled)}</dd>
 					</div>
 				</dl>
 				<div class="health-chart">
 					<LineChart
-						title="Decision latency, last 24h"
+						title={t('overview.latency')}
 						height={160}
 						labels={h.latency.map((l) => shortTime(l.ts))}
 						series={[
@@ -421,7 +415,7 @@
 								values: h.latency.map((l) => l.p99)
 							}
 						]}
-						format={(n) => `${(Math.round(n * 100) / 100).toLocaleString()}ms`}
+						format={(n) => `${fmtDec(n, 2)} ms`}
 					/>
 				</div>
 			</div>

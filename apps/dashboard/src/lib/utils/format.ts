@@ -13,11 +13,12 @@ function nf(opts: Intl.NumberFormatOptions = {}): Intl.NumberFormat {
 	return f;
 }
 
-/** Compact count: 950 · 1.2k · 3.4M (German: 1,2 Tsd. · 3,4 Mio.). */
+/** Compact count: 950 · 1.2k · 3.4M (German: 1,2k · 3,4 Mio.; "Tsd." is too
+ *  wide for chart axes and stat tiles). The space is non-breaking. */
 export function fmtNum(n: number): string {
 	const de = i18n.locale === 'de';
-	if (Math.abs(n) >= 1_000_000) return trim(n / 1_000_000) + (de ? ' Mio.' : 'M');
-	if (Math.abs(n) >= 1_000) return trim(n / 1_000) + (de ? ' Tsd.' : 'k');
+	if (Math.abs(n) >= 1_000_000) return trim(n / 1_000_000) + (de ? '\u00a0Mio.' : 'M');
+	if (Math.abs(n) >= 1_000) return trim(n / 1_000) + 'k';
 	return String(Math.round(n));
 }
 

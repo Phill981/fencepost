@@ -9,7 +9,8 @@
 <script lang="ts">
 	import type { ScoreBucket } from '$lib/types';
 	import { clampTooltip, niceMax } from '$lib/utils/chart';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtInt, fmtNum, fmtPct } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let {
 		title,
@@ -87,14 +88,28 @@
 		return bands.find((band) => mid >= band.from && mid < band.to)?.label ?? '';
 	};
 
+	const binLabel = (b: ScoreBucket) =>
+		t('chart.binLabel', {
+			from: String(b.from),
+			to: String(b.to),
+			band: bandOf(b),
+			count: b.count,
+			pct: fmtPct(pctOf(b))
+		});
+
 	let showTable = $state(false);
 </script>
 
 <figure class="chart">
 	<div class="chart-head">
 		<h3>{title}</h3>
-		<button type="button" class="btn table-toggle" onclick={() => (showTable = !showTable)}>
-			{showTable ? 'View as chart' : 'View as table'}
+		<button
+			type="button"
+			class="btn table-toggle"
+			aria-pressed={showTable}
+			onclick={() => (showTable = !showTable)}
+		>
+			{showTable ? t('chart.viewChart') : t('chart.viewTable')}
 		</button>
 	</div>
 
@@ -103,10 +118,10 @@
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Score</th>
-						<th>Band</th>
-						<th class="num">Requests</th>
-						<th class="num">Share</th>
+						<th>{t('chart.score')}</th>
+						<th>{t('chart.band')}</th>
+						<th class="num">{t('chart.requests')}</th>
+						<th class="num">{t('chart.share')}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -114,8 +129,8 @@
 						<tr>
 							<td class="mono">{b.from}–{b.to}</td>
 							<td>{bandOf(b)}</td>
-							<td class="num">{b.count.toLocaleString()}</td>
-							<td class="num">{pctOf(b)}%</td>
+							<td class="num">{fmtInt(b.count)}</td>
+							<td class="num">{fmtPct(pctOf(b))}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -127,7 +142,7 @@
 				width={cw}
 				{height}
 				viewBox="0 0 {cw} {height}"
-				role="img"
+				role="group"
 				aria-label={title}
 				onpointermove={onmove}
 				onpointerleave={onleave}
@@ -200,11 +215,7 @@
 						fill="transparent"
 						tabindex="0"
 						role="button"
-						aria-label="score {b.from}–{b.to} ({bandOf(
-							b
-						)}): {b.count.toLocaleString()} requests, {pctOf(b)}%{ondrill
-							? '. Open these requests'
-							: ''}"
+						aria-label={ondrill ? t('chart.openRequests', { label: binLabel(b) }) : binLabel(b)}
 						style:cursor={ondrill ? 'pointer' : undefined}
 						onfocus={() => onBinFocus(i)}
 						onblur={onleave}
@@ -221,14 +232,14 @@
 					/>
 				{/each}
 
-				{#each [0, 20, 40, 60, 80, 100] as t (t)}
+				{#each [0, 20, 40, 60, 80, 100] as tick (tick)}
 					<text
-						x={xOf(t)}
+						x={xOf(tick)}
 						y={height - 6}
 						text-anchor="middle"
 						font-size="10"
 						fill="var(--ink-2)"
-						font-family="var(--font-mono)">{t}</text
+						font-family="var(--font-mono)">{tick}</text
 					>
 				{/each}
 			</svg>
@@ -241,14 +252,16 @@
 					style:left="{tipPos.left}px"
 					style:top="{tipPos.top}px"
 				>
-					<div class="tip-title">score {b.from}–{b.to} · {bandOf(b)}</div>
-					<div class="tip-row">
-						<span class="tip-label">requests</span>
-						<span class="tip-val">{b.count.toLocaleString()}</span>
+					<div class="tip-title">
+						{t('chart.scoreRange', { from: String(b.from), to: String(b.to) })} · {bandOf(b)}
 					</div>
 					<div class="tip-row">
-						<span class="tip-label">share</span>
-						<span class="tip-val">{pctOf(b)}%</span>
+						<span class="tip-label">{t('chart.requestsLower')}</span>
+						<span class="tip-val">{fmtInt(b.count)}</span>
+					</div>
+					<div class="tip-row">
+						<span class="tip-label">{t('chart.shareLower')}</span>
+						<span class="tip-val">{fmtPct(pctOf(b))}</span>
 					</div>
 				</div>
 			{/if}

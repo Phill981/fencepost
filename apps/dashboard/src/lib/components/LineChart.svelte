@@ -9,13 +9,15 @@
 
 <script lang="ts">
 	import { clampTooltip, niceMax } from '$lib/utils/chart';
+	import { fmtDec } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let {
 		title,
 		labels,
 		series,
 		height = 160,
-		format = (n: number) => n.toLocaleString(),
+		format = (n: number) => fmtDec(n),
 		ondrill
 	}: {
 		title: string;
@@ -65,8 +67,8 @@
 			hoverI = null;
 			return;
 		}
-		const t = n === 1 ? 0 : Math.round(((x - padL) / plotW) * (n - 1));
-		hoverI = Math.min(Math.max(t, 0), n - 1);
+		const col = n === 1 ? 0 : Math.round(((x - padL) / plotW) * (n - 1));
+		hoverI = Math.min(Math.max(col, 0), n - 1);
 		pointer = { x, y: e.clientY - rect.top };
 	}
 	function onleave() {
@@ -109,8 +111,13 @@
 <figure class="chart">
 	<div class="chart-head">
 		<h3>{title}</h3>
-		<button type="button" class="btn table-toggle" onclick={() => (showTable = !showTable)}>
-			{showTable ? 'View as chart' : 'View as table'}
+		<button
+			type="button"
+			class="btn table-toggle"
+			aria-pressed={showTable}
+			onclick={() => (showTable = !showTable)}
+		>
+			{showTable ? t('chart.viewChart') : t('chart.viewTable')}
 		</button>
 	</div>
 
@@ -119,7 +126,7 @@
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Bucket</th>
+						<th>{t('chart.bucket')}</th>
 						{#each series as s (s.key)}
 							<th class="num">{s.label}</th>
 						{/each}
@@ -143,7 +150,7 @@
 				width={cw}
 				{height}
 				viewBox="0 0 {cw} {height}"
-				role="img"
+				role="group"
 				aria-label={title}
 				onpointermove={onmove}
 				onpointerleave={onleave}
@@ -213,7 +220,7 @@
 						fill="transparent"
 						tabindex="0"
 						role="button"
-						aria-label={ondrill ? `${colLabel(i)}. Open these requests` : colLabel(i)}
+						aria-label={ondrill ? t('chart.openRequests', { label: colLabel(i) }) : colLabel(i)}
 						style:cursor={ondrill ? 'pointer' : undefined}
 						onfocus={() => onColFocus(i)}
 						onblur={onleave}

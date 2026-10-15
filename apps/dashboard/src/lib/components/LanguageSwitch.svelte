@@ -19,8 +19,10 @@
 			lang={l}
 			aria-pressed={i18n.locale === l}
 			title={LOCALE_NAME[l]}
-			aria-label={compact ? LOCALE_NAME[l] : undefined}
-			onclick={() => choose(l)}>{compact ? l.toUpperCase() : LOCALE_NAME[l]}</button
+			onclick={() => choose(l)}
+			>{#if compact}{l.toUpperCase()}<span class="sr-only">
+					– {LOCALE_NAME[l]}</span
+				>{:else}{LOCALE_NAME[l]}{/if}</button
 		>
 	{/each}
 </div>

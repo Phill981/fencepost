@@ -19,10 +19,11 @@
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import { allFlags, customFlags, flagOf, flags } from '$lib/flags.svelte';
 	import type { TrafficEntry } from '$lib/types';
-	import { ACTIONS, VERDICTS, VERDICT_LABELS } from '$lib/types';
+	import { ACTIONS, ACTION_LABELS, VERDICTS, VERDICT_LABELS } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
 	import { downloadCsv, toCsv } from '$lib/utils/csv';
-	import { timeAgo } from '$lib/utils/format';
+	import { fmtDec, fmtInt, timeAgo } from '$lib/utils/format';
+	import { t, type MessageKey } from '$lib/i18n';
 	import {
 		apiQuery,
 		appendPage,
@@ -191,14 +192,14 @@
 		);
 	}
 
-	const COLS: Array<{ key: SortKey; label: string; num?: boolean }> = [
-		{ key: 'ts', label: 'Seen' },
-		{ key: 'family', label: 'Family' },
-		{ key: 'verdict', label: 'Verdict' },
-		{ key: 'route', label: 'Route' },
-		{ key: 'country', label: 'Cty' },
-		{ key: 'score', label: 'Score', num: true },
-		{ key: 'action', label: 'Action' }
+	const COLS: Array<{ key: SortKey; label: MessageKey; num?: boolean }> = [
+		{ key: 'ts', label: 'traffic.colSeen' },
+		{ key: 'family', label: 'traffic.colFamily' },
+		{ key: 'verdict', label: 'traffic.colVerdict' },
+		{ key: 'route', label: 'traffic.colRoute' },
+		{ key: 'country', label: 'traffic.colCountry' },
+		{ key: 'score', label: 'traffic.colScore', num: true },
+		{ key: 'action', label: 'traffic.colAction' }
 	];
 
 	const hasFilters = $derived(anyFilters(filters));
@@ -237,7 +238,7 @@
 			saving = false;
 			viewName = '';
 		} catch (err) {
-			viewError = err instanceof Error ? err.message : 'Could not save this view.';
+			viewError = err instanceof Error ? err.message : t('traffic.saveFailed');
 		}
 	}
 
@@ -250,14 +251,16 @@
 			await savedFiltersApi.remove(v.id);
 			views = views.filter((x) => x.id !== v.id);
 		} catch (err) {
-			viewError = err instanceof Error ? err.message : 'Could not delete this view.';
+			viewError = err instanceof Error ? err.message : t('traffic.deleteFailed');
 		}
 	}
 </script>
 
-<PageHeader title="Traffic">
+<PageHeader title={t('traffic.title')}>
 	{#snippet action()}
-		<button class="btn" onclick={exportCsv} disabled={filtered.length === 0}>Export CSV</button>
+		<button class="btn" onclick={exportCsv} disabled={filtered.length === 0}
+			>{t('traffic.exportCsv')}</button
+		>
 	{/snippet}
 </PageHeader>
 
@@ -265,11 +268,13 @@
 	<div class="views">
 		<select
 			class="input"
-			aria-label="Saved views"
+			aria-label={t('traffic.savedViews')}
 			value={currentView?.id ?? ''}
 			onchange={(e) => openView((e.currentTarget as HTMLSelectElement).value)}
 		>
-			<option value="">{views.length ? 'saved views…' : 'no saved views'}</option>
+			<option value=""
+				>{views.length ? t('traffic.savedViewsPlaceholder') : t('traffic.noSavedViews')}</option
+			>
 			{#each views as v (v.id)}
 				<option value={v.id}>{v.name}</option>
 			{/each}
@@ -279,19 +284,21 @@
 				<input
 					class="input"
 					style="width: 220px;"
-					aria-label="View name"
-					placeholder="name this view"
+					aria-label={t('traffic.viewName')}
+					placeholder={t('traffic.viewNamePlaceholder')}
 					maxlength={NAME_MAX}
 					bind:value={viewName}
 				/>
-				<button class="btn btn-primary" type="submit" disabled={!viewName.trim()}>Save</button>
+				<button class="btn btn-primary" type="submit" disabled={!viewName.trim()}
+					>{t('common.save')}</button
+				>
 				<button
 					class="btn"
 					type="button"
 					onclick={() => {
 						saving = false;
 						viewError = '';
-					}}>Cancel</button
+					}}>{t('common.cancel')}</button
 				>
 			</form>
 		{:else}
@@ -301,10 +308,12 @@
 					saving = true;
 					confirmDelete = false;
 				}}
-				disabled={!hasFilters && filters.sort === 'ts' && filters.dir === 'desc'}>Save view</button
+				disabled={!hasFilters && filters.sort === 'ts' && filters.dir === 'desc'}
+				>{t('traffic.saveView')}</button
 			>
 			{#if currentView}
-				<button class="btn" onclick={() => (confirmDelete = true)}>Delete view</button>
+				<button class="btn" onclick={() => (confirmDelete = true)}>{t('traffic.deleteView')}</button
+				>
 			{/if}
 		{/if}
 		{#if viewError}<small class="error" role="alert">{viewError}</small>{/if}
@@ -312,8 +321,8 @@
 	{#if confirmDelete && currentView}
 		<div style="margin-bottom: var(--gutter);">
 			<ConfirmLine
-				summary={`Delete the saved view "${currentView.name}" for everyone on this site?`}
-				confirmLabel="Delete view"
+				summary={t('traffic.confirmDelete', { name: currentView.name })}
+				confirmLabel={t('traffic.deleteView')}
 				danger
 				onconfirm={deleteView}
 				oncancel={() => (confirmDelete = false)}
@@ -326,92 +335,96 @@
 			class="input mono"
 			style="width: 240px;"
 			type="search"
-			placeholder="/ search route, family or ASN"
+			placeholder={t('traffic.searchPlaceholder')}
+			aria-label={t('traffic.search')}
+			aria-keyshortcuts="/"
 			data-search
 			value={qText}
 			oninput={(e) => onSearchInput((e.currentTarget as HTMLInputElement).value)}
 		/>
 		<select
 			class="input"
-			aria-label="Family filter"
+			aria-label={t('traffic.familyFilter')}
 			value={filters.family}
 			onchange={(e) => update({ family: (e.currentTarget as HTMLSelectElement).value })}
 		>
-			<option value="">all families</option>
+			<option value="">{t('traffic.allFamilies')}</option>
 			{#each families as f (f)}
 				<option value={f}>{f}</option>
 			{/each}
 		</select>
 		<select
 			class="input"
-			aria-label="Class filter"
+			aria-label={t('traffic.classFilter')}
 			value={singleCls}
 			onchange={(e) => {
 				const v = (e.currentTarget as HTMLSelectElement).value;
 				update({ cls: v ? [v as TrafficFilters['cls'][number]] : [] });
 			}}
 		>
-			<option value="">{filters.cls.length > 1 ? 'several classes' : 'all classes'}</option>
+			<option value=""
+				>{filters.cls.length > 1 ? t('traffic.severalClasses') : t('traffic.allClasses')}</option
+			>
 			{#each VERDICTS as v (v)}
 				<option value={v}>{VERDICT_LABELS[v]}</option>
 			{/each}
 		</select>
 		<select
 			class="input"
-			aria-label="Action filter"
+			aria-label={t('traffic.actionFilter')}
 			value={filters.verdict}
 			onchange={(e) =>
 				update({
 					verdict: (e.currentTarget as HTMLSelectElement).value as TrafficFilters['verdict']
 				})}
 		>
-			<option value="">all actions</option>
+			<option value="">{t('traffic.allActions')}</option>
 			{#each ACTIONS as a (a)}
-				<option value={a}>{a}</option>
+				<option value={a}>{ACTION_LABELS[a]}</option>
 			{/each}
 		</select>
 		<select
 			class="input mono"
-			aria-label="Route filter"
+			aria-label={t('traffic.routeFilter')}
 			value={filters.route}
 			onchange={(e) => update({ route: (e.currentTarget as HTMLSelectElement).value })}
 		>
-			<option value="">all routes</option>
+			<option value="">{t('traffic.allRoutes')}</option>
 			{#each routes as r (r)}
 				<option value={r}>{r}</option>
 			{/each}
 		</select>
 		<select
 			class="input"
-			aria-label="Country filter"
+			aria-label={t('traffic.countryFilter')}
 			value={filters.country}
 			onchange={(e) => update({ country: (e.currentTarget as HTMLSelectElement).value })}
 		>
-			<option value="">all countries</option>
+			<option value="">{t('traffic.allCountries')}</option>
 			{#each countries as c (c)}
 				<option value={c}>{c}</option>
 			{/each}
 		</select>
 		<select
 			class="input mono"
-			aria-label="ASN filter"
+			aria-label={t('traffic.asnFilter')}
 			value={filters.asn}
 			onchange={(e) => update({ asn: (e.currentTarget as HTMLSelectElement).value })}
 		>
-			<option value="">all ASNs</option>
+			<option value="">{t('traffic.allAsns')}</option>
 			{#each asns as a (a)}
 				<option value={a}>{a}</option>
 			{/each}
 		</select>
 		<select
 			class="input"
-			aria-label="Flag filter"
+			aria-label={t('traffic.flagFilter')}
 			value={filters.flag}
 			onchange={(e) => update({ flag: (e.currentTarget as HTMLSelectElement).value })}
 		>
-			<option value="">all flags</option>
-			<option value="any">⚑ any flag</option>
-			<option value="none">not flagged</option>
+			<option value="">{t('traffic.allFlags')}</option>
+			<option value="any">{t('traffic.anyFlag')}</option>
+			<option value="none">{t('traffic.notFlagged')}</option>
 			{#each flagDefs as d (d.id)}
 				<option value={d.id}>⚑ {d.label}</option>
 			{/each}
@@ -426,18 +439,18 @@
 					update(CLEARED);
 				}}
 			>
-				Clear
+				{t('traffic.clear')}
 			</button>
 		{/if}
 	</div>
 
 	{#if chips.length}
-		<div class="chips" aria-label="Active filters">
+		<div class="chips" role="group" aria-label={t('traffic.activeFilters')}>
 			{#each chips as c (c.key)}
 				<button
 					type="button"
 					class="chip mono"
-					aria-label="Remove filter {c.label}"
+					aria-label={t('traffic.removeFilter', { label: c.label })}
 					onclick={() => update(c.clear)}
 				>
 					{c.label} <span aria-hidden="true">×</span>
@@ -448,24 +461,26 @@
 
 	<p class="total mono" aria-live="polite">
 		{#if loading}
-			loading…
+			{t('traffic.loading')}
 		{:else}
-			{totalLine(total)} in the last {ui.range} · {filtered.length.toLocaleString('en-US')} shown
-			{#if demo}<span class="demo">demo data</span>{/if}
+			{t('traffic.totalIn', {
+				total: totalLine(total),
+				range: ui.range,
+				shown: fmtInt(filtered.length)
+			})}
+			{#if demo}<span class="demo">{t('traffic.demoData')}</span>{/if}
 		{/if}
 	</p>
 
 	{#if !loading && rows.length === 0 && !hasFilters}
-		<EmptyState
-			title="No traffic recorded"
-			body="Fencepost samples classified requests from your SDK. Install it to start seeing who is crawling you."
-		/>
+		<EmptyState title={t('traffic.noTraffic')} body={t('traffic.noTrafficBody')} />
 	{:else}
 		<div class="panel-inset" style="overflow-x: auto;">
 			<table class="data">
+				<caption class="sr-only">{t('traffic.title')}</caption>
 				<thead>
 					<tr>
-						<th aria-label="Flag"></th>
+						<th><span class="sr-only">{t('traffic.colFlag')}</span></th>
 						{#each COLS as c (c.key)}
 							<th
 								class:num={c.num}
@@ -476,17 +491,19 @@
 									: undefined}
 							>
 								<button type="button" class="th-sort" onclick={() => sortBy(c.key)}>
-									{c.label}
-									<span class="sort-mark" class:on={filters.sort === c.key}>
+									{#if c.key === 'country'}<abbr title={t('traffic.colCountryLong')}
+											>{t(c.label)}</abbr
+										>{:else}{t(c.label)}{/if}
+									<span class="sort-mark" class:on={filters.sort === c.key} aria-hidden="true">
 										{filters.sort === c.key ? (filters.dir === 'asc' ? '▲' : '▼') : '↕'}
 									</span>
 								</button>
 							</th>
 							{#if c.key === 'route'}
-								<th>ASN</th>
+								<th>{t('traffic.colAsn')}</th>
 							{/if}
 							{#if c.key === 'score'}
-								<th>Rate</th>
+								<th>{t('traffic.colRate')}</th>
 							{/if}
 						{/each}
 					</tr>
@@ -502,19 +519,29 @@
 								<FlagMenu entry={r} />
 							</td>
 							<td class="mono">{timeAgo(r.ts)}</td>
-							<td class="mono">{r.family}</td>
+							<td class="mono">
+								<button
+									type="button"
+									class="row-open"
+									aria-label={t('traffic.openDetails', { family: r.family, route: r.route })}
+									onclick={(e) => {
+										e.stopPropagation();
+										openRow(r);
+									}}>{r.family}</button
+								>
+							</td>
 							<td><Badge verdict={r.verdict} /></td>
 							<td class="mono">{r.route}</td>
 							<td class="mono">{r.asn}</td>
 							<td class="mono">{r.country}</td>
-							<td class="num">{r.score.toFixed(2)}</td>
+							<td class="num">{fmtDec(r.score, 2)}</td>
 							<td><Sparkline data={r.sparkline} width={72} height={16} /></td>
 							<td><Badge action={r.action} wouldHave={r.monitor} /></td>
 						</tr>
 					{:else}
 						<tr>
 							<td colspan="10" class="muted" style="text-align: center;">
-								{loading ? 'Loading…' : 'No requests match these filters.'}
+								{loading ? t('common.loading') : t('traffic.noMatch')}
 							</td>
 						</tr>
 					{/each}
@@ -524,7 +551,7 @@
 		{#if nextCursor}
 			<div class="more">
 				<button class="btn" onclick={loadMore} disabled={loadingMore}>
-					{loadingMore ? 'Loading…' : `Load ${PAGE_SIZE} more`}
+					{loadingMore ? t('common.loading') : t('traffic.loadMore', { n: PAGE_SIZE })}
 				</button>
 			</div>
 		{/if}
@@ -533,19 +560,21 @@
 
 <Drawer bind:open={drawerOpen} title={selected ? `${selected.family} · ${selected.route}` : ''}>
 	{#if selected}
-		<h2 style="margin-bottom: 8px;">Policy fired</h2>
+		<h2 style="margin-bottom: 8px;">{t('traffic.policyFired')}</h2>
 		<p class="panel policy mono" class:monitor={selected.monitor}>
 			{selected.policyFired}
-			{#if selected.monitor}<span class="would-have">
-					— monitor mode, request was allowed</span
-				>{/if}
+			{#if selected.monitor}<span class="would-have"> {t('traffic.monitorAllowed')}</span>{/if}
 		</p>
 
-		<h2 style="margin: 16px 0 8px;">Signals</h2>
+		<h2 style="margin: 16px 0 8px;">{t('traffic.signals')}</h2>
 		<div class="panel-inset" style="overflow-x: auto;">
 			<table class="data">
 				<thead>
-					<tr><th>Signal</th><th>Value</th><th class="num">Weight</th></tr>
+					<tr>
+						<th>{t('traffic.signal')}</th>
+						<th>{t('traffic.value')}</th>
+						<th class="num">{t('traffic.weight')}</th>
+					</tr>
 				</thead>
 				<tbody>
 					{#each selected.signals as s (s.name)}
@@ -553,7 +582,7 @@
 							<td class="mono">{s.name}</td>
 							<td class="mono" style="white-space: normal;">{s.value}</td>
 							<td class="num" style:color={s.weight > 0 ? 'var(--warn)' : 'var(--accent)'}>
-								{s.weight > 0 ? '+' : ''}{s.weight.toFixed(2)}
+								{s.weight > 0 ? '+' : ''}{fmtDec(s.weight, 2)}
 							</td>
 						</tr>
 					{/each}
@@ -562,22 +591,35 @@
 		</div>
 
 		<dl class="meta mono">
-			<dt>request id</dt>
+			<dt>{t('traffic.requestId')}</dt>
 			<dd>{selected.id}</dd>
-			<dt>timestamp</dt>
+			<dt>{t('traffic.timestamp')}</dt>
 			<dd>{selected.ts}</dd>
-			<dt>verdict</dt>
-			<dd>{selected.verdict}</dd>
-			<dt>asn</dt>
+			<dt>{t('traffic.verdict')}</dt>
+			<dd>{VERDICT_LABELS[selected.verdict]}</dd>
+			<dt>{t('traffic.asn')}</dt>
 			<dd>{selected.asn}</dd>
 		</dl>
 
-		<h2 style="margin: 16px 0 8px;">Flag for review</h2>
+		<h2 style="margin: 16px 0 8px;">{t('traffic.flagForReview')}</h2>
 		<FlagPicker entry={selected} />
 	{/if}
 </Drawer>
 
 <style>
+	.row-open {
+		font: inherit;
+		color: inherit;
+		background: none;
+		border: none;
+		padding: 0;
+		cursor: pointer;
+		text-align: left;
+	}
+	.row-open:hover {
+		text-decoration: underline;
+		text-decoration-color: var(--accent);
+	}
 	.views {
 		display: flex;
 		align-items: center;

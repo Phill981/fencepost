@@ -2,7 +2,8 @@
 	import type { UsagePoint, Verdict } from '$lib/types';
 	import { VERDICTS, VERDICT_COLORS, VERDICT_LABELS } from '$lib/types';
 	import { clampTooltip, niceMax, stackSegments } from '$lib/utils/chart';
-	import { fmtNum, shortDate, shortTime } from '$lib/utils/format';
+	import { fmtInt, fmtNum, fmtPct, shortDate, shortTime } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let {
 		title,
@@ -131,12 +132,16 @@
 
 	const totalOf = (p: UsagePoint) => visible.reduce((s, v) => s + p.counts[v], 0);
 	const pctOf = (p: UsagePoint, v: Verdict) => {
-		const t = totalOf(p);
-		return t === 0 ? 0 : Math.round((p.counts[v] / t) * 1000) / 10;
+		const sum = totalOf(p);
+		return sum === 0 ? 0 : Math.round((p.counts[v] / sum) * 1000) / 10;
 	};
 	function barLabel(p: UsagePoint): string {
-		const parts = visible.map((v) => `${VERDICT_LABELS[v]} ${p.counts[v].toLocaleString()}`);
-		return `${xLabel(p)}: ${parts.join(', ')}, total ${totalOf(p).toLocaleString()}`;
+		const parts = visible.map((v) => `${VERDICT_LABELS[v]} ${fmtInt(p.counts[v])}`);
+		return t('chart.barLabel', {
+			x: xLabel(p),
+			parts: parts.join(', '),
+			total: fmtInt(totalOf(p))
+		});
 	}
 
 	function opacityFor(v: Verdict): number {
@@ -152,8 +157,13 @@
 <figure class="chart">
 	<div class="chart-head">
 		<h3>{title}</h3>
-		<button type="button" class="btn table-toggle" onclick={() => (showTable = !showTable)}>
-			{showTable ? 'View as chart' : 'View as table'}
+		<button
+			type="button"
+			class="btn table-toggle"
+			aria-pressed={showTable}
+			onclick={() => (showTable = !showTable)}
+		>
+			{showTable ? t('chart.viewChart') : t('chart.viewTable')}
 		</button>
 	</div>
 
@@ -162,11 +172,11 @@
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Bucket</th>
+						<th>{t('chart.bucket')}</th>
 						{#each VERDICTS as v (v)}
 							<th class="num">{VERDICT_LABELS[v]}</th>
 						{/each}
-						<th class="num">total</th>
+						<th class="num">{t('chart.total')}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -174,10 +184,10 @@
 						<tr>
 							<td class="mono">{xLabel(p)}</td>
 							{#each VERDICTS as v (v)}
-								<td class="num">{p.counts[v].toLocaleString()}</td>
+								<td class="num">{fmtInt(p.counts[v])}</td>
 							{/each}
 							<td class="num">
-								{VERDICTS.reduce((s, v) => s + p.counts[v], 0).toLocaleString()}
+								{fmtInt(VERDICTS.reduce((s, v) => s + p.counts[v], 0))}
 							</td>
 						</tr>
 					{/each}
@@ -190,7 +200,7 @@
 				width={cw}
 				{height}
 				viewBox="0 0 {cw} {height}"
-				role="img"
+				role="group"
 				aria-label={title}
 				onpointermove={onmove}
 				onpointerleave={onleave}
@@ -253,7 +263,7 @@
 						fill="transparent"
 						tabindex="0"
 						role="button"
-						aria-label={ondrill ? `${barLabel(p)}. Open these requests` : barLabel(p)}
+						aria-label={ondrill ? t('chart.openRequests', { label: barLabel(p) }) : barLabel(p)}
 						style:cursor={ondrill ? 'pointer' : undefined}
 						onfocus={() => onBarFocus(i)}
 						onblur={onleave}
@@ -294,14 +304,14 @@
 						<div class="tip-row" class:tip-hot={hoverSeg === v}>
 							<span class="key" style:background={VERDICT_COLORS[v]}></span>
 							<span class="tip-label">{VERDICT_LABELS[v]}</span>
-							<span class="tip-val">{p.counts[v].toLocaleString()}</span>
-							<span class="tip-pct">{pctOf(p, v)}%</span>
+							<span class="tip-val">{fmtInt(p.counts[v])}</span>
+							<span class="tip-pct">{fmtPct(pctOf(p, v))}</span>
 						</div>
 					{/each}
 					<div class="tip-row tip-total">
 						<span class="key" style:background="transparent"></span>
-						<span class="tip-label">total</span>
-						<span class="tip-val">{totalOf(p).toLocaleString()}</span>
+						<span class="tip-label">{t('chart.total')}</span>
+						<span class="tip-val">{fmtInt(totalOf(p))}</span>
 						<span class="tip-pct"></span>
 					</div>
 				</div>
@@ -309,7 +319,7 @@
 		</div>
 	{/if}
 
-	<figcaption class="legend">
+	<figcaption class="legend" aria-label={t('chart.legend')}>
 		{#each VERDICTS as v (v)}
 			<button
 				type="button"

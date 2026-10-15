@@ -5,21 +5,30 @@
  * Terminology: GLOSSARY.md next to this file.
  */
 import * as common from './messages/common';
+import * as charts from './messages/charts';
+import * as overview from './messages/overview';
 import * as shell from './messages/shell';
 import * as site from './messages/site';
+import * as traffic from './messages/traffic';
 
-export const NAMESPACES = { common, shell, site } as const;
+export const NAMESPACES = { common, charts, overview, shell, site, traffic } as const;
 
 export const catalogue = {
 	en: {
 		...common.en,
+		...charts.en,
+		...overview.en,
 		...shell.en,
-		...site.en
+		...site.en,
+		...traffic.en
 	},
 	de: {
 		...common.de,
+		...charts.de,
+		...overview.de,
 		...shell.de,
-		...site.de
+		...site.de,
+		...traffic.de
 	}
 };
 

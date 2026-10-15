@@ -1,6 +1,8 @@
 <script lang="ts">
 	import type { Verdict } from '$lib/types';
 	import { VERDICTS, VERDICT_COLORS, VERDICT_LABELS } from '$lib/types';
+	import { t } from '$lib/i18n';
+	import { fmtInt, fmtPct } from '$lib/utils/format';
 
 	let {
 		counts,
@@ -18,7 +20,7 @@
 	const total = $derived(VERDICTS.reduce((s, v) => s + counts[v], 0));
 	const pct = (v: Verdict) => (total === 0 ? 0 : (counts[v] / total) * 100);
 	const pctLabel = (v: Verdict) =>
-		total === 0 ? '0' : (Math.round((counts[v] / total) * 1000) / 10).toString();
+		fmtPct(total === 0 ? 0 : Math.round((counts[v] / total) * 1000) / 10);
 
 	/* Fixed-position tooltip so the table's overflow container never clips it. */
 	let hover = $state(false);
@@ -47,11 +49,11 @@
 		hover = false;
 	}
 
-	const aria = $derived(
-		`${label}: ` +
-			VERDICTS.map((v) => `${VERDICT_LABELS[v]} ${pctLabel(v)}%`).join(', ') +
-			(ondrill ? '. Open these requests' : '')
-	);
+	const aria = $derived.by(() => {
+		const text =
+			`${label}: ` + VERDICTS.map((v) => `${VERDICT_LABELS[v]} ${pctLabel(v)}`).join(', ');
+		return ondrill ? t('chart.openRequests', { label: text }) : text;
+	});
 
 	function segmentOf(target: EventTarget | null): Verdict | null {
 		const v = (target as HTMLElement | null)?.dataset?.verdict;
@@ -103,8 +105,8 @@
 			<div class="tip-row">
 				<span class="key" style:background={VERDICT_COLORS[v]}></span>
 				<span class="tip-label">{VERDICT_LABELS[v]}</span>
-				<span class="tip-val">{counts[v].toLocaleString()}</span>
-				<span class="tip-pct">{pctLabel(v)}%</span>
+				<span class="tip-val">{fmtInt(counts[v])}</span>
+				<span class="tip-pct">{pctLabel(v)}</span>
 			</div>
 		{/each}
 	</div>

@@ -10,6 +10,8 @@
  *   score_min/score_max (0–100), flag (client-side review flags), sort, dir.
  * Older links used `verdict=<class>`; those parse into `cls`.
  */
+import { intlTag } from '$lib/i18n/locale.svelte';
+import { t } from '$lib/i18n/translate';
 import type { Action, ScoreBucket, TrafficEntry, UsagePoint, Verdict } from '../types';
 import { ACTIONS, VERDICTS } from '../types';
 
@@ -342,14 +344,15 @@ export function filterChips(
 	if (f.cls.length) {
 		chips.push({
 			key: 'cls',
-			label: `class: ${f.cls.map(classLabel).join(' + ')}`,
+			label: t('traffic.chipClass', { list: f.cls.map(classLabel).join(' + ') }),
 			clear: { cls: [] }
 		});
 	}
-	if (f.asn) chips.push({ key: 'asn', label: `ASN: ${f.asn}`, clear: { asn: '' } });
+	if (f.asn)
+		chips.push({ key: 'asn', label: t('traffic.chipAsn', { asn: f.asn }), clear: { asn: '' } });
 	if (f.from || f.to) {
-		const from = f.from ? utcMinute(f.from) : 'range start';
-		let to = f.to ? utcMinute(f.to) : 'now';
+		const from = f.from ? utcMinute(f.from) : t('traffic.rangeStart');
+		let to = f.to ? utcMinute(f.to) : t('traffic.now');
 		if (f.from && f.to && from.slice(0, 10) === to.slice(0, 10)) to = to.slice(11);
 		chips.push({ key: 'window', label: `${from} – ${to} UTC`, clear: { from: '', to: '' } });
 	}
@@ -358,7 +361,7 @@ export function filterChips(
 		const hi = f.scoreMax ?? 100;
 		chips.push({
 			key: 'score',
-			label: `score ${(lo / 100).toFixed(2)}–${(hi / 100).toFixed(2)}`,
+			label: t('traffic.chipScore', { lo: fmtDec2(lo / 100), hi: fmtDec2(hi / 100) }),
 			clear: { scoreMin: null, scoreMax: null }
 		});
 	}
@@ -367,6 +370,13 @@ export function filterChips(
 
 /** "~12,400 matching requests" (sample-weighted, hence approximate). */
 export function totalLine(total: number): string {
-	const n = Math.round(total).toLocaleString('en-US');
-	return `~${n} matching request${total === 1 ? '' : 's'}`;
+	return t('traffic.matching', { count: total, n: Math.round(total) });
+}
+
+/** Two fixed decimals in the UI locale (0.60 / 0,60). */
+function fmtDec2(n: number): string {
+	return new Intl.NumberFormat(intlTag(), {
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2
+	}).format(n);
 }
