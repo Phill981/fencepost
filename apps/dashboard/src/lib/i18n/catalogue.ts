@@ -6,44 +6,56 @@
  */
 import * as common from './messages/common';
 import * as bench from './messages/bench';
+import * as bots from './messages/bots';
 import * as charts from './messages/charts';
 import * as metadata from './messages/metadata';
 import * as overview from './messages/overview';
+import * as policies from './messages/policies';
 import * as shell from './messages/shell';
 import * as site from './messages/site';
 import * as traffic from './messages/traffic';
+import * as wizard from './messages/wizard';
 
 export const NAMESPACES = {
 	common,
 	bench,
+	bots,
 	charts,
 	metadata,
 	overview,
+	policies,
 	shell,
 	site,
-	traffic
+	traffic,
+	wizard
 } as const;
 
 export const catalogue = {
 	en: {
 		...common.en,
 		...bench.en,
+		...bots.en,
 		...charts.en,
 		...metadata.en,
 		...overview.en,
+		...policies.en,
 		...shell.en,
 		...site.en,
-		...traffic.en
+		...traffic.en,
+		...wizard.en
 	},
 	de: {
 		...common.de,
 		...bench.de,
+		...bots.de,
 		...charts.de,
 		...metadata.de,
 		...overview.de,
+		...policies.de,
 		...shell.de,
 		...site.de,
-		...traffic.de
+		...traffic.de,
+		...wizard.de
 	}
 };
 

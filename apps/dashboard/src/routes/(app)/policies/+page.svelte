@@ -19,6 +19,17 @@
 	import { fmtNum } from '$lib/utils/format';
 	import { diffPolicy } from '$lib/utils/diff';
 	import SuggestWizard from '$lib/components/wizard/SuggestWizard.svelte';
+	import { t, type MessageKey } from '$lib/i18n';
+	import { tabKeydown } from '$lib/a11y/tabs';
+	import { ACTION_LABELS } from '$lib/types';
+
+	const TABS: { id: 'defaults' | 'routes' | 'allowlist'; label: MessageKey }[] = [
+		{ id: 'defaults', label: 'policies.tabDefaults' },
+		{ id: 'routes', label: 'policies.tabRoutes' },
+		{ id: 'allowlist', label: 'policies.tabAllowlist' }
+	];
+	const TAB_IDS = TABS.map((x) => x.id);
+	const modeLabel = (m: 'monitor' | 'enforce') => t(`policies.mode.${m}`);
 
 	let saved: PolicyDoc | null = $state(null);
 	let draft: PolicyDoc | null = $state(null);
@@ -108,7 +119,7 @@
 		const result = await api.savePolicy(next);
 		saved = result;
 		draft = structuredClone(result);
-		savedNotice = `Policy v${result.version} published — SDKs pick it up within 60 s.`;
+		savedNotice = t('policies.published', { version: String(result.version) });
 		setTimeout(() => (savedNotice = ''), 6000);
 	}
 
@@ -117,26 +128,26 @@
 	}
 </script>
 
-<PageHeader title="Policies" showRange={false}>
+<PageHeader title={t('policies.title')} showRange={false}>
 	{#snippet action()}
 		<SuggestWizard
 			onpublished={(p) => {
 				saved = p;
 				draft = structuredClone(p);
-				savedNotice = `Policy v${p.version} published — SDKs pick it up within 60 s.`;
+				savedNotice = t('policies.published', { version: String(p.version) });
 				setTimeout(() => (savedNotice = ''), 6000);
 			}}
 		/>
 		{#if draft}
 			<label class="mode-toggle" class:monitor={draft.default_mode === 'monitor'}>
-				<span class="mono">{draft.default_mode}</span>
+				<span class="mono">{modeLabel(draft.default_mode)}</span>
 				<input
 					type="checkbox"
 					checked={draft.default_mode === 'enforce'}
 					onchange={(e) => {
 						if (draft) draft.default_mode = e.currentTarget.checked ? 'enforce' : 'monitor';
 					}}
-					aria-label="Enforce site policy"
+					aria-label={t('policies.enforceSite')}
 				/>
 			</label>
 		{/if}
@@ -149,284 +160,344 @@
 	{/if}
 
 	{#if draft && saved}
-		<div class="tabs" role="tablist">
-			{#each [['defaults', 'Site defaults'], ['routes', 'Route rules'], ['allowlist', 'Allowlist']] as [id, label] (id)}
-				<button
-					class="tab"
-					role="tab"
-					aria-selected={tab === id}
-					class:active={tab === id}
-					onclick={() => (tab = id as typeof tab)}>{label}</button
-				>
-			{/each}
+		<div class="tabs">
+			<div class="tablist" role="tablist" aria-label={t('policies.tabs')}>
+				{#each TABS as tb (tb.id)}
+					<button
+						class="tab"
+						role="tab"
+						id="tab-{tb.id}"
+						aria-controls="policy-panel"
+						aria-selected={tab === tb.id}
+						tabindex={tab === tb.id ? 0 : -1}
+						class:active={tab === tb.id}
+						onclick={() => (tab = tb.id)}
+						onkeydown={(e) => tabKeydown(e, TAB_IDS, tab, (id) => (tab = id))}>{t(tb.label)}</button
+					>
+				{/each}
+			</div>
 			<span class="mono muted" style="margin-left: auto;"
-				>policy v{saved.version} · {saved.site}</span
+				>{t('policies.versionSite', { version: String(saved.version), site: saved.site })}</span
 			>
 		</div>
 
-		{#if tab === 'defaults'}
-			<div class="panel matrix-wrap" class:monitor={draft.default_mode === 'monitor'}>
-				{#if draft.default_mode === 'monitor'}
-					<p class="would-have" style="margin-bottom: 8px;">
-						Monitor mode — actions below show what <strong>would have</strong> happened; nothing is blocked
-						yet.
-					</p>
-				{/if}
-				<table class="data" style="background: var(--bg-inset);">
-					<thead>
-						<tr>
-							<th>Family group</th>
-							{#each POLICY_ACTIONS as a (a)}<th style="text-align: center;"
-									>{a}{#if a === 'charge'}&nbsp;<span class="beta mono">beta</span>{/if}</th
-								>{/each}
-						</tr>
-					</thead>
-					<tbody>
-						{#each FAMILY_GROUPS as g (g)}
+		<div role="tabpanel" id="policy-panel" aria-labelledby="tab-{tab}">
+			{#if tab === 'defaults'}
+				<div class="panel matrix-wrap" class:monitor={draft.default_mode === 'monitor'}>
+					{#if draft.default_mode === 'monitor'}
+						<p class="would-have" style="margin-bottom: 8px;">
+							{t('policies.monitorBefore')} <strong>{t('policies.monitorWould')}</strong>{t(
+								'policies.monitorAfter'
+							)}
+						</p>
+					{/if}
+					<table class="data" style="background: var(--bg-inset);">
+						<caption class="sr-only">{t('policies.matrixCaption')}</caption>
+						<thead>
 							<tr>
-								<td>{GROUP_LABELS[g]}</td>
-								{#each POLICY_ACTIONS as a (a)}
-									<td style="text-align: center;">
-										{#if a === 'charge' && !chargeable(g)}
-											<span
-												class="muted"
-												title={g === 'search_engine'
-													? 'Search engines are never charged'
-													: 'Only verified crawlers can be billed'}>—</span
-											>
-										{:else}
-											<input
-												type="radio"
-												name="default-{g}"
-												value={a}
-												checked={draft.default_actions[g] === a}
-												onchange={() => setDefault(g, a)}
-												aria-label={`${GROUP_LABELS[g]}: ${a}`}
-											/>
-										{/if}
-									</td>
-								{/each}
+								<th>{t('policies.familyGroup')}</th>
+								{#each POLICY_ACTIONS as a (a)}<th style="text-align: center;"
+										>{ACTION_LABELS[a]}{#if a === 'charge'}&nbsp;<span class="beta mono"
+												>{t('policies.beta')}</span
+											>{/if}</th
+									>{/each}
 							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-			{#if usesCharge || draft.charge}
-				<div class="panel pricing">
-					<h2>Pay-per-crawl price <span class="beta mono">beta</span></h2>
-					<p class="muted">
-						Verified AI crawlers on a <span class="mono">charge</span> rule get HTTP 402 with a
-						<span class="mono">crawler-price</span> header until they send a matching
-						<span class="mono">crawler-max-price</span>. Settlement is not live — this sets what
-						would be billed. <a href="/monetize">See the ledger</a>.
+						</thead>
+						<tbody>
+							{#each FAMILY_GROUPS as g (g)}
+								<tr>
+									<td>{GROUP_LABELS[g]}</td>
+									{#each POLICY_ACTIONS as a (a)}
+										<td style="text-align: center;">
+											{#if a === 'charge' && !chargeable(g)}
+												<span
+													class="muted"
+													title={g === 'search_engine'
+														? t('policies.neverChargeSearch')
+														: t('policies.onlyVerifiedBilled')}
+													><span aria-hidden="true">—</span><span class="sr-only"
+														>{t('policies.notAvailable')}</span
+													></span
+												>
+											{:else}
+												<input
+													type="radio"
+													name="default-{g}"
+													value={a}
+													checked={draft.default_actions[g] === a}
+													onchange={() => setDefault(g, a)}
+													aria-label={t('policies.matrixCell', {
+														group: GROUP_LABELS[g],
+														action: ACTION_LABELS[a]
+													})}
+												/>
+											{/if}
+										</td>
+									{/each}
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				{#if usesCharge || draft.charge}
+					<div class="panel pricing">
+						<h2>{t('policies.priceTitle')} <span class="beta mono">{t('policies.beta')}</span></h2>
+						<p class="muted">
+							{t('policies.price1')} <span class="mono">charge</span>{t('policies.price2')}
+							<span class="mono">crawler-price</span>{t('policies.price3')}
+							<span class="mono">crawler-max-price</span>{t('policies.price4')}
+							<a href="/monetize">{t('policies.seeLedger')}</a>.
+						</p>
+						<div class="pricing-row">
+							<label class="override">
+								<small>{t('policies.defaultPrice')}</small>
+								<input
+									class="input mono"
+									type="number"
+									min="0.0001"
+									max="1"
+									step="0.0005"
+									value={draft.charge?.default_price_usd ?? ''}
+									oninput={(e) => {
+										if (!draft) return;
+										const v = e.currentTarget.valueAsNumber;
+										draft.charge = {
+											...draft.charge,
+											default_price_usd: Number.isFinite(v) ? v : undefined
+										};
+									}}
+									aria-label={t('policies.defaultPriceAria')}
+								/>
+							</label>
+							<label class="override">
+								<small>{t('policies.unverifiedOnCharge')}</small>
+								<select
+									class="input mono"
+									value={draft.charge?.fallback ?? 'block'}
+									onchange={(e) => {
+										if (draft)
+											draft.charge = { ...draft.charge, fallback: e.currentTarget.value as Action };
+									}}
+									aria-label={t('policies.fallbackAria')}
+								>
+									{#each ACTIONS as a (a)}<option value={a}>{ACTION_LABELS[a]}</option>{/each}
+								</select>
+							</label>
+						</div>
+					</div>
+				{/if}
+			{:else if tab === 'routes'}
+				<div class="rules">
+					{#each draft.routes as rule, i (i)}
+						<div class="rule panel" class:monitor={rule.mode === 'monitor'}>
+							<div class="rule-head">
+								<span class="pattern-edit">
+									<span class="mono pattern">{i + 1}.</span>
+									<input
+										class="input mono pattern"
+										bind:value={rule.pattern}
+										aria-label={t('policies.patternFor', { n: i + 1 })}
+										placeholder="/blog/*"
+									/>
+								</span>
+								<div class="rule-actions">
+									<label class="mono mode-label">
+										{modeLabel(rule.mode)}
+										{#if rule.mode === 'monitor'}<span class="would-have"
+												>{t('policies.wouldHaveParen')}</span
+											>{/if}
+										<input
+											type="checkbox"
+											checked={rule.mode === 'enforce'}
+											onchange={(e) =>
+												(rule.mode = e.currentTarget.checked ? 'enforce' : 'monitor')}
+											aria-label={t('policies.enforceRule', { pattern: rule.pattern })}
+										/>
+									</label>
+									<button
+										class="btn"
+										onclick={() => moveRoute(i, -1)}
+										disabled={i === 0}
+										aria-label={t('policies.moveUp', { n: i + 1 })}>↑</button
+									>
+									<button
+										class="btn"
+										onclick={() => moveRoute(i, 1)}
+										disabled={i === draft.routes.length - 1}
+										aria-label={t('policies.moveDown', { n: i + 1 })}>↓</button
+									>
+									<button
+										class="btn btn-danger"
+										aria-label={t('policies.removeRule', { pattern: rule.pattern })}
+										onclick={() => removeRoute(i)}>{t('policies.remove')}</button
+									>
+								</div>
+							</div>
+							<div class="overrides">
+								{#each FAMILY_GROUPS as g (g)}
+									<label class="override">
+										<small>{GROUP_LABELS[g]}</small>
+										<select
+											class="input mono"
+											aria-label={t('policies.overrideFor', {
+												group: GROUP_LABELS[g],
+												pattern: rule.pattern
+											})}
+											value={rule.actions[g] ?? ''}
+											onchange={(e) => {
+												const v = e.currentTarget.value;
+												if (v === '') delete rule.actions[g];
+												else rule.actions[g] = v as PolicyAction;
+												if (v === 'charge') ensurePricing();
+											}}
+										>
+											<option value=""
+												>{t('policies.defaultOpt', {
+													action: ACTION_LABELS[draft.default_actions[g]]
+												})}</option
+											>
+											{#each POLICY_ACTIONS.filter((a) => a !== 'charge' || chargeable(g)) as a (a)}<option
+													value={a}
+													>{ACTION_LABELS[a]}{a === 'charge'
+														? t('policies.betaSuffix')
+														: ''}</option
+												>{/each}
+										</select>
+									</label>
+								{/each}
+							</div>
+						</div>
+					{/each}
+					{#if adding}
+						<div class="panel add-rule">
+							<p class="muted" style="margin-bottom: 8px;">
+								{t('policies.addHint')}
+							</p>
+							{#if uncoveredRoutes.length > 0}
+								<table class="data" style="background: var(--bg-inset); margin-bottom: 12px;">
+									<thead
+										><tr
+											><th>{t('policies.route')}</th><th>{t('policies.perDay')}</th><th
+												><span class="sr-only">{t('policies.actions')}</span></th
+											></tr
+										></thead
+									>
+									<tbody>
+										{#each uncoveredRoutes as r (r.pattern)}
+											<tr>
+												<td class="mono">{r.pattern}</td>
+												<td class="mono">{fmtNum(r.requestsPerDay)}</td>
+												<td style="text-align: right;">
+													<button
+														class="btn"
+														onclick={() => {
+															addPattern = r.pattern;
+															addRoute();
+														}}
+														aria-label={t('policies.addRuleFor', { pattern: r.pattern })}
+														>{t('policies.addRule')}</button
+													>
+												</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							{/if}
+							<div style="display: flex; gap: 8px;">
+								<input
+									class="input mono"
+									style="flex: 1;"
+									placeholder="/custom/path/*"
+									bind:value={addPattern}
+									onkeydown={(e) => e.key === 'Enter' && addRoute()}
+									aria-label={t('policies.customPattern')}
+								/>
+								<button class="btn" onclick={addRoute} disabled={!addPattern.trim()}
+									>{t('policies.add')}</button
+								>
+								<button
+									class="btn"
+									onclick={() => {
+										adding = false;
+										addPattern = '';
+									}}>{t('common.cancel')}</button
+								>
+							</div>
+						</div>
+					{:else}
+						<button class="btn" onclick={() => (adding = true)}>{t('policies.addRouteRule')}</button
+						>
+					{/if}
+				</div>
+			{:else}
+				<div class="panel" style="padding: var(--gutter); max-width: 560px;">
+					<p class="muted" style="margin-bottom: 12px;">
+						{t('policies.allowHint')}
 					</p>
-					<div class="pricing-row">
-						<label class="override">
-							<small>Default price (USD per request)</small>
-							<input
-								class="input mono"
-								type="number"
-								min="0.0001"
-								max="1"
-								step="0.0005"
-								value={draft.charge?.default_price_usd ?? ''}
-								oninput={(e) => {
-									if (!draft) return;
-									const v = e.currentTarget.valueAsNumber;
-									draft.charge = {
-										...draft.charge,
-										default_price_usd: Number.isFinite(v) ? v : undefined
-									};
-								}}
-								aria-label="Default pay-per-crawl price in USD"
-							/>
-						</label>
-						<label class="override">
-							<small>Unverified traffic on charge rules</small>
-							<select
-								class="input mono"
-								value={draft.charge?.fallback ?? 'block'}
-								onchange={(e) => {
-									if (draft)
-										draft.charge = { ...draft.charge, fallback: e.currentTarget.value as Action };
-								}}
-								aria-label="Fallback for unverified traffic"
-							>
-								{#each ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
-							</select>
-						</label>
+					<table class="data" style="background: var(--bg-inset); margin-bottom: 12px;">
+						<thead
+							><tr
+								><th>{t('policies.kind')}</th><th>{t('policies.value')}</th><th
+									><span class="sr-only">{t('policies.actions')}</span></th
+								></tr
+							></thead
+						>
+						<tbody>
+							{#each draft.allowlist as entry, i (entry.kind + entry.value)}
+								<tr>
+									<td class="mono">{entry.kind}</td>
+									<td class="mono">{entry.value}</td>
+									<td style="text-align: right;">
+										<button
+											class="btn btn-danger"
+											aria-label={t('policies.removeEntry', {
+												kind: entry.kind,
+												value: entry.value
+											})}
+											onclick={() => draft?.allowlist.splice(i, 1)}>{t('policies.remove')}</button
+										>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+					<div style="display: flex; gap: 8px;">
+						<select class="input" bind:value={newAllowKind} aria-label={t('policies.allowKind')}>
+							<option value="ua">ua</option>
+							<option value="ip">ip</option>
+							<option value="asn">asn</option>
+						</select>
+						<input
+							class="input mono"
+							style="flex: 1;"
+							placeholder="UptimeRobot/2.0"
+							aria-label={t('policies.allowValue')}
+							bind:value={newAllowValue}
+						/>
+						<button class="btn" onclick={addAllow}>{t('policies.add')}</button>
 					</div>
 				</div>
 			{/if}
-		{:else if tab === 'routes'}
-			<div class="rules">
-				{#each draft.routes as rule, i (i)}
-					<div class="rule panel" class:monitor={rule.mode === 'monitor'}>
-						<div class="rule-head">
-							<span class="pattern-edit">
-								<span class="mono pattern">{i + 1}.</span>
-								<input
-									class="input mono pattern"
-									bind:value={rule.pattern}
-									aria-label={`Route pattern for rule ${i + 1}`}
-									placeholder="/blog/*"
-								/>
-							</span>
-							<div class="rule-actions">
-								<label class="mono mode-label">
-									{rule.mode}
-									{#if rule.mode === 'monitor'}<span class="would-have">(would have)</span>{/if}
-									<input
-										type="checkbox"
-										checked={rule.mode === 'enforce'}
-										onchange={(e) => (rule.mode = e.currentTarget.checked ? 'enforce' : 'monitor')}
-										aria-label={`Enforce rule for ${rule.pattern}`}
-									/>
-								</label>
-								<button
-									class="btn"
-									onclick={() => moveRoute(i, -1)}
-									disabled={i === 0}
-									aria-label="Move up">↑</button
-								>
-								<button
-									class="btn"
-									onclick={() => moveRoute(i, 1)}
-									disabled={i === draft.routes.length - 1}
-									aria-label="Move down">↓</button
-								>
-								<button class="btn btn-danger" onclick={() => removeRoute(i)}>Remove</button>
-							</div>
-						</div>
-						<div class="overrides">
-							{#each FAMILY_GROUPS as g (g)}
-								<label class="override">
-									<small>{GROUP_LABELS[g]}</small>
-									<select
-										class="input mono"
-										value={rule.actions[g] ?? ''}
-										onchange={(e) => {
-											const v = e.currentTarget.value;
-											if (v === '') delete rule.actions[g];
-											else rule.actions[g] = v as PolicyAction;
-											if (v === 'charge') ensurePricing();
-										}}
-									>
-										<option value="">default ({draft.default_actions[g]})</option>
-										{#each POLICY_ACTIONS.filter((a) => a !== 'charge' || chargeable(g)) as a (a)}<option
-												value={a}>{a}{a === 'charge' ? ' (beta)' : ''}</option
-											>{/each}
-									</select>
-								</label>
-							{/each}
-						</div>
-					</div>
-				{/each}
-				{#if adding}
-					<div class="panel add-rule">
-						<p class="muted" style="margin-bottom: 8px;">
-							Routes seen in your traffic without a rule yet — pick one, or type a pattern.
-						</p>
-						{#if uncoveredRoutes.length > 0}
-							<table class="data" style="background: var(--bg-inset); margin-bottom: 12px;">
-								<thead><tr><th>Route</th><th>Requests/day</th><th></th></tr></thead>
-								<tbody>
-									{#each uncoveredRoutes as r (r.pattern)}
-										<tr>
-											<td class="mono">{r.pattern}</td>
-											<td class="mono">{fmtNum(r.requestsPerDay)}</td>
-											<td style="text-align: right;">
-												<button
-													class="btn"
-													onclick={() => {
-														addPattern = r.pattern;
-														addRoute();
-													}}>Add rule</button
-												>
-											</td>
-										</tr>
-									{/each}
-								</tbody>
-							</table>
-						{/if}
-						<div style="display: flex; gap: 8px;">
-							<input
-								class="input mono"
-								style="flex: 1;"
-								placeholder="/custom/path/*"
-								bind:value={addPattern}
-								onkeydown={(e) => e.key === 'Enter' && addRoute()}
-								aria-label="Custom route pattern"
-							/>
-							<button class="btn" onclick={addRoute} disabled={!addPattern.trim()}>Add</button>
-							<button
-								class="btn"
-								onclick={() => {
-									adding = false;
-									addPattern = '';
-								}}>Cancel</button
-							>
-						</div>
-					</div>
-				{:else}
-					<button class="btn" onclick={() => (adding = true)}>Add route rule</button>
-				{/if}
-			</div>
-		{:else}
-			<div class="panel" style="padding: var(--gutter); max-width: 560px;">
-				<p class="muted" style="margin-bottom: 12px;">
-					Allowlisted user agents, IPs and ASNs always bypass policy — use sparingly.
-				</p>
-				<table class="data" style="background: var(--bg-inset); margin-bottom: 12px;">
-					<thead><tr><th>Kind</th><th>Value</th><th></th></tr></thead>
-					<tbody>
-						{#each draft.allowlist as entry, i (entry.kind + entry.value)}
-							<tr>
-								<td class="mono">{entry.kind}</td>
-								<td class="mono">{entry.value}</td>
-								<td style="text-align: right;">
-									<button class="btn btn-danger" onclick={() => draft?.allowlist.splice(i, 1)}
-										>Remove</button
-									>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-				<div style="display: flex; gap: 8px;">
-					<select class="input" bind:value={newAllowKind} aria-label="Allowlist kind">
-						<option value="ua">ua</option>
-						<option value="ip">ip</option>
-						<option value="asn">asn</option>
-					</select>
-					<input
-						class="input mono"
-						style="flex: 1;"
-						placeholder="UptimeRobot/2.0"
-						bind:value={newAllowValue}
-					/>
-					<button class="btn" onclick={addAllow}>Add</button>
-				</div>
-			</div>
-		{/if}
+		</div>
 
 		{#if changes.length > 0}
 			<div class="diff panel-inset">
-				<h2>Pending changes</h2>
+				<h2>{t('policies.pending')}</h2>
 				<ul>
 					{#each changes as line (line)}
 						<li>{line}</li>
 					{/each}
 				</ul>
 				<div class="diff-actions">
-					<button class="btn" onclick={discard}>Discard</button>
-					<button class="btn btn-primary" onclick={save}>Publish policy v{saved.version + 1}</button
+					<button class="btn" onclick={discard}>{t('policies.discard')}</button>
+					<button class="btn btn-primary" onclick={save}
+						>{t('policies.publish', { version: String(saved.version + 1) })}</button
 					>
 				</div>
 			</div>
 		{/if}
 	{:else}
-		<p class="muted">Loading policy…</p>
+		<p class="muted" role="status">{t('policies.loading')}</p>
 	{/if}
 </div>
 
@@ -437,6 +508,10 @@
 		gap: 4px;
 		border-bottom: 1px solid var(--rule);
 		margin-bottom: var(--gutter);
+	}
+	.tablist {
+		display: flex;
+		gap: 4px;
 	}
 	.tab {
 		background: none;

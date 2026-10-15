@@ -48,9 +48,10 @@
  * The mix is labelled as an estimate in the UI and only feeds evidence lines
  * ("~41k req/day, 62% AI training crawlers"), never the rules themselves.
  */
+import { labelMap, t } from '$lib/i18n/translate';
 import type { Action, Family, FamilyGroup, ObservedRoute, PolicyDoc } from '../types';
 import { FAMILY_GROUPS } from '../types';
-import { fmtNum } from '../utils/format';
+import { fmtNum, fmtPct } from '../utils/format';
 
 export type RouteKind = 'content' | 'api' | 'asset' | 'other';
 
@@ -71,13 +72,13 @@ export interface Suggestion {
 /** Routes below this many requests/day are left to the site defaults. */
 export const LOW_TRAFFIC_THRESHOLD = 500;
 
-export const KIND_LABELS: Record<RouteKind | 'default', string> = {
-	content: 'content',
-	api: 'api',
-	asset: 'asset/feed',
-	other: 'other',
-	default: 'site defaults'
-};
+export const KIND_LABELS = labelMap<RouteKind | 'default'>({
+	content: 'wizard.kind.content',
+	api: 'wizard.kind.api',
+	asset: 'wizard.kind.asset',
+	other: 'wizard.kind.other',
+	default: 'wizard.kind.default'
+});
 
 /** First path segments that mark a route as content-like. */
 const CONTENT_SEGMENTS = new Set([
@@ -194,14 +195,14 @@ export function deriveGroupMix(
 }
 
 /** Nouns for evidence lines, matching the diff util's phrasing. */
-export const EVIDENCE_NOUN: Record<FamilyGroup, string> = {
-	search_engine: 'search engine crawlers',
-	ai_training: 'AI training crawlers',
-	ai_search: 'AI search crawlers',
-	ai_agent: 'AI agents',
-	unverified_automation: 'unverified automation',
-	unknown: 'unknown traffic'
-};
+export const EVIDENCE_NOUN = labelMap<FamilyGroup>({
+	search_engine: 'diff.noun.search_engine',
+	ai_training: 'diff.noun.ai_training',
+	ai_search: 'diff.noun.ai_search',
+	ai_agent: 'diff.noun.ai_agent',
+	unverified_automation: 'diff.noun.unverified_automation',
+	unknown: 'diff.noun.unknown'
+});
 
 /**
  * The mix's groups as {group, pct} rows, largest first (ties resolve in
@@ -239,8 +240,10 @@ export const SUGGESTED_DEFAULTS: Record<FamilyGroup, Action> = {
 
 function evidenceFor(route: ObservedRoute, mix: GroupMix): string {
 	const top = mixSummary(mix)[0];
-	const volume = `~${fmtNum(route.requestsPerDay)} req/day`;
-	return top ? `${volume}, ${top.pct}% ${EVIDENCE_NOUN[top.group]}` : volume;
+	const volume = t('wizard.perDay', { n: fmtNum(route.requestsPerDay) });
+	return top
+		? t('wizard.evidence', { volume, pct: fmtPct(top.pct), noun: EVIDENCE_NOUN[top.group] })
+		: volume;
 }
 
 /**
@@ -332,8 +335,8 @@ export function buildSuggestedPolicy(
 		kind: 'default',
 		evidence:
 			fallback.length > 0
-				? `baseline for ${fallback.length} observed route${fallback.length === 1 ? '' : 's'} without their own rule, ~${fmtNum(fallbackVolume)} req/day`
-				: 'baseline for every route without its own rule',
+				? t('wizard.baseline', { count: fallback.length, n: fmtNum(fallbackVolume) })
+				: t('wizard.baselineAll'),
 		mode: 'monitor',
 		actions: { ...SUGGESTED_DEFAULTS }
 	});

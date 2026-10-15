@@ -5,7 +5,8 @@
 	import RecommendationsPanel from '$lib/components/benchmarks/RecommendationsPanel.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import type { Action, Family } from '$lib/types';
-	import { ACTIONS } from '$lib/types';
+	import { ACTIONS, ACTION_LABELS, PURPOSE_LABELS } from '$lib/types';
+	import { t } from '$lib/i18n';
 	import { fmtNum } from '$lib/utils/format';
 
 	let families: Family[] = $state([]);
@@ -18,15 +19,18 @@
 	function setAction(f: Family, action: Action) {
 		const prev = f.action;
 		f.action = action;
-		notice = `${action === 'allow' ? 'Allowing' : action.charAt(0).toUpperCase() + action.slice(1) + 'ing'} ${f.name} (${f.operator}) site-wide — was ${prev}. Policy v+1 ships to SDKs within 60 s.`;
+		notice = t('bots.notice', {
+			verb: t(`bots.verb.${action}`),
+			name: f.name,
+			operator: f.operator,
+			prev: ACTION_LABELS[prev]
+		});
 	}
-
-	const PURPOSE_LABEL = { training: 'training', search: 'search', agent: 'agent' } as const;
 </script>
 
-<PageHeader title="Bots" showRange={false}>
+<PageHeader title={t('bots.title')} showRange={false}>
 	{#snippet action()}
-		<a href="/policies" class="btn" style="text-decoration: none;">Edit policies</a>
+		<a href="/policies" class="btn" style="text-decoration: none;">{t('bots.editPolicies')}</a>
 	{/snippet}
 </PageHeader>
 
@@ -38,23 +42,20 @@
 	<RecommendationsPanel />
 
 	{#if families.length === 0}
-		<EmptyState
-			title="No operator families yet"
-			body="Each crawler operator (GPTBot, Googlebot, …) gets a row here with its traffic and the action applied to it."
-		/>
+		<EmptyState title={t('bots.empty')} body={t('bots.emptyBody')} />
 	{:else}
 		<div class="panel-inset" style="overflow-x: auto;">
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Family</th>
-						<th>Operator</th>
-						<th>Purpose</th>
-						<th>Verified</th>
-						<th class="num">Requests</th>
-						<th>Trend</th>
-						<th>Action</th>
-						<th>Docs</th>
+						<th>{t('bots.colFamily')}</th>
+						<th>{t('bots.colOperator')}</th>
+						<th>{t('bots.colPurpose')}</th>
+						<th>{t('bots.colVerified')}</th>
+						<th class="num">{t('bots.colRequests')}</th>
+						<th>{t('bots.colTrend')}</th>
+						<th>{t('bots.colAction')}</th>
+						<th>{t('bots.colDocs')}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -62,12 +63,12 @@
 						<tr>
 							<td class="mono">{f.name}</td>
 							<td>{f.operator}</td>
-							<td>{PURPOSE_LABEL[f.purpose]}</td>
+							<td>{PURPOSE_LABELS[f.purpose]}</td>
 							<td>
 								{#if f.verified}
-									<span class="badge badge-allow">verified</span>
+									<span class="badge badge-allow">{t('bots.verified')}</span>
 								{:else}
-									<span class="badge badge-warn">unverified</span>
+									<span class="badge badge-warn">{t('bots.unverified')}</span>
 								{/if}
 							</td>
 							<td class="num">{fmtNum(f.requests)}</td>
@@ -75,16 +76,24 @@
 							<td>
 								<select
 									class="input mono action-{f.action}"
-									aria-label={`Action for ${f.name}`}
+									aria-label={t('bots.actionFor', { name: f.name })}
 									value={f.action}
 									onchange={(e) => setAction(f, e.currentTarget.value as Action)}
 								>
 									{#each ACTIONS as a (a)}
-										<option value={a}>{a}</option>
+										<option value={a}>{ACTION_LABELS[a]}</option>
 									{/each}
 								</select>
 							</td>
-							<td><a href={f.docsUrl} target="_blank" rel="noreferrer">operator docs</a></td>
+							<td>
+								<a
+									href={f.docsUrl}
+									target="_blank"
+									rel="noreferrer"
+									aria-label={t('bots.operatorDocsFor', { name: f.name })}
+									>{t('bots.operatorDocs')}</a
+								>
+							</td>
 						</tr>
 					{/each}
 				</tbody>

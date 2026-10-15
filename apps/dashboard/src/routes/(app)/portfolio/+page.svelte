@@ -8,6 +8,7 @@
 	import TotalsStrip from '$lib/components/portfolio/TotalsStrip.svelte';
 	import ClientReportAction from '$lib/components/whitelabel/ClientReportAction.svelte';
 	import { ui } from '$lib/ui.svelte';
+	import { t } from '$lib/i18n';
 
 	let data: Portfolio | null = $state(null);
 	$effect(() => {
@@ -21,7 +22,7 @@
 	}
 </script>
 
-<PageHeader title="Portfolio">
+<PageHeader title={t('portfolio.title')}>
 	{#snippet action()}
 		<ClientReportAction sites={data?.sites ?? []} range={ui.range === '30d' ? '30d' : '7d'} />
 	{/snippet}
@@ -29,20 +30,19 @@
 
 <div class="content p-6">
 	{#if data === null}
-		<p class="muted">Loading sites…</p>
+		<p class="muted" role="status">{t('portfolio.loading')}</p>
 	{:else if data.sites.length === 0}
-		<EmptyState
-			title="No sites yet"
-			body="Every site in your organisation gets a row here, with its traffic, mode and alerts side by side."
-		/>
+		<EmptyState title={t('portfolio.empty')} body={t('portfolio.emptyBody')} />
 	{:else}
 		{#if data.demo}
-			<p class="demo mono" role="status">Demo data: live stats are unavailable right now.</p>
+			<p class="demo mono" role="status">{t('portfolio.demo')}</p>
 		{/if}
 		<TotalsStrip totals={data.totals} sites={data.sites} />
 		<p class="hint">
-			Click a site to open it. Sites in <span class="badge monitor">monitor</span> mode only report
-			what they <em class="would-have">would have</em> blocked.
+			{t('portfolio.hintBefore')}
+			<span class="badge monitor">{t('portfolio.hintMonitor')}</span>
+			{t('portfolio.hintMiddle')}
+			<em class="would-have">{t('portfolio.hintWould')}</em>{t('portfolio.hintAfter')}
 		</p>
 		<PortfolioTable sites={data.sites} currentId={ui.siteId} onselect={open} />
 	{/if}

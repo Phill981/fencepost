@@ -5,6 +5,8 @@
  * so it never races the main api/mock modules. `GET /api/v1/portfolio` is
  * org-scoped server-side, so it deliberately carries no `?site=`.
  */
+import { t } from '$lib/i18n/translate';
+import { fmtPct } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
 import type { TimeRange } from '../types';
 
@@ -250,17 +252,17 @@ export function sortSites(sites: PortfolioSite[], key: SortKey, dir: SortDir): P
 export function fmtDelta(n: number, unit: '%' | 'pts'): string {
 	const sign = n > 0 ? '+' : n < 0 ? '−' : '±';
 	const abs = Math.abs(round1(n));
-	return unit === '%' ? `${sign}${abs}%` : `${sign}${abs} pts`;
+	return unit === '%' ? `${sign}${fmtPct(abs)}` : `${sign}${t('portfolio.pts', { n: abs })}`;
 }
 
 /** Relative "last event" label, `—` when a site has never reported. */
 export function fmtLastEvent(iso: string | null, now: number = Date.now()): string {
 	if (!iso) return '—';
 	const s = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
-	if (s < 60) return 'just now';
-	if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-	if (s < 86_400) return `${Math.floor(s / 3600)}h ago`;
-	return `${Math.floor(s / 86_400)}d ago`;
+	if (s < 60) return t('portfolio.justNow');
+	if (s < 3600) return t('time.agoMinutes', { n: Math.floor(s / 60) });
+	if (s < 86_400) return t('time.agoHours', { n: Math.floor(s / 3600) });
+	return t('time.agoDays', { n: Math.floor(s / 86_400) });
 }
 
 /* ------------------------------------------------------------------ */

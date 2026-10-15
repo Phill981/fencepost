@@ -20,10 +20,13 @@
 		type Suggestion
 	} from '$lib/wizard/suggest';
 	import SuggestionRow from './SuggestionRow.svelte';
+	import { focusTrap } from '$lib/a11y/focusTrap';
+	import { t, type MessageKey } from '$lib/i18n';
+	import { fmtPct } from '$lib/utils/format';
 
 	let { onpublished }: { onpublished?: (published: PolicyDoc) => void } = $props();
 
-	const STEPS = ['What we observed', 'Suggested rules', 'Review & publish'] as const;
+	const STEPS: MessageKey[] = ['wizard.step0', 'wizard.step1', 'wizard.step2'];
 
 	let open = $state(false);
 	let step = $state(0); // index into STEPS
@@ -104,49 +107,58 @@
 
 <svelte:window {onkeydown} />
 
-<button class="btn" onclick={openWizard}>Suggest policies</button>
+<button class="btn" onclick={openWizard} aria-haspopup="dialog">{t('wizard.open')}</button>
 
 {#if open}
-	<button class="overlay" aria-label="Close wizard" onclick={close}></button>
-	<div class="drawer" role="dialog" aria-label="Suggest policies">
+	<button class="overlay" tabindex="-1" aria-label={t('wizard.close')} onclick={close}></button>
+	<div class="drawer" role="dialog" aria-modal="true" aria-labelledby="wizard-title" use:focusTrap>
 		<header>
-			<h2>Suggest policies</h2>
-			<nav class="steps" aria-label="Wizard steps">
+			<h2 id="wizard-title">{t('wizard.open')}</h2>
+			<ol class="steps" aria-label={t('wizard.steps')}>
 				{#each STEPS as label, i (label)}
-					<span class="step mono" class:active={i === step}>{i + 1} · {label}</span>
+					<li
+						class="step mono"
+						class:active={i === step}
+						aria-current={i === step ? 'step' : undefined}
+					>
+						{i + 1} · {t(label)}
+					</li>
 				{/each}
-			</nav>
-			<button class="btn" onclick={close}>Esc · close</button>
+			</ol>
+			<button class="btn" onclick={close}>{t('drawer.escClose')}</button>
 		</header>
 
 		<div class="body">
 			{#if !introDismissed}
 				<p class="intro panel-inset">
 					<span>
-						Suggestions are <strong>rule-based</strong> from your observed traffic — simple documented
-						rules per route shape, no ML. Review and edit everything before publishing.
+						{t('wizard.intro1')} <strong>{t('wizard.introRule')}</strong>
+						{t('wizard.intro2')}
 					</span>
-					<button class="btn" onclick={() => (introDismissed = true)} aria-label="Dismiss intro"
-						>Dismiss</button
+					<button
+						class="btn"
+						onclick={() => (introDismissed = true)}
+						aria-label={t('wizard.dismissIntro')}>{t('wizard.dismiss')}</button
 					>
 				</p>
 			{/if}
 
 			{#if loading}
-				<p class="muted">Loading observed traffic…</p>
+				<p class="muted" role="status">{t('wizard.loading')}</p>
 			{:else if observed.length === 0}
-				<EmptyState
-					title="No observed traffic yet"
-					body="The wizard suggests policies from the routes your SDK reports. Install the SDK and let it monitor for a day or two, then come back."
-				/>
+				<EmptyState title={t('wizard.empty')} body={t('wizard.emptyBody')} />
 			{:else if step === 0}
 				<p class="muted lede">
-					{observed.length} route patterns seen in your traffic, by volume. The group mix per route is
-					an estimate derived from your site-wide family volumes.
+					{t('wizard.lede0', { n: observed.length })}
 				</p>
 				<table class="data">
 					<thead>
-						<tr><th>Route</th><th>Shape</th><th>Req/day</th><th>Who hits it (est.)</th></tr>
+						<tr>
+							<th>{t('wizard.route')}</th>
+							<th>{t('wizard.shape')}</th>
+							<th>{t('wizard.reqDay')}</th>
+							<th>{t('wizard.who')}</th>
+						</tr>
 					</thead>
 					<tbody>
 						{#each routeRows as row (row.route.pattern)}
@@ -156,7 +168,7 @@
 								<td class="mono">{fmtNum(row.route.requestsPerDay)}</td>
 								<td class="mono muted">
 									{row.top
-										.map((t) => `${t.pct}% ${GROUP_LABELS[t.group].toLowerCase()}`)
+										.map((m) => `${fmtPct(m.pct)} ${GROUP_LABELS[m.group].toLowerCase()}`)
 										.join(' · ')}
 								</td>
 							</tr>
@@ -165,40 +177,38 @@
 				</table>
 			{:else if step === 1}
 				<p class="muted lede">
-					{suggestions.length} suggestion{suggestions.length === 1 ? '' : 's'} — adjust any action or
-					remove rows you don't want. Nothing is applied until step 3.
+					{t('wizard.lede1', { count: suggestions.length })}
 				</p>
 				<div class="rows">
 					{#each suggestions as suggestion, i (suggestion.kind + suggestion.pattern)}
 						<SuggestionRow {suggestion} onremove={() => suggestions.splice(i, 1)} />
 					{/each}
 					{#if suggestions.length === 0}
-						<p class="muted">All suggestions removed — go back to start over, or close.</p>
+						<p class="muted">{t('wizard.allRemoved')}</p>
 					{/if}
 				</div>
 			{:else if current && merged}
 				<fieldset class="mode-choice">
-					<legend class="muted">Monitor or enforce?</legend>
+					<legend class="muted">{t('wizard.modeLegend')}</legend>
 					<label class="choice panel" class:selected={modeChoice === 'keep'}>
 						<input type="radio" name="wizard-mode" value="keep" bind:group={modeChoice} />
 						<span>
-							<strong>Keep monitoring</strong> (recommended) — new rules land in monitor mode and log
-							"would have" decisions. Our recommendation: enforce the content routes after ~7 days of
-							data.
+							<strong>{t('wizard.keep')}</strong>
+							{t('wizard.keepBody')}
 						</span>
 					</label>
 					<label class="choice panel" class:selected={modeChoice === 'enforce'}>
 						<input type="radio" name="wizard-mode" value="enforce" bind:group={modeChoice} />
 						<span>
-							<strong>Enforce now</strong> — the site switches to enforce and the suggested rules take
-							effect immediately.
+							<strong>{t('wizard.enforce')}</strong>
+							{t('wizard.enforceBody')}
 						</span>
 					</label>
 				</fieldset>
 
 				{#if changes.length > 0}
 					<div class="diff panel-inset">
-						<h3>What publishing changes</h3>
+						<h3>{t('wizard.changes')}</h3>
 						<ul>
 							{#each changes as line (line)}
 								<li>{line}</li>
@@ -206,26 +216,30 @@
 						</ul>
 					</div>
 				{:else}
-					<p class="muted">No changes — the current policy already matches these suggestions.</p>
+					<p class="muted">{t('wizard.noChanges')}</p>
 				{/if}
 			{/if}
 		</div>
 
 		{#if !loading && observed.length > 0}
 			<footer>
-				<button class="btn" onclick={() => (step -= 1)} disabled={step === 0}>Back</button>
+				<button class="btn" onclick={() => (step -= 1)} disabled={step === 0}
+					>{t('common.back')}</button
+				>
 				{#if step < 2}
 					<button
 						class="btn btn-primary"
 						onclick={() => (step += 1)}
-						disabled={step === 1 && suggestions.length === 0}>Next</button
+						disabled={step === 1 && suggestions.length === 0}>{t('common.next')}</button
 					>
 				{:else}
 					<button
 						class="btn btn-primary"
 						onclick={publish}
 						disabled={!current || changes.length === 0 || publishing}
-						>{publishing ? 'Publishing…' : `Publish policy v${(current?.version ?? 0) + 1}`}</button
+						>{publishing
+							? t('wizard.publishing')
+							: t('policies.publish', { version: String((current?.version ?? 0) + 1) })}</button
 					>
 				{/if}
 			</footer>
@@ -270,6 +284,9 @@
 	.steps {
 		display: flex;
 		gap: 12px;
+		list-style: none;
+		margin: 0;
+		padding: 0;
 	}
 	.step {
 		font-size: var(--text-xs);

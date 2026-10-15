@@ -5,13 +5,14 @@
 	 * and a Remove button.
 	 */
 	import type { Action } from '$lib/types';
-	import { ACTIONS, FAMILY_GROUPS, GROUP_LABELS } from '$lib/types';
+	import { ACTIONS, ACTION_LABELS, FAMILY_GROUPS, GROUP_LABELS } from '$lib/types';
+	import { t } from '$lib/i18n';
 	import { KIND_LABELS, type Suggestion } from '$lib/wizard/suggest';
 
 	let { suggestion, onremove }: { suggestion: Suggestion; onremove: () => void } = $props();
 
 	const groups = $derived(FAMILY_GROUPS.filter((g) => suggestion.actions[g] !== undefined));
-	const name = $derived(suggestion.pattern || 'Site defaults');
+	const name = $derived(suggestion.pattern || t('wizard.siteDefaults'));
 </script>
 
 <div class="panel row">
@@ -19,10 +20,14 @@
 		<span class="mono pattern">{name}</span>
 		<span class="kind mono">{KIND_LABELS[suggestion.kind]}</span>
 		{#if suggestion.kind !== 'default'}
-			<span class="kind mono">{suggestion.mode}</span>
+			<span class="kind mono">{t(`policies.mode.${suggestion.mode}`)}</span>
 		{/if}
 		<span class="muted evidence">{suggestion.evidence}</span>
-		<button class="btn btn-danger" onclick={onremove}>Remove</button>
+		<button
+			class="btn btn-danger"
+			aria-label={t('wizard.removeSuggestion', { name })}
+			onclick={onremove}>{t('policies.remove')}</button
+		>
 	</div>
 	<div class="overrides">
 		{#each groups as g (g)}
@@ -34,7 +39,7 @@
 					onchange={(e) => (suggestion.actions[g] = e.currentTarget.value as Action)}
 					aria-label={`${name}: ${GROUP_LABELS[g]}`}
 				>
-					{#each ACTIONS as a (a)}<option value={a}>{a}</option>{/each}
+					{#each ACTIONS as a (a)}<option value={a}>{ACTION_LABELS[a]}</option>{/each}
 				</select>
 			</label>
 		{/each}

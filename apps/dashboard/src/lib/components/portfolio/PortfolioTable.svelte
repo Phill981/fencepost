@@ -9,7 +9,8 @@
 		type SortDir,
 		type SortKey
 	} from '$lib/api/portfolio';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtNum, fmtPct } from '$lib/utils/format';
+	import { t, type MessageKey } from '$lib/i18n';
 
 	let {
 		sites,
@@ -35,21 +36,21 @@
 		}
 	}
 
-	const COLS: Array<{ key: SortKey; label: string; num?: boolean }> = [
-		{ key: 'name', label: 'Site' },
-		{ key: 'mode', label: 'Mode' },
-		{ key: 'requests', label: 'Requests', num: true },
-		{ key: 'automatedPct', label: 'Automated', num: true },
-		{ key: 'blockedPct', label: 'Blocked', num: true },
-		{ key: 'verifiedPct', label: 'Verified', num: true },
-		{ key: 'requests', label: 'Trend' },
-		{ key: 'topFamily', label: 'Top family' },
-		{ key: 'alerts24h', label: 'Alerts 24h', num: true },
-		{ key: 'lastEvent', label: 'Last event' }
+	const COLS: Array<{ key: SortKey; label: MessageKey; num?: boolean }> = [
+		{ key: 'name', label: 'portfolio.colSite' },
+		{ key: 'mode', label: 'portfolio.colMode' },
+		{ key: 'requests', label: 'portfolio.colRequests', num: true },
+		{ key: 'automatedPct', label: 'portfolio.colAutomated', num: true },
+		{ key: 'blockedPct', label: 'portfolio.colBlocked', num: true },
+		{ key: 'verifiedPct', label: 'portfolio.colVerified', num: true },
+		{ key: 'requests', label: 'portfolio.colTrend' },
+		{ key: 'topFamily', label: 'portfolio.colTopFamily' },
+		{ key: 'alerts24h', label: 'portfolio.colAlerts', num: true },
+		{ key: 'lastEvent', label: 'portfolio.colLastEvent' }
 	];
 
-	const ariaSort = (key: SortKey, label: string) =>
-		label !== 'Trend' && key === sortKey
+	const ariaSort = (key: SortKey, label: MessageKey) =>
+		label !== 'portfolio.colTrend' && key === sortKey
 			? sortDir === 'asc'
 				? 'ascending'
 				: 'descending'
@@ -72,11 +73,11 @@
 			<tr>
 				{#each COLS as col (col.label)}
 					<th class:num={col.num} aria-sort={ariaSort(col.key, col.label)}>
-						{#if col.label === 'Trend'}
-							{col.label}
+						{#if col.label === 'portfolio.colTrend'}
+							{t(col.label)}
 						{:else}
 							<button type="button" class="sort" onclick={() => sortBy(col.key)}>
-								{col.label}
+								{t(col.label)}
 								{#if col.key === sortKey}<span aria-hidden="true"
 										>{sortDir === 'asc' ? '↑' : '↓'}</span
 									>{/if}
@@ -93,7 +94,7 @@
 					class:active={s.id === currentId}
 					class:monitor-row={s.mode === 'monitor'}
 					tabindex="0"
-					aria-label="Open {s.name}"
+					aria-label={t('portfolio.open', { name: s.name })}
 					onclick={() => onselect(s)}
 					onkeydown={(e) => onkeydown(e, s)}
 				>
@@ -107,7 +108,10 @@
 						<span
 							class="badge"
 							class:badge-allow={s.mode === 'enforce'}
-							class:monitor={s.mode === 'monitor'}>{s.mode}</span
+							class:monitor={s.mode === 'monitor'}
+							>{s.mode === 'monitor'
+								? t('portfolio.modeMonitor')
+								: t('portfolio.modeEnforce')}</span
 						>
 						{#if s.status !== 'active'}<span class="status mono">{s.status}</span>{/if}
 					</td>
@@ -122,14 +126,16 @@
 							<span class="bar" aria-hidden="true"
 								><span class="fill" style:width="{Math.min(100, s.automatedPct)}%"></span></span
 							>
-							{s.automatedPct}%
+							{fmtPct(s.automatedPct)}
 						</span>
 					</td>
 					<td class="num">
-						{s.blockedPct}%
-						{#if s.mode === 'monitor' && s.blocked > 0}<em class="would-have">would have</em>{/if}
+						{fmtPct(s.blockedPct)}
+						{#if s.mode === 'monitor' && s.blocked > 0}<em class="would-have"
+								>{t('common.wouldHave')}</em
+							>{/if}
 					</td>
-					<td class="num">{s.verifiedPct}%</td>
+					<td class="num">{fmtPct(s.verifiedPct)}</td>
 					<td><Sparkline data={s.trend} width={88} height={20} /></td>
 					<td class="mono">{s.topFamily ?? '—'}</td>
 					<td class="num">
@@ -139,7 +145,7 @@
 							<span class="muted">0</span>
 						{/if}
 					</td>
-					<td class="mono muted" title={s.lastEvent ?? 'no events yet'}
+					<td class="mono muted" title={s.lastEvent ?? t('portfolio.noEvents')}
 						>{fmtLastEvent(s.lastEvent, now)}</td
 					>
 				</tr>
