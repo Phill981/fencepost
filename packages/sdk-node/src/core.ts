@@ -1,3 +1,8 @@
+import {
+  canChallenge,
+  challengeHeaders,
+  challengePage,
+} from "./challenge.js";
 import { extract, resolvePath } from "./extract.js";
 import { fastPath } from "./fastpath.js";
 import { EventReporter } from "./events.js";
@@ -74,6 +79,9 @@ function envApiUrl(): string | undefined {
 
 interface VerdictInfo {
   verdict: Verdict;
+  challengeRequired?: boolean;
+  challenge?: string;
+  challengeDifficulty?: number;
   score?: number;
   family?: string | null;
   verified?: boolean;
@@ -81,6 +89,13 @@ interface VerdictInfo {
   reason?: string;
   status?: number;
   mode?: Mode;
+}
+
+/** Ordered header pairs as a lowercase lookup. */
+function headerRecord(hdr: Array<[string, string]>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of hdr) out[name.toLowerCase()] = value;
+  return out;
 }
 
 class FencepostCore implements Fencepost {
@@ -213,10 +228,17 @@ class FencepostCore implements Fencepost {
       } else {
         const api = await this.decide(features, requestId, jwt);
         if (api) {
-          info = api;
+          info = {
+            ...api,
+            challengeRequired: api.challenge_required,
+            challenge: api.challenge,
+            challengeDifficulty: api.challenge_difficulty,
+          };
           source = "api";
-          if (typeof api.ttl === "number" && api.ttl > 0) {
-            this.cache.set(key, api, api.ttl);
+          // A challenge is per-navigation, so a challenged verdict is never
+          // cached: the next request must get its own token.
+          if (typeof api.ttl === "number" && api.ttl > 0 && !api.challenge_required) {
+            this.cache.set(key, info, api.ttl);
           }
         } else {
           // Timeout or error: fail-open per configured onError.
@@ -229,6 +251,21 @@ class FencepostCore implements Fencepost {
 
     const effectiveMode: Mode =
       info.mode === "monitor" || info.mode === "enforce" ? info.mode : this.mode;
+
+    // Behaviour 4b: the opt-in client challenge. Only ever on an HTML
+    // document the visitor navigated to, never on an API call or an asset,
+    // and at most once per navigation.
+    if (
+      info.challengeRequired &&
+      info.challenge &&
+      canChallenge(features.path, headerRecord(features.hdr))
+    ) {
+      const page = this.challengeDecision(info, features, requestId, effectiveMode);
+      if (page) {
+        this.report(features, page);
+        return page;
+      }
+    }
 
     const decision = await this.buildDecision(
       info,
@@ -280,6 +317,49 @@ class FencepostCore implements Fencepost {
       }
     } catch {
       return null; // timeout or network error -> fail-open
+    }
+  }
+
+  /**
+   * Serve the proof-of-work page. Returns null when anything is off, so the
+   * request simply continues: a challenge is never worth failing a request.
+   */
+  private challengeDecision(
+    info: VerdictInfo,
+    features: Features,
+    requestId: string,
+    mode: Mode
+  ): Decision | null {
+    try {
+      // Monitor mode records what would have happened; it never interrupts.
+      if (mode !== "enforce") return null;
+      const html = challengePage({
+        token: info.challenge as string,
+        difficulty: info.challengeDifficulty ?? 16,
+        returnTo: features.path,
+      });
+      return {
+        verdict: info.verdict,
+        requestId,
+        mode,
+        enforced: true,
+        source: "api",
+        score: info.score,
+        family: info.family,
+        verified: info.verified,
+        reason: "challenge",
+        plan: {
+          kind: "respond",
+          status: 200,
+          headers: {
+            ...challengeHeaders(),
+            [REQUEST_ID_HEADER]: requestId,
+          },
+          body: html,
+        },
+      };
+    } catch {
+      return null;
     }
   }
 

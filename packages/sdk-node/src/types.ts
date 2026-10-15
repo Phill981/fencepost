@@ -57,6 +57,10 @@ export interface DecideResponse {
   reason?: string;
   status?: number;
   mode?: Mode;
+  /** Opt-in client challenge: the server wants a proof of work. */
+  challenge_required?: boolean;
+  challenge?: string;
+  challenge_difficulty?: number;
 }
 
 /** Compact feature set extracted from an inbound request. */

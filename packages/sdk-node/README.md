@@ -162,3 +162,26 @@ pnpm --filter @fencepost/node lint
 pnpm --filter @fencepost/node test
 pnpm --filter @fencepost/node build
 ```
+
+## Client challenge
+
+When the site policy enables it, the decision API can answer with
+`challenge_required` for traffic it is unsure about. The SDK then serves a
+small self-contained proof-of-work page: the browser hashes until it finds a
+suffix whose SHA-256 begins with N zero bits (milliseconds of work), stores
+the solved token in the `_fencepost` cookie and reloads once. The cookie
+travels back as `tok` on later decisions, where a valid proof lowers the
+automation score.
+
+The guards matter more than the mechanism:
+
+- only HTML navigations are ever challenged — never an API call, never an
+  asset, so a fetch() or a script tag is untouched;
+- at most once per navigation, enforced by a query marker, so a client that
+  cannot solve it cannot be trapped in a reload loop;
+- monitor mode never interrupts;
+- any failure (no token, no WebCrypto, a malformed payload) falls through to
+  the original request.
+
+It raises the cost of scraping. It is not a CAPTCHA and does not claim to
+stop a determined adversary.
