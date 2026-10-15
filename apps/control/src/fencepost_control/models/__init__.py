@@ -254,7 +254,30 @@ class ReportShare(Base):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime())
 
 
+
+class OrgBranding(Base):
+    """White-label branding for an agency's client reports (services/whitelabel.py).
+
+    One row per org; absent = Fencepost defaults. Values are validated by the
+    service (https-only logo URL, hex accent with a contrast floor on white,
+    footer <= 140 chars); ``hide_badge`` is only honoured on the scale plan,
+    both when saving and again when rendering (a downgrade brings it back).
+    """
+
+    __tablename__ = "org_branding"
+
+    org_id: Mapped[str] = mapped_column(ForeignKey("orgs.id"), primary_key=True)
+    display_name: Mapped[str | None] = mapped_column(String(80))
+    logo_url: Mapped[str | None] = mapped_column(String(500))
+    accent_color: Mapped[str | None] = mapped_column(String(7))  # "#rrggbb"
+    footer_text: Mapped[str | None] = mapped_column(String(140))
+    hide_badge: Mapped[bool] = mapped_column(default=False, server_default=false())
+    updated_by: Mapped[str | None] = mapped_column(String(320))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, onupdate=utcnow)
+
+
 __all__ = [
+    "OrgBranding",
     "ALERT_KINDS",
     "ALLOWLIST_KINDS",
     "KEY_TYPES",

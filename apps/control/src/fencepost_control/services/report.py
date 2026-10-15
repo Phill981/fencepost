@@ -35,6 +35,7 @@ public page shows "report unavailable".
 import math
 import secrets
 from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from fencepost_control.db import utcnow
@@ -147,6 +148,66 @@ def _family_identity(family: str, catalog: Catalog) -> tuple[str, dict] | None:
     return fam, {"name": name, "operator": "Unknown", "purpose": "Unclassified automation"}
 
 
+@dataclass
+class Tally:
+    """Exact, sample-weighted request counts behind one report.
+
+    The public report only ever exposes these as rounded totals and bucketed
+    shares (:func:`build_report`); the authenticated white-label client report
+    (services/whitelabel.py) shows the agency its own exact figures.
+    """
+
+    total: int = 0
+    blocked: int = 0
+    impersonators: int = 0
+    classes: dict[str, int] = field(default_factory=lambda: dict.fromkeys(VERDICT_CLASSES, 0))
+    fam_counts: dict[str, int] = field(default_factory=lambda: defaultdict(int))
+    fam_meta: dict[str, dict] = field(default_factory=dict)
+
+    @property
+    def automated(self) -> int:
+        return self.total - self.classes["human"]
+
+    def ranked_families(self, limit: int = TOP_FAMILIES) -> list[tuple[dict, int]]:
+        ranked = sorted(
+            self.fam_counts.items(), key=lambda kv: (-kv[1], self.fam_meta[kv[0]]["name"])
+        )
+        return [(self.fam_meta[key], count) for key, count in ranked[:limit]]
+
+
+def tally(rows: list[dict], catalog: Catalog) -> Tally:
+    """Classify grouped event rows (``{family, verified, low_score, verdict, c}``)."""
+    t = Tally()
+    for row in rows:
+        count = int(row.get("c") or 0)
+        if count <= 0:
+            continue
+        family = str(row.get("family") or "")
+        verified = bool(row.get("verified"))
+        score = 0 if row.get("low_score") else HUMAN_SCORE_MAX
+        lowered = family.strip().lower()
+        spoofed = lowered.startswith("spoofed:")
+        entry = None if spoofed else _lookup(catalog, lowered)
+        cls = classify_event(family, verified, score, entry.purpose if entry else None)
+
+        t.total += count
+        t.classes[cls] += count
+        if str(row.get("verdict") or "") == "block":
+            t.blocked += count
+        if spoofed:
+            t.impersonators += count
+            continue  # impersonators are not credited to the family they fake
+        if not is_automated(cls):
+            continue
+        ident = _family_identity(family, catalog)
+        if ident is None:
+            continue
+        key, meta = ident
+        t.fam_counts[key] += count
+        t.fam_meta.setdefault(key, meta)
+    return t
+
+
 def build_report(
     rows: list[dict],
     catalog: Catalog,
@@ -163,46 +224,9 @@ def build_report(
     ``rows``: ``{family, verified, low_score, verdict, c}`` slices, as
     :func:`fetch_rows` returns them.
     """
-    total = 0
-    blocked = 0
-    impersonators = 0
-    classes: dict[str, int] = dict.fromkeys(VERDICT_CLASSES, 0)
-    fam_counts: dict[str, int] = defaultdict(int)
-    fam_meta: dict[str, dict] = {}
-
-    for row in rows:
-        count = int(row.get("c") or 0)
-        if count <= 0:
-            continue
-        family = str(row.get("family") or "")
-        verified = bool(row.get("verified"))
-        score = 0 if row.get("low_score") else HUMAN_SCORE_MAX
-        lowered = family.strip().lower()
-        spoofed = lowered.startswith("spoofed:")
-        entry = None if spoofed else _lookup(catalog, lowered)
-        cls = classify_event(family, verified, score, entry.purpose if entry else None)
-
-        total += count
-        classes[cls] += count
-        if str(row.get("verdict") or "") == "block":
-            blocked += count
-        if spoofed:
-            impersonators += count
-            continue  # impersonators are not credited to the family they fake
-        if not is_automated(cls):
-            continue
-        ident = _family_identity(family, catalog)
-        if ident is None:
-            continue
-        key, meta = ident
-        fam_counts[key] += count
-        fam_meta.setdefault(key, meta)
-
-    automated = total - classes["human"]
-    ranked = sorted(fam_counts.items(), key=lambda kv: (-kv[1], fam_meta[kv[0]]["name"]))
-    families = [
-        {**fam_meta[key], **share(count, automated)} for key, count in ranked[:TOP_FAMILIES]
-    ]
+    t = tally(rows, catalog)
+    automated = t.automated
+    families = [{**meta, **share(count, automated)} for meta, count in t.ranked_families()]
     return {
         "site": site,
         "siteNameHidden": site_hidden,
@@ -210,15 +234,15 @@ def build_report(
         "from": window_from.date().isoformat(),
         "to": window_to.date().isoformat(),
         "generatedAt": generated_at.date().isoformat(),
-        "totalRequests": round_sig(total),
-        "automated": share(automated, total),
+        "totalRequests": round_sig(t.total),
+        "automated": share(automated, t.total),
         "classes": [
-            {"class": cls, "label": CLASS_LABELS[cls], **share(classes[cls], total)}
+            {"class": cls, "label": CLASS_LABELS[cls], **share(t.classes[cls], t.total)}
             for cls in VERDICT_CLASSES
         ],
         "families": families,
-        "blocked": share(blocked, total),
-        "impersonators": share(impersonators, total),
+        "blocked": share(t.blocked, t.total),
+        "impersonators": share(t.impersonators, t.total),
     }
 
 

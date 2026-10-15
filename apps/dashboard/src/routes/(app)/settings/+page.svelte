@@ -4,6 +4,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import PublicReportPanel from '$lib/components/report/PublicReportPanel.svelte';
 	import BenchmarkConsentPanel from '$lib/components/benchmarks/BenchmarkConsentPanel.svelte';
+	import WhiteLabelPanel from '$lib/components/whitelabel/WhiteLabelPanel.svelte';
 	import type { ApiToken, Member, OrgSettings, Site } from '$lib/types';
 
 	let members: Member[] = $state([]);
@@ -152,6 +153,8 @@
 	<div class="col-span-12"><PublicReportPanel {sites} /></div>
 
 	<div class="col-span-12"><BenchmarkConsentPanel /></div>
+
+	<div class="col-span-12"><WhiteLabelPanel /></div>
 
 	<section class="col-span-12 panel section danger-zone">
 		<h2>Delete organization</h2>

@@ -6,6 +6,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import PortfolioTable from '$lib/components/portfolio/PortfolioTable.svelte';
 	import TotalsStrip from '$lib/components/portfolio/TotalsStrip.svelte';
+	import ClientReportAction from '$lib/components/whitelabel/ClientReportAction.svelte';
 	import { ui } from '$lib/ui.svelte';
 
 	let data: Portfolio | null = $state(null);
@@ -20,7 +21,11 @@
 	}
 </script>
 
-<PageHeader title="Portfolio" />
+<PageHeader title="Portfolio">
+	{#snippet action()}
+		<ClientReportAction sites={data?.sites ?? []} range={ui.range === '30d' ? '30d' : '7d'} />
+	{/snippet}
+</PageHeader>
 
 <div class="content p-6">
 	{#if data === null}

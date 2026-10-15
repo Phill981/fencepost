@@ -28,10 +28,12 @@ from fencepost_control.api import (
     policies,
     portfolio,
     report,
+    report_render,
     sites,
     slack,
     usage,
     visibility,
+    whitelabel,
 )
 from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
@@ -130,6 +132,8 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(benchmarks.router, prefix="/api/v1")  # benchmarks + recommendations
     app.include_router(crawl_ledger.router, prefix="/api/v1")  # pay-per-crawl beta: /monetize
     app.include_router(report.router)  # full paths: /api/v1/sites/…/report-share + /public/report
+    app.include_router(report_render.router)  # /r/{token} link-preview HTML + card.svg
+    app.include_router(whitelabel.router, prefix="/api/v1")  # branding + client report
 
     return app
 

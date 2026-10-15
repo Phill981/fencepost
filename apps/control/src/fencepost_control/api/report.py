@@ -21,6 +21,9 @@ like the rest of the dashboard-compat API.
 Revocation is checked against the database on every public request; only the
 computed aggregate is cached in-process (keyed by share id + settings, 5 min).
 Downstream HTTP caches may still hold a copy for up to max-age.
+
+``GET /r/{token}`` (the link-preview HTML for crawlers) lives in
+api/report_render.py and reuses :func:`resolve_share` / :func:`load_report`.
 """
 
 import logging
@@ -193,10 +196,14 @@ def _cache(request: Request) -> dict:
     return cache
 
 
-@router.get("/public/report/{token}")
-async def public_report(token: str, request: Request, db: AsyncSession = Depends(get_db)):
+async def resolve_share(db: AsyncSession, token: str) -> tuple[ReportShare, Site] | None:
+    """The active share + its active site for a token, else None (→ the one 404).
+
+    Shared by the JSON endpoint and the link-preview renderer (api/report_render.py)
+    so both apply exactly the same not-found rules.
+    """
     if not svc.looks_like_token(token):
-        return _not_found()
+        return None
     share = await db.scalar(
         select(ReportShare).where(
             ReportShare.token_hash == sha256_hex(token), ReportShare.revoked_at.is_(None)
@@ -204,33 +211,50 @@ async def public_report(token: str, request: Request, db: AsyncSession = Depends
     )
     site = await db.get(Site, share.site_id) if share else None
     if share is None or site is None or site.status != "active":
-        return _not_found()
+        return None
+    return share, site
 
+
+async def load_report(
+    request: Request, db: AsyncSession, share: ReportShare, site: Site
+) -> dict | None:
+    """The public payload (5-min in-process cache), or None when ClickHouse is
+    absent or failing (callers answer 503 — never demo data)."""
     key = (share.id, share.range, share.show_name)
     cache = _cache(request)
     hit = cache.get(key)
     now = time.monotonic()
     if hit and hit[0] > now:
-        payload = hit[1]
-    else:
-        ch = _clickhouse(request)
-        if ch is None:
-            return _unavailable()
-        try:
-            payload = await svc.public_report(
-                ch,
-                site.id,
-                await _catalog(db),
-                range_key=share.range,
-                site=svc.site_label(site.name, site.domains, share.show_name),
-                site_hidden=not share.show_name,
-            )
-        except Exception:
-            log.warning("public report query failed", exc_info=True)
-            return _unavailable()
-        if len(cache) > 1024:
-            cache.clear()
-        cache[key] = (now + CACHE_TTL_S, payload)
+        return hit[1]
+    ch = _clickhouse(request)
+    if ch is None:
+        return None
+    try:
+        payload = await svc.public_report(
+            ch,
+            site.id,
+            await _catalog(db),
+            range_key=share.range,
+            site=svc.site_label(site.name, site.domains, share.show_name),
+            site_hidden=not share.show_name,
+        )
+    except Exception:
+        log.warning("public report query failed", exc_info=True)
+        return None
+    if len(cache) > 1024:
+        cache.clear()
+    cache[key] = (now + CACHE_TTL_S, payload)
+    return payload
+
+
+@router.get("/public/report/{token}")
+async def public_report(token: str, request: Request, db: AsyncSession = Depends(get_db)):
+    found = await resolve_share(db, token)
+    if found is None:
+        return _not_found()
+    payload = await load_report(request, db, *found)
+    if payload is None:
+        return _unavailable()
     return JSONResponse(
         payload,
         headers={**_PUBLIC_HEADERS, "Cache-Control": f"public, max-age={CACHE_TTL_S}"},
