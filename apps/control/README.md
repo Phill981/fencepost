@@ -54,7 +54,15 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | SQLAlchemy async URL |
 | `FENCEPOST_SECRET_KEY` | `dev-secret-change-me` | signs sessions + magic links |
 | `FENCEPOST_INTERNAL_TOKEN` | `dev-internal-token` | `X-Internal-Token` for `/internal/v1/*` (compared in constant time) |
-| `FENCEPOST_ENVIRONMENT` | `dev` | anything but `dev`/`test` refuses to start while `FENCEPOST_SECRET_KEY` or `FENCEPOST_INTERNAL_TOKEN` is empty or at its dev default; `production` also marks session cookies `Secure` |
+| `FENCEPOST_ENVIRONMENT` | `dev` | anything but `dev`/`test` refuses to start while `FENCEPOST_SECRET_KEY` or `FENCEPOST_INTERNAL_TOKEN` is empty or at its dev default; `production` also makes the auth cookies `Secure` with a `__Host-` name prefix (needs https) |
+| `FENCEPOST_SESSION_MAX_AGE` | `1209600` (14 days) | lifetime of a server-side session (`user_sessions.expires_at`) |
+| `FENCEPOST_MGMT_TOKEN_DEFAULT_DAYS` | `90` | lifetime of a management token created without an explicit expiry |
+| `FENCEPOST_REDIS_URL` | `""` | Redis for rate-limit counters shared across replicas; empty (or Redis erroring) → per-process memory counters |
+| `FENCEPOST_RATE_LIMIT_ENABLED` | `true` | master switch for the limits below |
+| `FENCEPOST_RATE_LIMIT_LOGIN_PER_IP` | `30` | sign-in steps (magic link, sign-up, verify, callback, GitHub, MFA verify) per client IP per 10 minutes |
+| `FENCEPOST_RATE_LIMIT_LOGIN_PER_EMAIL` | `5` | magic links / sign-up mails per address per 15 minutes |
+| `FENCEPOST_RATE_LIMIT_API_PER_MINUTE` | `600` | `/api/v1` + `/auth` requests per session or per management token per minute |
+| `FENCEPOST_TRUSTED_PROXY_HOPS` | `0` | proxies in front of the control plane that append to `X-Forwarded-For`; `0` = use the socket address (never trust the header) |
 | `FENCEPOST_BASE_URL` | `http://localhost:8000` | used in magic links / OAuth redirects |
 | `FENCEPOST_DASHBOARD_URL` | `http://localhost:5173` | post-login redirect target |
 | `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs); set → Resend |
@@ -81,8 +89,9 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 Auth (`/auth/*`, JSON POSTs): `GET /auth/config`, `POST /auth/magic-link
 {email, next?}`, `POST /auth/signup {email, name, org_name, accept_terms, next?}`,
 `POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
-(+callback), `POST /auth/logout`, `GET /auth/me`. Sessions are itsdangerous-signed
-cookies.
+(+callback), `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/sessions`,
+`DELETE /auth/sessions/{id}`, `GET /auth/csrf`, `GET /auth/me`, and the TOTP
+endpoints under `/auth/mfa` (below).
 
 - Sign-in links point at the dashboard's `/login/verify?token=…`, which redeems
   them with `POST /auth/verify` (sets the cookie, returns `{ok, next, created}`).
@@ -102,14 +111,121 @@ cookies.
   anything else becomes `/overview`.
 - `GET /auth/config` (public, no secrets): `{open_dashboard, github,
   environment, dev_links}`, which the dashboard uses to choose between lab mode
-  and its login guard. `/auth/me` returns `name` and a per-org `sites` count.
+  and its login guard. `/auth/me` returns `name`, a per-org `sites` count,
+  `mfa_enabled` and the session's `csrf_token`.
+
+### Sessions, cookies, CSRF, rate limits
+
+- **Server-side sessions.** Signing in stores a row in `user_sessions` (only the
+  sha256 of the session secret); the cookie carries the signed secret. Every
+  request checks that the session exists, is not revoked and has not expired,
+  so `POST /auth/logout` invalidates a copied cookie at once and
+  `POST /auth/logout-all` ends every session of the user. `GET /auth/sessions`
+  lists the live ones (`current` marks this one), `DELETE /auth/sessions/{id}`
+  ends one.
+- **Cookies** (`Path=/`, no `Domain`, `SameSite=Lax`; with
+  `FENCEPOST_ENVIRONMENT=production` also `Secure` and named with the `__Host-`
+  prefix): `fp_session` (HttpOnly, the signed session id), `fp_csrf` (readable
+  by JavaScript on purpose, the CSRF token), `fp_mfa` (HttpOnly, 5 minutes, the
+  pending TOTP step), `fp_next` (HttpOnly, 10 minutes, the GitHub round trip's
+  landing path). A dashboard on another origin must be on the same site (e.g.
+  `app.example.com` + `api.example.com`) for `SameSite=Lax` cookies to be sent
+  with its `credentials: 'include'` requests.
+- **CSRF** is one global middleware (`middleware.py`), so endpoints added later
+  are covered without opting in. Every `POST/PUT/PATCH/DELETE` carrying a
+  session cookie must (1) come from a trusted origin when the browser names one
+  (`Origin` ∈ `FENCEPOST_CORS_ORIGINS` + `FENCEPOST_DASHBOARD_URL` +
+  `FENCEPOST_BASE_URL`; without `Origin`, `Sec-Fetch-Site: cross-site` is
+  refused) and (2) send `X-CSRF-Token` = HMAC(secret key, session secret). The
+  SPA reads it from the `fp_csrf` cookie, or from `csrf_token` in `/auth/me`,
+  `/auth/verify` and `/auth/mfa/verify` (or `GET /auth/csrf`) when it runs on
+  another origin (`apps/dashboard/src/lib/api/csrf.ts`). Refusals are 403 with
+  `{"code": "csrf"}`. Not checked: `Authorization: Bearer` management-token
+  calls, requests without a session cookie, and endpoints with their own
+  signature or secret (`/internal/*`, `/webhooks/stripe`, `/slack/interactions`,
+  `/slack/action`, the dev/test-only `/fake-stripe/*`). The sign-in steps
+  (`/auth/magic-link`, `/auth/signup`, `/auth/verify`, `/auth/mfa/verify`) get
+  the origin check but no token, so a stale cookie never locks anyone out.
+- **Rate limits** (`services/ratelimit.py`, fixed windows, Redis when
+  `FENCEPOST_REDIS_URL` is set, else per-process memory): sign-in steps per IP,
+  magic-link/sign-up mails per address, second-factor attempts per user (5 per
+  5 minutes), and the API per session or management token. Over the limit:
+  `429` with `Retry-After` (seconds).
+- **Management tokens** expire: `POST /api/v1/orgs/{id}/tokens` takes
+  `expires_at` (a future ISO datetime, or `"never"`) **or** `expires_in_days`
+  (1–3650); with neither the token lives `FENCEPOST_MGMT_TOKEN_DEFAULT_DAYS`
+  (90). The dashboard's `POST /api/v1/org/tokens` keeps its
+  `expiresInDays` 30/90/365 choices, `null` meaning never and an omitted field
+  the 90-day default. Expiry is enforced on every request (401
+  `Management token expired`); tokens created before expiry existed have
+  `expires_at = null` and never expire. `last_used_at` is updated on every use.
+
+### Two-factor authentication (TOTP)
+
+`GET /auth/mfa` → `{enabled, pending, recovery_codes_remaining}`;
+`POST /auth/mfa/enroll` → `{secret, otpauth_uri, qr_svg}` (an SVG `data:` URI);
+`POST /auth/mfa/activate {code}` → `{enabled, recovery_codes}` (ten codes, shown
+once, sha256 at rest; other sessions are ended); `POST /auth/mfa/recovery-codes
+{code}` issues new ones; `POST /auth/mfa/disable {code}`. With TOTP on, no way
+in creates a session directly: `POST /auth/verify` answers
+`{ok, next, mfa_required: true}`, `GET /auth/callback` and the GitHub callback
+redirect to `<dashboard>/login/verify?mfa=1&next=…`; all set `fp_mfa`, and
+`POST /auth/mfa/verify {code}` (TOTP or recovery code) then signs in. Codes are
+RFC 6238 (SHA-1, 30 s, 6 digits, ±1 step), never accepted twice; the secret is
+Fernet-encrypted under a key derived from `FENCEPOST_SECRET_KEY`, so rotating
+that key disables enrolled authenticators (recovery codes keep working). The
+dashboard has the second sign-in step on `/login/verify`; enrolment is API-only
+for now (the Settings screen can call the endpoints above). SSO is not built.
+
+### Data deletion and export (DPA)
+
+Owner-only, signed-in users only (management tokens are refused). Destructive
+calls are two-step: without `confirm` they change nothing and return
+`{confirm_required, confirm_token, expires_in: 600, will_delete}` (row counts
+per table); repeating the call with `{"confirm": "<token>"}` within 10 minutes
+executes it. The token is bound to the action, the target and the caller.
+
+- `POST /api/v1/sites/{id}/purge {scope: "all"|"analytics"}` — ClickHouse
+  `ALTER TABLE … DELETE WHERE site_id = …` on `events`, `events_hourly`,
+  `crawl_ledger` and `features` in the site's **own** data region only, then
+  (scope `all`) the site and every Postgres row that references it. ClickHouse
+  mutations are asynchronous (seconds to minutes; `system.mutations` shows
+  progress); a table missing on a store is reported `absent`, any other error
+  aborts before Postgres is touched (retry is safe). Audit: `site.purged` /
+  `site.analytics_purged`. `DELETE /api/v1/sites/{id}` and the Settings
+  screen's site deletion do the same as scope `all`.
+- `POST /api/v1/orgs/{id}/delete` — purges every site's analytics, cancels the
+  Stripe subscription through the gateway, then deletes the org and all its
+  rows (sites, keys, policies, members, tokens, invites, alert rules, branding,
+  its audit log …). The receipt is returned and logged on `fencepost.dataops`.
+  User accounts stay (they may belong to other orgs).
+- `POST /api/v1/account/delete {delete_owned_orgs?, code?}` — deletes the
+  caller's own user (sessions, MFA, memberships, used sign-in link nonces);
+  orgs the caller alone owns block it unless `delete_owned_orgs`, which deletes
+  them as above. The email is replaced by `deleted-user:<id>` in the audit logs
+  of the orgs that remain. A TOTP or recovery `code` is required when MFA is on.
+- `GET /api/v1/orgs/{id}/export?format=json|zip&analytics=0|1` — every Postgres
+  row of the org (secret hashes and encrypted TOTP seeds left out), the
+  members' accounts and, with `analytics=1`, daily per-family/verdict request
+  counts per site from its own region. Audit: `org.exported`.
+
+Postgres deletion and export walk the foreign keys in `Base.metadata`
+(`services/dataops.py`), so a new table is covered as soon as it declares its
+foreign key. Operators run the same operations from the CLI (it asks you to
+type the id back unless `--yes`; audit actor `operator-cli:<user>`):
+
+```bash
+uv run fencepost-control admin purge-site <site_id> [--analytics-only] [--yes]
+uv run fencepost-control admin delete-org <org_id> [--yes]
+uv run fencepost-control admin delete-user <email> [--delete-owned-orgs] [--yes]
+uv run fencepost-control admin export-org <org_id> -o export.zip [--analytics]
+```
 
 Dashboard/management API (`/api/v1/*`, session cookie **or** `Authorization:
 Bearer <mgmt token>`, org-scoped):
 
 - `orgs` — CRUD, members (add by email, `PATCH …/members/{user}` role change), mgmt tokens
-  (secret shown once, optional `expires_in_days` 30/90/365 — stored and shown, enforcement
-  is a separate item), audit log. Role rules live in `services/team.py`: only owners grant or
+  (secret shown once; expiry enforced, see "Sessions, cookies, CSRF, rate limits"), audit log. Role rules live in `services/team.py`: only owners grant or
   touch the owner role, and the last owner can be neither demoted nor removed
 - `orgs/{id}/sites` + `sites/{id}` — sites CRUD (plan limits enforced)
 - `sites/{id}/keys` — create (`fp_live_…`/`fp_test_…`, secret shown **once**,

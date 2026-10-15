@@ -98,7 +98,8 @@ IP prefix and TLS fingerprint (expire after 6 hours; `services/scorer`).
 crawler family, verified flag, mode, outcome, price. No IP address and no User-Agent.
 
 4.5 **Dashboard users** (`apps/control/src/fencepost_control/models/__init__.py`): email address, organisation
-membership and role, audit-log entries naming the user's email as actor, session cookie.
+membership and role, audit-log entries naming the user's email as actor, session cookie and server-side session
+records (browser user agent, timestamps), optional TOTP secret (encrypted) and hashed recovery codes.
 
 4.6 **Special categories.** The service is not designed to process special categories of personal data
 (Art. 9 GDPR). The request path can in theory reveal such information (e.g. a URL naming a health topic); the
@@ -176,7 +177,8 @@ and does not respond itself except on the Controller's instruction.
 Note for the Controller: stored event rows hold only an IP prefix and a User-Agent hash, so a request about an
 individual visitor can usually not be matched to specific rows (Art. 11 GDPR). Raw request events expire after
 30 days in any case. **[to be confirmed before signing: there is no self-service tool to search or delete
-event rows by IP prefix; such requests are handled manually by the Processor's engineering team.]**
+event rows by IP prefix; such requests are handled manually by the Processor's engineering team. Whole sites
+can be purged (Section 11.2).]**
 
 10.2 **Personal data breaches.** The Processor notifies the Controller without undue delay, and in any event
 within **[48] hours** after becoming aware of a personal data breach affecting the Controller's data, so that the
@@ -192,8 +194,14 @@ GDPR), in particular by providing the information in this DPA and in `docs/secur
 
 11.1 At the end of the provision of services, the Processor deletes all personal data processed on behalf of the
 Controller, unless Union or Member State law requires storage. At the Controller's choice, before deletion, the
-Processor returns the data by [CSV/JSON export of event rows for the last 30 days].
-**[to be confirmed before signing: there is no export tool for event rows yet.]**
+Processor returns the data by an export of the organisation's records: every control-plane record of the
+organisation (sites, policies, members, alert rules, audit log …) as JSON or a ZIP of JSON files, optionally with
+daily request counts per site, bot family and verdict from the analytics store (`GET /api/v1/orgs/{org}/export`,
+owner role, or the operator CLI `fencepost-control admin export-org`;
+`apps/control/src/fencepost_control/services/dataops.py`). Human-only request rows can additionally be exported
+as CSV/JSON for the last 30 days (`apps/control/src/fencepost_control/api/export.py`).
+**[to be confirmed before signing: raw event rows of automated traffic are not part of the export; agree whether
+the aggregate counts suffice.]**
 
 11.2 How deletion happens today, from the code:
 
@@ -203,12 +211,17 @@ Processor returns the data by [CSV/JSON export of event rows for the last 30 day
   (`infra/clickhouse/001_events.sql`).
 - Pay-per-crawl ledger rows (no IP, no User-Agent) are kept for **400 days** (`infra/clickhouse/004_crawl_ledger.sql`).
 - Short-lived detection state expires within minutes to 6 hours (Section 4.3).
-- Deleting a site in the dashboard (owner role) removes the site's control-plane record
-  (`apps/control/src/fencepost_control/api/sites.py`). **[to be confirmed before signing: deleting a site does not
-  delete its rows from ClickHouse; they expire with the TTLs above. Either an explicit purge job is built, or
-  this DPA states the TTL-based deletion as the agreed deletion method.]**
-- **[to be confirmed before signing: there is no organisation or user-account deletion endpoint; dashboard user
-  data (email, memberships, audit log) is deleted manually on request.]**
+- Deleting a site (owner role, dashboard or API) deletes the site's control-plane records and its rows in the
+  analytics store of the site's own data region — raw events, the hourly rollup, the pay-per-crawl ledger and
+  ML features (`apps/control/src/fencepost_control/services/dataops.py`). The analytics rows are removed by
+  ClickHouse mutations that run in the background, normally within minutes. The same purge can be run for the
+  analytics alone while keeping the site.
+- Deleting the organisation (owner role, two-step confirmation; or the operator CLI) purges every site as above,
+  cancels the subscription, and deletes the organisation's control-plane records including members, keys,
+  tokens and its audit log. A user can delete their own account (`POST /api/v1/account/delete`); their email is
+  then replaced by a pseudonym in the audit logs of organisations that remain.
+- **[to be confirmed before signing: billing records held by the payment provider (Stripe) follow Stripe's own
+  retention; Fencepost only cancels the subscription.]**
 - **[to be confirmed before signing: backup retention — no backups are configured in the repository yet; the
   retention period of production backups must be added here once they exist.]**
 
@@ -304,16 +317,17 @@ production deployment, are marked **[to be confirmed before signing]**.
 | SDK secret keys (`fp_live_…`/`fp_test_…`, 32 random characters), management tokens (`fpm_…`, 40 random characters) and public-report share tokens are stored only as **SHA-256 hashes**; the secret is shown exactly once. Lists show a 12-character prefix only. | `apps/control/src/fencepost_control/services/security.py`, `api/keys.py`, `api/orgs.py` |
 | Key rotation with an overlap window (default 24 h) so the old key keeps working while deployments roll; immediate revocation. | `apps/control/src/fencepost_control/api/keys.py`, `config.py` |
 | SDKs exchange the secret key for a 24-hour HS256-signed license JWT; the decision API accepts only HS256 and requires an expiry. | `services/decide/internal/license/license.go` |
-| Dashboard sign-in by email magic link (valid 15 minutes) or GitHub OAuth (verified primary email only); signed session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` in production, 14-day lifetime. | `apps/control/src/fencepost_control/api/auth.py`, `config.py` |
+| Dashboard sign-in by single-use email link (valid 15 minutes) or GitHub OAuth (verified primary email only), optionally with a TOTP second factor; server-side sessions (14-day lifetime, revoked at logout or "log out everywhere") behind a signed `HttpOnly`, `SameSite=Lax` cookie, `Secure` and `__Host-` in production; CSRF token on every state-changing request; rate limits on sign-in and on the API. | `apps/control/src/fencepost_control/api/auth.py`, `api/mfa.py`, `services/sessions.py`, `middleware.py`, `services/ratelimit.py` |
+| Management tokens expire (90 days by default) and are checked on every request. | `apps/control/src/fencepost_control/api/deps.py` |
 | Internal calls between decision API and control plane carry a shared internal token. | `apps/control/src/fencepost_control/api/internal.py` |
 | The PHP SDK's license cache file is written with mode `0600` in a `0700` directory and never contains the secret key. | `packages/sdk-php/src/Store/FileStore.php` |
-| **[to be confirmed before signing]** Production secrets (`FENCEPOST_SECRET_KEY`, `FENCEPOST_JWT_SECRET`, `FENCEPOST_INTERNAL_TOKEN`) are set to strong random values. The code ships development defaults and does not refuse to start with them. | `apps/control/src/fencepost_control/config.py`, `services/decide/cmd/decide/main.go` |
+| **[to be confirmed before signing]** Production secrets (`FENCEPOST_SECRET_KEY`, `FENCEPOST_JWT_SECRET`, `FENCEPOST_INTERNAL_TOKEN`) are set to strong random values. The code ships development defaults and refuses to start with them unless `FENCEPOST_ENVIRONMENT` is `dev` or `test`. | `apps/control/src/fencepost_control/config.py`, `services/decide/cmd/decide/main.go` |
 
 ### E. Accountability
 
 | Measure | Implemented in |
 | --- | --- |
-| Audit log per organisation of security-relevant changes (organisation created/updated, member invited/removed, API key created/rotated/revoked, management token created/deleted, site deleted, and others), with actor, target and diff; readable by admins. | `apps/control/src/fencepost_control/services/security.py` (`audit`), `api/orgs.py` (`/audit`) |
+| Audit log per organisation of security-relevant changes (organisation created/updated, member invited/removed, API key created/rotated/revoked, management token created/deleted, site deleted or purged, MFA enabled/disabled, data exported, and others), with actor, target and diff; readable by admins. | `apps/control/src/fencepost_control/services/security.py` (`audit`), `api/orgs.py` (`/audit`) |
 | Public bot report is off by default, publishes only rounded aggregates, and is revocable at once. | `apps/control/src/fencepost_control/services/report.py`; `privacy.ts` |
 
 ### F. Encryption

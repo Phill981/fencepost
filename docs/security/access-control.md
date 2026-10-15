@@ -16,7 +16,8 @@ Every dashboard user belongs to one or more organisations through a membership w
 | Create, list, delete management tokens | `admin` | `api/orgs.py` |
 | Read the audit log | `admin` | `api/orgs.py` |
 | Update org settings | `admin` | `api/orgs.py` |
-| Delete a site | `owner` | `api/sites.py` |
+| Delete a site (incl. its analytics), purge a site's analytics | `owner` | `api/sites.py`, `api/admin.py` |
+| Delete or export the organisation | `owner` (signed-in user, not a token) | `api/admin.py` |
 
 The first sign-in of a new email address creates a personal organisation with that user as `owner`
 (`api/auth.py`).
@@ -25,10 +26,18 @@ The first sign-in of a new email address creates a personal organisation with th
 
 - **Email magic link**, signed with the server secret, valid 15 minutes (`api/auth.py`, `config.py`).
 - **GitHub OAuth**, only when configured; only a verified primary email is accepted (`api/auth.py`).
-- **Session cookie**, signed (itsdangerous), `HttpOnly`, `SameSite=Lax`, `Secure` in production, 14-day max age
-  (`api/auth.py`, `services/security.py`).
-- **Plan:** no multi-factor authentication, no SSO/SAML, no session revocation list (logout deletes the cookie;
-  a copied cookie stays valid until it expires).
+- **Session cookie**, signed (itsdangerous), `HttpOnly`, `SameSite=Lax`, `Path=/`, in production `Secure` with
+  the `__Host-` prefix; it carries only a session id. Sessions live server-side (`user_sessions`, SHA-256 of the
+  secret, 14-day expiry) and are checked on every request: logout revokes the session, `POST /auth/logout-all`
+  revokes every session of the user, and a copied cookie stops working at once (`api/auth.py`,
+  `services/sessions.py`).
+- **CSRF:** every cookie-authenticated state-changing request needs a trusted `Origin` (when sent) and the
+  session's `X-CSRF-Token` (`middleware.py`, global for all routes).
+- **Rate limits** on sign-in (per IP and per email), the second factor (per user) and the API (per session and
+  per management token), 429 with `Retry-After` (`services/ratelimit.py`).
+- **TOTP two-factor authentication**, optional per user: RFC 6238 codes, ten one-time recovery codes (SHA-256),
+  secret encrypted at rest; when enabled every sign-in path stops at the second factor (`api/mfa.py`).
+- **Plan:** no SSO/SAML/OIDC; MFA cannot yet be required for a whole organisation.
 
 ## Machine credentials
 
@@ -49,8 +58,9 @@ Secrets are generated with Python's `secrets` module and shown exactly once.
 key sets its expiry to now; expired keys are rejected by the entitlements check (`api/internal.py`). The key
 records `last_seen_at` and `last_seen_host`, so a leaked key used from an unexpected host is visible.
 
-Management tokens have no expiry and no rotation endpoint; they are deleted and recreated. **Plan:** expiry for
-management tokens.
+Management tokens expire: 90 days by default, or a chosen date, or "never" when asked for explicitly; expiry is
+checked on every request and `last_used_at` is recorded (`api/deps.py`, `api/orgs.py`). Tokens created before
+expiry existed never expire. There is no rotation endpoint; they are deleted and recreated.
 
 ## Audit log
 

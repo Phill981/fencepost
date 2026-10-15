@@ -32,9 +32,10 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Role-based access in the product | ✓ | `owner` / `admin` / `member`, `apps/control/.../api/deps.py` |
 | Hashed API keys and tokens, rotation with overlap, revocation | ✓ | `api/keys.py`, `services/security.py` |
 | Audit log of customer-side changes | ✓ | `services/security.py`, `api/orgs.py` |
-| MFA / SSO for dashboard users | ✗ | Magic link and GitHub OAuth only |
-| Session revocation, management-token expiry | ✗ | |
-| Rate limiting on sign-in endpoints | ✗ | |
+| MFA / SSO for dashboard users | ◐ | Optional TOTP per user (`api/mfa.py`); no SSO, no org-wide enforcement |
+| Session revocation, management-token expiry | ✓ | `services/sessions.py`, `api/deps.py` |
+| Rate limiting on sign-in endpoints | ✓ | `services/ratelimit.py` (Redis or per-process) |
+| CSRF protection for cookie sessions | ✓ | `middleware.py` |
 | Production refuses default secrets | ✗ | Dev defaults in `config.py` and `decide` `main.go` |
 | MFA on all provider consoles (hosting, Stripe, email, GitHub), quarterly access reviews | ✗ | Policy written in `access-control.md`, not evidenced |
 | Tamper-evident, retained audit log; logging of staff access to production | ✗ | |
@@ -63,7 +64,7 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Item | Status | Notes |
 | --- | --- | --- |
 | Automated dependency updates | ✗ | No Dependabot/Renovate config |
-| Dependency and container vulnerability scanning | ✗ | |
+| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck in CI; no Ruby/PHP audit, no image scan |
 | External penetration test | ✗ | Planned before general availability |
 | Published responsible-disclosure policy / `security.txt` | ✗ | Text drafted in `vulnerability-management.md` |
 
@@ -96,7 +97,7 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | DPA | ◐ | Template in `docs/legal/dpa-template.md`; needs legal review |
 | Sub-processor list with signed DPAs | ✗ | Intended vendors listed; no contracts reviewed |
 | Vendor security reviews (annual) | ✗ | |
-| Data-subject request and deletion tooling (purge by site, export, account deletion) | ✗ | Site deletion leaves ClickHouse rows to expire by TTL |
+| Data-subject request and deletion tooling (purge by site, export, account deletion) | ◐ | Site purge, org/user deletion, org export (API + CLI, `services/dataops.py`); no search/delete of event rows by IP prefix, backups not covered |
 | Records of processing activities (Art. 30) | ✗ | |
 
 ## Suggested order

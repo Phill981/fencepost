@@ -61,7 +61,8 @@ export const trust: DocPage = {
 						'SDK keys, management tokens and public-report share tokens are stored only as SHA-256 hashes and shown once.',
 						'Key rotation keeps the old key valid for an overlap window (24 h by default) so deployments roll without downtime; revocation is immediate.',
 						'Management tokens are scoped to one organisation. An audit log records key, token, member and site changes with actor and diff.',
-						'Sign-in by email magic link (15 minutes) or GitHub OAuth; signed `HttpOnly` session cookies, `Secure` in production. No MFA or SSO yet.'
+						'Sign-in by single-use email link (15 minutes) or GitHub OAuth, with an optional TOTP second factor. Sessions are stored server-side and end at logout (also for a copied cookie); cookies are `HttpOnly`, `SameSite=Lax`, `Secure` in production. State-changing requests need a CSRF token; sign-in and the API are rate limited. Management tokens expire (90 days by default). No SSO yet.',
+						'Deleting a site removes its records and its analytics rows in its own data region; owners can delete or export their whole organisation, and users can delete their account.'
 					]
 				}
 			]
@@ -116,9 +117,9 @@ export const trust: DocPage = {
 					items: [
 						'Signed-off security policies, confidentiality agreements and background checks.',
 						'Production backups with tested restores, monitoring, alerting and on-call.',
-						'An external penetration test, automated dependency updates and vulnerability scanning.',
+						'An external penetration test, automated dependency updates and container image scanning (dependency scanning runs in CI).',
 						'Enforced data residency: the EU-by-default region is planned, not built (see [Where data lives](/docs/privacy#region)).',
-						'MFA/SSO for the dashboard, and self-service tooling for deletion and data-subject requests.'
+						'SSO for the dashboard, organisation-wide MFA enforcement, and searching or deleting individual event rows for data-subject requests.'
 					]
 				}
 			]

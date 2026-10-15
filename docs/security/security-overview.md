@@ -49,7 +49,9 @@ There is no CDN or DNS proxy: the customer's traffic never routes through Fencep
 | Per-IP rate counters, per-site-and-IP behaviour counters, per-JA4 counters | Redis or memory | 2 min – 1 h | `services/decide/internal/{ratelimit,behaviour,ja4}` |
 | Shared reputation per IP prefix / JA4 | Redis | 6 h | `services/scorer`, `services/decide/internal/reputation` |
 | Users (email), orgs, memberships, sites, policies, alert rules and destinations, audit log | Postgres | Until deleted | `apps/control/src/fencepost_control/models/__init__.py` |
-| API keys, management tokens, report-share tokens | Postgres | Until revoked; **SHA-256 hash only** | `apps/control/src/fencepost_control/services/security.py` |
+| API keys, management tokens, report-share tokens | Postgres | Until revoked (management tokens: 90 days by default, enforced); **SHA-256 hash only** | `apps/control/src/fencepost_control/services/security.py` |
+| Dashboard sessions (user agent, timestamps) | Postgres `user_sessions` | Until expiry (14 days) or logout; **SHA-256 hash** of the session secret only | `apps/control/src/fencepost_control/services/sessions.py` |
+| TOTP secret, recovery codes | Postgres `users`, `mfa_recovery_codes` | Until MFA is disabled; secret Fernet-encrypted, codes SHA-256 | `apps/control/src/fencepost_control/services/mfa.py` |
 
 The raw IP address and User-Agent string are never written to the analytics store. They exist only in memory
 during the decision, and as part of short-lived Redis counter keys.
@@ -59,8 +61,11 @@ during the decision, and as part of short-lived Redis counter keys.
 - **In transit, SDK → decision API:** every SDK defaults to `https://api.fencepost.dev`.
 - **In production: TLS terminates at [reverse proxy / load balancer], to be configured.** The services listen on
   plain HTTP; the lab's nginx (`sim/nginx.conf`) listens on port 80. No TLS configuration is in the repository.
-- **Session cookies** are marked `Secure` when `FENCEPOST_ENVIRONMENT=production`
-  (`apps/control/src/fencepost_control/api/auth.py`).
+- **Session cookies** are HttpOnly, `SameSite=Lax`, `Path=/` without `Domain`, and with
+  `FENCEPOST_ENVIRONMENT=production` also `Secure` with the `__Host-` name prefix
+  (`apps/control/src/fencepost_control/api/auth.py`). The cookie only carries a signed session id; the session
+  is stored server-side and checked on every request, so logout (or "log out everywhere") invalidates copies
+  of the cookie (`services/sessions.py`).
 - **Internal traffic** (decide ↔ control plane, ClickHouse, Redis, Kafka): **Plan** — not encrypted in the
   repository's configuration; to be placed on a private network and/or TLS in production.
 - **At rest:** **Plan** — no disk or database encryption is configured in the repository; to be provided by
@@ -88,6 +93,22 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
 - The control plane still accepts the secret key as a `key` query parameter on `/internal/v1/entitlements`
   for `decide` builds older than the `X-Fencepost-Key` header; current `decide` sends the header only. The
   query fallback should be removed once every `decide` is upgraded.
-- No rate limiting on the sign-in endpoints of the control plane.
+- Rate limits (sign-in per IP and per email, second factor per user, API per session/token) count per
+  process unless `FENCEPOST_REDIS_URL` is set; with several replicas and no Redis the effective limit is
+  that many times higher. Behind a proxy, `FENCEPOST_TRUSTED_PROXY_HOPS` must be set or every client shares
+  the proxy's IP bucket. There is no account lockout beyond these windows.
+- CSRF protection (`apps/control/src/fencepost_control/middleware.py`) relies on a session-bound token plus an
+  `Origin`/`Sec-Fetch-Site` check. A request with neither header from a non-browser client is only stopped by
+  the token, which is the intended design; it does not protect against an XSS on a trusted origin.
+- Two-factor authentication (TOTP) is optional per user and not enforceable per organisation yet. Enrolment
+  exists only as an API (no Settings screen). The TOTP secret is encrypted with a key derived from
+  `FENCEPOST_SECRET_KEY`; rotating that key disables every enrolled authenticator. No SSO/SAML/OIDC.
+- Management tokens created before expiry was introduced have no expiry; there are no scopes (a token acts
+  with admin rights in its organisation).
+- Data deletion (`apps/control/src/fencepost_control/services/dataops.py`) deletes ClickHouse rows with
+  asynchronous mutations; completion is not tracked by the control plane (check `system.mutations`). Backups
+  are not covered because none are configured in the repository. Short-lived Redis counters are not purged;
+  they expire within minutes to 6 hours.
+- No external penetration test has been done.
 - `FENCEPOST_OPEN_DASHBOARD=1` disables dashboard authentication (lab mode, `config.py`); it must never be set in
   production.

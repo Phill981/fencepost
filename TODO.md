@@ -19,8 +19,19 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [x] Constant-time comparison for the internal token
   - [x] decide sends the SDK secret key in `X-Fencepost-Key` instead of a query parameter
   - [ ] Drop the deprecated `?key=` fallback on /internal/v1/entitlements once every decide is upgraded
-  - [ ] Management tokens never expire; logout does not invalidate a copied session cookie; no MFA/SSO
-  - [ ] Deletion/export tooling (purge a site's ClickHouse rows, delete org/user, export data) — needed for the DPA
+  - [x] CSRF protection: global middleware, trusted Origin + session-bound `X-CSRF-Token` on every cookie-authenticated mutation (Bearer, internal, Stripe/Slack signed endpoints exempt); dashboard client sends it
+  - [x] Rate limits: sign-in per IP and per email, second factor per user, API per session/token (Redis or in-memory, 429 + Retry-After)
+  - [x] Cookie flags: HttpOnly, SameSite=Lax, Path=/, Secure + `__Host-` prefix in production
+  - [x] Server-side sessions: logout invalidates a copied cookie, "log out everywhere", session list/revoke
+  - [x] Management tokens expire (90-day default, "never" explicit), enforced on every request
+  - [x] TOTP MFA for users (enroll + QR, recovery codes, required at every sign-in path); dashboard has the sign-in code step
+  - [ ] MFA enrolment screen in Settings (API exists: `/auth/mfa/*`), org-wide "require MFA"
+  - [ ] SSO (SAML/OIDC) — out of scope so far
+  - [x] Deletion/export tooling: site purge (ClickHouse in its own region + Postgres), delete org (Stripe cancelled) / user, org export (JSON/ZIP), two-step confirmation, audit, `fencepost-control admin` CLI
+  - [ ] Search/delete of event rows by IP prefix for data-subject requests (manual today)
+  - [x] Dependency scanning in CI: pip-audit (all Python projects), `pnpm audit --prod` (high+), govulncheck (Go bumped to 1.26 + fixed modules)
+  - [ ] `bundle audit` / `composer audit` for the Ruby and PHP SDKs, container image scan
+  - [ ] External penetration test (cannot be done in code)
 - [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab
 - [ ] Load test of the decision API (p99 target from the plan) and the plan's chaos test (kill the PoP mid-request, SDK must fail open)
 - [ ] Table publisher for multiple PoPs (plan: versioned tables to PoPs via object storage + pub/sub); today each decide reads bots.json from disk

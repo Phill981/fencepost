@@ -51,7 +51,16 @@ Other scripts (run with `pnpm --filter dashboard <script>`):
 Outside the app shell (`src/routes/(auth)`): `/login` (magic link; "Continue
 with GitHub" when `/auth/config` reports it), `/signup` (email, name,
 organisation, terms/privacy checkbox), a "check your inbox" state, the link
-landing `/login/verify` (expired / used / invalid states) and `/onboarding`.
+landing `/login/verify` (expired / used / invalid states, and the two-factor
+code step for accounts with TOTP on, also reached as `/login/verify?mfa=1`
+after GitHub) and `/onboarding`.
+
+Every mutating control-plane call (`src/lib/api/*.ts`, incl. `auth.ts` and
+`request.ts`) sends `credentials: 'include'` and `X-CSRF-Token` from
+`src/lib/api/csrf.ts`: the readable `fp_csrf` cookie when the dashboard shares
+the control plane's origin, else the `csrf_token` returned by `/auth/me`,
+`/auth/verify` and `/auth/mfa/verify`. Without it the control plane answers 403
+(`apps/control/README.md`, "Sessions, cookies, CSRF, rate limits").
 
 The `(app)` shell's guard (`src/lib/auth/guard.ts`): without
 `PUBLIC_CONTROL_URL`, or when the control plane is unreachable, it renders on
