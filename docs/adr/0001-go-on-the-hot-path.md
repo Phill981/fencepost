@@ -10,7 +10,7 @@ compilation and scheduled jobs at hundreds of requests per hour.
 
 ## Decision
 
-- `services/decide` is Go 1.23 (chi, in-memory tables, Redis counters): sub-millisecond
+- `services/decide` is Go 1.26 (chi, in-memory tables, Redis counters): sub-millisecond
   answers, a single static binary per PoP, predictable memory.
 - `apps/control` is FastAPI + SQLAlchemy 2 + Pydantic v2: typed schemas generate the
   OpenAPI spec the dashboard and SDKs consume, and Python stays the natural home for

@@ -17,7 +17,7 @@ customer decides per bot family whether to **allow**, **rate-limit**, **serve-ca
 |---|---|---|
 | [`apps/dashboard`](apps/dashboard/) | Customer dashboard (Overview, Traffic, Bots, Policies, Install, Alerts, Billing, Settings) | SvelteKit + TypeScript + Tailwind |
 | [`apps/control`](apps/control/) | Control plane: tenants, sites, keys, policies, license tokens, billing, management API | FastAPI + SQLAlchemy 2 + Pydantic v2 + Alembic |
-| [`services/decide`](services/decide/) | Hot-path decision API (`POST /v1/decide`), p99 < 10 ms, regional PoPs | Go 1.23 + chi |
+| [`services/decide`](services/decide/) | Hot-path decision API (`POST /v1/decide`), p99 < 10 ms, regional PoPs | Go 1.26 + chi |
 | [`packages/sdk-node`](packages/sdk-node/) | `@fencepost/node` + `@fencepost/next` middleware SDK | TypeScript |
 | [`packages/sdk-python`](packages/sdk-python/) | `fencepost` ASGI middleware SDK (FastAPI, Starlette, Django ASGI) | Python |
 | [`packages/bots`](packages/bots/) | Versioned AI crawler family list (~40 operators) + daily updater | JSON + Python |

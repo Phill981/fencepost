@@ -1,0 +1,4 @@
+# Advisories the dependency audit (scripts/audit-python.sh) accepts.
+# One per line: <advisory id>  <reason>. Keep this empty unless an advisory has
+# no fixed release yet AND the vulnerable code path is not reachable; add the
+# date and who checked it. Review on every dependency bump.
