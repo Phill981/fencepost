@@ -23,6 +23,8 @@ class Extracted:
     headers: list[list[str]]  # ordered [name, value] pairs of selected headers
     path: str
     method: str
+    #: Solved challenge token from the cookie or header, when present.
+    tok: str | None = None
 
 
 @dataclass(slots=True)
@@ -39,6 +41,10 @@ class Decision:
     mode: str | None = None
     flagged: bool = False
     source: str = "api"
+    #: Opt-in client challenge handed down by the decision API.
+    challenge_required: bool = False
+    challenge: str | None = None
+    challenge_difficulty: int = 16
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> Decision:
@@ -66,6 +72,9 @@ class Decision:
             reason=data.get("reason") if isinstance(data.get("reason"), str) else None,
             status=_int(status) if status is not None else None,
             mode=data.get("mode") if isinstance(data.get("mode"), str) else None,
+            challenge_required=bool(data.get("challenge_required")),
+            challenge=data.get("challenge") if isinstance(data.get("challenge"), str) else None,
+            challenge_difficulty=_int(data.get("challenge_difficulty"), 16),
         )
 
 

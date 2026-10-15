@@ -84,6 +84,8 @@ class ApiState:
         self.decide_response: dict[str, Any] = {"verdict": "allow", "ttl": 0}
         self.decide_status = 200
         self.decide_calls = 0
+        #: Bodies of every /v1/decide call, for asserting what was sent.
+        self.decide_bodies: list[dict[str, Any]] = []
         self.license_calls = 0
         self.event_batches: list[list[dict[str, Any]]] = []
 
@@ -98,6 +100,8 @@ class ApiState:
             return httpx.Response(200, json=self.tables)
         if path == "/v1/decide":
             self.decide_calls += 1
+            with contextlib.suppress(Exception):
+                self.decide_bodies.append(json.loads(request.content))
             if self.decide_status != 200:
                 return httpx.Response(self.decide_status)
             return httpx.Response(200, json=self.decide_response)

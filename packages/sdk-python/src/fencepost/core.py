@@ -119,7 +119,11 @@ class Fencepost:
                 decision = dataclasses.replace(decision, source="cache")
             else:
                 decision = await self._decide(request, rid, jwt, fastpath)
-                if decision.source == "api" and decision.ttl > 0:
+                if (
+                    decision.source == "api"
+                    and decision.ttl > 0
+                    and not decision.challenge_required
+                ):
                     self.cache.set(cache_key, decision, float(decision.ttl))
 
             self._record(request, rid, decision, fastpath)
@@ -141,7 +145,7 @@ class Fencepost:
             "ua": request.ua,
             "hdr": request.headers,
             "ja4": None,
-            "tok": None,
+            "tok": request.tok,
         }
         try:
             async with asyncio.timeout(self.config.decide_timeout):

@@ -84,3 +84,25 @@ uv run pytest
 
 The test suite runs entirely offline: the Fencepost API is mocked with
 `httpx.MockTransport`.
+
+## Client challenge
+
+When the site policy enables it, the decision API can answer with
+`challenge_required` for traffic it is unsure about. The middleware then
+serves a small self-contained proof-of-work page: the browser hashes until it
+finds a suffix whose SHA-256 begins with N zero bits (milliseconds of work),
+stores the solved token in the `_fencepost` cookie and reloads once. The
+token travels back as `tok` on later decisions, where a valid proof lowers
+the automation score.
+
+The guards matter more than the mechanism:
+
+- only HTML navigations are ever challenged — never an API call, never an
+  asset, so JSON clients and static files are untouched;
+- at most once per navigation, enforced by a query marker, so a client that
+  cannot solve it is never trapped in a reload loop;
+- monitor mode never interrupts;
+- any failure (no token, a broken payload) passes the request through.
+
+It raises the cost of scraping. It is not a CAPTCHA and does not claim to
+stop a determined adversary.

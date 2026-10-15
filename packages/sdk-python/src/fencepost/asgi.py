@@ -22,6 +22,11 @@ from typing import Any
 
 import httpx
 
+from fencepost.challenge import (
+    can_challenge,
+    challenge_headers,
+    challenge_page,
+)
 from fencepost.core import Fencepost
 from fencepost.extract import extract
 from fencepost.routes import RouteMatcher
@@ -39,6 +44,14 @@ CACHE_HINT_HEADER = b"x-fencepost-cache-hint"
 
 # Patchable in tests; semantically just asyncio.sleep.
 _tarpit_sleep = asyncio.sleep
+
+
+def _header_pairs(scope: Scope) -> list[list[str]]:
+    """Scope headers as decoded [name, value] pairs."""
+    out: list[list[str]] = []
+    for raw_name, raw_value in scope.get("headers") or []:
+        out.append([raw_name.decode("latin-1").lower(), raw_value.decode("latin-1")])
+    return out
 
 
 class FencepostMiddleware:
@@ -111,6 +124,28 @@ class FencepostMiddleware:
         verdict = decision.verdict
         rid_header = (REQUEST_ID_HEADER, rid.encode("latin-1"))
 
+        # The opt-in client challenge: only an HTML navigation, never an API
+        # call or an asset, and at most once per navigation. Any problem
+        # building the page passes the request through instead.
+        if decision.challenge_required and decision.challenge:
+            path = scope.get("path", "/")
+            if can_challenge(path, _header_pairs(scope)):
+                try:
+                    page = challenge_page(
+                        decision.challenge, decision.challenge_difficulty, path
+                    )
+                except Exception:
+                    logger.debug("challenge page build failed", exc_info=True)
+                else:
+                    await self._respond(
+                        send,
+                        status=200,
+                        body=page,
+                        headers=challenge_headers(rid),
+                        content_type=b"text/html; charset=utf-8",
+                    )
+                    return
+
         if verdict == "limit":
             retry_after = decision.ttl if decision.ttl > 0 else 60
             await self._respond(
@@ -150,7 +185,12 @@ class FencepostMiddleware:
 
     @staticmethod
     async def _respond(
-        send: Send, *, status: int, body: str, headers: list[tuple[bytes, bytes]]
+        send: Send,
+        *,
+        status: int,
+        body: str,
+        headers: list[tuple[bytes, bytes]],
+        content_type: bytes = b"text/plain; charset=utf-8",
     ) -> None:
         payload = body.encode("utf-8")
         await send(
@@ -158,7 +198,7 @@ class FencepostMiddleware:
                 "type": "http.response.start",
                 "status": status,
                 "headers": [
-                    (b"content-type", b"text/plain; charset=utf-8"),
+                    (b"content-type", content_type),
                     (b"content-length", str(len(payload)).encode("latin-1")),
                     *headers,
                 ],
