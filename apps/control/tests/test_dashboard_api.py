@@ -569,3 +569,18 @@ async def test_policy_put_rejected_without_session(app):
             json={"default_mode": "monitor", "default_actions": {}},
         )
     assert resp.status_code == 401
+
+
+def test_retention_shown_matches_the_clickhouse_ttl():
+    # Settings showed 90 days while events expire after 30 — a customer-facing
+    # promise that the storage did not keep.
+    import pathlib
+    import re
+
+    from fencepost_control.api.dashboard import EVENT_RETENTION_DAYS
+    from fencepost_control.services import demo_dashboard
+
+    ddl = (pathlib.Path(__file__).resolve().parents[3] / "infra/clickhouse/001_events.sql").read_text()
+    ttl = int(re.search(r"TTL toDateTime\(ts\) \+ INTERVAL (\d+) DAY", ddl).group(1))
+    assert EVENT_RETENTION_DAYS == ttl
+    assert demo_dashboard.org_settings()["retentionDays"] == ttl

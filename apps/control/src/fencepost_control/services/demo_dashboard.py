@@ -534,7 +534,7 @@ def api_tokens() -> list[dict]:
 
 
 def org_settings() -> dict:
-    return {"orgName": "Demo Org", "dataRegion": "eu-central", "retentionDays": 90, "demo": True}
+    return {"orgName": "Demo Org", "dataRegion": "eu-central", "retentionDays": 30, "demo": True}
 
 
 # --------------------------------------------------------------------------

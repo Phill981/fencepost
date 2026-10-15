@@ -784,6 +784,11 @@ async def org_tokens(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depend
     ]
 
 
+#: Raw event retention, matching the ClickHouse TTL in
+#: infra/clickhouse/001_events.sql. Shown to customers, so it must not drift.
+EVENT_RETENTION_DAYS = 30
+
+
 @router.get("/org/settings")
 async def org_settings(ctx: DashCtx = Depends(dash_ctx)):
     if ctx.org is None:
@@ -791,6 +796,6 @@ async def org_settings(ctx: DashCtx = Depends(dash_ctx)):
     return {
         "orgName": ctx.org.name,
         "dataRegion": "eu-central" if ctx.org.region == "eu" else "us-east",
-        "retentionDays": 90,
+        "retentionDays": EVENT_RETENTION_DAYS,
     }
 
