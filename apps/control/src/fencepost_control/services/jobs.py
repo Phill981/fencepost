@@ -19,6 +19,7 @@ from fencepost_control.services.digest import send_weekly_digests
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import scan_low_confidence
 from fencepost_control.services.security import audit
+from fencepost_control.services.stripe_objects import plan_from_subscription, subscription_summary
 from fencepost_control.services.theft import scan_content_theft
 from fencepost_control.services.usage import (
     org_decisions_between,
@@ -32,18 +33,29 @@ async def set_sites_status(session: AsyncSession, org_id: str, status: str) -> N
     await session.execute(update(Site).where(Site.org_id == org_id).values(status=status))
 
 
+GRACE_DAYS = 7
+
+
 async def activate_plan(session: AsyncSession, org: Org, plan: str, subscription_id: str | None):
     before = org.plan
     org.plan = plan
     org.trial_ends_at = None
     org.grace_until = None
+    org.subscription_status = org.subscription_status or "active"
     if subscription_id:
         org.stripe_subscription_id = subscription_id
     await set_sites_status(session, org.id, "active")
     audit(session, org.id, "stripe", "billing.plan_activated", org.id, {"from": before, "to": plan})
 
 
-async def start_grace(session: AsyncSession, org: Org, grace_days: int, now: datetime) -> None:
+async def start_grace(session: AsyncSession, org: Org, grace_days: int, now: datetime) -> bool:
+    """Open the grace window at the FIRST failed payment; False when one is already open.
+
+    Stripe retries a failed invoice several times and sends invoice.payment_failed
+    for every attempt; restarting the window on each would mean never suspending.
+    """
+    if org.grace_until is not None:
+        return False
     org.grace_until = now + timedelta(days=grace_days)
     audit(
         session,
@@ -53,6 +65,17 @@ async def start_grace(session: AsyncSession, org: Org, grace_days: int, now: dat
         org.id,
         {"grace_until": org.grace_until.isoformat()},
     )
+    return True
+
+
+async def end_grace(session: AsyncSession, org: Org) -> bool:
+    """A paid invoice closes the grace window and un-suspends sites a lapsed grace suspended."""
+    if org.grace_until is None:
+        return False
+    org.grace_until = None
+    await set_sites_status(session, org.id, "active")
+    audit(session, org.id, "stripe", "billing.payment_recovered", org.id, {})
+    return True
 
 
 async def downgrade_to_free(session: AsyncSession, org: Org, reason: str) -> None:
@@ -61,6 +84,8 @@ async def downgrade_to_free(session: AsyncSession, org: Org, reason: str) -> Non
     org.stripe_subscription_id = None
     org.trial_ends_at = None
     org.grace_until = None
+    org.cancel_at_period_end = False
+    org.current_period_end = None
     audit(
         session,
         org.id,
@@ -71,8 +96,49 @@ async def downgrade_to_free(session: AsyncSession, org: Org, reason: str) -> Non
     )
 
 
+def _mirror_subscription(org: Org, sub: dict[str, Any]) -> None:
+    summary = subscription_summary(sub)
+    org.subscription_status = summary["status"]
+    org.cancel_at_period_end = summary["cancel_at_period_end"]
+    org.current_period_end = summary["current_period_end"]
+
+
+async def _sync_subscription(
+    session: AsyncSession, org: Org, etype: str, sub: dict[str, Any]
+) -> str:
+    sub_id = sub.get("id")
+    status = sub.get("status")
+    current = org.stripe_subscription_id
+    if etype == "customer.subscription.updated" and current and sub_id and sub_id != current:
+        return f"ignored {etype}: {sub_id} is not the org's subscription"
+    if status == "incomplete":  # first payment still pending (e.g. 3-D Secure)
+        return f"ignored {etype}: subscription incomplete"
+    if status in ("canceled", "incomplete_expired"):
+        _mirror_subscription(org, sub)
+        await downgrade_to_free(session, org, f"subscription {status}")
+        return f"downgraded {org.id} to free"
+    plan = plan_from_subscription(sub)
+    _mirror_subscription(org, sub)
+    if plan is None:
+        return f"synced {etype} for {org.id}: no known plan price"
+    if sub_id != current and status in ("active", "trialing"):
+        await activate_plan(session, org, plan, sub_id)
+        return f"activated {plan} for {org.id}"
+    if plan != org.plan:
+        before = org.plan
+        org.plan = plan
+        audit(session, org.id, "stripe", "billing.plan_changed", org.id,
+              {"from": before, "to": plan})
+        return f"changed {org.id} from {before} to {plan}"
+    return f"synced {etype} for {org.id}: {status}"
+
+
 async def apply_stripe_event(session: AsyncSession, event: dict[str, Any]) -> str:
-    """Apply a Stripe webhook event. Returns a short description of what happened."""
+    """Apply a Stripe webhook event. Returns a short description of what happened.
+
+    Real and FakeStripe events take exactly this path (api/billing.py). Stripe
+    does not guarantee delivery order, so every branch is idempotent.
+    """
     etype = event.get("type", "")
     obj = (event.get("data") or {}).get("object") or {}
 
@@ -96,12 +162,26 @@ async def apply_stripe_event(session: AsyncSession, event: dict[str, Any]) -> st
             return f"ignored {etype}: unknown plan {plan}"
         if obj.get("customer") and not org.stripe_customer_id:
             org.stripe_customer_id = obj["customer"]
-        await activate_plan(session, org, plan, obj.get("subscription"))
+        sub_id = obj.get("subscription")
+        if sub_id and sub_id == org.stripe_subscription_id and org.plan == plan:
+            return f"already active: {plan} for {org.id}"
+        await activate_plan(session, org, plan, sub_id)
         return f"activated {plan} for {org.id}"
+    if etype in ("customer.subscription.created", "customer.subscription.updated"):
+        return await _sync_subscription(session, org, etype, obj)
+    if etype == "invoice.paid":
+        if await end_grace(session, org):
+            return f"payment recovered for {org.id}"
+        return f"invoice paid for {org.id}"
     if etype == "invoice.payment_failed":
-        await start_grace(session, org, 7, utcnow())
-        return f"grace started for {org.id}"
+        if await start_grace(session, org, GRACE_DAYS, utcnow()):
+            return f"grace started for {org.id}"
+        return f"grace already running for {org.id}"
     if etype == "customer.subscription.deleted":
+        current = org.stripe_subscription_id
+        if current and obj.get("id") and obj["id"] != current:
+            return f"ignored {etype}: {obj['id']} is not the org's subscription"
+        org.subscription_status = "canceled"
         await downgrade_to_free(session, org, "subscription deleted")
         return f"downgraded {org.id} to free"
     return f"ignored {etype}"

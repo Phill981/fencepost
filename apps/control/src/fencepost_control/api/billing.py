@@ -1,19 +1,208 @@
-"""Billing endpoints + Stripe webhook."""
+"""Billing endpoints + Stripe webhook.
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+Three surfaces over the same service functions:
+
+- org-scoped management API: ``/api/v1/orgs/{id}/billing…`` (session or mgmt token);
+- dashboard-compat API: ``/api/v1/billing…`` (resolved like every dashboard
+  call via ``dash_ctx``; camelCase shapes mirror apps/dashboard/src/lib/api/billing.ts);
+- ``POST /webhooks/stripe``: the only place subscription state changes. FakeStripe
+  delivers its events through :func:`process_webhook` too, so the offline flow
+  exercises exactly the code a live Stripe account would hit.
+
+Every purchase-side action (checkout, portal, spend cap) is owner-only.
+"""
+
+import logging
+import math
+from typing import Any
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.deps import Actor, get_actor, get_db, require_org
+from fencepost_control.api.dashboard import DashCtx, dash_ctx
+from fencepost_control.api.deps import Actor, get_actor, get_db, org_role, require_org
+from fencepost_control.config import DEV_ENVIRONMENTS
 from fencepost_control.db import utcnow
-from fencepost_control.models import Org
-from fencepost_control.schemas import CheckoutRequest, SpendCapRequest
-from fencepost_control.services.billing import PLANS, overage_cost_cents
+from fencepost_control.models import Membership, Org, Site
+from fencepost_control.schemas import (
+    CheckoutRequest,
+    DashSpendCapRequest,
+    PortalRequest,
+    SpendCapRequest,
+)
+from fencepost_control.services import demo_dashboard as demo
+from fencepost_control.services.billing import (
+    OVERAGE_CENTS_PER_100K,
+    PLANS,
+    FakeStripe,
+    StripeGateway,
+    overage_cost_cents,
+)
+from fencepost_control.services.fake_stripe import FakeStripeError
 from fencepost_control.services.jobs import apply_stripe_event
 from fencepost_control.services.security import audit
 from fencepost_control.services.usage import org_decisions_month_to_date
 
+log = logging.getLogger("fencepost.billing")
+
 router = APIRouter(tags=["billing"])
+dashboard_router = APIRouter(tags=["billing"])
 webhook_router = APIRouter(tags=["billing"])
+
+#: Statuses in which the org still has a subscription (a new Checkout would
+#: create a second one; plan changes go through the portal instead).
+LIVE_SUBSCRIPTION = ("active", "trialing", "past_due", "unpaid", "incomplete")
+
+
+# --------------------------------------------------------------------------
+# Gateway wiring + webhook processing
+# --------------------------------------------------------------------------
+
+
+class WebhookRejected(Exception):
+    """Bad payload or signature: the event is not applied."""
+
+
+async def process_webhook(
+    db: AsyncSession, gateway: StripeGateway, payload: bytes, signature: str | None
+) -> str:
+    """Verify, apply, commit: what POST /webhooks/stripe does for every event."""
+    try:
+        event = gateway.verify_webhook(payload, signature)
+    except Exception as exc:
+        raise WebhookRejected(str(exc)) from exc
+    result = await apply_stripe_event(db, event)
+    await db.commit()
+    log.info("stripe event %s %s: %s", event.get("id"), event.get("type"), result)
+    return result
+
+
+def bind_gateway(app: FastAPI) -> StripeGateway:
+    """Give a FakeStripe the app's database and webhook path (idempotent)."""
+    gateway = app.state.stripe
+    if isinstance(gateway, FakeStripe) and not gateway.bound:
+        settings = app.state.settings
+        sessionmaker = app.state.sessionmaker
+        dev = settings.environment in DEV_ENVIRONMENTS
+
+        async def deliver(payload: bytes, signature: str) -> str:
+            async with sessionmaker() as db:
+                return await process_webhook(db, app.state.stripe, payload, signature)
+
+        gateway.bind(
+            sessionmaker=sessionmaker,
+            deliver=deliver,
+            dashboard_url=settings.dashboard_url,
+            base_url=settings.base_url,
+            hosted_pages=dev,
+            accept_unsigned=dev,
+        )
+    return gateway
+
+
+def gateway_for(request: Request) -> StripeGateway:
+    return bind_gateway(request.app)
+
+
+async def _gateway_call(coro):
+    try:
+        return await coro
+    except HTTPException:
+        raise
+    except FakeStripeError as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
+    except Exception as exc:
+        log.exception("stripe call failed")
+        raise HTTPException(status_code=502, detail="Stripe request failed") from exc
+
+
+# --------------------------------------------------------------------------
+# Shared actions
+# --------------------------------------------------------------------------
+
+
+def has_live_subscription(org: Org) -> bool:
+    return bool(org.stripe_subscription_id) and (
+        org.subscription_status is None or org.subscription_status in LIVE_SUBSCRIPTION
+    )
+
+
+async def _ensure_customer(
+    db: AsyncSession, gateway: StripeGateway, org: Org, email: str | None
+) -> str:
+    if not org.stripe_customer_id:
+        org.stripe_customer_id = await _gateway_call(
+            gateway.create_customer(email or f"billing+{org.id}@fencepost.dev", org.id)
+        )
+        await db.commit()
+    return org.stripe_customer_id
+
+
+async def start_checkout(
+    request: Request, db: AsyncSession, org: Org, plan: str, email: str | None, actor: str
+) -> str:
+    if has_live_subscription(org):
+        raise HTTPException(
+            status_code=409,
+            detail="This org already has a subscription; change plans in Manage billing.",
+        )
+    gateway = gateway_for(request)
+    dashboard = request.app.state.settings.dashboard_url.rstrip("/")
+    customer = await _ensure_customer(db, gateway, org, email)
+    url = await _gateway_call(
+        gateway.create_checkout_session(
+            customer,
+            org.id,
+            plan,
+            success_url=f"{dashboard}/billing?status=success&session_id={{CHECKOUT_SESSION_ID}}",
+            cancel_url=f"{dashboard}/billing?status=cancelled",
+        )
+    )
+    audit(db, org.id, actor, "billing.checkout_started", org.id, {"plan": plan})
+    await db.commit()
+    return url
+
+
+async def open_portal(
+    request: Request, db: AsyncSession, org: Org, plan: str | None, actor: str
+) -> str:
+    if not org.stripe_customer_id:
+        raise HTTPException(
+            status_code=409, detail="No billing account yet: choose a plan first."
+        )
+    if plan and not has_live_subscription(org):
+        raise HTTPException(status_code=409, detail="No subscription to change: use Upgrade.")
+    gateway = gateway_for(request)
+    dashboard = request.app.state.settings.dashboard_url.rstrip("/")
+    url = await _gateway_call(
+        gateway.create_portal_session(
+            org.stripe_customer_id, f"{dashboard}/billing?status=portal", plan=plan
+        )
+    )
+    audit(db, org.id, actor, "billing.portal_opened", org.id, {"plan": plan})
+    await db.commit()
+    return url
+
+
+async def org_invoices(request: Request, org: Org, limit: int = 12) -> list[dict[str, Any]]:
+    """Invoices from the gateway; an unreachable Stripe degrades to an empty list."""
+    if not org.stripe_customer_id:
+        return []
+    try:
+        return await gateway_for(request).list_invoices(org.stripe_customer_id, limit=limit)
+    except Exception:
+        log.warning("listing invoices failed", exc_info=True)
+        return []
+
+
+def _iso(dt) -> str | None:
+    return dt.isoformat() + "Z" if dt else None
+
+
+# --------------------------------------------------------------------------
+# Org-scoped management API
+# --------------------------------------------------------------------------
 
 
 @router.get("/orgs/{org_id}/billing")
@@ -35,6 +224,10 @@ async def billing_summary(
         "trial_ends_at": org.trial_ends_at,
         "grace_until": org.grace_until,
         "stripe_customer_id": org.stripe_customer_id,
+        "subscription_id": org.stripe_subscription_id,
+        "subscription_status": org.subscription_status,
+        "cancel_at_period_end": org.cancel_at_period_end,
+        "current_period_end": org.current_period_end,
     }
 
 
@@ -61,20 +254,34 @@ async def create_checkout(
 ):
     await require_org(db, actor, org_id, min_role="owner")
     org = await db.get(Org, org_id)
-    stripe = request.app.state.stripe
-    settings = request.app.state.settings
-    if not org.stripe_customer_id:
-        email = actor.user.email if actor.user else f"billing+{org_id}@fencepost.dev"
-        org.stripe_customer_id = await stripe.create_customer(email, org_id)
-        await db.commit()
-    url = await stripe.create_checkout_session(
-        org.stripe_customer_id,
-        org_id,
-        body.plan,
-        success_url=f"{settings.dashboard_url}/billing?status=success",
-        cancel_url=f"{settings.dashboard_url}/billing?status=cancelled",
-    )
+    email = actor.user.email if actor.user else None
+    url = await start_checkout(request, db, org, body.plan, email, actor.label)
     return {"checkout_url": url}
+
+
+@router.post("/orgs/{org_id}/billing/portal")
+async def create_portal(
+    org_id: str,
+    body: PortalRequest,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    await require_org(db, actor, org_id, min_role="owner")
+    org = await db.get(Org, org_id)
+    return {"portal_url": await open_portal(request, db, org, body.plan, actor.label)}
+
+
+@router.get("/orgs/{org_id}/billing/invoices")
+async def list_org_invoices(
+    org_id: str,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    await require_org(db, actor, org_id)
+    org = await db.get(Org, org_id)
+    return {"invoices": await org_invoices(request, org)}
 
 
 @router.put("/orgs/{org_id}/billing/spend-cap")
@@ -99,15 +306,192 @@ async def set_spend_cap(
     return {"spend_cap_cents": org.spend_cap_cents}
 
 
+# --------------------------------------------------------------------------
+# Dashboard-compat API (/api/v1/billing…)
+# --------------------------------------------------------------------------
+
+OWNER_ONLY = "Only an org owner can change the plan, payment details or spend cap."
+
+
+async def billing_ctx(request: Request, db: AsyncSession = Depends(get_db)) -> DashCtx:
+    """dash_ctx, but still resolving the org when no site is active.
+
+    dash_ctx only considers active sites; once a lapsed grace period suspends
+    them all, the Billing screen is the one page that must keep working.
+    """
+    try:
+        ctx = await dash_ctx(request, db)
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        ctx = None
+    if ctx is not None and ctx.org is not None:
+        return ctx
+    if request.app.state.settings.open_dashboard:
+        site = await db.scalar(select(Site).order_by(Site.created_at, Site.id).limit(1))
+        org = await db.get(Org, site.org_id) if site else None
+        return DashCtx(site=site, org=org, actor_label="open-dashboard")
+    actor = await get_actor(request, db)
+    if actor.mgmt_org_id:
+        org_ids = [actor.mgmt_org_id]
+    else:
+        org_ids = list((await db.scalars(
+            select(Membership.org_id).where(Membership.user_id == actor.user.id)
+        )).all())
+    # Prefer the org whose (suspended) sites the dashboard showed, then any org.
+    site = await db.scalar(
+        select(Site).where(Site.org_id.in_(org_ids)).order_by(Site.created_at, Site.id).limit(1)
+    )
+    org = await db.get(Org, site.org_id) if site else await db.scalar(
+        select(Org).where(Org.id.in_(org_ids)).order_by(Org.created_at, Org.id).limit(1)
+    )
+    if org is None:
+        raise HTTPException(status_code=404, detail="No org for this account")
+    return DashCtx(site=None, org=org, actor_label=actor.label)
+
+
+async def _viewer(request: Request, db: AsyncSession, ctx: DashCtx) -> tuple[str, str | None]:
+    """(role, email) of whoever looks at the Billing screen. Lab mode has no accounts."""
+    if request.app.state.settings.open_dashboard:
+        return "owner", None
+    actor = await get_actor(request, db)
+    role = await org_role(db, actor, ctx.org.id)
+    return role, actor.user.email if actor.user else None
+
+
+async def _require_owner(request: Request, db: AsyncSession, ctx: DashCtx) -> str | None:
+    if ctx.org is None:
+        raise HTTPException(status_code=404, detail="No org for this account")
+    role, email = await _viewer(request, db, ctx)
+    if role != "owner":
+        raise HTTPException(status_code=403, detail=OWNER_ONLY)
+    return email
+
+
+def _plan_out(name: str) -> dict[str, Any]:
+    p = PLANS[name]
+    return {
+        "id": name,
+        "name": name.capitalize(),
+        "priceEur": p.price_eur,
+        "maxSites": p.max_sites,
+        "includedDecisions": p.included_decisions,
+    }
+
+
+@dashboard_router.get("/billing")
+async def dashboard_billing(
+    request: Request, ctx: DashCtx = Depends(billing_ctx), db: AsyncSession = Depends(get_db)
+):
+    if ctx.org is None:
+        return demo.billing()
+    org = ctx.org
+    spec = PLANS.get(org.plan, PLANS["free"])
+    now = utcnow()
+    used = await org_decisions_month_to_date(db, org, now)
+    trial_days = 0
+    if org.trial_ends_at and org.trial_ends_at > now:
+        trial_days = math.ceil((org.trial_ends_at - now).total_seconds() / 86_400)
+    role, _ = await _viewer(request, db, ctx)
+    suspended = await db.scalar(
+        select(Site.id).where(Site.org_id == org.id, Site.status == "suspended").limit(1)
+    )
+    invoices = await org_invoices(request, org)
+    subscription = None
+    if org.stripe_subscription_id:
+        subscription = {
+            "id": org.stripe_subscription_id,
+            "status": org.subscription_status or "active",
+            "currentPeriodEnd": _iso(org.current_period_end),
+            "cancelAtPeriodEnd": bool(org.cancel_at_period_end),
+        }
+    return {
+        "plan": org.plan.capitalize(),
+        "planId": org.plan,
+        # Named Usd for older clients; the value is the plan's EUR price (see currency).
+        "pricePerMonthUsd": spec.price_eur,
+        "currency": "EUR",
+        "includedRequests": spec.included_decisions,
+        "usedRequests": int(used),
+        "overageCents": overage_cost_cents(org.plan, int(used)),
+        "overagePer100kCents": OVERAGE_CENTS_PER_100K,
+        "spendCapUsd": (org.spend_cap_cents or 25_000) // 100,
+        "spendCapCents": org.spend_cap_cents,
+        "trialDaysLeft": trial_days,
+        "trialEndsAt": _iso(org.trial_ends_at),
+        "graceUntil": _iso(org.grace_until),
+        "sitesSuspended": suspended is not None,
+        "subscription": subscription,
+        "invoices": [
+            {
+                "id": inv["id"],
+                "number": inv["number"],
+                "date": inv["created"].date().isoformat() if inv["created"] else None,
+                "amountUsd": inv["total_cents"] / 100,
+                "amountCents": inv["total_cents"],
+                "status": inv["status"],
+                "url": inv["url"] or inv["pdf_url"],
+            }
+            for inv in invoices
+        ],
+        "portalUrl": "",
+        "plans": [_plan_out(name) for name in PLANS],
+        "canManage": role == "owner",
+        "manageReason": None if role == "owner" else OWNER_ONLY,
+        "hasBillingAccount": bool(org.stripe_customer_id),
+        "testMode": isinstance(gateway_for(request), FakeStripe),
+    }
+
+
+@dashboard_router.post("/billing/checkout")
+async def dashboard_checkout(
+    body: CheckoutRequest,
+    request: Request,
+    ctx: DashCtx = Depends(billing_ctx),
+    db: AsyncSession = Depends(get_db),
+):
+    email = await _require_owner(request, db, ctx)
+    url = await start_checkout(request, db, ctx.org, body.plan, email, ctx.actor_label)
+    return {"url": url}
+
+
+@dashboard_router.post("/billing/portal")
+async def dashboard_portal(
+    body: PortalRequest,
+    request: Request,
+    ctx: DashCtx = Depends(billing_ctx),
+    db: AsyncSession = Depends(get_db),
+):
+    await _require_owner(request, db, ctx)
+    return {"url": await open_portal(request, db, ctx.org, body.plan, ctx.actor_label)}
+
+
+@dashboard_router.put("/billing/spend-cap")
+async def dashboard_spend_cap(
+    body: DashSpendCapRequest,
+    request: Request,
+    ctx: DashCtx = Depends(billing_ctx),
+    db: AsyncSession = Depends(get_db),
+):
+    await _require_owner(request, db, ctx)
+    ctx.org.spend_cap_cents = body.spendCapCents
+    audit(db, ctx.org.id, ctx.actor_label, "billing.spend_cap_set", ctx.org.id,
+          {"spend_cap_cents": body.spendCapCents})
+    await db.commit()
+    return {"spendCapCents": ctx.org.spend_cap_cents}
+
+
+# --------------------------------------------------------------------------
+# Webhook
+# --------------------------------------------------------------------------
+
+
 @webhook_router.post("/webhooks/stripe")
 async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)):
-    stripe = request.app.state.stripe
     payload = await request.body()
     signature = request.headers.get("stripe-signature")
     try:
-        event = stripe.verify_webhook(payload, signature)
-    except Exception as exc:
+        result = await process_webhook(db, gateway_for(request), payload, signature)
+    except WebhookRejected as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook payload/signature") from exc
-    result = await apply_stripe_event(db, event)
-    await db.commit()
     return {"received": True, "result": result}
