@@ -135,7 +135,8 @@ fp.close();
    enforced response carries `X-Fencepost-Request-Id`.
 5. **report** — sampled async events to `POST /v1/events`: batched, flushed
    every 5 s or at 50 events, fire-and-forget, never throws. 1-in-10 sample
-   for allows; every non-allow is reported.
+   for plain allows; every non-allow and every flagged allow is reported
+   (see [Events and privacy](#events-and-privacy)).
 6. **refresh-license** — on boot and every 6 h, `GET /v1/license` with the
    secret key returns `{jwt, tables}` (+ policy snapshot), cached in memory
    (and on disk via `cachePath`). A 402 turns the SDK into a **no-op**
@@ -149,6 +150,41 @@ fp.close();
 - License problems (402, expiry, unreachable API) degrade to a pass-through
   no-op with an hourly warning — your site stays up, unfiltered.
 - Requests outside `routes` are passed through with zero processing.
+
+## Events and privacy
+
+Behaviour 5 posts rows as `{"events":[...]}`. Each row holds exactly these
+fields:
+
+| field | content |
+| --- | --- |
+| `rid` | request id (also sent as `X-Fencepost-Request-Id`) |
+| `ts` | epoch milliseconds |
+| `site` | the `site` option, when set |
+| `ip`, `ua` | client IP and User-Agent, as extracted (behaviour 1) |
+| `path`, `method` | request path and method |
+| `verdict`, `source`, `mode`, `family`, `score`, `flagged` | from the decision |
+| `referer_host` | host of a cross-site `Referer`, or `""` |
+| `sample_rate` | requests this row stands for: `10` for a sampled allow, `1` otherwise |
+
+- **Referer: host only, cross-site only.** `referer_host` is the hostname of
+  an `http(s)` `Referer`, lowercased, without port, trailing dot or leading
+  `www.`. It is `""` when the header is missing, unparsable, not http(s), or
+  points at the request's own host (`x-forwarded-host`, else `host`), since
+  same-site navigation is not a referral. The path, query, fragment, scheme,
+  port and userinfo are never put in an event. (The `referer` header is still
+  one of the `hdr` pairs on the decide call, behaviour 3.)
+- **Sampling.** One plain allow in ten is kept, with `sample_rate: 10`.
+  Every non-allow and every flagged allow is kept, with `sample_rate: 1`.
+  Request counts multiply each row by its `sample_rate`.
+- **What the decision API keeps.** `/v1/events` maps each row before it
+  reaches the analytics store: `ip` becomes its /24 (IPv4) or /48 (IPv6)
+  network prefix and `ua` a 64-bit hash (the first 8 bytes of its SHA-256),
+  so the raw IP and User-Agent never reach analytics. `path` loses any query
+  or fragment, `site` is replaced by the site of the license that posted the
+  batch (a row cannot claim another site), `referer_host` is reduced to a
+  bare host again and `sample_rate` is clamped to 1..1000. `source` is kept
+  only as a fast-path bit; `flagged` is not stored.
 
 ## Cloudflare Worker
 

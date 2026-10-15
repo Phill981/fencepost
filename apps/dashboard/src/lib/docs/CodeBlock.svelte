@@ -4,10 +4,11 @@
 
 	let { code, lang, title }: { code: string; lang: CodeLang; title?: string } = $props();
 
-	// The highlighter knows two grammars; JSON reads fine as TS, and shell/TOML
-	// share Python's `#` comments and quoting. Plain text stays unhighlighted.
+	// The highlighter knows two grammars; JSON and Go read fine as TS (`//`
+	// comments, double-quoted strings), and shell/TOML share Python's `#`
+	// comments and quoting. Plain text stays unhighlighted.
 	const grammar = $derived(
-		lang === 'ts' || lang === 'json'
+		lang === 'ts' || lang === 'json' || lang === 'go'
 			? 'ts'
 			: lang === 'python' || lang === 'sh' || lang === 'toml'
 				? 'python'

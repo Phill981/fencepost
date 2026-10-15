@@ -5,6 +5,7 @@ import { cloudflareWorker } from './pages/cloudflare-worker';
 import { detection } from './pages/detection';
 import { fastapi } from './pages/fastapi';
 import { gettingStarted } from './pages/getting-started';
+import { go } from './pages/go';
 import { managementApi } from './pages/management-api';
 import { mcp } from './pages/mcp';
 import { nextjs } from './pages/nextjs';
@@ -17,6 +18,7 @@ export const PAGES: DocPage[] = [
 	gettingStarted,
 	nextjs,
 	fastapi,
+	go,
 	cloudflareWorker,
 	detection,
 	policies,

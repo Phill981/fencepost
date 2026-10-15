@@ -34,6 +34,19 @@
 		const n = Math.max(0, ...fams.map((f) => f.trend.length));
 		return Array.from({ length: n }, (_, i) => fams.reduce((s, f) => s + (f.trend[i] ?? 0), 0));
 	});
+	// null = the events store cannot answer yet (ReferralsPanel explains why).
+	const aiReferrals = $derived(
+		totals?.aiReferrals !== undefined
+			? totals.aiReferrals
+			: view?.referrals
+				? view.referrals.reduce((s, r) => s + r.visits, 0)
+				: null
+	);
+	const referralTrend = $derived.by(() => {
+		const refs = view?.referrals ?? [];
+		const n = Math.max(0, ...refs.map((r) => r.trend.length));
+		return Array.from({ length: n }, (_, i) => refs.reduce((s, r) => s + (r.trend[i] ?? 0), 0));
+	});
 	const labels = $derived.by(() => {
 		const b = view?.buckets ?? [];
 		if (b.length === 0) return (top[0]?.trend ?? []).map((_, i) => String(i + 1));
@@ -57,18 +70,25 @@
 			copy is.{#if view.demo}&nbsp;<span class="demo mono">demo data</span>{/if}
 		</p>
 
-		<div class="col-span-4">
+		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile
 				label="AI search requests"
 				value={fmtNum(totals.aiSearchRequests)}
 				trend={searchTrend}
 			/>
 		</div>
-		<div class="col-span-4">
+		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile label="AI crawlers seen" value={String(totals.crawlersSeen)} />
 		</div>
-		<div class="col-span-4">
+		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile label="Routes indexed by AI search" value={fmtNum(totals.routesIndexed)} />
+		</div>
+		<div class="col-span-12 sm:col-span-6 md:col-span-3">
+			<StatTile
+				label="Visits from AI assistants"
+				value={aiReferrals == null ? '—' : fmtNum(aiReferrals)}
+				trend={referralTrend}
+			/>
 		</div>
 
 		{#if view.blockedButValuable.length > 0}

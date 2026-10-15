@@ -74,6 +74,43 @@ Background tasks (license refresh, event flushing) start on ASGI
 doesn't emit lifespan events — and are cancelled and flushed cleanly on
 `lifespan.shutdown`.
 
+## Events and privacy
+
+The reporter posts rows as `{"events":[...]}`. Each row holds exactly these
+fields:
+
+| field | content |
+| --- | --- |
+| `rid` | request id (also sent as `X-Fencepost-Request-Id`) |
+| `ts` | epoch seconds (float) |
+| `site` | the `site` argument, or `null` |
+| `ip`, `ua` | client IP and User-Agent, as extracted |
+| `path`, `method` | request path and method |
+| `verdict`, `score`, `family`, `verified`, `mode`, `source`, `flagged` | from the decision (`family` falls back to the fast-path family) |
+| `raw_tool` | whether the fast path saw a raw-tool UA |
+| `referer_host` | host of a cross-site `Referer`, or `""` |
+| `sample_rate` | requests this row stands for: `10` for a sampled allow, `1` otherwise |
+
+- **Referer: host only, cross-site only.** `referer_host` is the hostname of
+  an `http(s)` `Referer`, lowercased, without port, trailing dot or leading
+  `www.`. It is `""` when the header is missing, unparsable, not http(s), or
+  points at the request's own host (`x-forwarded-host`, else `host`), since
+  same-site navigation is not a referral. The path, query, fragment, scheme,
+  port and userinfo are never put in an event.
+- **Sampling.** One allow in ten is kept (`allow_sample_rate`, default 10),
+  with `sample_rate` set to that N. Every non-allow is kept, with
+  `sample_rate: 1`. Unlike the Node and Go SDKs, a flagged allow
+  (`on_error="allow-flagged"`) is sampled like any other allow. Request
+  counts multiply each row by its `sample_rate`.
+- **What the decision API keeps.** `/v1/events` maps each row before it
+  reaches the analytics store: `ip` becomes its /24 (IPv4) or /48 (IPv6)
+  network prefix and `ua` a 64-bit hash (the first 8 bytes of its SHA-256),
+  so the raw IP and User-Agent never reach analytics. `path` loses any query
+  or fragment, `site` is replaced by the site of the license that posted the
+  batch (a row cannot claim another site), `referer_host` is reduced to a
+  bare host again and `sample_rate` is clamped to 1..1000. `source` is kept
+  only as a fast-path bit; `flagged` and `raw_tool` are not stored.
+
 ## Development
 
 ```sh

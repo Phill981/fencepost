@@ -92,6 +92,20 @@ export const NODE_DECISION = {
 	]
 };
 
+export const NODE_EVENTS = {
+	head: ['field', 'content'],
+	rows: [
+		['`rid`', 'request id (also sent as `X-Fencepost-Request-Id`)'],
+		['`ts`', 'epoch milliseconds'],
+		['`site`', 'the `site` option, when set'],
+		['`ip`, `ua`', 'client IP and User-Agent, as extracted (behaviour 1)'],
+		['`path`, `method`', 'request path and method'],
+		['`verdict`, `source`, `mode`, `family`, `score`, `flagged`', 'from the decision'],
+		['`referer_host`', 'host of a cross-site `Referer`, or `""`'],
+		['`sample_rate`', 'requests this row stands for: `10` for a sampled allow, `1` otherwise']
+	]
+};
+
 export const nextjs: DocPage = {
 	slug: 'nextjs',
 	title: 'Next.js',
@@ -162,8 +176,23 @@ export const nextjs: DocPage = {
 						'**fast-path** — UA+IP checked against cached operator/search-engine tables. A confident match (UA token **and** IP inside the family’s published ranges, or a raw-tool UA like `python-requests`/`curl`/`Go-http-client`/`Scrapy`) returns a verdict locally with no network call. When in doubt it falls through to the API.',
 						'**decide** — `POST /v1/decide` with a **hard 25 ms timeout**. Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded LRU (max 10k entries). On timeout or error the configured `onError` applies.',
 						'**enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass with `X-Fencepost-Cache-Hint` · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided status) with a short plain-text body including the request id. In `monitor` mode the SDK never enforces.',
-						'**report** — sampled async events to `POST /v1/events`, flushed every 5 s or at 50 events. 1-in-10 sample for allows; every non-allow is reported.',
+						'**report** — sampled async events to `POST /v1/events`, flushed every 5 s or at 50 events. 1-in-10 sample for plain allows; every non-allow and every flagged allow is reported. See [Events and privacy](#events-and-privacy).',
 						'**refresh-license** — on boot and every 6 h, `GET /v1/license` returns a JWT and tables version. A 402 turns the SDK into a no-op (warned once per hour). If the API is unreachable, the cached JWT and tables keep working until JWT expiry (24 h), then the SDK no-ops.'
+					]
+				}
+			]
+		},
+		{
+			heading: 'Events and privacy',
+			blocks: [
+				{ type: 'p', text: 'Each event row holds exactly these fields:' },
+				{ type: 'table', ...NODE_EVENTS },
+				{
+					type: 'list',
+					items: [
+						'`referer_host` is only the host of an `http(s)` Referer — lowercased, no port, no leading `www.` — and `""` when the Referer points at the request’s own host. The path and query of the Referer never go into an event.',
+						'One plain allow in ten is kept with `sample_rate: 10`; every non-allow and every flagged allow is kept with `sample_rate: 1`.',
+						'The decision API reduces `ip` to its /24 or /48 prefix and `ua` to a hash before anything is stored, and pins the row to the license’s site. Details in [Privacy & data](/docs/privacy#event-rows).'
 					]
 				}
 			]

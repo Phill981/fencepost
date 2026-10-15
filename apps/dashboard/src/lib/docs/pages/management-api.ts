@@ -58,7 +58,11 @@ export const managementApi: DocPage = {
 							'`/api/v1/sites/{id}/keys`',
 							'create (`fp_live_…`/`fp_test_…`, secret shown **once**, sha256 at rest), rotate (the old key gets a 24 h overlap window), masked list'
 						],
-						['`/api/v1/bot-families`', 'read-only bot-family catalog']
+						['`/api/v1/bot-families`', 'read-only bot-family catalog'],
+						[
+							'`/api/v1/sites/{id}/report-share`',
+							'the opt-in [public bot report](/docs/privacy#public-report): `GET` the active share, `POST` `{range, showName}` to create one (token shown **once**, revokes any previous), `PATCH` its settings, `DELETE` to revoke. The report itself is `GET /public/report/{token}`, unauthenticated.'
+						]
 					]
 				}
 			]
@@ -130,15 +134,18 @@ export const managementApi: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'The dashboard reads flat endpoints under `/api/v1` (all `GET`, `range` ∈ `1h|24h|7d|30d`). With several sites, pass `?site=<id>`.'
+					text: 'The dashboard reads flat endpoints under `/api/v1` (all `GET` unless noted, `range` ∈ `1h|24h|7d|30d`). With several sites, pass `?site=<id>`; without it the control plane picks a default site.'
 				},
 				{
 					type: 'list',
 					items: [
 						'`/sites` — visible sites',
+						'`/portfolio` — every site of the caller’s org(s) in one payload, with deltas against the previous window (no `?site=`)',
 						'`/stats/overview`, `/stats/verdicts`, `/stats/classification` — headline numbers and per-class series',
 						'`/stats/http`, `/stats/routes`, `/stats/scores` — method/status/mode mix, per-route class mix, score distribution',
 						'`/stats/geo`, `/stats/asns`, `/stats/ja4` — metadata breakdowns',
+						'`/stats/most-scraped` — the routes automated traffic fetches most',
+						'`/visibility` — AI crawler families, what AI reads, blocked-but-valuable crawlers and visits referred by AI assistants',
 						'`/families`, `/families/recent`, `/traffic`, `/routes/observed`',
 						'`/policy` (GET and PUT) — the compiled policy; PUT validates, compiles and versions it'
 					]

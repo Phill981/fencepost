@@ -26,6 +26,24 @@ export const PY_ENFORCE = {
 	]
 };
 
+export const PY_EVENTS = {
+	head: ['field', 'content'],
+	rows: [
+		['`rid`', 'request id (also sent as `X-Fencepost-Request-Id`)'],
+		['`ts`', 'epoch seconds (float)'],
+		['`site`', 'the `site` argument, or `null`'],
+		['`ip`, `ua`', 'client IP and User-Agent, as extracted'],
+		['`path`, `method`', 'request path and method'],
+		[
+			'`verdict`, `score`, `family`, `verified`, `mode`, `source`, `flagged`',
+			'from the decision (`family` falls back to the fast-path family)'
+		],
+		['`raw_tool`', 'whether the fast path saw a raw-tool UA'],
+		['`referer_host`', 'host of a cross-site `Referer`, or `""`'],
+		['`sample_rate`', 'requests this row stands for: `10` for a sampled allow, `1` otherwise']
+	]
+};
+
 export const fastapi: DocPage = {
 	slug: 'fastapi',
 	title: 'FastAPI / ASGI',
@@ -84,11 +102,26 @@ export const fastapi: DocPage = {
 						'**fast-path** — UA + IP check against cached crawler tables fetched by version from the API. CIDR matching is stdlib `ipaddress`, IPv4 and IPv6. Raw tooling UAs (`curl`, `python-requests`, `Scrapy`, …) are classified locally as unverified automation.',
 						'**decide** — `POST /v1/decide` with a **hard 25 ms budget**. Verdicts are cached per ip+ua for the server-provided TTL (bounded, max 10k entries). On error or timeout the request proceeds per `on_error`.',
 						'**enforce** — see the table below. Responses the SDK generates or annotates carry `X-Fencepost-Request-Id`. In monitor mode (local or server-side) nothing is ever enforced.',
-						'**report** — sampled events (1-in-10 allows, every non-allow) are batched to `POST /v1/events` in the background: flushed every 5 seconds or at 50 events.',
+						'**report** — sampled events (1-in-10 allows, every non-allow) are batched to `POST /v1/events` in the background: flushed every 5 seconds or at 50 events. See [Events and privacy](#events-and-privacy).',
 						'**refresh-license** — on startup and every 6 hours the secret key is exchanged for a short-lived JWT and a tables version (`GET /v1/license`). On `402` the SDK becomes a no-op with an hourly warning log; if the API is unreachable, the cached JWT is used until it expires.'
 					]
 				},
 				{ type: 'table', ...PY_ENFORCE }
+			]
+		},
+		{
+			heading: 'Events and privacy',
+			blocks: [
+				{ type: 'p', text: 'Each event row holds exactly these fields:' },
+				{ type: 'table', ...PY_EVENTS },
+				{
+					type: 'list',
+					items: [
+						'`referer_host` is only the host of an `http(s)` Referer — lowercased, no port, no leading `www.` — and `""` when the Referer points at the request’s own host. The path and query of the Referer never go into an event.',
+						'One allow in ten is kept (`allow_sample_rate`, default 10) with `sample_rate` set to that N; every non-allow is kept with `sample_rate: 1`. Unlike the Node and Go SDKs, a flagged allow is sampled like any other allow.',
+						'The decision API reduces `ip` to its /24 or /48 prefix and `ua` to a hash before anything is stored, and pins the row to the license’s site. Details in [Privacy & data](/docs/privacy#event-rows).'
+					]
+				}
 			]
 		},
 		{

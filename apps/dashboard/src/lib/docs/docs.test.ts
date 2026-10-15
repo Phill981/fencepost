@@ -2,10 +2,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NAV, PAGES, buildNav, getPage, prevNext, sectionId } from './content';
 import { parseInline, slugify } from './inline';
-import { codeUnder, splitRow, tableUnder } from './markdown';
+import { codeUnder, sectionLines, splitRow, tableUnder } from './markdown';
 import { CLI_INSTALL, CLI_OPTIONS, CLI_USAGE } from './pages/cli';
 import { WORKER_BEHAVIOUR, WRANGLER_SECRET, WRANGLER_TOML } from './pages/cloudflare-worker';
-import { PY_ENFORCE, PY_QUICKSTART } from './pages/fastapi';
+import { PY_ENFORCE, PY_EVENTS, PY_QUICKSTART } from './pages/fastapi';
+import {
+	GO_CONFIG,
+	GO_DECIDE,
+	GO_DECISION,
+	GO_EVENTS,
+	GO_EXAMPLE,
+	GO_INSTALL,
+	GO_ROUTES,
+	GO_USAGE
+} from './pages/go';
 import { MCP_CLAUDE_CODE, MCP_CONFIG, MCP_DESKTOP, MCP_INSTALL, MCP_TOOLS } from './pages/mcp';
 import {
 	NEXT_INSTALL,
@@ -13,6 +23,7 @@ import {
 	NODE_CONFIG,
 	NODE_CORE,
 	NODE_DECISION,
+	NODE_EVENTS,
 	ROUTE_PATTERNS
 } from './pages/nextjs';
 import { CHALLENGE_JSON } from './pages/policies';
@@ -26,7 +37,7 @@ describe('docs content module', () => {
 		const navSlugs = NAV.flatMap((g) => g.items.map((i) => i.slug));
 		for (const slug of navSlugs) expect(getPage(slug), slug).toBeDefined();
 		expect(new Set(navSlugs)).toEqual(new Set(PAGES.map((p) => p.slug)));
-		expect(navSlugs).toHaveLength(10);
+		expect(navSlugs).toHaveLength(11);
 	});
 
 	it('slugs and section anchors are unique and url-safe', () => {
@@ -188,6 +199,7 @@ describe('inline + markdown helpers', () => {
 describe('docs stay verbatim with the READMEs', () => {
 	const node = repo('packages/sdk-node/README.md');
 	const py = repo('packages/sdk-python/README.md');
+	const goMd = repo('packages/sdk-go/README.md');
 	const worker = repo('packages/sdk-node/templates/cloudflare-worker/README.md');
 	const mcpMd = repo('packages/mcp/README.md');
 	const cliMd = repo('packages/cli/README.md');
@@ -200,11 +212,13 @@ describe('docs stay verbatim with the READMEs', () => {
 		expect(ROUTE_PATTERNS).toBe(codeUnder(node, 'Route patterns'));
 		expect(NODE_CONFIG).toEqual(tableUnder(node, 'Configuration'));
 		expect(NODE_DECISION).toEqual(tableUnder(node, 'Decision shape'));
+		expect(NODE_EVENTS).toEqual(tableUnder(node, 'Events and privacy'));
 	});
 
 	it('Python SDK, Worker template, MCP, CLI and decide snippets', () => {
 		expect(PY_QUICKSTART).toBe(codeUnder(py, 'Quickstart'));
 		expect(PY_ENFORCE).toEqual(tableUnder(py, 'What it does'));
+		expect(PY_EVENTS).toEqual(tableUnder(py, 'Events and privacy'));
 		expect(WRANGLER_TOML).toBe(codeUnder(worker, 'Setup', 0));
 		expect(WRANGLER_SECRET).toBe(codeUnder(worker, 'Setup', 1));
 		expect(WORKER_BEHAVIOUR).toEqual(tableUnder(worker, 'Behaviour'));
@@ -217,5 +231,51 @@ describe('docs stay verbatim with the READMEs', () => {
 		expect(CLI_USAGE).toBe(codeUnder(cliMd, 'Usage'));
 		expect(CLI_OPTIONS).toEqual(tableUnder(cliMd, 'Usage'));
 		expect(CHALLENGE_JSON).toBe(codeUnder(decide, 'Client challenge (opt-in)'));
+	});
+
+	it('the privacy page lists exactly the ClickHouse events columns', () => {
+		const ddl = repo('infra/clickhouse/001_events.sql');
+		const create = ddl.slice(ddl.indexOf('CREATE TABLE'), ddl.indexOf(') ENGINE'));
+		const columns = [...create.matchAll(/^\s+([a-z_0-9]+)\s+[A-Z]/gm)].map((m) => m[1]);
+		const added = [
+			...repo('infra/clickhouse/002_referer.sql').matchAll(/ADD COLUMN IF NOT EXISTS ([a-z_]+)/g)
+		].map((m) => m[1]);
+		const section = getPage('privacy')!.sections.find((s) => sectionId(s) === 'event-rows')!;
+		const table = section.blocks.find((b) => b.type === 'table');
+		const documented =
+			table?.type === 'table'
+				? table.rows.flatMap((r) => [...r[0].matchAll(/`([a-z_0-9]+)`/g)].map((m) => m[1]))
+				: [];
+		expect(columns.length).toBeGreaterThan(10);
+		expect(new Set(documented)).toEqual(new Set([...columns, ...added]));
+	});
+
+	it('Go SDK snippets and tables', () => {
+		expect(GO_INSTALL).toBe(codeUnder(goMd, 'Install'));
+		expect(GO_USAGE).toBe(codeUnder(goMd, 'Usage'));
+		expect(GO_DECIDE).toBe(codeUnder(goMd, 'Decision only'));
+		expect(GO_DECISION).toEqual(tableUnder(goMd, 'Decision only'));
+		expect(GO_EXAMPLE).toBe(codeUnder(goMd, 'Decision only', 1));
+		expect(GO_CONFIG).toEqual(tableUnder(goMd, 'Configuration'));
+		expect(GO_ROUTES).toBe(codeUnder(goMd, 'Route patterns'));
+		expect(GO_EVENTS).toEqual(tableUnder(goMd, 'Events and privacy'));
+	});
+
+	it('every SDK README documents its events, and the docs say what Go lacks', () => {
+		for (const md of [node, py, goMd]) {
+			const section = sectionLines(md, 'Events and privacy').join('\n');
+			expect(section).toContain('/24');
+			expect(section).toContain('/48');
+			expect(section).toContain('never reach analytics');
+		}
+		const sent = (t: { rows: string[][] }) => t.rows.map((r) => r[0]).join(' ');
+		for (const t of [NODE_EVENTS, PY_EVENTS]) {
+			expect(sent(t)).toContain('`referer_host`');
+			expect(sent(t)).toContain('`sample_rate`');
+		}
+		expect(sent(GO_EVENTS)).not.toContain('referer_host');
+		expect(sent(GO_EVENTS)).not.toContain('sample_rate');
+		const goPage = JSON.stringify(getPage('go'));
+		expect(goPage).toContain('Not yet');
 	});
 });

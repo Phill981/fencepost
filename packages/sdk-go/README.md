@@ -163,6 +163,35 @@ deliberately does not.)
 - Requests outside `Routes` pass with zero processing.
 - `Close()` is idempotent. A closed client passes everything.
 
+## Events and privacy
+
+Behaviour 5 posts rows as `{"events":[...]}`. Each row holds exactly these
+fields:
+
+| field | content |
+| --- | --- |
+| `rid` | request id (also sent as `X-Fencepost-Request-Id`) |
+| `ts` | epoch milliseconds |
+| `site` | `Config.Site`, when set |
+| `ip`, `ua` | client IP and User-Agent, as extracted (behaviour 1) |
+| `path`, `method` | request path and method |
+| `verdict`, `source`, `mode`, `family`, `score`, `flagged` | from the decision |
+
+- **Not yet: `referer_host` and `sample_rate`.** The Go SDK does not send
+  them yet (the Node and Python SDKs do). Its rows are stored with an empty
+  referer host, so a Go site shows no visits from AI assistants, and with a
+  weight of 1, so its sampled allows count once instead of ten times.
+- **Sampling.** One plain allow in ten is kept. Every non-allow and every
+  flagged allow is kept.
+- **What the decision API keeps.** `/v1/events` maps each row before it
+  reaches the analytics store: `ip` becomes its /24 (IPv4) or /48 (IPv6)
+  network prefix and `ua` a 64-bit hash (the first 8 bytes of its SHA-256),
+  so the raw IP and User-Agent never reach analytics. `path` loses any query
+  or fragment, `site` is replaced by the site of the license that posted the
+  batch (a row cannot claim another site), `referer_host` is reduced to a
+  bare host again and `sample_rate` is clamped to 1..1000. `source` is kept
+  only as a fast-path bit; `flagged` is not stored.
+
 ## Client challenge
 
 When the site policy enables it, the decision API can answer

@@ -33,7 +33,7 @@ export const gettingStarted: DocPage = {
 				{ type: 'code', lang: 'ts', code: NEXT_MIDDLEWARE, title: 'middleware.ts' },
 				{
 					type: 'p',
-					text: 'Not on Next.js? Use the [FastAPI / ASGI middleware](/docs/fastapi), the [Cloudflare Worker template](/docs/cloudflare-worker), or the core `createFencepost()` API from [the Node SDK](/docs/nextjs#core-api-any-node-server) in any Node server.'
+					text: 'Not on Next.js? Use the [FastAPI / ASGI middleware](/docs/fastapi), the [Go middleware](/docs/go), the [Cloudflare Worker template](/docs/cloudflare-worker), or the core `createFencepost()` API from [the Node SDK](/docs/nextjs#core-api-any-node-server) in any Node server.'
 				}
 			]
 		},
@@ -77,6 +77,20 @@ export const gettingStarted: DocPage = {
 				{
 					type: 'p',
 					text: 'Mode can be set in the SDK config and per route in the site policy; see [Policies](/docs/policies#monitor-vs-enforce).'
+				}
+			]
+		},
+		{
+			heading: 'Portfolio & site switching',
+			id: 'sites',
+			blocks: [
+				{
+					type: 'p',
+					text: 'Each site has its own keys, policy and analytics. Every page of the dashboard shows one site at a time: pick it in the site switcher at the top of the sidebar. The choice is remembered in the browser, and every API call carries it as `?site=<id>`.'
+				},
+				{
+					type: 'p',
+					text: 'With several sites, the **Portfolio** page lists every site of your organisations on one screen: mode, requests, automated, blocked and verified shares (with their change against the previous window), trend, top family and alerts of the last 24 h. Click a row to open that site’s Overview. The same data is `GET /api/v1/portfolio`; see the [Management API](/docs/management-api#stats).'
 				}
 			]
 		},

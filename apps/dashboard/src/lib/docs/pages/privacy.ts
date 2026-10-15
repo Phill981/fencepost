@@ -4,13 +4,16 @@ export const privacy: DocPage = {
 	slug: 'privacy',
 	title: 'Privacy & data',
 	group: 'Concepts',
-	lead: 'What the SDK sends, what Fencepost stores and for how long. This page describes the system; it is not legal advice.',
+	lead: 'What the SDK sends, what Fencepost stores, what it publishes and for how long. This page describes the system; it is not legal advice.',
 	sources: [
-		'docs/build-plan.txt',
 		'infra/clickhouse/001_events.sql',
-		'packages/sdk-node/README.md',
-		'packages/sdk-python/README.md',
-		'sim/README.md'
+		'infra/clickhouse/002_referer.sql',
+		'services/decide/internal/events/normalize.go',
+		'packages/sdk-node/src/events.ts',
+		'packages/sdk-python/src/fencepost/events.py',
+		'packages/sdk-go/events.go',
+		'apps/control/src/fencepost_control/services/report.py',
+		'services/scorer/src/fencepost_scorer/reputation.py'
 	],
 	sections: [
 		{
@@ -18,29 +21,142 @@ export const privacy: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'There is no CDN or DNS proxy: your traffic never routes through Fencepost. Per request the SDK sends a compact feature set — client IP, User-Agent, a small ordered set of headers (`accept*`, `referer`, `sec-fetch-*`), path, method and, when present, the challenge token.'
+					text: 'There is no CDN or DNS proxy: your traffic never routes through Fencepost. Per request the SDK sends a compact feature set to the decision API — client IP, User-Agent, a small ordered set of headers (`accept*`, `referer`, `sec-fetch-*`), path, method and, when present, the challenge token.'
 				},
 				{
 					type: 'p',
-					text: 'No request or response bodies, no cookies other than the Fencepost token, no auth headers. When a site uses Web Bot Auth, the signature headers and the `Host` are forwarded so signatures can be verified.'
+					text: 'No request or response bodies, no cookies other than the Fencepost token, no auth headers. When a request is signed with Web Bot Auth, the signature headers, the `Host` and the query string are forwarded so the signature can be verified; unsigned requests send the bare path.'
 				},
 				{
 					type: 'p',
-					text: 'Events are sampled: 1 in 10 allowed requests and every non-allow are reported.'
+					text: 'Separately, the SDK reports a sampled stream of **events** for the dashboard. The rest of this page is about what those events contain and what happens to them.'
 				}
 			]
 		},
 		{
-			heading: 'Retention and IP truncation',
+			heading: 'What an event row contains',
+			id: 'event-rows',
+			blocks: [
+				{
+					type: 'p',
+					text: 'The SDKs post their own compact rows (listed per SDK under "Events and privacy" in the [Node](/docs/nextjs#events-and-privacy), [Python](/docs/fastapi#events-and-privacy) and [Go](/docs/go#events-and-privacy) docs). The decision API maps each one onto the analytics table before it is stored. A stored row has exactly these columns:'
+				},
+				{
+					type: 'table',
+					head: ['column', 'content'],
+					rows: [
+						['`ts`', 'time of the request (millisecond precision)'],
+						['`site_id`', 'the site of the license that posted the event'],
+						['`request_id`', 'the SDK’s request id'],
+						['`route`', 'request path without query string or fragment'],
+						['`method`, `status`', 'HTTP method; status (the SDKs do not report it, so it is 0)'],
+						['`family`, `verified`, `score`, `verdict`, `mode`', 'the decision'],
+						['`ip_prefix`', 'the client’s /24 (IPv4) or /48 (IPv6) network, never the address'],
+						['`ua_hash`', 'first 8 bytes of SHA-256 of the User-Agent'],
+						['`asn`, `country`, `ja4`, `latency_us`', 'empty for SDK events (no SDK reports them)'],
+						['`fastpath`', '1 when the SDK decided locally'],
+						['`referer_host`', 'host of a cross-site Referer, or empty'],
+						['`sample_rate`', 'how many requests the row stands for']
+					]
+				},
+				{
+					type: 'p',
+					text: 'Fields the SDKs send but that are not stored: the raw `ip` and `ua`, `flagged`, `raw_tool` (Python), and `source` beyond the fast-path bit. Of the SDKs, only Python reports `verified`; Node and Go rows are stored with `verified = 0`.'
+				}
+			]
+		},
+		{
+			heading: 'Raw IPs and User-Agents',
+			id: 'ip-and-ua',
+			blocks: [
+				{
+					type: 'p',
+					text: 'The raw client IP and User-Agent never reach the analytics store. The decision API reduces them at ingest (`POST /v1/events`), before the row is queued: the IP becomes its /24 or /48 network prefix, the User-Agent a 64-bit hash. The family resolved from the User-Agent is stored next to the hash.'
+				},
+				{
+					type: 'p',
+					text: 'The decision call itself (`POST /v1/decide`) does receive the full IP and User-Agent, because verdicts depend on them. The SDK caches verdicts in memory per IP + User-Agent for the verdict TTL.'
+				}
+			]
+		},
+		{
+			heading: 'Referer: host only',
+			id: 'referer',
+			blocks: [
+				{
+					type: 'p',
+					text: 'To count visits that arrive from AI assistants, events carry `referer_host`: only the host of the `Referer` header, and only for cross-site referrals.'
+				},
+				{
+					type: 'list',
+					items: [
+						'Lowercased, without scheme, port, path, query, fragment, userinfo, trailing dot or leading `www.`. Only `http` and `https` referers count.',
+						'Empty when the Referer is missing, unparsable, or points at the request’s own host (`x-forwarded-host`, else `host`): same-site navigation is not a referral.',
+						'The decision API reduces the value to a bare host again, even if a producer sends a full URL.',
+						'The Node and Python SDKs send it. The Go SDK and the Cloudflare Worker template do not yet, so sites on them show no AI referrals.'
+					]
+				}
+			]
+		},
+		{
+			heading: 'Site pinning',
+			id: 'site-pinning',
+			blocks: [
+				{
+					type: 'p',
+					text: 'Every event is stored under the site of the license that posted it. The decision API overwrites whatever `site` the row claims, so one site’s key cannot write events into another site’s analytics.'
+				}
+			]
+		},
+		{
+			heading: 'Sampling and weighted counts',
+			id: 'sampling',
+			blocks: [
+				{
+					type: 'p',
+					text: 'The SDKs keep one plain allow in ten and every non-allow. Node and Go also keep every flagged allow (`onError: "allow-flagged"`); Python samples those like any other allow.'
+				},
+				{
+					type: 'p',
+					text: 'Each kept row carries `sample_rate`: 10 for a sampled allow, 1 for everything else. The decision API clamps it to 1..1000. Request counts sum `sample_rate` instead of counting rows, so a sampled allow counts as the ten requests it stands for.'
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'The Go SDK and the Cloudflare Worker template do not send `sample_rate` yet; their rows weigh 1, so allowed traffic on those sites is under-counted about 10x. Rows stored before the `sample_rate` column existed also weigh 1.'
+				}
+			]
+		},
+		{
+			heading: 'Retention',
 			id: 'retention',
 			blocks: [
 				{
 					type: 'list',
 					items: [
-						'Stored events carry the client’s network prefix — /24 for IPv4, /48 for IPv6 — not the full address.',
-						'The User-Agent is stored as a hash plus the resolved family. The TLS fingerprint (JA4), ASN and country are stored as sent.',
 						'Raw request events expire after 30 days (a ClickHouse TTL on the events table).',
-						'Hourly rollups — counts per site, family and verdict — are kept for 13 months for long-range charts.'
+						'An hourly rollup (row counts per site, family and verdict) is kept for 13 months.',
+						'Shared-reputation entries expire after 6 hours (see below).'
+					]
+				}
+			]
+		},
+		{
+			heading: 'Public bot report',
+			id: 'public-report',
+			blocks: [
+				{
+					type: 'p',
+					text: 'A site owner or admin can publish a shareable report of the site’s bot traffic (Settings → Public report). It is **off** until someone creates a share link, and anyone holding the link can read the report without signing in.'
+				},
+				{
+					type: 'list',
+					items: [
+						'**Published:** the site’s first domain (or "A Fencepost site" when the name is hidden), the window (7 or 30 days), the total request count rounded to 2 significant figures, and shares: automated, per traffic class, top 10 automated families (public catalog name, operator and purpose only), blocked, and crawler impersonators.',
+						'Shares show one decimal from 1% up; anything smaller shows as "<1%", never as a small exact figure.',
+						'**Never published:** routes or paths, IPs or prefixes, ASNs, countries, TLS fingerprints, User-Agents, exact counts, policy contents or actions, site or org ids, the link token.',
+						'**Revocable:** deleting the share makes the link answer 404 at once (revocation is checked on every request). Creating a new link revokes the old one. Downstream HTTP caches may keep a copy for up to 5 minutes.',
+						'The token is shown once; only its SHA-256 is stored.'
 					]
 				}
 			]
@@ -59,7 +175,7 @@ export const privacy: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'Shared reputation uses only aggregated scores per network identifier (IP prefix /24 or /48, and TLS fingerprint). It decays with a ~2 h half-life and expires after 6 h. No customer can see another customer’s traffic.'
+					text: 'Shared reputation uses only aggregated scores per network identifier: IP prefix (/24 or /48), ASN and TLS fingerprint. Counters are weighted by `sample_rate`, decay with a ~2 h half-life and expire after 6 h. No customer can see another customer’s traffic.'
 				}
 			]
 		},
