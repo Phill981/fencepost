@@ -1,0 +1,186 @@
+import type { DocPage } from '../types';
+
+// Snippets and tables below are verbatim copies of packages/sdk-node/README.md;
+// docs.test.ts fails when they drift from the README.
+
+export const NEXT_INSTALL = `pnpm add @fencepost/node   # or npm / yarn`;
+
+export const NEXT_MIDDLEWARE = `// middleware.ts
+import { fencepost } from "@fencepost/node/next";
+
+export default fencepost({
+  key: process.env.FENCEPOST_KEY,
+  mode: "monitor", // switch to "enforce" when you trust the verdicts
+  routes: ["/blog/:path*"],
+  onError: "allow",
+});
+
+export const config = { matcher: ["/((?!_next|static).*)"] };`;
+
+export const NODE_CORE = `import { createFencepost } from "@fencepost/node";
+
+const fp = createFencepost({
+  key: process.env.FENCEPOST_KEY,
+  mode: "enforce",
+  routes: ["/blog/:path*", "/docs/*"],
+  onError: "allow",
+});
+
+// e.g. in an http/express/fastify handler:
+const decision = await fp.handle({
+  ip: req.socket.remoteAddress, // optional; falls back to x-forwarded-for
+  method: req.method,
+  path: req.url,
+  headers: req.headers,
+});
+
+if (decision.plan.kind === "respond") {
+  res.writeHead(decision.plan.status ?? 403, decision.plan.headers);
+  res.end(decision.plan.body);
+} else {
+  for (const [k, v] of Object.entries(decision.plan.headers)) res.setHeader(k, v);
+  next(); // pass through (any tarpit delay was already awaited)
+}
+
+// on shutdown:
+fp.close();`;
+
+export const ROUTE_PATTERNS = `/blog            exact
+/blog/:slug      one segment
+/blog/:path*     zero or more segments (also matches /blog)
+/docs/:rest+     one or more segments
+/docs/*          one or more segments
+/api/*/items     '*' mid-pattern = exactly one segment`;
+
+export const NODE_CONFIG = {
+	head: ['option', 'default', 'description'],
+	rows: [
+		['`key`', '—', 'Fencepost secret key. Missing ⇒ warn once and no-op.'],
+		['`apiUrl`', '`$FENCEPOST_API_URL` or `https://api.fencepost.dev`', 'API base URL.'],
+		['`site`', '—', 'Site identifier sent with decide/event calls.'],
+		[
+			'`mode`',
+			'`"monitor"`',
+			'`"monitor"` records only, never enforces. `"enforce"` acts on verdicts. The server can push a mode per decision.'
+		],
+		[
+			'`routes`',
+			'all',
+			'Route patterns; non-matching requests are allowed with **no** processing.'
+		],
+		[
+			'`onError`',
+			'`"allow"`',
+			'On decide timeout/error: `"allow"` or `"allow-flagged"` (adds `X-Fencepost-Flagged: 1`).'
+		],
+		['`cachePath`', '—', 'Optional file path to persist the license/tables cache.'],
+		['`tarpitMs`', '`2000`', 'Tarpit delay, capped at 5000 ms.'],
+		['`maxCacheEntries`', '`10000`', 'Bound of the per-`ip+ua` verdict LRU cache.']
+	]
+};
+
+export const NODE_DECISION = {
+	head: ['field', 'meaning'],
+	rows: [
+		['`verdict`', '`allow` | `limit` | `cache` | `tarpit` | `block`'],
+		['`requestId`', 'ulid-like id, also sent to the API and echoed in `X-Fencepost-Request-Id`'],
+		['`mode`', 'effective mode (`monitor` never enforces)'],
+		['`enforced`', 'whether `plan` reflects enforcement'],
+		['`source`', '`fastpath` | `cache` | `api` | `error` | `noop` | `bypass`'],
+		['`plan`', '`{ kind: "pass" | "respond", headers, status?, body?, delayMs? }`'],
+		['`flagged`', 'set when `onError: "allow-flagged"` kicked in']
+	]
+};
+
+export const nextjs: DocPage = {
+	slug: 'nextjs',
+	title: 'Next.js',
+	group: 'Install',
+	lead: 'The `@fencepost/node` SDK ships a Next.js middleware wrapper. Zero runtime dependencies, Node 18+, ESM and CJS.',
+	sources: ['packages/sdk-node/README.md'],
+	sections: [
+		{
+			heading: 'Install',
+			blocks: [{ type: 'code', lang: 'sh', code: NEXT_INSTALL }]
+		},
+		{
+			heading: 'Add the middleware',
+			blocks: [
+				{ type: 'code', lang: 'ts', code: NEXT_MIDDLEWARE, title: 'middleware.ts' },
+				{
+					type: 'p',
+					text: '`next` is only needed as your app’s own dependency — the wrapper is typed against a minimal structural interface and the package compiles without it.'
+				},
+				{
+					type: 'note',
+					text: 'Keep `FENCEPOST_KEY` server-side. Start in `monitor`; switch to `enforce` once you trust the verdicts — see [Getting started](/docs/getting-started#enforce).'
+				}
+			]
+		},
+		{
+			heading: 'Configuration',
+			blocks: [
+				{ type: 'table', ...NODE_CONFIG },
+				{
+					type: 'p',
+					text: 'All intelligence — tables, weights, policy — comes from the server against a license JWT. The SDK holds no detection logic of its own.'
+				}
+			]
+		},
+		{
+			heading: 'Route patterns',
+			blocks: [
+				{ type: 'code', lang: 'text', code: ROUTE_PATTERNS },
+				{ type: 'p', text: 'Requests outside `routes` are passed through with zero processing.' }
+			]
+		},
+		{
+			heading: 'Core API (any Node server)',
+			blocks: [
+				{
+					type: 'p',
+					text: 'Outside Next.js, create an instance and call `handle()` from your own request handler.'
+				},
+				{ type: 'code', lang: 'ts', code: NODE_CORE }
+			]
+		},
+		{
+			heading: 'Decision shape',
+			blocks: [
+				{ type: 'p', text: '`handle()` resolves (never rejects) with:' },
+				{ type: 'table', ...NODE_DECISION }
+			]
+		},
+		{
+			heading: 'What the SDK does',
+			blocks: [
+				{
+					type: 'list',
+					ordered: true,
+					items: [
+						'**extract** — ip (socket, or leftmost `x-forwarded-for`), ua, selected headers in order (`accept`, `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`), path, method, and the fencepost token (`X-Fencepost-Token` header or `_fencepost` cookie) if present.',
+						'**fast-path** — UA+IP checked against cached operator/search-engine tables. A confident match (UA token **and** IP inside the family’s published ranges, or a raw-tool UA like `python-requests`/`curl`/`Go-http-client`/`Scrapy`) returns a verdict locally with no network call. When in doubt it falls through to the API.',
+						'**decide** — `POST /v1/decide` with a **hard 25 ms timeout**. Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded LRU (max 10k entries). On timeout or error the configured `onError` applies.',
+						'**enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass with `X-Fencepost-Cache-Hint` · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided status) with a short plain-text body including the request id. In `monitor` mode the SDK never enforces.',
+						'**report** — sampled async events to `POST /v1/events`, flushed every 5 s or at 50 events. 1-in-10 sample for allows; every non-allow is reported.',
+						'**refresh-license** — on boot and every 6 h, `GET /v1/license` returns a JWT and tables version. A 402 turns the SDK into a no-op (warned once per hour). If the API is unreachable, the cached JWT and tables keep working until JWT expiry (24 h), then the SDK no-ops.'
+					]
+				}
+			]
+		},
+		{
+			heading: 'Fail-open guarantees',
+			blocks: [
+				{
+					type: 'list',
+					items: [
+						'`handle()` **never rejects**; every internal failure resolves to an allow.',
+						'Event reporting is fire-and-forget and never blocks or throws.',
+						'License problems (402, expiry, unreachable API) degrade to a pass-through no-op with an hourly warning — your site stays up, unfiltered.',
+						'Requests outside `routes` are passed through with zero processing.'
+					]
+				}
+			]
+		}
+	]
+};

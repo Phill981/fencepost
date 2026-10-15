@@ -29,6 +29,9 @@ RUN pnpm install --frozen-lockfile --filter dashboard...
 
 ARG PUBLIC_CONTROL_URL=http://localhost:8000
 ENV PUBLIC_CONTROL_URL=${PUBLIC_CONTROL_URL}
+# The status page polls the decision API's /healthz from the browser.
+ARG PUBLIC_DECIDE_URL=http://localhost:8100
+ENV PUBLIC_DECIDE_URL=${PUBLIC_DECIDE_URL}
 RUN pnpm --filter dashboard build
 
 FROM nginx:alpine

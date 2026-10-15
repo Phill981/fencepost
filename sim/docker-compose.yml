@@ -200,6 +200,7 @@ services:
         # Baked into the static build ($env/dynamic/public is fixed at build
         # time for adapter-static); must be the browser-facing control URL.
         PUBLIC_CONTROL_URL: http://localhost:8000
+        PUBLIC_DECIDE_URL: http://localhost:8100
     ports:
       - "8080:80"
     networks: [simlab]

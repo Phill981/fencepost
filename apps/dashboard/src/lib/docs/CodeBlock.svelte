@@ -1,0 +1,88 @@
+<script lang="ts">
+	import { highlight } from '$lib/utils/highlight';
+	import type { CodeLang } from './types';
+
+	let { code, lang, title }: { code: string; lang: CodeLang; title?: string } = $props();
+
+	// The highlighter knows two grammars; JSON reads fine as TS, and shell/TOML
+	// share Python's `#` comments and quoting. Plain text stays unhighlighted.
+	const grammar = $derived(
+		lang === 'ts' || lang === 'json'
+			? 'ts'
+			: lang === 'python' || lang === 'sh' || lang === 'toml'
+				? 'python'
+				: null
+	);
+	const html = $derived(grammar ? highlight(code, grammar) : null);
+
+	let copied = $state(false);
+	let timer: ReturnType<typeof setTimeout> | undefined;
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(code);
+			copied = true;
+			clearTimeout(timer);
+			timer = setTimeout(() => (copied = false), 1500);
+		} catch {
+			// Clipboard unavailable (insecure context, denied permission): leave the text selectable.
+		}
+	}
+</script>
+
+<figure class="code panel">
+	<figcaption>
+		<span class="mono label">{title ?? lang}</span>
+		<button type="button" class="btn copy" onclick={copy} aria-label="Copy code to clipboard">
+			{copied ? 'Copied' : 'Copy'}
+		</button>
+	</figcaption>
+	{#if html}
+		<!-- eslint-disable-next-line svelte/no-at-html-tags -- static docs snippet, highlighter escapes all input -->
+		<pre>{@html html}</pre>
+	{:else}
+		<pre>{code}</pre>
+	{/if}
+</figure>
+
+<style>
+	.code {
+		margin: 12px 0 16px;
+		overflow: hidden;
+	}
+	figcaption {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 4px 6px 4px 12px;
+		border-bottom: 1px solid var(--rule);
+	}
+	.label {
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+	}
+	.copy {
+		height: 22px;
+		padding: 0 8px;
+		font-size: var(--text-xs);
+	}
+	pre {
+		margin: 0;
+		padding: 12px 14px;
+		overflow-x: auto;
+		font-size: var(--text-sm);
+		line-height: 1.65;
+		white-space: pre;
+	}
+	pre :global(.tok-comment) {
+		color: var(--ink-2);
+		font-style: italic;
+	}
+	pre :global(.tok-string) {
+		color: var(--accent);
+	}
+	pre :global(.tok-keyword) {
+		font-weight: 600;
+	}
+</style>

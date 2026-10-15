@@ -7,8 +7,13 @@
 	const links = [
 		{ href: '/#how', label: 'How it works', path: null },
 		{ href: '/crawlers', label: 'Bots', path: '/crawlers' },
-		{ href: '/pricing', label: 'Pricing', path: '/pricing' }
+		{ href: '/pricing', label: 'Pricing', path: '/pricing' },
+		{ href: '/docs', label: 'Docs', path: '/docs' }
 	];
+
+	// A section is current on its index and every page below it (/docs/nextjs).
+	const isCurrent = (path: string | null) =>
+		path !== null && (page.url.pathname === path || page.url.pathname.startsWith(path + '/'));
 </script>
 
 <header class="topnav">
@@ -19,8 +24,7 @@
 				<a
 					href={link.href}
 					class:home-anchor={!link.path}
-					aria-current={link.path && page.url.pathname === link.path ? 'page' : undefined}
-					>{link.label}</a
+					aria-current={isCurrent(link.path) ? 'page' : undefined}>{link.label}</a
 				>
 			{/each}
 		</nav>
@@ -41,6 +45,8 @@
 			<a href="/#how">How it works</a>
 			<a href="/crawlers">Bots</a>
 			<a href="/pricing">Pricing</a>
+			<a href="/docs">Docs</a>
+			<a href="/status">Status</a>
 			<a href="/overview">Open dashboard</a>
 		</nav>
 	</div>
