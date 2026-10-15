@@ -66,6 +66,17 @@ export function fastPath(
 
     const uaLower = ua.toLowerCase();
 
+    // A UA that names a search engine is never decided locally. Some operators
+    // are listed both as an AI family and as a search engine (Bingbot,
+    // Applebot); the API resolves that tie in the search engine's favour, and
+    // a local family verdict here would rate-limit a verified search engine.
+    const namesSearchEngine = (tables?.search_engines ?? []).some((engine) =>
+      (engine.ua_tokens ?? []).some(
+        (t) => t.length > 0 && uaLower.includes(t.toLowerCase())
+      )
+    );
+    if (namesSearchEngine) return null;
+
     for (const family of tables?.families ?? []) {
       const tokens = family.ua_tokens;
       if (!tokens || tokens.length === 0) continue;

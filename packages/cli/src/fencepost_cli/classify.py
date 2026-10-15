@@ -1,7 +1,7 @@
 """Classify one request by user agent and, where published, IP range.
 
-Same rules as the fast path in ``packages/sdk-python`` (longest UA token
-wins, families before search engines on ties), applied offline against the
+Same rules as the decision API (longest UA token wins, search engines
+before families on ties), applied offline against the
 table embedded in this package:
 
 * the UA names a family or search engine that publishes IP ranges and the
@@ -104,10 +104,10 @@ class Classifier:
                 for token in raw.get("ua_tokens") or []:
                     tokens.append((token.lower(), order, entry))
                     order += 1
-        # Longest token first; on ties the earlier entry wins, so a crawler
-        # listed as both family and search engine (bingbot) stays a family,
-        # like the SDK fast path.
-        tokens.sort(key=lambda item: (-len(item[0]), item[1]))
+        # Longest token first; on a tie the search engine wins, so a crawler
+        # listed both as family and search engine (Bingbot, Applebot) is
+        # reported as a search engine — the decision API's resolution.
+        tokens.sort(key=lambda item: (-len(item[0]), item[2].category != SEARCH, item[1]))
         self._tokens = [(token, entry) for token, _, entry in tokens]
 
         raw_tokens: list[tuple[str, Entry]] = []

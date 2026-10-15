@@ -35,13 +35,13 @@ def test_report_numbers(mixed):
     assert t["lines"] == 41
     assert t["malformed"] == 2
     assert t["requests"] == 39
-    assert t["ai_crawlers"] == 18
-    assert t["search_engines"] == 6
+    assert t["ai_crawlers"] == 17  # Bingbot counts as a search engine
+    assert t["search_engines"] == 7
     assert t["unverified_automation"] == 5
     assert t["human_or_unknown"] == 10
     assert t["automated"] == 29
     assert t["automated_pct"] == 74.4
-    assert t["ai_crawlers_pct"] == 46.2
+    assert t["ai_crawlers_pct"] == 43.6
     assert t["impersonator_requests"] == 5
     assert t["impersonator_ips"] == 2
 
@@ -63,8 +63,8 @@ def test_report_numbers(mixed):
 
 def test_bytes_only_when_log_has_them(mixed, fixtures):
     data = to_json(mixed)
-    assert data["bytes"]["ai_crawlers"] == 90242
-    assert "AI crawlers transferred 90.2 kB" in render_text(mixed)
+    assert data["bytes"]["ai_crawlers"] == 78242
+    assert "AI crawlers transferred 78.2 kB" in render_text(mixed)
     vercel = _analyse(fixtures / "vercel.jsonl")  # Vercel drains carry no byte counts
     assert to_json(vercel)["bytes"] is None
     assert "transferred" not in render_text(vercel)

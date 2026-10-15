@@ -88,7 +88,10 @@ class Tables:
                     self._entries.append(
                         (token.lower(), entry.get("id", ""), kind, entry.get("purpose"), networks)
                     )
-        self._entries.sort(key=lambda item: len(item[0]), reverse=True)
+        # Longest token first; on a tie the search engine wins, so an operator
+        # listed both ways (Bingbot, Applebot) is labelled a search engine —
+        # the same resolution the decision API applies.
+        self._entries.sort(key=lambda item: (-len(item[0]), item[2] != "search_engine"))
 
         seen = set(DEFAULT_RAW_TOOL_TOKENS)
         self._raw_tokens = [(token, f"raw:{token}") for token in DEFAULT_RAW_TOOL_TOKENS]

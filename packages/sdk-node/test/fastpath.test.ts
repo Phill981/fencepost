@@ -101,3 +101,46 @@ describe("fastpath", () => {
     expect(fastPath(features("GPTBot/1.0", "20.15.241.7"), null, null)).toBeNull();
   });
 });
+
+describe("fastpath search-engine ties", () => {
+  // Bingbot is both an AI family (purpose search) and a search engine.
+  const tables = {
+    ...TEST_TABLES,
+    families: [
+      ...(TEST_TABLES.families ?? []),
+      {
+        id: "microsoft:bingbot",
+        operator: "Microsoft",
+        name: "Bingbot",
+        ua_tokens: ["bingbot"],
+        purpose: "search",
+        verify: ["ip"],
+        ip_ranges: ["198.51.100.0/24"],
+      },
+    ],
+    search_engines: [
+      ...(TEST_TABLES.search_engines ?? []),
+      { id: "microsoft:bingbot", ua_tokens: ["bingbot"], rdns_suffixes: [".search.msn.com"] },
+    ],
+  };
+
+  it("never decides a search engine locally, even when it is also a family", () => {
+    const r = fastPath(
+      features("Mozilla/5.0 (compatible; bingbot/2.0)", "198.51.100.7"),
+      tables as typeof TEST_TABLES,
+      TEST_POLICY
+    );
+    // The API resolves the tie in the search engine's favour; locally we
+    // must not hand a verified search engine the AI-search action.
+    expect(r).toBeNull();
+  });
+
+  it("still decides ordinary families locally", () => {
+    const r = fastPath(
+      features("Mozilla/5.0 (compatible; GPTBot/1.0)", "20.15.241.7"),
+      tables as typeof TEST_TABLES,
+      TEST_POLICY
+    );
+    expect(r?.family).toBe("openai:gptbot");
+  });
+});
