@@ -12,6 +12,11 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [ ] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
 - [ ] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
 - [ ] Security hardening: CSRF protection for the session cookie, rate limits on login/magic-link and the management API, secure cookie flags, dependency scanning in CI, an external pen test
+  - [ ] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
+  - [ ] Constant-time comparison for the internal token
+  - [ ] decide sends the SDK secret key as a query parameter to /internal/v1/entitlements — move it to a header
+  - [ ] Management tokens never expire; logout does not invalidate a copied session cookie; no MFA/SSO
+  - [ ] Deletion/export tooling (purge a site's ClickHouse rows, delete org/user, export data) — needed for the DPA
 - [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab
 - [ ] Load test of the decision API (p99 target from the plan) and the plan's chaos test (kill the PoP mid-request, SDK must fail open)
 - [ ] Table publisher for multiple PoPs (plan: versioned tables to PoPs via object storage + pub/sub); today each decide reads bots.json from disk
@@ -99,7 +104,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [x] Client challenge: HMAC-signed network-bound tokens with a sha256 proof of work, opt-in per site/route, served by both SDKs on HTML navigations only
 - [x] Go SDK (`packages/sdk-go`, stdlib net/http middleware, behaviour parity with Node/Python)
 - [x] Ruby (Rack: Rails/Sinatra/Hanami) and PHP (PSR-15: Laravel/Symfony/Slim) SDKs
-- [ ] Docs install pages for the Ruby and PHP SDKs
+- [x] Docs install pages for the Ruby and PHP SDKs (+ /docs/trust, DPA template, SOC2-lite security docs)
 - [x] Dark mode (system/light/dark, no flash, dark chart steps validated separately)
 - [ ] SOC2-lite docs, DPA template
 - [x] Slack Block/Allow buttons (webhook signed links or signature-verified Slack App)
