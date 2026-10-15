@@ -22,7 +22,7 @@ from tests.conftest import login
 
 
 def _token(app) -> str:
-    return app.state.emailer.sent[-1]["body"].split("token=", 1)[1].strip()
+    return app.state.emailer.sent[-1]["body"].split("token=", 1)[1].split()[0]
 
 
 async def _app_with(settings, **overrides):

@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.dashboard import DashCtx, dash_ctx
 from fencepost_control.api.deps import Actor, get_actor, get_db, org_role, require_org
-from fencepost_control.config import DEV_ENVIRONMENTS
+from fencepost_control.config import DEV_ENVIRONMENTS, Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import Membership, Org, Site
 from fencepost_control.schemas import (
@@ -39,6 +39,7 @@ from fencepost_control.services.billing import (
     StripeGateway,
     overage_cost_cents,
 )
+from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.fake_stripe import FakeStripeError
 from fencepost_control.services.jobs import apply_stripe_event
 from fencepost_control.services.security import audit
@@ -65,14 +66,19 @@ class WebhookRejected(Exception):
 
 
 async def process_webhook(
-    db: AsyncSession, gateway: StripeGateway, payload: bytes, signature: str | None
+    db: AsyncSession,
+    gateway: StripeGateway,
+    payload: bytes,
+    signature: str | None,
+    emailer: EmailSender | None = None,
+    settings: Settings | None = None,
 ) -> str:
     """Verify, apply, commit: what POST /webhooks/stripe does for every event."""
     try:
         event = gateway.verify_webhook(payload, signature)
     except Exception as exc:
         raise WebhookRejected(str(exc)) from exc
-    result = await apply_stripe_event(db, event)
+    result = await apply_stripe_event(db, event, emailer, settings)
     await db.commit()
     log.info("stripe event %s %s: %s", event.get("id"), event.get("type"), result)
     return result
@@ -88,7 +94,9 @@ def bind_gateway(app: FastAPI) -> StripeGateway:
 
         async def deliver(payload: bytes, signature: str) -> str:
             async with sessionmaker() as db:
-                return await process_webhook(db, app.state.stripe, payload, signature)
+                return await process_webhook(
+                    db, app.state.stripe, payload, signature, app.state.emailer, settings
+                )
 
         gateway.bind(
             sessionmaker=sessionmaker,
@@ -491,7 +499,14 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)):
     payload = await request.body()
     signature = request.headers.get("stripe-signature")
     try:
-        result = await process_webhook(db, gateway_for(request), payload, signature)
+        result = await process_webhook(
+            db,
+            gateway_for(request),
+            payload,
+            signature,
+            request.app.state.emailer,
+            request.app.state.settings,
+        )
     except WebhookRejected as exc:
         raise HTTPException(status_code=400, detail="Invalid webhook payload/signature") from exc
     return {"received": True, "result": result}

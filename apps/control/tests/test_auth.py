@@ -91,3 +91,16 @@ async def test_member_invite_and_roles(client, app, session_user):
             f"/api/v1/orgs/{org_id}/sites", json={"name": "Nope"}
         )
         assert denied.status_code == 403
+
+
+async def test_magic_link_sends_signup_confirmation_then_sign_in(client, app):
+    await login(client, app, "carol@example.com")
+    first = app.state.emailer.sent[0]
+    assert first["subject"] == "Confirm your Fencepost account"
+    assert first["html"] and first["html_path"]
+
+    await client.post("/auth/magic-link", json={"email": "Carol@Example.com"})
+    second = app.state.emailer.sent[-1]
+    assert second["subject"] == "Sign in to Fencepost"
+    assert "carol@example.com" in second["body"]
+    assert "valid for 15 minutes" in second["body"]

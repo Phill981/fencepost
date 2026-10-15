@@ -83,6 +83,22 @@ class Settings(BaseSettings):
     # day name, case-insensitive ("monday"). Empty string disables the digest.
     # Delivery uses the same gated alert emailer as the low-confidence flow.
     digest_weekday: str = "monday"
+    # The console emailer saves each email's HTML part here and logs the path.
+    # Empty → <system temp dir>/fencepost-emails.
+    email_outbox_dir: str = ""
+
+    # Operator details for the email footer (Impressum, § 5 ECG / § 14 UGB).
+    # Placeholders until the operator fills them; keep them in sync with
+    # apps/dashboard/src/lib/legal/company.ts (the website's Impressum).
+    company_name: str = "[Firmenname]"
+    company_legal_form: str = "[Rechtsform, z. B. GmbH]"
+    company_address: str = "[Straße Hausnummer], [PLZ] [Ort], Österreich"
+    company_register: str = "[Firmenbuchnummer], [Firmenbuchgericht]"
+    company_vat_id: str = "[UID-Nummer]"
+    company_email: str = "[Kontakt-E-Mail]"
+    # Public website (Impressum / privacy links in emails). Empty → dashboard_url,
+    # which serves the marketing pages too.
+    site_url: str = ""
 
     # Slack alerts. Incoming-webhook destinations always work (Block/Allow are
     # signed URL buttons). Setting the signing secret of a Slack App with

@@ -1,0 +1,194 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import Inline from '$lib/docs/Inline.svelte';
+	import { LEGAL_PAGES, TEMPLATE_NOTICE, parseLang } from './index';
+	import type { LegalPageContent } from './types';
+
+	let { content }: { content: LegalPageContent } = $props();
+
+	// German is authoritative; ?lang=en switches to the English version.
+	const lang = $derived(parseLang(page.url.searchParams.get('lang')));
+	const doc = $derived(content.docs[lang]);
+	const href = (slug: string, l: string) => `/legal/${slug}${l === 'en' ? '?lang=en' : ''}`;
+</script>
+
+<svelte:head>
+	<title>{doc.title} — Fencepost</title>
+	<meta name="robots" content="noindex" />
+</svelte:head>
+
+<main class="wrap" {lang}>
+	<nav class="legal-nav" aria-label="Legal">
+		<div class="pages">
+			{#each LEGAL_PAGES as p (p.slug)}
+				<a href={href(p.slug, lang)} aria-current={p.slug === content.slug ? 'page' : undefined}
+					>{p.nav[lang]}</a
+				>
+			{/each}
+		</div>
+		<div class="langs" role="group" aria-label="Sprache / Language">
+			<a href={href(content.slug, 'de')} aria-current={lang === 'de' ? 'true' : undefined}
+				>Deutsch</a
+			>
+			<a href={href(content.slug, 'en')} aria-current={lang === 'en' ? 'true' : undefined}
+				>English</a
+			>
+		</div>
+	</nav>
+
+	<header class="head">
+		<h1>{doc.title}</h1>
+		<p class="lead"><Inline text={doc.lead} /></p>
+	</header>
+
+	<aside class="notice" role="note">
+		<Inline text={TEMPLATE_NOTICE[lang]} />
+	</aside>
+
+	{#each doc.sections as section (section.id)}
+		<section id={section.id}>
+			<h2>{section.heading}</h2>
+			{#each section.blocks as block, i (i)}
+				{#if block.type === 'p'}
+					<p><Inline text={block.text} /></p>
+				{:else if block.type === 'list'}
+					<ul>
+						{#each block.items as item, j (j)}
+							<li><Inline text={item} /></li>
+						{/each}
+					</ul>
+				{:else if block.type === 'rows'}
+					<dl class="rows">
+						{#each block.rows as [label, value] (label)}
+							<dt><Inline text={label} /></dt>
+							<dd><Inline text={value} /></dd>
+						{/each}
+					</dl>
+				{:else}
+					<p class="note"><Inline text={block.text} /></p>
+				{/if}
+			{/each}
+		</section>
+	{/each}
+
+	<section id="sources" class="sources">
+		<h2>{lang === 'de' ? 'Rechtsgrundlagen' : 'Sources'}</h2>
+		<ul>
+			{#each content.sources as src (src.href)}
+				<li><a href={src.href} rel="noopener noreferrer">{src.label}</a></li>
+			{/each}
+		</ul>
+	</section>
+</main>
+
+<style>
+	.wrap {
+		max-width: 760px;
+		margin: 0 auto;
+		padding-left: var(--gutter);
+		padding-right: var(--gutter);
+	}
+	.legal-nav {
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		padding-top: 28px;
+		font-size: var(--text-sm);
+	}
+	.legal-nav .pages,
+	.legal-nav .langs {
+		display: flex;
+		gap: 14px;
+	}
+	.legal-nav .langs {
+		margin-left: auto;
+	}
+	.legal-nav a {
+		color: var(--ink-2);
+		text-decoration: none;
+	}
+	.legal-nav a:hover,
+	.legal-nav a[aria-current] {
+		color: var(--ink);
+		text-decoration: underline;
+		text-decoration-color: var(--accent);
+	}
+	.head {
+		padding: 28px 0 16px;
+	}
+	h1 {
+		font-size: var(--text-xl);
+		font-weight: 600;
+		letter-spacing: -0.01em;
+		margin: 0 0 10px;
+	}
+	.lead {
+		margin: 0;
+		color: var(--ink-2);
+		line-height: 1.55;
+	}
+	.notice {
+		border: 1px solid var(--warn);
+		border-left-width: 3px;
+		background: var(--bg-panel);
+		border-radius: var(--radius);
+		padding: 12px 14px;
+		font-size: var(--text-sm);
+		line-height: 1.5;
+		margin: 8px 0 8px;
+	}
+	section {
+		margin-top: 28px;
+	}
+	h2 {
+		font-size: var(--text-md);
+		font-weight: 600;
+		margin: 0 0 10px;
+	}
+	p,
+	li {
+		line-height: 1.6;
+		max-width: 70ch;
+	}
+	p {
+		margin: 0 0 10px;
+	}
+	ul {
+		margin: 0 0 10px;
+		padding-left: 20px;
+		list-style: disc;
+	}
+	li {
+		margin-bottom: 6px;
+	}
+	.rows {
+		display: grid;
+		grid-template-columns: minmax(160px, 34%) 1fr;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		margin: 0 0 10px;
+	}
+	.rows dt,
+	.rows dd {
+		margin: 0;
+		padding: 8px 12px;
+		border-bottom: 1px solid var(--rule);
+		font-size: var(--text-sm);
+		line-height: 1.5;
+	}
+	.rows dt {
+		color: var(--ink-2);
+		background: var(--bg-panel);
+	}
+	.rows dt:last-of-type,
+	.rows dd:last-of-type {
+		border-bottom: 0;
+	}
+	.note {
+		border-left: 3px solid var(--accent);
+		padding-left: 12px;
+	}
+	.sources ul {
+		font-size: var(--text-sm);
+	}
+</style>

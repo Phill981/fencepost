@@ -1,0 +1,12 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading("Sign in to Fencepost") }}
+{% if already_registered %}
+{% call p() %}You already have a Fencepost account, so no new one was created.{% endcall %}
+{% endif %}
+{% call p() %}Use the button below to sign in as <strong>{{ email }}</strong>. The link is valid for {{ minutes }} minutes and works once.{% endcall %}
+{{ button(link, "Sign in") }}
+{{ linkline(link) }}
+{% call p(muted=True) %}If you did not ask to sign in, you can ignore this email. Nobody can sign in to your account without the link.{% endcall %}
+{% endblock %}

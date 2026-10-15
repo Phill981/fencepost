@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import Actor, get_actor, get_db, require_org
 from fencepost_control.db import utcnow
+from fencepost_control.emails.messages import member_invite_email
 from fencepost_control.models import AuditLog, Membership, MgmtToken, Org, User
 from fencepost_control.schemas import (
     MemberInvite,
@@ -131,11 +132,8 @@ async def invite_member(
     audit(db, org_id, actor.label, "member.invited", email, {"role": body.role})
     org = await db.get(Org, org_id)
     settings = request.app.state.settings
-    await request.app.state.emailer.send(
-        email,
-        f"You've been invited to {org.name} on Fencepost",
-        f"Sign in with this email at {settings.dashboard_url} to join {org.name}.",
-    )
+    mail = member_invite_email(settings, email, org.name, actor.label, body.role)
+    await request.app.state.emailer.send(email, mail.subject, mail.text, html=mail.html)
     await db.commit()
     return MemberOut(user_id=user.id, email=email, role=body.role)
 

@@ -1,0 +1,16 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost] {% if items|length == 1 %}Anomaly on {{ site_name }}: {{ items[0].summary }}{% else %}{{ items|length }} traffic anomalies on {{ site_name }}{% endif %}{% endblock %}
+{% block why %}You receive this because you own {{ site_name }} on Fencepost.{% endblock %}
+{% block content %}
+Fencepost spotted unusual traffic on {{ site_name }} in the hour {{ hour_start }} - {{ hour_end }}.
+
+{% for a in items %}
+{{ loop.index }}. {{ a.summary }}
+   {{ a.detail }}
+   {{ a.link }}
+
+{% endfor %}
+Baselines are the median and MAD of the last 14 days. An alert needs a robust
+z of at least {{ z_threshold }} AND a change of at least max({{ min_delta }}, 50% of usual) requests/hour.
+The same anomaly is not repeated for 6 hours.
+{% endblock %}

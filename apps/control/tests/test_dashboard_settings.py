@@ -103,7 +103,7 @@ async def test_invite_goes_to_the_console_emailer_and_is_listed(app, team):
     mail = app.state.emailer.sent[-1]
     assert mail["to"] == "new@example.com" and "invited" in mail["subject"]
     assert "http://localhost:5173/invite/fpi_" in mail["body"]
-    assert "owner@example.com invited you" in mail["body"]
+    assert "owner@example.com invited new@example.com" in mail["body"]
 
     listed = (await team["owner"].get(f"/api/v1/org/invites{team['q']}")).json()
     assert [i["email"] for i in listed] == ["new@example.com"]

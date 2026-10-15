@@ -7,6 +7,7 @@ from fencepost_control.config import Settings
 from fencepost_control.db import Base
 from fencepost_control.main import create_app
 from fencepost_control.seed import seed_bot_families
+from fencepost_control.services import emailer as emailer_module
 from fencepost_control.services.alerts import RecordingNotifier
 from fencepost_control.services.billing import FakeStripe
 from fencepost_control.services.clickhouse import reset_weight_probe
@@ -19,6 +20,12 @@ def _fresh_weight_probe():
     reset_weight_probe()
     yield
     reset_weight_probe()
+
+
+@pytest.fixture(autouse=True)
+def _email_outbox(tmp_path, monkeypatch):
+    """Console emailers save their HTML parts under the test's tmp dir."""
+    monkeypatch.setattr(emailer_module, "default_outbox", lambda: tmp_path / "emails")
 
 
 @pytest.fixture
@@ -71,7 +78,7 @@ async def login(client: httpx.AsyncClient, app, email: str = "owner@example.com"
     resp = await client.post("/auth/magic-link", json={"email": email})
     assert resp.status_code == 200, resp.text
     body = app.state.emailer.sent[-1]["body"]
-    token = body.split("token=", 1)[1].strip()
+    token = body.split("token=", 1)[1].split()[0]
     resp = await client.get("/auth/callback", params={"token": token}, follow_redirects=False)
     assert resp.status_code == 302, resp.text
     # Like the SPA: echo the readable CSRF cookie on state-changing requests.

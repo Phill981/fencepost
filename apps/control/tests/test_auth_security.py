@@ -123,7 +123,7 @@ async def test_new_routes_are_covered_automatically(app, client, session_user):
 
 async def test_dev_cookie_flags(client, app):
     await client.post("/auth/magic-link", json={"email": "c@example.com"})
-    token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].strip()
+    token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].split()[0]
     resp = await client.get("/auth/callback", params={"token": token}, follow_redirects=False)
     cookies = resp.headers.get_list("set-cookie")
     session = next(c for c in cookies if c.startswith("fp_session="))
@@ -390,7 +390,7 @@ async def test_mfa_enroll_activate_and_login(client, app, session_user):
 
     async with _anon(app) as c:
         await c.post("/auth/magic-link", json={"email": "owner@example.com"})
-        token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].strip()
+        token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].split()[0]
         resp = await c.get("/auth/callback", params={"token": token}, follow_redirects=False)
         assert resp.status_code == 302
         assert "/login/verify?mfa=1&next=" in resp.headers["location"]
@@ -409,7 +409,7 @@ async def test_mfa_recovery_code_is_single_use(client, app, session_user):
     async def second_step(code: str) -> int:
         async with _anon(app) as c:
             await c.post("/auth/magic-link", json={"email": "owner@example.com"})
-            token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].strip()
+            token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].split()[0]
             await c.get("/auth/callback", params={"token": token}, follow_redirects=False)
             return (await c.post("/auth/mfa/verify", json={"code": code})).status_code
 
@@ -455,7 +455,7 @@ async def test_mfa_gates_link_verify(client, app, session_user):
     secret, _ = await _enable_mfa(client)
     async with _anon(app) as c:
         await c.post("/auth/magic-link", json={"email": "owner@example.com", "next": "/bots"})
-        token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].strip()
+        token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].split()[0]
         resp = await c.post("/auth/verify", json={"token": token})
         assert resp.status_code == 200
         assert resp.json()["mfa_required"] is True

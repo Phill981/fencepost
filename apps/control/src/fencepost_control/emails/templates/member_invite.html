@@ -1,0 +1,17 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading("You've been invited to " ~ org_name) }}
+{% if accept_url is defined and accept_url %}
+{% call p() %}{{ inviter }} invited <strong>{{ email }}</strong> to join the organisation <strong>{{ org_name }}</strong> on Fencepost with the role <strong>{{ role }}</strong>: {{ role_text }}{% endcall %}
+{% call p() %}Accept the invitation within {{ valid_days }} days, signed in with this email address.{% endcall %}
+{{ button(accept_url, "Accept invitation") }}
+{{ linkline(accept_url) }}
+{% else %}
+{% call p() %}{{ inviter }} added <strong>{{ email }}</strong> to the organisation <strong>{{ org_name }}</strong> on Fencepost with the role <strong>{{ role }}</strong>: {{ role_text }}{% endcall %}
+{% call p() %}Sign in with this email address to join.{% endcall %}
+{{ button(sign_in_url, "Sign in to join") }}
+{{ linkline(sign_in_url) }}
+{% endif %}
+{% call p(muted=True) %}If you did not expect this invitation, you can ignore it. You only get access by signing in with this address.{% endcall %}
+{% endblock %}

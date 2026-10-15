@@ -1,0 +1,32 @@
+Subject: [Fencepost] Unsure traffic on example.com: anthropic:claudebot hit /blog/* 80× in the last hour
+
+Fencepost is not sure what to do with anthropic:claudebot on example.com.
+
+Signals (last hour, enforced traffic only):
+  family          anthropic:claudebot
+  route           /blog/*
+  events          80 in the unsure band (automation score 20-60)
+  sample request  req_123
+  window          2026-10-12T08:00:00Z - 2026-10-12T09:00:00Z
+
+One-click actions (links valid for 7 days):
+
+  Block anthropic:claudebot site-wide:
+  http://localhost:8000/actions/low-confidence?token=SAMPLE-BLOCK-TOKEN
+
+  Allow anthropic:claudebot site-wide:
+  http://localhost:8000/actions/low-confidence?token=SAMPLE-ALLOW-TOKEN
+
+Either link sets a per-family policy override (a new policy version,
+audit-logged); the decision API applies it within about 60 seconds.
+You can review or clear it any time on the dashboard's Blocked screen.
+
+
+--
+You receive this because you own example.com on Fencepost and the site enforces its policy.
+Manage notifications: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint
+Privacy: http://localhost:5173/legal/privacy

@@ -1,0 +1,11 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, note with context %}
+{% block why %}You receive this because you own {{ site_name }} on Fencepost.{% endblock %}
+{% block content %}
+{{ heading(("Traffic anomaly" if items|length == 1 else items|length ~ " traffic anomalies") ~ " on " ~ site_name) }}
+{% call p(muted=True) %}Unusual traffic in the hour {{ hour_start }} - {{ hour_end }}.{% endcall %}
+{% for a in items %}
+{% call note("warn") %}<strong>{{ a.summary }}</strong><br /><span class="fp-muted" style="font-size:12px; color:{{ brand.ink2 }};">{{ a.detail }}</span><br /><a class="fp-link" href="{{ a.link }}" style="color:{{ brand.accent }}; font-size:13px;">Open in Traffic</a>{% endcall %}
+{% endfor %}
+{% call p(muted=True) %}Baselines are the median and MAD of the last 14 days. An alert needs a robust z of at least {{ z_threshold }} and a change of at least max({{ min_delta }}, 50% of usual) requests/hour. The same anomaly is not repeated for 6 hours.{% endcall %}
+{% endblock %}

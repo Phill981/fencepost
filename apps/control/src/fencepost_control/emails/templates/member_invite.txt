@@ -1,0 +1,24 @@
+{% extends "_layout.txt" %}
+{% block subject %}You've been invited to {{ org_name }} on Fencepost{% endblock %}
+{% block content %}
+You've been invited to {{ org_name }}
+
+{% if accept_url is defined and accept_url %}{{ inviter }} invited {{ email }} to join the organisation {{ org_name }}
+on Fencepost with the role {{ role }}: {{ role_text }}
+
+Accept the invitation within {{ valid_days }} days, signed in with this
+email address:
+
+{{ accept_url }}
+
+{% else %}{{ inviter }} added {{ email }} to the organisation {{ org_name }}
+on Fencepost with the role {{ role }}: {{ role_text }}
+
+Sign in with this email address to join:
+
+{{ sign_in_url }}
+
+{% endif %}
+If you did not expect this invitation, you can ignore it. You only get access
+by signing in with this address.
+{% endblock %}

@@ -1,0 +1,22 @@
+Subject: [Fencepost alert] New bot family in the catalog on example.com
+
+New bot family in the catalog on example.com
+
+New/updated bot families in the catalog: gptbot, claude-searchbot
+
+  families         gptbot, claude-searchbot
+  evaluated        2026-10-12 09:00 UTC
+
+The bot catalog gained or updated these families in the last 24 hours. Your policy decides what happens to them; check the Bots screen if one needs its own action.
+
+Open Bots: http://localhost:5173/bots
+
+
+--
+You receive this because this address is a destination of the "New bot family in the catalog" alert rule on example.com.
+Manage notifications: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint
+Privacy: http://localhost:5173/legal/privacy

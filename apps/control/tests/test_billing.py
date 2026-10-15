@@ -174,3 +174,88 @@ async def test_billing_summary_shows_plan_and_overage(client, session_user):
     assert body["plan"] == "growth"
     assert body["included_decisions"] == 30_000_000
     assert body["overage_cents_month_to_date"] == 0
+
+
+async def _subscribe(client, app, org_id, plan="growth", sub="sub_9"):
+    await client.post(f"/api/v1/orgs/{org_id}/billing/checkout", json={"plan": plan})
+    customer = app.state.stripe.customers[0]["id"]
+    await _webhook(
+        client,
+        "checkout.session.completed",
+        {"customer": customer, "subscription": sub, "metadata": {"org_id": org_id, "plan": plan}},
+    )
+    return customer
+
+
+def _billing_mails(app, needle):
+    return [m for m in app.state.emailer.sent if needle in m["subject"]]
+
+
+async def test_payment_failed_emails_owner_and_invoice_paid_clears_grace(
+    client, app, session_user, site
+):
+    org_id = session_user["org_id"]
+    customer = await _subscribe(client, app, org_id)
+
+    await _webhook(
+        client,
+        "invoice.payment_failed",
+        {
+            "customer": customer,
+            "amount_due": 7900,
+            "currency": "eur",
+            "hosted_invoice_url": "https://invoice.stripe.local/i/1",
+        },
+    )
+    org = await _get_org(app, org_id)
+    (failed,) = _billing_mails(app, "Payment failed")
+    assert failed["to"] == "owner@example.com"
+    assert org.grace_until.strftime("%Y-%m-%d") in failed["subject"]
+    assert "€79.00" in failed["body"] and "https://invoice.stripe.local/i/1" in failed["body"]
+
+    # grace over -> suspended; then the invoice is paid -> active again, receipt sent
+    await _run_daily(app, now=utcnow() + timedelta(days=8))
+    result = await _webhook(
+        client,
+        "invoice.paid",
+        {
+            "customer": customer,
+            "amount_paid": 7900,
+            "currency": "eur",
+            "number": "FP-1",
+            "period_start": 1789000000,
+            "period_end": 1791600000,
+        },
+    )
+    assert "payment recovered" in result["result"]
+    org = await _get_org(app, org_id)
+    assert org.grace_until is None
+    async with app.state.sessionmaker() as s:
+        assert (await s.get(Site, site["id"])).status == "active"
+    (paid,) = _billing_mails(app, "Payment received")
+    assert paid["subject"] == f"Payment received: €79.00 for {org.name}"
+    assert "FP-1" in paid["body"] and "payment problem is resolved" in paid["body"]
+
+
+async def test_zero_invoice_paid_sends_nothing(client, app, session_user):
+    customer = await _subscribe(client, app, session_user["org_id"])
+    result = await _webhook(client, "invoice.paid", {"customer": customer, "amount_paid": 0})
+    assert "invoice paid for" in result["result"]
+    assert _billing_mails(app, "Payment received") == []
+
+
+async def test_trial_ending_email_goes_out_once(client, app, session_user):
+    org = await _get_org(app, session_user["org_id"])
+    before_end = org.trial_ends_at - timedelta(days=2)
+
+    report = await _run_daily(app, now=org.trial_ends_at - timedelta(days=5))
+    assert report["trial_notices"] == 0
+    report = await _run_daily(app, now=before_end)
+    assert report["trial_notices"] == 1
+    report = await _run_daily(app, now=before_end + timedelta(hours=12))
+    assert report["trial_notices"] == 0
+
+    (mail,) = _billing_mails(app, "trial")
+    assert mail["to"] == "owner@example.com"
+    assert mail["subject"].endswith("ends in 2 days")
+    assert "Free plan" in mail["body"]

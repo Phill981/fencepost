@@ -49,6 +49,11 @@
 			<a href="/status">Status</a>
 			<a href="/overview">Open dashboard</a>
 		</nav>
+		<nav class="footer-links footer-legal" aria-label="Legal">
+			<a href="/legal/imprint">Impressum</a>
+			<a href="/legal/terms">Terms</a>
+			<a href="/legal/privacy">Privacy</a>
+		</nav>
 	</div>
 </footer>
 
@@ -151,6 +156,14 @@
 	}
 	.footer-links a:hover {
 		color: var(--ink);
+	}
+	/* Impressum, terms and privacy: their own row, always one click away. */
+	.footer-legal {
+		width: 100%;
+		justify-content: flex-end;
+	}
+	.footer-legal a {
+		font-size: var(--text-xs);
 	}
 	@media (max-width: 620px) {
 		.footer-links {

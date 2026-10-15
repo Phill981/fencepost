@@ -1,0 +1,19 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, label, button, facts with context %}
+{% block why %}You receive this because you own {{ site_name }} on Fencepost and the site enforces its policy.{% endblock %}
+{% block content %}
+{{ heading("Unsure traffic on " ~ site_name) }}
+{% call p() %}Fencepost is not sure what to do with <strong>{{ family }}</strong> on {{ site_name }}: {{ count }} requests in the last hour scored in the unsure band.{% endcall %}
+{{ label("Signals (last hour, enforced traffic only)") }}
+{{ facts([
+  ("Family", family),
+  ("Route", route),
+  ("Events", count ~ " in the unsure band (automation score " ~ unsure_min ~ "-" ~ unsure_max ~ ")"),
+  ("Sample request", sample or "n/a"),
+  ("Window", window_start ~ " - " ~ window_end),
+]) }}
+{{ label("One-click actions (links valid for 7 days)") }}
+{{ button(block_url, "Block " ~ family ~ " site-wide", "block") }}
+{{ button(allow_url, "Allow " ~ family ~ " site-wide", "ghost") }}
+{% call p(muted=True) %}Either link sets a per-family policy override (a new policy version, audit-logged); the decision API applies it within about 60 seconds. You can review or clear it any time on the dashboard's <a class="fp-link" href="{{ dashboard_url }}/blocked" style="color:{{ brand.accent }};">Blocked screen</a>.{% endcall %}
+{% endblock %}

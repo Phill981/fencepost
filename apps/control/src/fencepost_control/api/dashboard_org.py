@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.api.dashboard import EVENT_RETENTION_DAYS, DashCtx, _clickhouses, dash_ctx
 from fencepost_control.api.deps import ROLE_RANK, get_actor, get_db, org_role
 from fencepost_control.db import utcnow
+from fencepost_control.emails.messages import member_invite_email
 from fencepost_control.models import (
     AuditLog,
     Membership,
@@ -217,14 +218,11 @@ async def _send_invite_email(
 ) -> None:
     settings = request.app.state.settings
     link = f"{settings.dashboard_url.rstrip('/')}/invite/{issued.token}"
-    who = "Someone" if inviter == "open-dashboard" else inviter
+    mail = member_invite_email(
+        settings, issued.invite.email, org.name, inviter, issued.invite.role, accept_url=link
+    )
     await request.app.state.emailer.send(
-        issued.invite.email,
-        f"You've been invited to {org.name} on Fencepost",
-        f"{who} invited you to join {org.name} on Fencepost as {issued.invite.role}.\n\n"
-        f"Accept the invite (valid 7 days):\n\n{link}\n\n"
-        "Sign in with this email address to accept. If you did not expect this, "
-        "ignore this email.\n",
+        issued.invite.email, mail.subject, mail.text, html=mail.html
     )
 
 

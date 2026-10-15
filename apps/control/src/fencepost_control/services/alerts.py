@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings, get_settings
+from fencepost_control.emails.messages import alert_email
 from fencepost_control.models import (
     EVALUATED_ALERT_KINDS,
     AlertEvent,
@@ -199,7 +200,15 @@ async def deliver_one(
 ) -> bool:
     """Send one alert to one inline destination. False when the entry is unusable."""
     if dest.get("type") == "email" and dest.get("to"):
-        await emailer.send(dest["to"], f"[Fencepost alert] {kind}", message)
+        mail = alert_email(
+            _resolve_settings(notifier, settings),
+            kind,
+            site_name,
+            message,
+            payload,
+            fired_at,
+        )
+        await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html)
         return True
     if dest.get("type") == "slack" and dest.get("url"):
         await deliver_slack(

@@ -2,22 +2,28 @@
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from fencepost_control.config import Settings
+from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
-from fencepost_control.models import Org, Site
+from fencepost_control.emails import RenderedEmail
+from fencepost_control.emails.messages import (
+    invoice_paid_email,
+    payment_failed_email,
+    trial_ending_email,
+)
+from fencepost_control.models import AuditLog, Org, Site
 from fencepost_control.services.alerts import Notifier, evaluate_alerts
 from fencepost_control.services.anomaly import scan_anomalies
 from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
 from fencepost_control.services.clickhouse import ClickHouse, clients_for
 from fencepost_control.services.digest import send_weekly_digests
 from fencepost_control.services.emailer import EmailSender
-from fencepost_control.services.lowconf import scan_low_confidence
+from fencepost_control.services.lowconf import _owner_email, scan_low_confidence
 from fencepost_control.services.security import audit
 from fencepost_control.services.stripe_objects import plan_from_subscription, subscription_summary
 from fencepost_control.services.theft import scan_content_theft
@@ -27,6 +33,44 @@ from fencepost_control.services.usage import (
 )
 
 log = logging.getLogger("fencepost.jobs")
+
+#: The trial-ending email goes out once, this many days before the trial ends.
+TRIAL_NOTICE_DAYS = 3
+TRIAL_NOTICE_ACTION = "billing.trial_ending_notified"
+
+
+async def _email_owner(
+    session: AsyncSession, org: Org, emailer: EmailSender | None, mail: RenderedEmail
+) -> bool:
+    """Send a billing email to the org owner. Never raises: billing state wins."""
+    if emailer is None:
+        return False
+    owner = await _owner_email(session, org.id)
+    if not owner:
+        log.warning("billing email %s: no owner email for org %s", mail.name, org.id)
+        return False
+    try:
+        await emailer.send(owner, mail.subject, mail.text, html=mail.html)
+    except Exception:
+        log.exception("billing email %s failed for org %s", mail.name, org.id)
+        return False
+    return True
+
+
+async def _trial_notice_sent(session: AsyncSession, org: Org) -> bool:
+    rows = (
+        await session.scalars(
+            select(AuditLog).where(
+                AuditLog.org_id == org.id, AuditLog.action == TRIAL_NOTICE_ACTION
+            )
+        )
+    ).all()
+    ends = org.trial_ends_at.isoformat() if org.trial_ends_at else None
+    return any((row.diff_json or {}).get("trial_ends_at") == ends for row in rows)
+
+
+def _ts(value: Any) -> datetime | None:
+    return datetime.fromtimestamp(value, UTC).replace(tzinfo=None) if value else None
 
 
 async def set_sites_status(session: AsyncSession, org_id: str, status: str) -> None:
@@ -133,12 +177,20 @@ async def _sync_subscription(
     return f"synced {etype} for {org.id}: {status}"
 
 
-async def apply_stripe_event(session: AsyncSession, event: dict[str, Any]) -> str:
+async def apply_stripe_event(
+    session: AsyncSession,
+    event: dict[str, Any],
+    emailer: EmailSender | None = None,
+    settings: Settings | None = None,
+) -> str:
     """Apply a Stripe webhook event. Returns a short description of what happened.
 
     Real and FakeStripe events take exactly this path (api/billing.py). Stripe
-    does not guarantee delivery order, so every branch is idempotent.
+    does not guarantee delivery order, so every branch is idempotent. With an
+    ``emailer``, the first failed payment and every paid invoice also email the
+    org owner (the console emailer unless real sending is configured).
     """
+    cfg = settings or get_settings()
     etype = event.get("type", "")
     obj = (event.get("data") or {}).get("object") or {}
 
@@ -170,13 +222,39 @@ async def apply_stripe_event(session: AsyncSession, event: dict[str, Any]) -> st
     if etype in ("customer.subscription.created", "customer.subscription.updated"):
         return await _sync_subscription(session, org, etype, obj)
     if etype == "invoice.paid":
-        if await end_grace(session, org):
+        recovered = await end_grace(session, org)
+        amount = obj.get("amount_paid")
+        if amount or recovered:  # no receipt for zero-amount invoices
+            start, end = _ts(obj.get("period_start")), _ts(obj.get("period_end"))
+            mail = invoice_paid_email(
+                cfg,
+                org.name,
+                amount,
+                currency=obj.get("currency"),
+                invoice_number=obj.get("number"),
+                period=(start, end) if start and end else None,
+                invoice_url=obj.get("hosted_invoice_url"),
+                recovered=recovered,
+            )
+            await _email_owner(session, org, emailer, mail)
+        if recovered:
             return f"payment recovered for {org.id}"
         return f"invoice paid for {org.id}"
     if etype == "invoice.payment_failed":
-        if await start_grace(session, org, GRACE_DAYS, utcnow()):
-            return f"grace started for {org.id}"
-        return f"grace already running for {org.id}"
+        if not await start_grace(session, org, GRACE_DAYS, utcnow()):
+            return f"grace already running for {org.id}"
+        mail = payment_failed_email(
+            cfg,
+            org.name,
+            org.plan,
+            org.grace_until,
+            grace_days=GRACE_DAYS,
+            amount_cents=obj.get("amount_due"),
+            currency=obj.get("currency"),
+            invoice_url=obj.get("hosted_invoice_url"),
+        )
+        await _email_owner(session, org, emailer, mail)
+        return f"grace started for {org.id}"
     if etype == "customer.subscription.deleted":
         current = org.stripe_subscription_id
         if current and obj.get("id") and obj["id"] != current:
@@ -193,16 +271,43 @@ async def run_daily_tasks(
     emailer: EmailSender,
     notifier: Notifier,
     now: datetime | None = None,
+    settings: Settings | None = None,
 ) -> dict[str, Any]:
-    """The daily job: trial expiry, grace enforcement, spend caps, metering, alerts.
+    """The daily job: trial notices + expiry, grace enforcement, spend caps, metering, alerts.
 
     Callable directly (tests, one-off CLI) or from the periodic scheduler task.
     """
     now = now or utcnow()
-    report: dict[str, Any] = {"trials_expired": 0, "orgs_suspended": 0, "usage_reports": 0}
+    cfg = settings or get_settings()
+    report: dict[str, Any] = {
+        "trials_expired": 0,
+        "trial_notices": 0,
+        "orgs_suspended": 0,
+        "usage_reports": 0,
+    }
 
     orgs = (await session.scalars(select(Org))).all()
     for org in orgs:
+        # Trial ending soon: one email per trial end date, recorded in the audit log.
+        if (
+            org.trial_ends_at
+            and not org.stripe_subscription_id
+            and now < org.trial_ends_at <= now + timedelta(days=TRIAL_NOTICE_DAYS)
+            and not await _trial_notice_sent(session, org)
+        ):
+            mail = trial_ending_email(cfg, org.name, org.plan, org.trial_ends_at, now)
+            delivered = await _email_owner(session, org, emailer, mail)
+            audit(
+                session,
+                org.id,
+                "system",
+                TRIAL_NOTICE_ACTION,
+                org.id,
+                {"trial_ends_at": org.trial_ends_at.isoformat(), "delivered": delivered},
+            )
+            await session.flush()
+            report["trial_notices"] += 1
+
         # Trial expiry: trial over and no active subscription -> free.
         if org.trial_ends_at and org.trial_ends_at <= now and not org.stripe_subscription_id:
             await downgrade_to_free(session, org, "trial expired")

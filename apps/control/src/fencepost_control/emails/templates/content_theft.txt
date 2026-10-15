@@ -1,0 +1,18 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost] {% if items|length == 1 %}Fresh page scraped fast on {{ site_name }}: {{ items[0].route }}{% else %}{{ items|length }} fresh pages scraped fast on {{ site_name }}{% endif %}{% endblock %}
+{% block why %}You receive this because you own {{ site_name }} on Fencepost.{% endblock %}
+{% block content %}
+Automated clients went after new pages on {{ site_name }} within minutes.
+
+{% for f in items %}
+{{ loop.index }}. {{ f.summary }}
+   first seen {{ f.first_seen }}; {{ f.automated_requests|num }} automated requests in the first {{ fast_minutes }} minutes
+   {{ f.link }}
+
+{% endfor %}
+"First appearing" means the first request for this route Fencepost ever
+recorded — a stand-in for when it was published, not a publishing timestamp.
+Flagged when {{ min_families }}+ automated families or {{ min_prefixes }}+ unverified networks fetch a route within {{ fast_minutes }} minutes of that (verified search engines and humans never count).
+Each route is reported once.
+To block or limit these clients, see {{ policies_url }}
+{% endblock %}

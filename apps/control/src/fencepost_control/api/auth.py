@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import Actor, get_actor, get_db
 from fencepost_control.config import Settings
+from fencepost_control.emails.messages import magic_link_email
 from fencepost_control.models import Membership, Org, Site, User
 from fencepost_control.schemas import MagicLinkRequest, MeOut, SignupRequest, VerifyRequest
 from fencepost_control.services import accounts, sessions
@@ -173,16 +174,19 @@ def _link_response(settings, token: str) -> dict:
 
 
 @router.post("/magic-link", dependencies=[Depends(login_rate_limit)])
-async def request_magic_link(body: MagicLinkRequest, request: Request):
+async def request_magic_link(
+    body: MagicLinkRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
     settings = request.app.state.settings
-    await _email_rate_limit(request, body.email)
-    token = accounts.issue_link_token(settings, body.email, body.next)
+    email = body.email.strip().lower()
+    await _email_rate_limit(request, email)
+    token = accounts.issue_link_token(settings, email, body.next)
     link = accounts.link_url(settings, token)
-    await request.app.state.emailer.send(
-        body.email,
-        "Sign in to Fencepost",
-        f"Click to sign in (valid 15 minutes, works once):\n\n{link}\n",
-    )
+    # Opening a sign-in link for an unknown address creates the account, so
+    # those get the sign-up wording; the response is the same either way.
+    new_user = await db.scalar(select(User.id).where(User.email == email)) is None
+    mail = magic_link_email(settings, email, link, new_user=new_user)
+    await request.app.state.emailer.send(body.email, mail.subject, mail.text, html=mail.html)
     return _link_response(settings, token)
 
 
@@ -205,18 +209,17 @@ async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depen
     exists = await db.scalar(select(User.id).where(User.email == email))
     if exists:
         token = accounts.issue_link_token(settings, email, body.next)
-        subject = "Sign in to Fencepost"
-        text = "You already have a Fencepost account. Click to sign in"
+        mail = magic_link_email(
+            settings, email, accounts.link_url(settings, token), already_registered=True
+        )
     else:
         token = accounts.issue_link_token(
             settings, email, body.next, signup={"name": name, "org": org_name}
         )
-        subject = "Confirm your Fencepost account"
-        text = f"Click to create {org_name} on Fencepost and sign in"
-    link = accounts.link_url(settings, token)
-    await request.app.state.emailer.send(
-        email, subject, f"{text} (valid 15 minutes, works once):\n\n{link}\n"
-    )
+        mail = magic_link_email(
+            settings, email, accounts.link_url(settings, token), new_user=True, org_name=org_name
+        )
+    await request.app.state.emailer.send(email, mail.subject, mail.text, html=mail.html)
     return _link_response(settings, token)
 
 

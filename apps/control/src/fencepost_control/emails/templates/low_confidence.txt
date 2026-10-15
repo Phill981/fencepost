@@ -1,0 +1,25 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost] Unsure traffic on {{ site_name }}: {{ family }} hit {{ route }} {{ count }}× in the last hour{% endblock %}
+{% block why %}You receive this because you own {{ site_name }} on Fencepost and the site enforces its policy.{% endblock %}
+{% block content %}
+Fencepost is not sure what to do with {{ family }} on {{ site_name }}.
+
+Signals (last hour, enforced traffic only):
+  family          {{ family }}
+  route           {{ route }}
+  events          {{ count }} in the unsure band (automation score {{ unsure_min }}-{{ unsure_max }})
+  sample request  {{ sample or "n/a" }}
+  window          {{ window_start }} - {{ window_end }}
+
+One-click actions (links valid for 7 days):
+
+  Block {{ family }} site-wide:
+  {{ block_url }}
+
+  Allow {{ family }} site-wide:
+  {{ allow_url }}
+
+Either link sets a per-family policy override (a new policy version,
+audit-logged); the decision API applies it within about 60 seconds.
+You can review or clear it any time on the dashboard's Blocked screen.
+{% endblock %}

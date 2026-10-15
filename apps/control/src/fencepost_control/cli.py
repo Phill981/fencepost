@@ -1,20 +1,29 @@
-"""Operator CLI: ``fencepost-control admin <command>`` (DPA data operations).
+"""``fencepost-control`` command line.
 
-Runs against the configured database (FENCEPOST_DATABASE_URL), ClickHouse
-stores (FENCEPOST_CLICKHOUSE_URL[_EU|_US]) and Stripe (FakeStripe without a
-key), exactly like the API in api/admin.py. Every destructive command shows
-what it would delete and asks you to type the id back, unless ``--yes``.
-Audit entries name the actor ``operator-cli:<$USER>``.
+    fencepost-control emails list
+    fencepost-control emails preview <name>|all [--out DIR] [--env]
 
     fencepost-control admin purge-site <site_id> [--analytics-only] [--yes]
     fencepost-control admin delete-org <org_id> [--yes]
     fencepost-control admin delete-user <email> [--delete-owned-orgs] [--yes]
     fencepost-control admin export-org <org_id> -o out.zip [--analytics]
+
+``emails preview`` renders sample data through the real templates and writes
+``<name>.html`` plus ``<name>.txt`` (subject on the first line) to ``--out``,
+and an ``index.html`` linking them all. Nothing is ever sent.
+
+``admin`` runs the DPA data operations (services/dataops.py) against the
+configured database (FENCEPOST_DATABASE_URL), ClickHouse stores
+(FENCEPOST_CLICKHOUSE_URL[_EU|_US]) and Stripe (FakeStripe without a key),
+exactly like the API in api/admin.py. Every destructive command shows what it
+would delete and asks you to type the id back, unless ``--yes``. Audit entries
+name the actor ``operator-cli:<$USER>``.
 """
 
 import argparse
 import asyncio
 import getpass
+import html
 import json
 import sys
 from pathlib import Path
@@ -23,38 +32,62 @@ from sqlalchemy import select
 
 from fencepost_control.config import get_settings
 from fencepost_control.db import make_engine, make_sessionmaker
+from fencepost_control.emails.samples import SAMPLES, preview_settings, render_sample
 from fencepost_control.models import Org, Site, User
 from fencepost_control.services import dataops
 from fencepost_control.services.billing import make_stripe
 from fencepost_control.services.clickhouse import clients_for
 from fencepost_control.services.security import audit
 
+# --- emails -----------------------------------------------------------------
 
-def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="fencepost-control")
-    top = p.add_subparsers(dest="group", required=True)
-    admin = top.add_parser("admin", help="data operations (purge, delete, export)")
-    sub = admin.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("purge-site", help="purge a site's analytics and delete the site")
-    s.add_argument("site_id")
-    s.add_argument("--analytics-only", action="store_true", help="keep the site itself")
-    s.add_argument("--yes", action="store_true")
+def _write_index(out: Path, names: list[str]) -> Path:
+    rows = "\n".join(
+        f'<li><a href="{n}.html">{html.escape(n)}</a> · <a href="{n}.txt">text</a></li>'
+        for n in names
+    )
+    path = out / "index.html"
+    path.write_text(
+        '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Fencepost emails</title>'
+        '</head><body style="font-family:system-ui;margin:32px"><h1>Email previews</h1>'
+        f"<ul>{rows}</ul></body></html>\n",
+        encoding="utf-8",
+    )
+    return path
 
-    o = sub.add_parser("delete-org", help="delete an org, its sites, keys, members, billing")
-    o.add_argument("org_id")
-    o.add_argument("--yes", action="store_true")
 
-    u = sub.add_parser("delete-user", help="delete a user account")
-    u.add_argument("email")
-    u.add_argument("--delete-owned-orgs", action="store_true")
-    u.add_argument("--yes", action="store_true")
+def preview(names: list[str], out: Path, use_env: bool) -> list[Path]:
+    settings = get_settings() if use_env else preview_settings()
+    out.mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
+    for name in names:
+        mail = render_sample(name, settings)
+        html_path = out / f"{name}.html"
+        html_path.write_text(mail.html, encoding="utf-8")
+        (out / f"{name}.txt").write_text(f"Subject: {mail.subject}\n\n{mail.text}", "utf-8")
+        written.append(html_path)
+    return written
 
-    e = sub.add_parser("export-org", help="export an org's data (JSON or ZIP)")
-    e.add_argument("org_id")
-    e.add_argument("-o", "--output", required=True, help="file path; .zip writes a ZIP")
-    e.add_argument("--analytics", action="store_true", help="include daily ClickHouse counts")
-    return p
+
+def _emails(args: argparse.Namespace) -> int:
+    if args.command == "list":
+        print("\n".join(SAMPLES))
+        return 0
+    names = list(SAMPLES) if args.name == "all" else [args.name]
+    unknown = [n for n in names if n not in SAMPLES]
+    if unknown:
+        print(f"unknown email {unknown[0]!r}; one of: {', '.join(SAMPLES)}", file=sys.stderr)
+        return 2
+    out = Path(args.out)
+    for path in preview(names, out, args.env):
+        print(path)
+    if len(names) > 1:
+        print(_write_index(out, names))
+    return 0
+
+
+# --- admin (DPA data operations) --------------------------------------------
 
 
 def _confirm(what: str, expected: str, summary: dict, yes: bool) -> bool:
@@ -66,7 +99,7 @@ def _confirm(what: str, expected: str, summary: dict, yes: bool) -> bool:
     return typed == expected
 
 
-async def run(args: argparse.Namespace) -> int:
+async def _admin(args: argparse.Namespace) -> int:
     settings = get_settings()
     engine = make_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
@@ -75,7 +108,7 @@ async def run(args: argparse.Namespace) -> int:
     actor = f"operator-cli:{getpass.getuser()}"
     try:
         async with sessionmaker() as db:
-            if args.cmd == "purge-site":
+            if args.command == "purge-site":
                 site = await db.get(Site, args.site_id)
                 if site is None:
                     print(f"no site {args.site_id}", file=sys.stderr)
@@ -88,17 +121,17 @@ async def run(args: argparse.Namespace) -> int:
                 receipt = await dataops.purge_site(
                     db, clients, site, actor, analytics_only=args.analytics_only
                 )
-            elif args.cmd == "delete-org":
+            elif args.command == "delete-org":
                 org = await db.get(Org, args.org_id)
                 if org is None:
                     print(f"no org {args.org_id}", file=sys.stderr)
                     return 1
-                if not _confirm("Will delete", org.id, await dataops.org_summary(db, org),
-                                args.yes):
+                summary = await dataops.org_summary(db, org)
+                if not _confirm("Will delete", org.id, summary, args.yes):
                     print("aborted")
                     return 1
                 receipt = await dataops.delete_org(db, clients, stripe, org, actor)
-            elif args.cmd == "delete-user":
+            elif args.command == "delete-user":
                 email = args.email.strip().lower()
                 user = await db.scalar(select(User).where(User.email == email))
                 if user is None:
@@ -135,9 +168,52 @@ async def run(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- parser -----------------------------------------------------------------
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="fencepost-control")
+    sub = parser.add_subparsers(dest="group", required=True)
+
+    emails = sub.add_parser("emails", help="email templates").add_subparsers(
+        dest="command", required=True
+    )
+    emails.add_parser("list", help="list the previewable emails")
+    prev = emails.add_parser("preview", help="render sample emails to HTML + text files")
+    prev.add_argument("name", help="a name from `emails list`, or `all`")
+    prev.add_argument("--out", default="email-previews", help="output directory")
+    prev.add_argument(
+        "--env",
+        action="store_true",
+        help="use the FENCEPOST_* environment (company details, URLs) instead of defaults",
+    )
+
+    admin = sub.add_parser("admin", help="data operations (purge, delete, export)")
+    ops = admin.add_subparsers(dest="command", required=True)
+    s = ops.add_parser("purge-site", help="purge a site's analytics and delete the site")
+    s.add_argument("site_id")
+    s.add_argument("--analytics-only", action="store_true", help="keep the site itself")
+    s.add_argument("--yes", action="store_true")
+    o = ops.add_parser("delete-org", help="delete an org, its sites, keys, members, billing")
+    o.add_argument("org_id")
+    o.add_argument("--yes", action="store_true")
+    u = ops.add_parser("delete-user", help="delete a user account")
+    u.add_argument("email")
+    u.add_argument("--delete-owned-orgs", action="store_true")
+    u.add_argument("--yes", action="store_true")
+    e = ops.add_parser("export-org", help="export an org's data (JSON or ZIP)")
+    e.add_argument("org_id")
+    e.add_argument("-o", "--output", required=True, help="file path; .zip writes a ZIP")
+    e.add_argument("--analytics", action="store_true", help="include daily ClickHouse counts")
+    return parser
+
+
 def main(argv: list[str] | None = None) -> int:
-    return asyncio.run(run(_parser().parse_args(argv)))
+    args = _parser().parse_args(argv)
+    if args.group == "admin":
+        return asyncio.run(_admin(args))
+    return _emails(args)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())

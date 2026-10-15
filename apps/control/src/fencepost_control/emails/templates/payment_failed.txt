@@ -1,0 +1,21 @@
+{% extends "_layout.txt" %}
+{% block subject %}Payment failed for {{ org_name }}: please update your payment method by {{ grace_until }}{% endblock %}
+{% block content %}
+Your payment did not go through
+
+We could not collect {{ amount or "the latest invoice" }} for the {{ plan }} plan of {{ org_name }}.
+
+Nothing changes yet: Fencepost keeps filtering for a {{ grace_days }}-day grace period,
+until {{ grace_until }} (UTC). If the invoice is still unpaid then, the sites of
+{{ org_name }} are suspended. A suspended site is not filtered any more: the SDK
+lets every request through (fail-open), so your website itself stays up.
+
+Update your payment method or pay the invoice:
+{{ billing_url }}
+{% if invoice_url %}
+
+Invoice: {{ invoice_url }}
+{% endif %}
+
+Paid in the meantime? Then you can ignore this email.
+{% endblock %}

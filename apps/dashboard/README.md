@@ -78,6 +78,18 @@ Emails are never sent in dev: when the control plane runs with
 `FENCEPOST_ENVIRONMENT=dev`/`test`, the check-your-inbox screen shows a dashed
 "dev only" button that opens the link directly.
 
+## Legal pages
+
+`/legal/imprint` (Impressum), `/legal/terms` (AGB) and `/legal/privacy`
+(Datenschutzerklärung) are **templates, not legal advice**, and must be
+reviewed by an Austrian lawyer before launch. German is the primary text,
+`?lang=en` shows the English version. Every operator detail comes from one
+object, `src/lib/legal/company.ts`: fill it once (and the matching
+`FENCEPOST_COMPANY_*` settings of the control plane for the email footer).
+`src/lib/legal/legal.test.ts` ties the text to the product (trial/grace days,
+overage, cookie and local-storage names), so a product change that makes the
+policy wrong fails the tests.
+
 ## Keyboard
 
 - `/` focuses the search field on screens that have one

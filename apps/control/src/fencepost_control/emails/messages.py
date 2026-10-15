@@ -1,0 +1,244 @@
+"""Builders for the emails whose call sites have no domain module of their own.
+
+Auth, invites, rule alerts and billing compose here; the digest, low-confidence,
+anomaly and content-theft emails compose in their services modules. Every
+builder is pure (settings + plain values in, :class:`RenderedEmail` out), so
+the preview CLI renders exactly what the call sites send.
+"""
+
+from datetime import datetime
+from typing import Any
+
+from fencepost_control.config import Settings
+from fencepost_control.emails.render import RenderedEmail, render_email
+from fencepost_control.services.billing import PLANS
+
+ROLE_TEXT = {
+    "owner": "full control, including billing and deleting the organisation.",
+    "admin": "manages sites, keys, members and management tokens.",
+    "member": "can view and work with the organisation's sites.",
+}
+
+ALERT_TITLES = {
+    "new_family": "New bot family in the catalog",
+    "spike": "Traffic spike",
+    "block_rate": "Block-rate jump",
+}
+
+_ALERT_EXPLANATION = {
+    "new_family": (
+        "The bot catalog gained or updated these families in the last 24 hours. "
+        "Your policy decides what happens to them; check the Bots screen if one "
+        "needs its own action."
+    ),
+    "spike": (
+        "Fires when the latest full hour has more decisions than the rule's "
+        "threshold times the trailing 24-hour hourly average."
+    ),
+    "block_rate": (
+        "Fires when the latest hour's block rate is above 5% and above the rule's "
+        "threshold times the trailing 24-hour block rate."
+    ),
+}
+
+
+def _date(value: datetime) -> str:
+    return value.strftime("%Y-%m-%d")
+
+
+def _datetime(value: datetime) -> str:
+    return value.strftime("%Y-%m-%d %H:%M")
+
+
+def money(cents: int | None, currency: str | None = "eur") -> str | None:
+    if cents is None:
+        return None
+    code = (currency or "eur").upper()
+    amount = f"{cents / 100:,.2f}"
+    return f"€{amount}" if code == "EUR" else f"{amount} {code}"
+
+
+def _sites(n: int | None) -> str:
+    if n is None:
+        return "unlimited sites"
+    return f"{n} site" if n == 1 else f"{n} sites"
+
+
+def magic_link_email(
+    settings: Settings,
+    email: str,
+    link: str,
+    new_user: bool = False,
+    org_name: str | None = None,
+    already_registered: bool = False,
+) -> RenderedEmail:
+    """Sign-in link; sign-up wording when opening it creates the account."""
+    minutes = settings.magic_link_max_age // 60
+    if new_user:
+        return render_email(
+            "signup_confirmation",
+            settings,
+            email=email,
+            link=link,
+            minutes=minutes,
+            org_name=org_name,
+            trial_days=settings.trial_days,
+            trial_plan="Growth",
+            preheader=f"Confirm your email to start a {settings.trial_days}-day trial.",
+        )
+    return render_email(
+        "magic_link",
+        settings,
+        email=email,
+        link=link,
+        minutes=minutes,
+        already_registered=already_registered,
+        preheader=f"Your sign-in link, valid for {minutes} minutes.",
+    )
+
+
+def member_invite_email(
+    settings: Settings,
+    email: str,
+    org_name: str,
+    inviter: str,
+    role: str,
+    accept_url: str | None = None,
+    valid_days: int = 7,
+) -> RenderedEmail:
+    return render_email(
+        "member_invite",
+        settings,
+        email=email,
+        org_name=org_name,
+        inviter=inviter if "@" in inviter else "An administrator",
+        role=role,
+        role_text=ROLE_TEXT.get(role, ""),
+        sign_in_url=settings.dashboard_url.rstrip("/"),
+        accept_url=accept_url,
+        valid_days=valid_days,
+        preheader=f"Join {org_name} on Fencepost.",
+    )
+
+
+def _alert_facts(kind: str, payload: dict[str, Any]) -> list[tuple[str, str]]:
+    if kind == "new_family":
+        return [("families", ", ".join(payload.get("families") or []))]
+    if kind == "spike":
+        return [
+            ("last hour", f"{payload.get('decisions', 0):,} decisions"),
+            ("trailing avg", f"{payload.get('trailing_avg', 0):,.0f} decisions/hour"),
+        ]
+    if kind == "block_rate":
+        return [
+            ("last hour", f"{payload.get('block_rate', 0):.1%} blocked"),
+            ("trailing 24h", f"{payload.get('trailing_rate', 0):.1%} blocked"),
+        ]
+    return [(key, str(value)) for key, value in payload.items()]
+
+
+def alert_email(
+    settings: Settings,
+    kind: str,
+    site_name: str,
+    message: str,
+    payload: dict[str, Any] | None = None,
+    fired_at: datetime | None = None,
+) -> RenderedEmail:
+    """A rule alert (new_family / spike / block_rate) for one email destination."""
+    payload = payload or {}
+    dash = settings.dashboard_url.rstrip("/")
+    title = ALERT_TITLES.get(kind, kind.replace("_", " ").capitalize())
+    facts = _alert_facts(kind, payload)
+    if fired_at is not None:
+        facts.append(("evaluated", f"{_datetime(fired_at)} UTC"))
+    if kind == "new_family":
+        link, label = f"{dash}/bots", "Open Bots"
+    else:
+        link, label = f"{dash}/traffic", "Open Traffic"
+    return render_email(
+        "alert",
+        settings,
+        kind=kind,
+        title=title,
+        site_name=site_name,
+        message=message,
+        facts=facts,
+        tone="block" if kind == "block_rate" else "warn",
+        explanation=_ALERT_EXPLANATION.get(kind, ""),
+        link=link,
+        link_label=label,
+        preheader=message,
+    )
+
+
+def payment_failed_email(
+    settings: Settings,
+    org_name: str,
+    plan: str,
+    grace_until: datetime,
+    grace_days: int | None = None,
+    amount_cents: int | None = None,
+    currency: str | None = "eur",
+    invoice_url: str | None = None,
+) -> RenderedEmail:
+    return render_email(
+        "payment_failed",
+        settings,
+        org_name=org_name,
+        plan=plan.capitalize(),
+        amount=money(amount_cents, currency),
+        grace_until=_date(grace_until),
+        grace_days=grace_days if grace_days is not None else settings.grace_days,
+        billing_url=f"{settings.dashboard_url.rstrip('/')}/billing",
+        invoice_url=invoice_url,
+        preheader=f"Your sites keep running until {_date(grace_until)}.",
+    )
+
+
+def trial_ending_email(
+    settings: Settings, org_name: str, plan: str, trial_ends_at: datetime, now: datetime
+) -> RenderedEmail:
+    days = max(0, (trial_ends_at - now).days)
+    ends_in = "today" if days == 0 else ("tomorrow" if days == 1 else f"in {days} days")
+    spec, free = PLANS.get(plan, PLANS["growth"]), PLANS["free"]
+    return render_email(
+        "trial_ending",
+        settings,
+        org_name=org_name,
+        plan=spec.name.capitalize(),
+        ends_in=ends_in,
+        trial_ends_at=_datetime(trial_ends_at),
+        plan_price=f"€{spec.price_eur}/month",
+        plan_sites=_sites(spec.max_sites),
+        plan_decisions=f"{spec.included_decisions:,}",
+        free_sites=_sites(free.max_sites),
+        free_decisions=f"{free.included_decisions:,}",
+        billing_url=f"{settings.dashboard_url.rstrip('/')}/billing",
+        preheader=f"Choose a plan to keep {spec.name.capitalize()} after {_date(trial_ends_at)}.",
+    )
+
+
+def invoice_paid_email(
+    settings: Settings,
+    org_name: str,
+    amount_cents: int | None,
+    currency: str | None = "eur",
+    invoice_number: str | None = None,
+    period: tuple[datetime, datetime] | None = None,
+    invoice_url: str | None = None,
+    recovered: bool = False,
+) -> RenderedEmail:
+    amount = money(amount_cents, currency) or "your invoice"
+    return render_email(
+        "invoice_paid",
+        settings,
+        org_name=org_name,
+        amount=amount,
+        invoice_number=invoice_number,
+        period=f"{_date(period[0])} to {_date(period[1])}" if period else None,
+        invoice_url=invoice_url,
+        recovered=recovered,
+        billing_url=f"{settings.dashboard_url.rstrip('/')}/billing",
+        preheader=f"Receipt for {amount}.",
+    )

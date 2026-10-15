@@ -1,0 +1,12 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, note with context %}
+{% block why %}You receive this because you own {{ site_name }} on Fencepost.{% endblock %}
+{% block content %}
+{{ heading(("Fresh page scraped fast" if items|length == 1 else items|length ~ " fresh pages scraped fast") ~ " on " ~ site_name) }}
+{% call p() %}Automated clients went after new pages on {{ site_name }} within minutes.{% endcall %}
+{% for f in items %}
+{% call note("warn") %}<strong>{{ f.summary }}</strong><br /><span class="fp-muted" style="font-size:12px; color:{{ brand.ink2 }};">First seen {{ f.first_seen }}; {{ f.automated_requests|num }} automated requests in the first {{ fast_minutes }} minutes.</span><br /><a class="fp-link" href="{{ f.link }}" style="color:{{ brand.accent }}; font-size:13px;">Open in Traffic</a>{% endcall %}
+{% endfor %}
+{% call p(muted=True) %}&ldquo;First appearing&rdquo; means the first request for this route Fencepost ever recorded &mdash; a stand-in for when it was published, not a publishing timestamp. Flagged when {{ min_families }}+ automated families or {{ min_prefixes }}+ unverified networks fetch a route within {{ fast_minutes }} minutes of that (verified search engines and humans never count). Each route is reported once.{% endcall %}
+{{ button(policies_url, "Block or limit these clients") }}
+{% endblock %}

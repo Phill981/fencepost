@@ -1,0 +1,20 @@
+Subject: You've been invited to Example GmbH on Fencepost
+
+You've been invited to Example GmbH
+
+ada@example.com added grace@example.com to the organisation Example GmbH
+on Fencepost with the role admin: manages sites, keys, members and management tokens.
+
+Sign in with this email address to join:
+
+http://localhost:5173
+
+If you did not expect this invitation, you can ignore it. You only get access
+by signing in with this address.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint
+Privacy: http://localhost:5173/legal/privacy
