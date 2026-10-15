@@ -1,0 +1,398 @@
+/**
+ * Benchmarks vs similar sites, policy recommendations, and the opt-in toggle.
+ *
+ * Self-contained like `./report.ts` (own control-plane helpers and mock) and
+ * with the same strict rule: the mock is served ONLY when no control plane is
+ * configured (`PUBLIC_CONTROL_URL` unset — the standalone demo) and is always
+ * flagged `demo: true`. On a real deployment a failed fetch is an honest
+ * "unavailable" state, never invented cohort numbers.
+ *
+ * Applying a recommendation reuses the existing one-click override endpoint
+ * (`POST /api/v1/blocked/action`); there is no recommendations write API.
+ * Unlike `blockedApi.setAction`, errors propagate here: a card must not say
+ * "applied" when the policy did not change.
+ */
+import { env } from '$env/dynamic/public';
+import type { FamilyGroup, TimeRange } from '../types';
+import { withSite } from './site';
+
+const TIMEOUT_MS = 2500;
+
+function baseUrl(): string {
+	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
+}
+
+export function hasControlPlane(): boolean {
+	return baseUrl() !== '';
+}
+
+/* ------------------------------------------------------------------ */
+/* Types — mirror apps/control services/benchmarks.py                  */
+/* ------------------------------------------------------------------ */
+
+export type BenchRange = '7d' | '30d';
+export type MetricKey = 'automated' | 'verifiedAi' | 'unverified' | 'blocked' | 'aiReferral';
+export type ActionBucket = 'allow' | 'limit' | 'block';
+
+export interface Cohort {
+	label: string;
+	tier: string | null;
+	/** Bucketed, e.g. "5–9 sites" — the exact number is not shared. */
+	size: string;
+}
+
+export interface BenchmarkMetric {
+	key: MetricKey;
+	label: string;
+	/** "of requests are automated" — completes "38% …". */
+	means: string;
+	/** null when this site had no traffic in the range. */
+	site: number | null;
+	median: number;
+	p25: number;
+	p75: number;
+	/** Share of cohort sites below this site (ties half), 0–100. */
+	percentile: number | null;
+}
+
+export interface Unavailable {
+	available: false;
+	consent: boolean;
+	reason: string;
+	minSites?: number;
+	demo?: boolean;
+}
+
+export type BenchmarksView =
+	| {
+			available: true;
+			consent: true;
+			range: BenchRange;
+			cohort: Cohort;
+			metrics: BenchmarkMetric[];
+			demo?: boolean;
+	  }
+	| Unavailable;
+
+export interface Recommendation {
+	family: string;
+	name: string;
+	operator: string;
+	group: FamilyGroup;
+	current: ActionBucket;
+	currentSource: string;
+	suggested: ActionBucket;
+	direction: 'stricter' | 'looser';
+	sharePct: number;
+	text: string;
+	apply: { family: string; action: ActionBucket };
+}
+
+export type RecommendationsView =
+	| {
+			available: true;
+			consent: true;
+			cohort: Cohort;
+			threshold: number;
+			recommendations: Recommendation[];
+			demo?: boolean;
+	  }
+	| Unavailable;
+
+export interface Consent {
+	shareBenchmarks: boolean;
+	minSites: number;
+	minOrgs: number;
+	shared: string[];
+	neverShared: string[];
+	demo?: boolean;
+}
+
+export interface ApplyResult {
+	ok: boolean;
+	family: string;
+	action: string;
+	version: number;
+	demo?: boolean;
+}
+
+/* ------------------------------------------------------------------ */
+/* Helpers (unit-tested)                                               */
+/* ------------------------------------------------------------------ */
+
+/** Benchmarks support 7d and 30d; shorter overview ranges compare on 7d. */
+export function benchRange(range: TimeRange): BenchRange {
+	return range === '30d' ? '30d' : '7d';
+}
+
+export function fmtShare(n: number | null): string {
+	return n === null ? '—' : `${Number.isInteger(n) ? n : n.toFixed(1)}%`;
+}
+
+/** "above 60% of similar sites" — plain-language percentile rank. */
+export function percentilePhrase(p: number | null): string {
+	if (p === null) return 'no traffic in this range';
+	if (p >= 50) return `higher than ${Math.round(p)}% of similar sites`;
+	return `lower than ${Math.round(100 - p)}% of similar sites`;
+}
+
+/** Position (0–100) of a value on a metric's track, scaled to fit all markers. */
+export function trackScale(m: BenchmarkMetric): (v: number) => number {
+	const max = Math.max(m.p75, m.median, m.site ?? 0, 1) * 1.15;
+	return (v: number) => Math.max(0, Math.min(100, (v / max) * 100));
+}
+
+const VERB: Record<ActionBucket, string> = { allow: 'Allow', limit: 'Rate-limit', block: 'Block' };
+
+/** The one-line ConfirmLine summary before applying a recommendation. */
+export function applySummary(r: Recommendation): string {
+	return (
+		`${VERB[r.suggested]} ${r.name} (${r.family}) site-wide — a family override that ` +
+		`replaces your current ${r.current}; policy v+1 ships to SDKs within 60 s`
+	);
+}
+
+/* ------------------------------------------------------------------ */
+/* Mocks (standalone demo only, always flagged)                        */
+/* ------------------------------------------------------------------ */
+
+const DEMO_COHORT: Cohort = { label: 'All consenting sites', tier: null, size: '25–99 sites' };
+
+export const DEMO_METRICS: BenchmarkMetric[] = [
+	{
+		key: 'automated',
+		label: 'Automated share',
+		means: 'of requests are automated',
+		site: 38.2,
+		median: 31.4,
+		p25: 22.9,
+		p75: 41.7,
+		percentile: 64
+	},
+	{
+		key: 'verifiedAi',
+		label: 'Verified AI crawlers',
+		means: 'of requests are verified AI crawlers',
+		site: 17.5,
+		median: 14.2,
+		p25: 9.8,
+		p75: 19.6,
+		percentile: 61
+	},
+	{
+		key: 'unverified',
+		label: 'Unverified automation',
+		means: 'of requests are unverified automation',
+		site: 12.1,
+		median: 8.4,
+		p25: 5.1,
+		p75: 13.3,
+		percentile: 70
+	},
+	{
+		key: 'blocked',
+		label: 'Blocked share',
+		means: 'of requests are blocked',
+		site: 4.3,
+		median: 7.9,
+		p25: 3.2,
+		p75: 12.6,
+		percentile: 34
+	},
+	{
+		key: 'aiReferral',
+		label: 'AI-assistant referrals',
+		means: 'of human visits come from AI assistants',
+		site: 1.9,
+		median: 1.2,
+		p25: 0.6,
+		p75: 2.4,
+		percentile: 62
+	}
+];
+
+export const DEMO_RECOMMENDATIONS: Recommendation[] = [
+	{
+		family: 'bytedance:bytespider',
+		name: 'Bytespider',
+		operator: 'ByteDance',
+		group: 'unverified_automation',
+		current: 'limit',
+		currentSource: 'default',
+		suggested: 'block',
+		direction: 'stricter',
+		sharePct: 93.1,
+		text: '93% of similar sites block Bytespider (you: limit)',
+		apply: { family: 'bytedance:bytespider', action: 'block' }
+	},
+	{
+		family: 'openai:oai-searchbot',
+		name: 'OAI-SearchBot',
+		operator: 'OpenAI',
+		group: 'ai_search',
+		current: 'limit',
+		currentSource: 'default',
+		suggested: 'allow',
+		direction: 'looser',
+		sharePct: 76.4,
+		text: '76% of similar sites allow OAI-SearchBot (you: limit)',
+		apply: { family: 'openai:oai-searchbot', action: 'allow' }
+	}
+];
+
+const DEMO_SHARED = [
+	'Per-site shares of your traffic: automated, verified AI crawlers, unverified automation, blocked, and AI-assistant referrals (percentages, not counts)',
+	'The action your current policy takes per family group and per bot family (block / limit / allow)',
+	'Your plan tier, to compare like with like'
+];
+const DEMO_NEVER = [
+	'Routes or page paths',
+	'IP addresses, ASNs, countries, fingerprints or user agents',
+	'Request counts of any kind',
+	'Site names, domains, org names or ids'
+];
+
+let demoConsent = true;
+let demoApplied = new Set<string>();
+
+/** Reset the standalone-demo state (tests). */
+export function resetDemo(): void {
+	demoConsent = true;
+	demoApplied = new Set();
+}
+
+const NO_CONSENT_DEMO: Unavailable = {
+	available: false,
+	consent: false,
+	reason:
+		'Benchmarks are opt-in. Turn on benchmark sharing in Settings to compare with similar sites.',
+	demo: true
+};
+
+export function demoBenchmarks(range: BenchRange): BenchmarksView {
+	if (!demoConsent) return NO_CONSENT_DEMO;
+	return {
+		available: true,
+		consent: true,
+		range,
+		cohort: DEMO_COHORT,
+		metrics: DEMO_METRICS,
+		demo: true
+	};
+}
+
+export function demoRecommendations(): RecommendationsView {
+	if (!demoConsent) return NO_CONSENT_DEMO;
+	return {
+		available: true,
+		consent: true,
+		cohort: DEMO_COHORT,
+		threshold: 0.7,
+		recommendations: DEMO_RECOMMENDATIONS.filter((r) => !demoApplied.has(r.family)),
+		demo: true
+	};
+}
+
+/* ------------------------------------------------------------------ */
+/* Fetchers                                                            */
+/* ------------------------------------------------------------------ */
+
+export const UNAVAILABLE_REASON = 'Benchmarks are temporarily unavailable.';
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const res = await fetch(`${baseUrl()}/api/v1${withSite(path)}`, {
+		method,
+		signal: AbortSignal.timeout(TIMEOUT_MS),
+		credentials: 'include',
+		headers: { 'content-type': 'application/json', accept: 'application/json' },
+		body: body === undefined ? undefined : JSON.stringify(body)
+	});
+	if (!res.ok) throw new Error(`control plane responded ${res.status}`);
+	return (await res.json()) as T;
+}
+
+function failed(): Unavailable {
+	return { available: false, consent: true, reason: UNAVAILABLE_REASON };
+}
+
+export async function fetchBenchmarks(range: BenchRange): Promise<BenchmarksView> {
+	if (!hasControlPlane()) return demoBenchmarks(range);
+	try {
+		return await call<BenchmarksView>('GET', `/benchmarks?range=${range}`);
+	} catch {
+		return failed();
+	}
+}
+
+export async function fetchRecommendations(): Promise<RecommendationsView> {
+	if (!hasControlPlane()) return demoRecommendations();
+	try {
+		return await call<RecommendationsView>('GET', '/recommendations');
+	} catch {
+		return failed();
+	}
+}
+
+/** Apply via the existing one-click override path. Errors propagate. */
+export async function applyRecommendation(r: Recommendation): Promise<ApplyResult> {
+	if (!hasControlPlane()) {
+		demoApplied.add(r.family);
+		return { ok: true, family: r.apply.family, action: r.apply.action, version: 0, demo: true };
+	}
+	return call<ApplyResult>('POST', '/blocked/action', r.apply);
+}
+
+export const consentApi = {
+	get: async (): Promise<Consent> => {
+		if (!hasControlPlane()) {
+			return {
+				shareBenchmarks: demoConsent,
+				minSites: 5,
+				minOrgs: 3,
+				shared: DEMO_SHARED,
+				neverShared: DEMO_NEVER,
+				demo: true
+			};
+		}
+		return call<Consent>('GET', '/benchmarks/consent');
+	},
+	set: async (shareBenchmarks: boolean): Promise<Consent> => {
+		if (!hasControlPlane()) {
+			demoConsent = shareBenchmarks;
+			return consentApi.get();
+		}
+		return call<Consent>('PUT', '/benchmarks/consent', { shareBenchmarks });
+	}
+};
+
+/* ------------------------------------------------------------------ */
+/* Apply flow (card → ConfirmLine → applied | error), UI-agnostic      */
+/* ------------------------------------------------------------------ */
+
+export type ApplyState =
+	| { step: 'idle' }
+	| { step: 'confirming'; rec: Recommendation; summary: string }
+	| { step: 'applying'; rec: Recommendation }
+	| { step: 'applied'; rec: Recommendation; version: number; demo: boolean }
+	| { step: 'error'; rec: Recommendation; message: string };
+
+export function startApply(rec: Recommendation): ApplyState {
+	return { step: 'confirming', rec, summary: applySummary(rec) };
+}
+
+export async function confirmApply(
+	state: ApplyState,
+	apply: (r: Recommendation) => Promise<ApplyResult> = applyRecommendation
+): Promise<ApplyState> {
+	if (state.step !== 'confirming') return state;
+	try {
+		const out = await apply(state.rec);
+		return { step: 'applied', rec: state.rec, version: out.version, demo: Boolean(out.demo) };
+	} catch {
+		return {
+			step: 'error',
+			rec: state.rec,
+			message: `Could not apply the ${state.rec.name} override. Admin role required.`
+		};
+	}
+}

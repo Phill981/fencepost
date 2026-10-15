@@ -7,7 +7,17 @@ naive-UTC datetimes, string enums as plain strings with app-level validation).
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    false,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from fencepost_control.db import Base, new_id, utcnow
@@ -41,6 +51,10 @@ class Org(Base):
     trial_ends_at: Mapped[datetime | None] = mapped_column(DateTime())
     grace_until: Mapped[datetime | None] = mapped_column(DateTime())
     spend_cap_cents: Mapped[int | None] = mapped_column(Integer())
+    # Opt-in (default OFF) to benchmarks + policy recommendations: give-to-get —
+    # only consenting orgs' sites feed the k-anonymous cohort aggregates, and
+    # only consenting orgs can read them (services/benchmarks.py).
+    share_benchmarks: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     sites: Mapped[list["Site"]] = relationship(back_populates="org")

@@ -2,6 +2,7 @@
 	import { api } from '$lib/api';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import RecommendationsPanel from '$lib/components/benchmarks/RecommendationsPanel.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import type { Action, Family } from '$lib/types';
 	import { ACTIONS } from '$lib/types';
@@ -33,6 +34,8 @@
 	{#if notice}
 		<p class="notice panel" role="status">{notice}</p>
 	{/if}
+
+	<RecommendationsPanel />
 
 	{#if families.length === 0}
 		<EmptyState

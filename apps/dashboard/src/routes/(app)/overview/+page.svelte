@@ -13,6 +13,7 @@
 	import AsnSection from '$lib/components/metadata/AsnSection.svelte';
 	import Ja4Section from '$lib/components/metadata/Ja4Section.svelte';
 	import MostScrapedPanel from '$lib/components/report/MostScrapedPanel.svelte';
+	import BenchmarksPanel from '$lib/components/benchmarks/BenchmarksPanel.svelte';
 	import type { Family, UsagePoint } from '$lib/types';
 	import { GROUP_VERDICT, VERDICTS, VERDICT_COLORS } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
@@ -297,6 +298,9 @@
 
 	<!-- most scraped pages (automated requests by route) -->
 	<div class="col-span-12"><MostScrapedPanel range={ui.range} /></div>
+
+	<!-- benchmarks vs similar (consenting) sites -->
+	<div class="col-span-12"><BenchmarksPanel range={ui.range} /></div>
 
 	<!-- metadata depth: geography, networks, fingerprints -->
 	<div class="col-span-12 md:col-span-6"><GeoSection range={ui.range} /></div>

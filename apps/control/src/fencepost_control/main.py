@@ -14,6 +14,7 @@ from fencepost_control.api import (
     alerts,
     allowlist,
     auth,
+    benchmarks,
     billing,
     blocked,
     bots,
@@ -126,6 +127,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         app.include_router(router, prefix="/api/v1")
     app.include_router(portfolio.router, prefix="/api/v1")
     app.include_router(report.router)  # full paths: /api/v1/sites/…/report-share + /public/report
+    app.include_router(benchmarks.router, prefix="/api/v1")  # benchmarks + recommendations
 
     return app
 
