@@ -33,6 +33,8 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [ ] `bundle audit` / `composer audit` for the Ruby and PHP SDKs, container image scan
   - [ ] External penetration test (cannot be done in code)
 - [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab
+  - [x] Marketing + dashboard against a real control plane (`tests/e2e`, no Docker): sign-up/onboarding, sign-in states, logout, CSRF, MFA, fake Checkout/portal/dunning, Settings, Alerts, open lab mode; CI job `e2e`
+  - [ ] Sim lab (decide + ClickHouse + real SDK traffic) in the browser suite
 - [ ] Load test of the decision API (p99 target from the plan) and the plan's chaos test (kill the PoP mid-request, SDK must fail open)
 - [ ] Table publisher for multiple PoPs (plan: versioned tables to PoPs via object storage + pub/sub); today each decide reads bots.json from disk
 - [x] Legal pages: Impressum (required in Austria), terms of service, privacy policy for the website itself — templates at /legal/*, DE + EN, one company object; NOT legal advice

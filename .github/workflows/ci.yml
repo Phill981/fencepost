@@ -23,6 +23,35 @@ jobs:
       - run: pnpm -r test
       - run: pnpm -r build
 
+  # Browser tests against a real control plane (SQLite, FakeStripe, console
+  # emailer, no ClickHouse) and the built dashboard; see tests/e2e/README.md.
+  e2e:
+    name: E2E (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: astral-sh/setup-uv@v4
+      - run: pnpm install --frozen-lockfile
+      - run: uv sync
+        working-directory: apps/control
+      - run: pnpm --filter e2e exec playwright install --with-deps --only-shell chromium
+      - run: pnpm --filter e2e e2e
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-report
+          path: |
+            tests/e2e/playwright-report/
+            tests/e2e/test-results/
+            tests/e2e/.logs/
+          retention-days: 7
+
   go:
     name: Go ${{ matrix.go }} (${{ matrix.project }})
     runs-on: ubuntu-latest
