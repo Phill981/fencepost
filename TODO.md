@@ -83,20 +83,23 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] SOC2-lite docs, DPA template
 - [ ] Integrations: richer Slack (block/allow actions from the alert message), Jira/Linear ticket creation on alerts
 - [x] Metrics API: Prometheus-compatible `/metrics` (per-site decisions/blocks, sites, events ingested, uptime) plus the scorer's pipeline counters
-- [ ] MCP server exposing traffic/policy queries and actions, so AI assistants can operate Fencepost
-- [ ] AI-visibility section: which AI search crawlers index the site (OAI-SearchBot, Claude-SearchBot, PerplexityBot) + referral traffic from AI assistants — crawler data as growth insight, not only threat
+- [x] MCP server (`packages/mcp`): traffic/policy tools, resources, weekly-review prompt; confirm-before-write with previews, read-only mode
+- [x] AI-visibility screen (`/visibility`): AI search/agent crawlers, routes they read, index freshness, blocked-but-valuable callout
+- [ ] AI referral traffic on the visibility screen: SDKs must report the Referer host first (events have no referer column yet)
 - [ ] Content-theft radar: alert when fresh content is scraped minutes after publish; most-scraped pages ranking
 - [ ] Policy recommendations from shared aggregates ("93% of similar sites block Bytespider — apply?")
 - [ ] Anomaly detection with per-route/family auto-baselines
 - [ ] Benchmarks vs similar sites from consented aggregates ("your automated share 38% vs median 31%")
 - [ ] Bot-free analytics segment: GA4/Plausible export or integration
 - [ ] Marketplace distribution: Vercel/Netlify integration listings, Next.js plugin
-- [ ] Viral loop: public shareable per-site bot report (opt-in, anonymized) + free log-analyzer CLI as top-of-funnel
+- [x] Free log-analyzer CLI (`packages/cli`, `uvx fencepost-cli access.log`): nginx/Vercel/Caddy/gz, offline, impersonator banner
+- [ ] Viral loop: public shareable per-site bot report (opt-in, anonymized)
 
 ## Phase 6 · Model + monetise
 
 - [ ] GBDT scorer trained on logged feature vectors (replaces hand-tuned weights)
 - [ ] Pay-per-crawl (402 + signed agent payment) — consider pulling a beta forward; "make AI pay for your content" is the differentiating pitch
-- [ ] Web Bot Auth verification + managed llms.txt/robots.txt stack
+- [x] Web Bot Auth verification (RFC 9421, Ed25519, background key directories) incl. SDK header/authority forwarding
+- [ ] Managed llms.txt next to the robots.txt generator; confirm OpenAI's WBA key-directory origin (built-in default chatgpt.com is unverified)
 - [ ] Agency / white-label multi-site view with white-label reports
 - [ ] US PoP (opt-in)
