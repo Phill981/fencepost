@@ -122,7 +122,7 @@ export const managementApi: DocPage = {
 						],
 						[
 							'`/api/v1/orgs/{id}/billing`',
-							'summary, `…/checkout`, `…/spend-cap`; plans at `GET /api/v1/billing/plans`'
+							'summary, `POST …/checkout`, `POST …/portal`, `GET …/invoices`, `PUT …/spend-cap` (checkout, portal and spend cap need the owner role); plans at `GET /api/v1/billing/plans`'
 						]
 					]
 				}
