@@ -4,8 +4,9 @@
  * The control plane refuses any cookie-authenticated POST/PUT/PATCH/DELETE
  * without `X-CSRF-Token` (apps/control/src/fencepost_control/middleware.py).
  * The token comes from the readable `fp_csrf` cookie when the dashboard
- * shares the control plane's origin, else from `GET /auth/csrf`, fetched once
- * by the app layout (`primeCsrfToken`). Without a session (lab mode, signed
+ * shares the control plane's origin, else from the `csrf_token` field of
+ * `/auth/me`, `/auth/verify` and `/auth/mfa/verify` (remembered by ./auth.ts),
+ * or `GET /auth/csrf` (`primeCsrfToken`). Without a session (lab mode, signed
  * out) there is no token and no header is sent.
  */
 import { env } from '$env/dynamic/public';

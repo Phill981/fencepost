@@ -380,7 +380,7 @@ async def test_mfa_enroll_activate_and_login(client, app, session_user):
         token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].strip()
         resp = await c.get("/auth/callback", params={"token": token}, follow_redirects=False)
         assert resp.status_code == 302
-        assert resp.headers["location"].endswith("/login?mfa=1")
+        assert "/login/verify?mfa=1&next=" in resp.headers["location"]
         assert "fp_session" not in resp.cookies  # no session before the second factor
         assert (await c.get("/auth/me")).status_code == 401
         assert (await c.post("/auth/mfa/verify", json={"code": "000000"})).status_code == 400
@@ -436,3 +436,42 @@ async def test_mfa_is_refused_for_tokens(client, app, session_user):
     async with _anon(app) as c:
         resp = await c.post("/auth/mfa/enroll", headers={"Authorization": f"Bearer {secret}"})
         assert resp.status_code == 403
+
+
+async def test_mfa_gates_link_verify(client, app, session_user):
+    secret, _ = await _enable_mfa(client)
+    async with _anon(app) as c:
+        await c.post("/auth/magic-link", json={"email": "owner@example.com", "next": "/bots"})
+        token = app.state.emailer.sent[-1]["body"].split("token=", 1)[1].strip()
+        resp = await c.post("/auth/verify", json={"token": token})
+        assert resp.status_code == 200
+        assert resp.json()["mfa_required"] is True
+        assert "csrf_token" not in resp.json()
+        assert (await c.get("/auth/me")).status_code == 401
+        code = mfa.code_at(secret, mfa.current_step() + 1)
+        done = (await c.post("/auth/mfa/verify", json={"code": code})).json()
+        assert done["next"] == "/bots" and done["csrf_token"]
+        me = (await c.get("/auth/me")).json()
+        assert me["csrf_token"] == done["csrf_token"]
+
+
+async def test_sign_in_steps_refuse_foreign_origins(app):
+    async with _anon(app) as c:
+        resp = await c.post(
+            "/auth/magic-link",
+            json={"email": "a@example.com"},
+            headers={"Origin": "https://evil.example"},
+        )
+        assert resp.status_code == 403
+        resp = await c.post(
+            "/auth/verify", json={"token": "x"}, headers={"Sec-Fetch-Site": "cross-site"}
+        )
+        assert resp.status_code == 403
+
+
+async def test_signup_rate_limited_per_email(app):
+    body = {"email": "s@example.com", "name": "S", "org_name": "S", "accept_terms": True}
+    async with _anon(app) as c:
+        for _ in range(app.state.settings.rate_limit_login_per_email):
+            assert (await c.post("/auth/signup", json=body)).status_code == 200
+        assert (await c.post("/auth/signup", json=body)).status_code == 429

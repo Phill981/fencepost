@@ -18,13 +18,31 @@ AlertKind = Literal["new_family", "spike", "block_rate"]
 # --- auth ---
 class MagicLinkRequest(BaseModel):
     email: EmailStr
+    # Dashboard path to land on after sign-in; anything but a same-origin
+    # relative path is replaced by the default (services/accounts.safe_next).
+    next: str | None = Field(default=None, max_length=2000)
+
+
+class SignupRequest(BaseModel):
+    email: EmailStr
+    name: str = Field(min_length=1, max_length=200)
+    org_name: str = Field(min_length=1, max_length=200)
+    accept_terms: bool
+    next: str | None = Field(default=None, max_length=2000)
+
+
+class VerifyRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=4000)
 
 
 class MeOut(BaseModel):
     id: str
     email: str
+    name: str | None = None
     orgs: list[dict[str, Any]]
     mfa_enabled: bool = False
+    # The session's CSRF token, for a dashboard on another origin (middleware.py).
+    csrf_token: str | None = None
 
 
 class MfaCode(BaseModel):

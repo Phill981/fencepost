@@ -10,26 +10,27 @@ Enrollment (signed-in user, session cookie only):
 * ``POST /auth/mfa/recovery-codes {code}`` → new codes, the old ones die.
 * ``POST /auth/mfa/disable {code}`` (TOTP or recovery code).
 
-Login: with TOTP enabled, the magic-link / GitHub callback does not create a
-session; it sets the short-lived ``fp_mfa`` cookie and redirects to
-``<dashboard>/login?mfa=1``. ``POST /auth/mfa/verify {code}`` (TOTP or
+Login: with TOTP enabled, no way in creates a session directly. ``POST
+/auth/verify`` answers ``{ok, next, mfa_required: true}``; ``GET /auth/callback``
+and the GitHub callback redirect to ``<dashboard>/login/verify?mfa=1&next=…``. All three
+set the short-lived ``fp_mfa`` cookie. ``POST /auth/mfa/verify {code}`` (TOTP or
 recovery code) then creates the session (cookies as in api/auth.py) and
-returns ``{ok: true, redirect}``. Attempts are rate limited per IP and per user.
+returns ``{ok: true, next, redirect}``. Attempts are rate limited per IP and per user.
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import JSONResponse
 from itsdangerous import BadSignature, SignatureExpired
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.auth import login_rate_limit, start_session
+from fencepost_control.api.auth import login_rate_limit, session_json
 from fencepost_control.api.deps import Actor, get_actor, get_db
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import Membership, MfaRecoveryCode, User
 from fencepost_control.schemas import MfaCode
 from fencepost_control.services import mfa, sessions
+from fencepost_control.services.accounts import safe_next
 from fencepost_control.services.ratelimit import enforce
 from fencepost_control.services.security import audit, mfa_challenge_serializer, sha256_hex
 
@@ -214,6 +215,8 @@ async def verify_login(body: MfaCode, request: Request, db: AsyncSession = Depen
     if not await check_second_factor(db, settings, user, body.code):
         raise HTTPException(status_code=400, detail="Invalid code")
     await db.commit()
-    response = JSONResponse({"ok": True, "redirect": settings.dashboard_url})
-    await start_session(request, response, db, user)
-    return response
+    next_path = safe_next(data.get("next"))
+    redirect = settings.dashboard_url.rstrip("/") + next_path
+    return await session_json(
+        request, db, user, {"ok": True, "next": next_path, "redirect": redirect}
+    )

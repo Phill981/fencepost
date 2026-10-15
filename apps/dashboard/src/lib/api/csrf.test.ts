@@ -4,6 +4,7 @@ const envMock = vi.hoisted(() => ({ PUBLIC_CONTROL_URL: '' as string | undefined
 vi.mock('$env/dynamic/public', () => ({ env: envMock }));
 
 import { CSRF_HEADER, csrfHeaders, primeCsrfToken, setCsrfToken } from './csrf';
+import { auth } from './auth';
 import { api } from './index';
 
 function stubFetch(impl: (url: string, init?: RequestInit) => Response) {
@@ -40,6 +41,20 @@ describe('csrfHeaders', () => {
 		expect(fn.mock.calls[0][0]).toBe('https://cp.example/auth/csrf');
 		expect(fn.mock.calls[0][1]?.credentials).toBe('include');
 		expect(csrfHeaders('PUT')).toEqual({ [CSRF_HEADER]: 'from-server' });
+	});
+
+	it('auth calls remember the token from /auth/verify and send it on logout', async () => {
+		envMock.PUBLIC_CONTROL_URL = 'https://cp.example';
+		const fn = stubFetch((url) =>
+			url.endsWith('/auth/verify')
+				? Response.json({ ok: true, next: '/overview', created: false, csrf_token: 'v1' })
+				: new Response(null, { status: 204 })
+		);
+		await auth.verify('tok');
+		await auth.logout();
+		const init = fn.mock.calls[1][1] as RequestInit;
+		expect((init.headers as Record<string, string>)[CSRF_HEADER]).toBe('v1');
+		expect(csrfHeaders('POST')).toEqual({}); // forgotten after logout
 	});
 
 	it('mutating api calls carry the token and the session cookie', async () => {

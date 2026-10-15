@@ -1,4 +1,4 @@
-"""Auth: email magic link, GitHub OAuth, server-side sessions, CSRF token.
+"""Auth: sign-in links (single use), sign-up, GitHub OAuth, sessions, CSRF token.
 
 Cookies (names get a ``__Host-`` prefix when FENCEPOST_ENVIRONMENT=production,
 which also makes them ``Secure``; all are ``Path=/``, no ``Domain``,
@@ -10,29 +10,27 @@ which also makes them ``Secure``; all are ``Path=/``, no ``Domain``,
   token the SPA echoes in ``X-CSRF-Token`` (middleware.py). Also served by
   ``GET /auth/csrf`` for a dashboard on another origin.
 * ``fp_mfa`` — HttpOnly, 5 minutes: the pending second login step of a user
-  with TOTP enabled (api/mfa.py).
+  with TOTP enabled (api/mfa.py). Every way in — ``POST /auth/verify``,
+  ``GET /auth/callback``, the GitHub callback — stops there for such a user.
 """
 
 import logging
-from datetime import timedelta
+from urllib.parse import quote, unquote
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
-from fastapi.responses import RedirectResponse
-from itsdangerous import BadSignature, SignatureExpired
-from sqlalchemy import select
+from fastapi.responses import JSONResponse, RedirectResponse
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import Actor, get_actor, get_db
 from fencepost_control.config import Settings
-from fencepost_control.db import utcnow
-from fencepost_control.models import Membership, Org, User
-from fencepost_control.schemas import MagicLinkRequest, MeOut
-from fencepost_control.services import sessions
+from fencepost_control.models import Membership, Org, Site, User
+from fencepost_control.schemas import MagicLinkRequest, MeOut, SignupRequest, VerifyRequest
+from fencepost_control.services import accounts, sessions
 from fencepost_control.services.ratelimit import client_ip, enforce
 from fencepost_control.services.security import (
     csrf_token_for,
-    magic_link_serializer,
     mfa_challenge_serializer,
     sha256_hex,
     sign_session,
@@ -42,6 +40,7 @@ log = logging.getLogger("fencepost.auth")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
+NEXT_COOKIE = "fp_next"  # where to land after the GitHub round trip
 LOGIN_WINDOW_S = 10 * 60
 EMAIL_WINDOW_S = 15 * 60
 
@@ -51,10 +50,22 @@ def _cookie_kwargs(settings: Settings) -> dict:
 
 
 async def login_rate_limit(request: Request) -> None:
-    """Per-IP ceiling on every sign-in step (magic link, callback, OAuth, MFA)."""
+    """Per-IP ceiling on every sign-in step (links, sign-up, verify, OAuth, MFA)."""
     settings: Settings = request.app.state.settings
     await enforce(
         request, "login-ip", client_ip(request), settings.rate_limit_login_per_ip, LOGIN_WINDOW_S
+    )
+
+
+async def _email_rate_limit(request: Request, email: str) -> None:
+    # Per address too: one IP range must not be able to flood someone's inbox.
+    settings: Settings = request.app.state.settings
+    await enforce(
+        request,
+        "login-email",
+        sha256_hex(email.strip().lower()),
+        settings.rate_limit_login_per_email,
+        EMAIL_WINDOW_S,
     )
 
 
@@ -92,83 +103,166 @@ async def start_session(request: Request, response: Response, db: AsyncSession, 
     response.delete_cookie(settings.mfa_cookie_name, **_cookie_kwargs(settings))
 
 
-async def _finish_login(request: Request, db: AsyncSession, user: User) -> Response:
-    """Session + redirect, or — with TOTP enabled — the pending second step."""
+async def session_json(
+    request: Request, db: AsyncSession, user: User, payload: dict
+) -> JSONResponse:
+    """A JSON answer that signs ``user`` in; it carries the session's CSRF token
+    because a dashboard on another origin cannot read the ``fp_csrf`` cookie."""
+    settings: Settings = request.app.state.settings
+    secret = await sessions.create_session(db, settings, user, request.headers.get("user-agent"))
+    response = JSONResponse({**payload, "csrf_token": csrf_token_for(settings.secret_key, secret)})
+    _set_session_cookie(response, settings, secret)
+    response.delete_cookie(settings.mfa_cookie_name, **_cookie_kwargs(settings))
+    return response
+
+
+def _set_mfa_challenge(response: Response, settings: Settings, user: User, next_path: str):
+    response.set_cookie(
+        settings.mfa_cookie_name,
+        mfa_challenge_serializer(settings.secret_key).dumps(
+            {"user_id": user.id, "next": next_path}
+        ),
+        max_age=settings.mfa_challenge_max_age,
+        httponly=True,
+        **_cookie_kwargs(settings),
+    )
+
+
+def mfa_login_url(settings: Settings, next_path: str) -> str:
+    return (
+        f"{settings.dashboard_url.rstrip('/')}/login/verify?mfa=1"
+        f"&next={quote(accounts.safe_next(next_path), safe='')}"
+    )
+
+
+async def _finish_redirect(
+    request: Request, db: AsyncSession, user: User, next_path: str
+) -> Response:
+    """Session + redirect to ``next``, or — with TOTP enabled — the second step."""
     settings: Settings = request.app.state.settings
     if user.totp_enabled_at is not None:
-        response = RedirectResponse(f"{settings.dashboard_url}/login?mfa=1", status_code=302)
-        response.set_cookie(
-            settings.mfa_cookie_name,
-            mfa_challenge_serializer(settings.secret_key).dumps({"user_id": user.id}),
-            max_age=settings.mfa_challenge_max_age,
-            httponly=True,
-            **_cookie_kwargs(settings),
-        )
+        response = RedirectResponse(mfa_login_url(settings, next_path), status_code=302)
+        _set_mfa_challenge(response, settings, user, next_path)
         return response
-    response = RedirectResponse(settings.dashboard_url, status_code=302)
+    response = RedirectResponse(_dashboard_redirect(settings, next_path), status_code=302)
     await start_session(request, response, db, user)
     return response
 
 
-async def _login_user(db: AsyncSession, email: str) -> User:
-    """Fetch or create the user; first login creates a personal org with a growth trial."""
-    email = email.strip().lower()
-    user = await db.scalar(select(User).where(User.email == email))
-    if user is None:
-        user = User(email=email)
-        db.add(user)
-        await db.flush()
-        org = Org(
-            name=f"{email.split('@')[0]}'s org",
-            plan="growth",
-            trial_ends_at=utcnow() + timedelta(days=14),
-        )
-        db.add(org)
-        await db.flush()
-        db.add(Membership(user_id=user.id, org_id=org.id, role="owner"))
-        await db.commit()
-    return user
+def _dashboard_redirect(settings, next_path: str) -> str:
+    return settings.dashboard_url.rstrip("/") + accounts.safe_next(next_path)
+
+
+@router.get("/config")
+async def auth_config(request: Request):
+    """What the dashboard needs before anyone signs in. Public: holds no secrets."""
+    settings = request.app.state.settings
+    return {
+        "open_dashboard": settings.open_dashboard,
+        "github": bool(settings.github_client_id and settings.github_client_secret),
+        "environment": settings.environment,
+        "dev_links": accounts.dev_links_enabled(settings),
+    }
+
+
+def _link_response(settings, token: str) -> dict:
+    body: dict = {"sent": True}
+    if accounts.dev_links_enabled(settings):
+        body["dev_link"] = accounts.link_url(settings, token)
+    return body
 
 
 @router.post("/magic-link", dependencies=[Depends(login_rate_limit)])
 async def request_magic_link(body: MagicLinkRequest, request: Request):
     settings = request.app.state.settings
-    # Per address too: one IP range must not be able to flood someone's inbox.
-    await enforce(
-        request,
-        "login-email",
-        sha256_hex(body.email.lower()),
-        settings.rate_limit_login_per_email,
-        EMAIL_WINDOW_S,
-    )
-    token = magic_link_serializer(settings.secret_key).dumps({"email": body.email.lower()})
-    link = f"{settings.base_url}/auth/callback?token={token}"
+    await _email_rate_limit(request, body.email)
+    token = accounts.issue_link_token(settings, body.email, body.next)
+    link = accounts.link_url(settings, token)
     await request.app.state.emailer.send(
         body.email,
         "Sign in to Fencepost",
-        f"Click to sign in (valid 15 minutes):\n\n{link}\n",
+        f"Click to sign in (valid 15 minutes, works once):\n\n{link}\n",
     )
-    return {"sent": True}
+    return _link_response(settings, token)
+
+
+@router.post("/signup", dependencies=[Depends(login_rate_limit)])
+async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """Email a link that creates the account (user + org + trial) when opened.
+
+    Nothing is created before the address is proven. An address that already
+    has an account gets a plain sign-in link; the response is the same either
+    way, so sign-up cannot be used to probe for accounts.
+    """
+    settings = request.app.state.settings
+    if not body.accept_terms:
+        raise HTTPException(status_code=422, detail="Accept the terms and privacy policy")
+    name, org_name = body.name.strip(), body.org_name.strip()
+    if not name or not org_name:
+        raise HTTPException(status_code=422, detail="Name and organisation are required")
+    email = body.email.strip().lower()
+    await _email_rate_limit(request, email)
+    exists = await db.scalar(select(User.id).where(User.email == email))
+    if exists:
+        token = accounts.issue_link_token(settings, email, body.next)
+        subject = "Sign in to Fencepost"
+        text = "You already have a Fencepost account. Click to sign in"
+    else:
+        token = accounts.issue_link_token(
+            settings, email, body.next, signup={"name": name, "org": org_name}
+        )
+        subject = "Confirm your Fencepost account"
+        text = f"Click to create {org_name} on Fencepost and sign in"
+    link = accounts.link_url(settings, token)
+    await request.app.state.emailer.send(
+        email, subject, f"{text} (valid 15 minutes, works once):\n\n{link}\n"
+    )
+    return _link_response(settings, token)
+
+
+def _link_error(exc: accounts.LinkError) -> HTTPException:
+    return HTTPException(status_code=400, detail={"code": exc.code, "message": exc.message})
+
+
+@router.post("/verify", dependencies=[Depends(login_rate_limit)])
+async def verify_link(
+    body: VerifyRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Redeem a sign-in link from the dashboard's landing page; sets the session cookie.
+
+    With TOTP enabled the answer is ``{"ok": true, "mfa_required": true, ...}``
+    and only the ``fp_mfa`` challenge cookie is set; ``POST /auth/mfa/verify``
+    finishes the sign-in.
+    """
+    settings = request.app.state.settings
+    try:
+        user, next_path, created = await accounts.redeem_link(db, settings, body.token)
+    except accounts.LinkError as exc:
+        raise _link_error(exc) from exc
+    if user.totp_enabled_at is not None:
+        response = JSONResponse(
+            {"ok": True, "next": next_path, "created": created, "mfa_required": True}
+        )
+        _set_mfa_challenge(response, settings, user, next_path)
+        return response
+    return await session_json(
+        request, db, user, {"ok": True, "next": next_path, "created": created}
+    )
 
 
 @router.get("/callback", dependencies=[Depends(login_rate_limit)])
 async def magic_link_callback(token: str, request: Request, db: AsyncSession = Depends(get_db)):
+    """Direct redemption (API clients, scripts); the dashboard uses POST /auth/verify."""
     settings = request.app.state.settings
     try:
-        data = magic_link_serializer(settings.secret_key).loads(
-            token, max_age=settings.magic_link_max_age
-        )
-    except SignatureExpired as exc:
-        raise HTTPException(status_code=400, detail="Magic link expired") from exc
-    except BadSignature as exc:
-        raise HTTPException(status_code=400, detail="Invalid magic link") from exc
-
-    user = await _login_user(db, data["email"])
-    return await _finish_login(request, db, user)
+        user, next_path, _ = await accounts.redeem_link(db, settings, token)
+    except accounts.LinkError as exc:
+        raise _link_error(exc) from exc
+    return await _finish_redirect(request, db, user, next_path)
 
 
 @router.get("/github", dependencies=[Depends(login_rate_limit)])
-async def github_login(request: Request):
+async def github_login(request: Request, next: str | None = None):
     settings = request.app.state.settings
     if not (settings.github_client_id and settings.github_client_secret):
         raise HTTPException(
@@ -179,10 +273,19 @@ async def github_login(request: Request):
             ),
         )
     redirect_uri = f"{settings.base_url}/auth/github/callback"
-    return RedirectResponse(
+    response = RedirectResponse(
         "https://github.com/login/oauth/authorize"
         f"?client_id={settings.github_client_id}&redirect_uri={redirect_uri}&scope=user:email"
     )
+    response.set_cookie(
+        NEXT_COOKIE,
+        quote(accounts.safe_next(next), safe=""),
+        max_age=600,
+        httponly=True,
+        samesite="lax",
+        secure=settings.secure_cookies,
+    )
+    return response
 
 
 @router.get("/github/callback", dependencies=[Depends(login_rate_limit)])
@@ -215,8 +318,11 @@ async def github_callback(code: str, request: Request, db: AsyncSession = Depend
         )
     if not primary:
         raise HTTPException(status_code=400, detail="No verified primary email on GitHub account")
-    user = await _login_user(db, primary)
-    return await _finish_login(request, db, user)
+    user, _ = await accounts.login_or_create(db, settings, primary)
+    next_path = unquote(request.cookies.get(NEXT_COOKIE, ""))
+    response = await _finish_redirect(request, db, user, next_path)
+    response.delete_cookie(NEXT_COOKIE)
+    return response
 
 
 def _session_secret(request: Request) -> str | None:
@@ -286,7 +392,9 @@ async def csrf(request: Request):
 
 
 @router.get("/me", response_model=MeOut)
-async def me(actor: Actor = Depends(get_actor), db: AsyncSession = Depends(get_db)):
+async def me(
+    request: Request, actor: Actor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+):
     if actor.user is None:
         org = await db.get(Org, actor.mgmt_org_id)
         return MeOut(
@@ -301,9 +409,23 @@ async def me(actor: Actor = Depends(get_actor), db: AsyncSession = Depends(get_d
             .where(Membership.user_id == actor.user.id)
         )
     ).all()
+    counts = dict(
+        (
+            await db.execute(
+                select(Site.org_id, func.count())
+                .where(Site.org_id.in_([o.id for o, _ in rows]))
+                .group_by(Site.org_id)
+            )
+        ).all()
+    )
     return MeOut(
         id=actor.user.id,
         email=actor.user.email,
-        orgs=[{"id": o.id, "name": o.name, "plan": o.plan, "role": r} for o, r in rows],
+        name=actor.user.name,
+        orgs=[
+            {"id": o.id, "name": o.name, "plan": o.plan, "role": r, "sites": counts.get(o.id, 0)}
+            for o, r in rows
+        ],
         mfa_enabled=actor.user.totp_enabled_at is not None,
+        csrf_token=csrf_token_for(request.app.state.settings.secret_key, _session_secret(request)),
     )

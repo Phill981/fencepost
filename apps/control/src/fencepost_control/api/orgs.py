@@ -19,6 +19,7 @@ from fencepost_control.schemas import (
     OrgUpdate,
 )
 from fencepost_control.services import regions as rg
+from fencepost_control.services.accounts import create_org_with_owner
 from fencepost_control.services.security import audit, new_mgmt_token_secret, sha256_hex
 
 router = APIRouter(prefix="/orgs", tags=["orgs"])
@@ -39,17 +40,18 @@ async def list_orgs(actor: Actor = Depends(get_actor), db: AsyncSession = Depend
 
 @router.post("", response_model=OrgOut, status_code=201)
 async def create_org(
-    body: OrgCreate, actor: Actor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+    body: OrgCreate,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
 ):
     if actor.user is None:
         raise HTTPException(status_code=403, detail="Management tokens cannot create orgs")
     if not rg.is_known(body.region):
         raise HTTPException(status_code=422, detail=f"Unknown data region '{body.region}'")
-    org = Org(name=body.name, region=rg.normalize_region(body.region))
-    db.add(org)
-    await db.flush()
-    db.add(Membership(user_id=actor.user.id, org_id=org.id, role="owner"))
-    audit(db, org.id, actor.label, "org.created", org.id, {"name": body.name})
+    org = await create_org_with_owner(
+        db, request.app.state.settings, actor.user, body.name, body.region
+    )
     await db.commit()
     return org
 

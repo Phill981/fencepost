@@ -17,8 +17,11 @@ Not checked: requests without a session cookie (nothing ambient to abuse),
 ``Authorization: Bearer`` management-token requests (get_actor then ignores
 the cookie), and endpoints that authenticate with their own signature or
 token — the internal API, the Stripe webhook, Slack interactions and Slack
-signed-link confirmations. Because this runs for every route, endpoints added
-later are covered without opting in.
+signed-link confirmations. The pre-session sign-in steps (magic link, sign-up,
+link verify, MFA verify) get the Origin/Sec-Fetch-Site check on every request
+(against login CSRF) but no token, since a stale cookie must not lock anyone
+out. Because this runs for every route, endpoints added later are covered
+without opting in.
 """
 
 import hmac
@@ -38,6 +41,11 @@ CSRF_EXEMPT_PREFIXES = (
     "/webhooks/stripe",
     "/slack/interactions",
     "/slack/action",
+)
+#: Sign-in steps a browser may hit with a stale session cookie (and before the
+#: SPA knows the session's token): Origin/Sec-Fetch-Site checked, no token.
+PRE_AUTH_PATHS = frozenset(
+    {"/auth/magic-link", "/auth/signup", "/auth/verify", "/auth/mfa/verify"}
 )
 
 
@@ -59,29 +67,42 @@ class SessionCsrfMiddleware:
         session = read_session(settings.secret_key, cookie, settings.session_max_age)
         request.state.session = session
 
-        if (
-            request.method not in SAFE_METHODS
-            and session
+        path = request.url.path
+        refusal = None
+        if request.method in SAFE_METHODS:
+            pass
+        elif path in PRE_AUTH_PATHS:
+            refusal = self._check_origin(request, settings)
+        elif (
+            session
             and session.get("sid")
             and not request.headers.get("authorization", "").lower().startswith("bearer ")
-            and not request.url.path.startswith(CSRF_EXEMPT_PREFIXES)
+            and not path.startswith(CSRF_EXEMPT_PREFIXES)
         ):
             refusal = self._check(request, settings, session["sid"])
-            if refusal is not None:
-                await refusal(scope, receive, send)
-                return
+        if refusal is not None:
+            await refusal(scope, receive, send)
+            return
         await self.app(scope, receive, send)
 
     @staticmethod
-    def _check(request: Request, settings: Settings, sid: str) -> JSONResponse | None:
+    def _check_origin(request: Request, settings: Settings) -> JSONResponse | None:
         origin = request.headers.get("origin")
         if origin:
             if origin.rstrip("/").lower() not in settings.trusted_origins:
                 return _refuse("Cross-origin request refused")
         elif request.headers.get("sec-fetch-site", "").lower() == "cross-site":
             return _refuse("Cross-site request refused")
+        return None
+
+    @classmethod
+    def _check(cls, request: Request, settings: Settings, sid: str) -> JSONResponse | None:
+        refusal = cls._check_origin(request, settings)
+        if refusal is not None:
+            return refusal
         sent = request.headers.get(CSRF_HEADER, "")
         expected = csrf_token_for(settings.secret_key, sid)
         if not sent or not hmac.compare_digest(sent.encode(), expected.encode()):
             return _refuse("CSRF token missing or invalid")
         return None
+
