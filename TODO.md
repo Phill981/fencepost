@@ -64,7 +64,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Cloudflare Worker template
 - [x] Low-confidence email: hourly scan of the unsure band (20–60) on enforced routes, owner email with signals and signed one-click block/allow links — console-only until FENCEPOST_RESEND_API_KEY + FENCEPOST_ALERT_FROM are set (both empty)
 - [x] Blocked list view in the dashboard (g k): blocked/limited families with counts and source explanation, one-click Allow/Limit/Block/Clear via per-family policy overrides (allowlist > override > route rule > default; spoofed never inherits)
-- [ ] In-depth analytics: drill-down from every chart to the underlying requests, breakdowns by route × family × ASN × country, score distributions, latency percentiles, fast-path ratio, saved filters — the customer must be able to see exactly what is happening and why
+- [x] In-depth analytics: breakdowns by route × family × ASN × country × JA4, score distributions, latency percentiles, fast-path ratio
+- [ ] Analytics remainder: drill-down from every chart to the underlying requests, server-side traffic filtering beyond the latest 60 rows, saved filters
 - [x] Monitor→Enforce wizard with rule-based auto-suggested policies from observed routes (evidence lines, diff preview, keep-monitor default)
 - [x] Weekly "Your week in bots" digest email (deltas, top families, first-seen, one prioritised recommendation; weekday-gated, idempotent per ISO week, console-only)
 - [x] Marketing landing page at `/` plus /pricing and /crawlers (globe hero with hub-to-hub verdict signals, features, pricing, straight into the tool without login)
@@ -89,7 +90,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] AI-visibility screen (`/visibility`): AI search/agent crawlers, routes they read, index freshness, blocked-but-valuable callout
 - [x] AI referral traffic on the visibility screen (SDKs report the Referer host only, sample_rate weighting, migration 002)
 - [x] Weight every aggregate by sample_rate (lab: automated share 92.8% -> 76.1%, settling near 65%)
-- [ ] Doc review leftovers: Worker template README behaviour table; services/decide and services/scorer READMEs for the event normalisation; the privacy page's region claims (EU/Hetzner, opt-in US PoP) come from the plan and are not enforced in code yet
+- [x] Doc review leftovers (Worker README, decide/scorer READMEs, honest region wording)
 - [x] SDK mode semantics unified: the decision's (dashboard's) mode wins in every SDK, local mode is the default for mode-less decisions, `mode: "off"` is the kill switch (user decision 2026-10-15)
 - [x] Content-theft radar + most-scraped ranking with an Overview panel
 - [x] Policy recommendations from shared aggregates (opt-in, give-to-get, k>=5 sites / 3 orgs)
