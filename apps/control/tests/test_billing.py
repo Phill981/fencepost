@@ -34,7 +34,9 @@ async def test_checkout_completed_activates_plan(client, app, session_user):
         f"/api/v1/orgs/{org_id}/billing/checkout", json={"plan": "starter"}
     )
     assert checkout.status_code == 200
-    assert checkout.json()["checkout_url"].startswith("https://checkout.stripe.local/")
+    assert checkout.json()["checkout_url"].startswith(
+        "http://localhost:5173/fake-stripe/checkout/cs_fake_"
+    )
     customer = app.state.stripe.customers[0]["id"]
 
     await _webhook(
