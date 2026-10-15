@@ -1,11 +1,15 @@
 /**
  * Fast setup through the control plane's HTTP API, for scenarios whose UI path
- * is covered by another spec. Calls go through `context.request`, which shares
- * the browser context's cookies: signing in here signs the page in too.
+ * is covered by another spec. Built on any APIRequestContext: with
+ * `page.request` (or `context.request`) it shares the browser context's
+ * cookies, so signing in here signs the page in too; with the `request`
+ * fixture it is a separate client (another user, an old cookie).
  */
-import { expect, type APIRequestContext, type BrowserContext } from '@playwright/test';
+import { expect, type APIRequestContext } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { CONTROL, INTERNAL_TOKEN } from './env';
+import { join } from 'node:path';
+import { CONTROL, CONTROL_DIR, INTERNAL_TOKEN, REPO, SECRET_KEY } from './env';
 
 export function uniqueEmail(tag: string): string {
 	return `${tag}-${randomBytes(5).toString('hex')}@e2e.fencepost.dev`;
@@ -15,11 +19,28 @@ export function uniqueName(tag: string): string {
 	return `${tag} ${randomBytes(3).toString('hex')}`;
 }
 
-/** The session's CSRF token, from the readable fp_csrf cookie. */
-export async function csrfToken(context: BrowserContext): Promise<string> {
-	const cookie = (await context.cookies(CONTROL)).find((c) => c.name === 'fp_csrf');
-	if (!cookie) throw new Error('no fp_csrf cookie: not signed in');
-	return decodeURIComponent(cookie.value);
+/** The session's CSRF token, from the readable fp_csrf cookie ('' when signed out). */
+export async function csrfToken(request: APIRequestContext): Promise<string> {
+	const { cookies } = await request.storageState();
+	const cookie = cookies.find((c) => c.name === 'fp_csrf');
+	return cookie ? decodeURIComponent(cookie.value) : '';
+}
+
+/** A sign-in link token for `email` that expired an hour ago (support/mint_expired_link.py). */
+export function expiredLinkToken(email: string): string {
+	return execFileSync(
+		'uv',
+		[
+			'run',
+			'--project',
+			CONTROL_DIR,
+			'python',
+			join(REPO, 'tests/e2e/support/mint_expired_link.py'),
+			SECRET_KEY,
+			email
+		],
+		{ cwd: CONTROL_DIR, encoding: 'utf8' }
+	).trim();
 }
 
 export function tokenOf(devLink: string): string {
@@ -29,15 +50,11 @@ export function tokenOf(devLink: string): string {
 }
 
 export class Api {
-	constructor(readonly context: BrowserContext) {}
-
-	get request(): APIRequestContext {
-		return this.context.request;
-	}
+	constructor(readonly request: APIRequestContext) {}
 
 	async send<T = unknown>(method: string, path: string, data?: unknown): Promise<T> {
 		const headers: Record<string, string> = {};
-		if (method !== 'GET') headers['x-csrf-token'] = await csrfToken(this.context).catch(() => '');
+		if (method !== 'GET') headers['x-csrf-token'] = await csrfToken(this.request);
 		const res = await this.request.fetch(`${CONTROL}${path}`, { method, data, headers });
 		expect(res.ok(), `${method} ${path} -> ${res.status()} ${await res.text()}`).toBeTruthy();
 		return (res.status() === 204 ? undefined : await res.json()) as T;
