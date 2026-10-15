@@ -69,8 +69,8 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Weekly "Your week in bots" digest email (deltas, top families, first-seen, one prioritised recommendation; weekday-gated, idempotent per ISO week, console-only)
 - [x] Marketing landing page at `/` plus /pricing and /crawlers (globe hero with hub-to-hub verdict signals, features, pricing, straight into the tool without login)
 - [x] Analytics overhaul: validated earthy palette, hover tooltips + legends + table views on every chart, period deltas, verified-share and HTTP/status/mode sections, per-route breakdowns, score distribution, SDK health, geo/ASN/JA4 metadata sections, URL-synced Traffic filters
-- [ ] Docs site
-- [ ] Status page
+- [x] Docs site (`/docs`, ten pages from the READMEs, search, drift test against the READMEs)
+- [x] Status page (`/status`, real health polling, Unknown instead of fake green, no invented uptime)
 - [ ] 10 design partners installed, 3 paying (exit criterion)
 
 ## Phase 5 · Depth (post-launch)
@@ -79,16 +79,17 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [x] Shared reputation: scorer builds decayed per-prefix/ASN/JA4 aggregates, decision API reads them as layer 5
 - [x] Client challenge: HMAC-signed network-bound tokens with a sha256 proof of work, opt-in per site/route, served by both SDKs on HTML navigations only
 - [ ] Go / Rails / PHP SDKs
-- [ ] Dark mode
+- [x] Dark mode (system/light/dark, no flash, dark chart steps validated separately)
 - [ ] SOC2-lite docs, DPA template
-- [ ] Integrations: richer Slack (block/allow actions from the alert message), Jira/Linear ticket creation on alerts
+- [x] Slack Block/Allow buttons (webhook signed links or signature-verified Slack App)
+- [ ] Jira/Linear ticket creation on alerts
 - [x] Metrics API: Prometheus-compatible `/metrics` (per-site decisions/blocks, sites, events ingested, uptime) plus the scorer's pipeline counters
 - [x] MCP server (`packages/mcp`): traffic/policy tools, resources, weekly-review prompt; confirm-before-write with previews, read-only mode
 - [x] AI-visibility screen (`/visibility`): AI search/agent crawlers, routes they read, index freshness, blocked-but-valuable callout
 - [ ] AI referral traffic on the visibility screen: SDKs must report the Referer host first (events have no referer column yet)
-- [ ] Content-theft radar: alert when fresh content is scraped minutes after publish; most-scraped pages ranking
+- [x] Content-theft radar + most-scraped ranking (`/api/v1/stats/most-scraped`); a dashboard panel for the ranking is still open
 - [ ] Policy recommendations from shared aggregates ("93% of similar sites block Bytespider — apply?")
-- [ ] Anomaly detection with per-route/family auto-baselines
+- [x] Anomaly detection with robust per-route/family/block-rate baselines (hourly, bundled email, console-only)
 - [ ] Benchmarks vs similar sites from consented aggregates ("your automated share 38% vs median 31%")
 - [ ] Bot-free analytics segment: GA4/Plausible export or integration
 - [ ] Marketplace distribution: Vercel/Netlify integration listings, Next.js plugin
@@ -100,6 +101,7 @@ Tick items as they land. Phases follow §10 of the build plan.
 - [ ] GBDT scorer trained on logged feature vectors (replaces hand-tuned weights)
 - [ ] Pay-per-crawl (402 + signed agent payment) — consider pulling a beta forward; "make AI pay for your content" is the differentiating pitch
 - [x] Web Bot Auth verification (RFC 9421, Ed25519, background key directories) incl. SDK header/authority forwarding
-- [ ] Managed llms.txt next to the robots.txt generator; confirm OpenAI's WBA key-directory origin (built-in default chatgpt.com is unverified)
+- [x] Managed llms.txt mirroring the policy
+- [ ] Confirm OpenAI's WBA key-directory origin (built-in default chatgpt.com is unverified)
 - [ ] Agency / white-label multi-site view with white-label reports
 - [ ] US PoP (opt-in)
