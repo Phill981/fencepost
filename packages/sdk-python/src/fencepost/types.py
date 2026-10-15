@@ -25,6 +25,9 @@ class Extracted:
     method: str
     #: Solved challenge token from the cookie or header, when present.
     tok: str | None = None
+    #: Host and query string — set only for Web Bot Auth signed requests.
+    authority: str | None = None
+    query: str | None = None
 
 
 @dataclass(slots=True)

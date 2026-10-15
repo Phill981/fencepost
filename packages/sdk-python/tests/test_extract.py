@@ -56,3 +56,73 @@ def test_ua_path_method():
 
 def test_missing_ua_is_empty_string():
     assert extract(_scope([])).ua == ""
+
+
+# --------------------------------------------------------------------------
+# Web Bot Auth forwarding
+# --------------------------------------------------------------------------
+
+SIGNED_HEADERS = [
+    (b"host", b"example.com"),
+    (b"user-agent", b"Mozilla/5.0 ChatGPT-User/1.0"),
+    (b"signature-agent", b'"https://chatgpt.com"'),
+    (b"signature-input", b'sig1=("@authority" "signature-agent");created=1;keyid="k"'),
+    (b"signature", b"sig1=:AAAA:"),
+]
+
+
+def _signed_scope(headers, query=b""):
+    return {
+        "type": "http",
+        "method": "GET",
+        "path": "/search",
+        "query_string": query,
+        "headers": headers,
+        "client": ("203.0.113.9", 1234),
+    }
+
+
+def test_signature_headers_are_forwarded_verbatim():
+    from fencepost.extract import extract
+
+    got = extract(_signed_scope(SIGNED_HEADERS))
+    names = [name for name, _ in got.headers]
+    assert names == ["signature-agent", "signature-input", "signature"]
+    assert dict(got.headers)["signature"] == "sig1=:AAAA:"
+
+
+def test_host_and_query_sent_only_for_signed_requests():
+    from fencepost.extract import extract
+
+    signed = extract(_signed_scope(SIGNED_HEADERS, b"q=x"))
+    assert signed.authority == "example.com"
+    assert signed.query == "q=x"
+    assert signed.path == "/search"  # the routing path never carries the query
+
+    plain = extract(_signed_scope([(b"host", b"example.com")], b"q=x"))
+    # Ordinary traffic keeps the data-minimised shape.
+    assert plain.authority is None
+    assert plain.query is None
+
+
+def test_forwarded_host_fallback():
+    from fencepost.extract import extract
+
+    headers = [h for h in SIGNED_HEADERS if h[0] != b"host"] + [
+        (b"x-forwarded-host", b"public.example")
+    ]
+    assert extract(_signed_scope(headers)).authority == "public.example"
+
+
+async def test_signed_request_sends_full_path_and_authority(api):
+    from conftest import call, middleware
+
+    async with middleware(api, mode="enforce") as app:
+        await call(
+            app,
+            "/search",
+            headers=[(k.decode(), v.decode()) for k, v in SIGNED_HEADERS if k != b"user-agent"],
+        )
+    body = api.decide_bodies[-1]
+    assert body["authority"] == "example.com"
+    assert body["path"] == "/search"  # no query in this call

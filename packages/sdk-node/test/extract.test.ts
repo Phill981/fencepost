@@ -81,11 +81,55 @@ describe("extract", () => {
       path: "/",
       method: "GET",
       tok: null,
+      authority: null,
+      query: null,
     });
   });
 
   it("strips query strings from an explicit path", () => {
     const f = extract({ method: "GET", path: "/search?q=x" });
     expect(f.path).toBe("/search");
+  });
+
+  describe("Web Bot Auth forwarding", () => {
+    const signedHeaders = {
+      host: "example.com",
+      "user-agent": "Mozilla/5.0 ChatGPT-User/1.0",
+      "signature-agent": '"https://chatgpt.com"',
+      "signature-input": 'sig1=("@authority" "signature-agent");created=1;keyid="k";tag="web-bot-auth"',
+      signature: "sig1=:AAAA:",
+    };
+
+    it("forwards the signature headers verbatim, in order", () => {
+      const f = extract({ path: "/docs", headers: signedHeaders });
+      const names = f.hdr.map(([n]) => n);
+      expect(names).toEqual(["signature", "signature-input", "signature-agent"]);
+      expect(f.hdr.find(([n]) => n === "signature")?.[1]).toBe("sig1=:AAAA:");
+    });
+
+    it("sends the host and query only for signed requests", () => {
+      const signed = extract({ path: "/search?q=x", headers: signedHeaders });
+      expect(signed.authority).toBe("example.com");
+      expect(signed.query).toBe("q=x");
+      // The routing path itself never carries the query.
+      expect(signed.path).toBe("/search");
+
+      const plain = extract({ path: "/search?q=x", headers: { host: "example.com" } });
+      // Ordinary traffic keeps the data-minimised shape: no host, no query.
+      expect(plain.authority).toBeNull();
+      expect(plain.query).toBeNull();
+    });
+
+    it("falls back to x-forwarded-host behind a proxy", () => {
+      const rest: Record<string, string> = { ...signedHeaders };
+      delete rest.host;
+      const f = extract({ path: "/", headers: { ...rest, "x-forwarded-host": "public.example" } });
+      expect(f.authority).toBe("public.example");
+    });
+
+    it("reads the query from a url when there is no path", () => {
+      const f = extract({ url: "https://example.com/a?b=1#frag", headers: signedHeaders });
+      expect(f.query).toBe("b=1");
+    });
   });
 });

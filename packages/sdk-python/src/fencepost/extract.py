@@ -14,6 +14,11 @@ SELECTED_HEADERS = frozenset(
         "accept-language",
         "accept-encoding",
         "referer",
+        # Web Bot Auth (RFC 9421): forwarded verbatim so the decision API can
+        # verify a signed crawler. Absent on ordinary traffic.
+        "signature",
+        "signature-input",
+        "signature-agent",
     }
 )
 
@@ -47,6 +52,18 @@ def extract(scope: dict[str, Any]) -> Extracted:
         client = scope.get("client")
         ip = client[0] if client else ""
 
+    # Only a signed request needs the host and query: the signature base
+    # covers them. Everything else keeps sending the bare path (data
+    # minimisation — query strings can carry personal parameters).
+    names = {name for name, _ in all_headers}
+    signed = "signature-input" in names
+    authority = query = None
+    if signed:
+        lookup = {name: value for name, value in reversed(all_headers)}
+        authority = lookup.get("host") or lookup.get("x-forwarded-host")
+        raw_query = scope.get("query_string") or b""
+        query = raw_query.decode("latin-1") or None
+
     return Extracted(
         ip=ip,
         ua=ua,
@@ -54,4 +71,6 @@ def extract(scope: dict[str, Any]) -> Extracted:
         path=scope.get("path", "/"),
         method=scope.get("method", "GET"),
         tok=token_from_headers(all_headers),
+        authority=authority,
+        query=query,
     )

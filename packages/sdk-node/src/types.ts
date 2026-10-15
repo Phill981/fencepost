@@ -73,6 +73,10 @@ export interface Features {
   method: string;
   /** Fencepost token (header or cookie), if present. */
   tok: string | null;
+  /** Host the request was sent to — set only for Web Bot Auth signed requests. */
+  authority?: string | null;
+  /** Query string without "?" — set only for Web Bot Auth signed requests. */
+  query?: string | null;
 }
 
 /** Where a decision came from. */

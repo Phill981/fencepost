@@ -10,6 +10,11 @@ const SELECTED_HEADERS = [
   "sec-fetch-mode",
   "sec-fetch-site",
   "sec-fetch-user",
+  // Web Bot Auth (RFC 9421): forwarded verbatim so the decision API can
+  // verify a signed crawler. Absent on ordinary traffic.
+  "signature",
+  "signature-input",
+  "signature-agent",
 ] as const;
 
 const TOKEN_HEADER = "x-fencepost-token";
@@ -80,6 +85,20 @@ export function resolvePath(req: IncomingRequestLike): string {
   return "/";
 }
 
+/** The query string of the request, without the leading "?". */
+export function resolveQuery(req: IncomingRequestLike): string | null {
+  const raw =
+    typeof req.path === "string" && req.path.includes("?")
+      ? req.path
+      : typeof req.url === "string"
+        ? req.url
+        : "";
+  const q = raw.indexOf("?");
+  if (q === -1) return null;
+  const query = raw.slice(q + 1).split("#")[0] ?? "";
+  return query.length > 0 ? query : null;
+}
+
 /** Behaviour 1: compact feature set from the inbound request. */
 export function extract(req: IncomingRequestLike): Features {
   const get = headerGetter(req.headers);
@@ -107,6 +126,11 @@ export function extract(req: IncomingRequestLike): Features {
   const tok =
     get(TOKEN_HEADER) ?? cookieValue(get("cookie"), TOKEN_COOKIE) ?? null;
 
+  // Only a signed request needs the host and query: the signature base covers
+  // them. Everything else keeps sending the bare path (data minimisation —
+  // query strings can carry personal parameters).
+  const signed = get("signature-input") !== null;
+
   return {
     ip,
     ua,
@@ -114,5 +138,7 @@ export function extract(req: IncomingRequestLike): Features {
     path: resolvePath(req),
     method: (req.method ?? "GET").toUpperCase(),
     tok,
+    authority: signed ? (get("host") ?? get("x-forwarded-host")) : null,
+    query: signed ? resolveQuery(req) : null,
   };
 }
