@@ -56,6 +56,7 @@ from fencepost_control.services.policy_compiler import (
     family_alias_map,
 )
 from fencepost_control.services.security import audit, new_api_key_secret, sha256_hex
+from fencepost_control.services.theft import most_scraped
 
 log = logging.getLogger("fencepost.dashboard")
 
@@ -69,6 +70,8 @@ ALERT_LABELS = {
     "block_rate": "Block-rate change",
     "low_confidence": "Low-confidence traffic",
     "weekly_digest": "Weekly digest",
+    "anomaly": "Traffic anomaly",
+    "content_theft": "Fresh content scraped fast",
 }
 ALERT_KIND_OUT = {"block_rate": "block_rate_change"}  # dashboard naming
 
@@ -278,6 +281,44 @@ async def stats_http(
         lambda ch: stats.http_mix(ch, ctx.site_id, range_),
         lambda: demo.http_mix(range_),
     )
+
+
+#: Range → days for the most-scraped ranking (sub-day ranges round up to one day).
+_SCRAPED_DAYS = {"1h": 1, "24h": 1, "7d": 7, "30d": 30}
+
+
+def _demo_most_scraped(range_: str) -> dict:
+    rows = [
+        {"route": "/blog/*", "automatedRequests": 18400, "families": 7,
+         "topFamily": "openai:gptbot", "automatedShare": 0.8213},
+        {"route": "/docs/*", "automatedRequests": 9600, "families": 5,
+         "topFamily": "anthropic:claudebot", "automatedShare": 0.6610},
+        {"route": "/pricing", "automatedRequests": 2100, "families": 4,
+         "topFamily": "bytedance:bytespider", "automatedShare": 0.4387},
+    ]
+    scale = {"1h": 1 / 24, "24h": 1.0, "7d": 7.0, "30d": 30.0}[range_]
+    for r in rows:
+        r["automatedRequests"] = max(1, round(r["automatedRequests"] * scale))
+    return {"range": range_, "rows": rows, "demo": True}
+
+
+@router.get("/stats/most-scraped")
+async def stats_most_scraped(
+    request: Request,
+    range_: RangeKey = Query("7d", alias="range"),
+    ctx: DashCtx = Depends(dash_ctx),
+    db: AsyncSession = Depends(get_db),
+):
+    """Routes ranked by automated (non-human, non-verified-search) requests."""
+    catalog = await _catalog(db)
+
+    async def live(ch):
+        rows = await most_scraped(
+            ch, ctx.site_id, days=_SCRAPED_DAYS[range_], limit=20, catalog=catalog
+        )
+        return {"range": range_, "rows": rows}
+
+    return await _serve(request, live, lambda: _demo_most_scraped(range_))
 
 
 @router.get("/stats/routes")

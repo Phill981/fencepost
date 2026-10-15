@@ -396,3 +396,66 @@ def test_resolve_family_excludes_impersonators_and_raw_tools():
     assert vis.resolve_family({}, "unknown") is None
     fam = vis.resolve_family({}, "DuckDuckGo:DuckAssistBot")
     assert fam is not None and fam.purpose == "ai_search"
+
+
+# ---------------------------------------------------------------------------
+# GET /api/v1/stats/most-scraped
+# ---------------------------------------------------------------------------
+
+SCRAPED_ROWS = [
+    {"route": "/blog/a", "family": "openai:gptbot", "verified": 1, "low_score": 0, "c": 30},
+    {"route": "/blog/a", "family": "", "verified": 0, "low_score": 1, "c": 10},
+    {"route": "/pricing", "family": "bytedance:bytespider", "verified": 0, "low_score": 0, "c": 5},
+]
+
+
+async def _scraped_with_clickhouse(app, handler, path):
+    app.state.settings.clickhouse_url = CH_URL
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    app.state.clickhouse_client = client
+    transport = httpx.ASGITransport(app=app)
+    try:
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            return await c.get(path)
+    finally:
+        await client.aclose()
+        app.state.settings.clickhouse_url = None
+
+
+async def test_most_scraped_demo_fallback(open_client):
+    resp = await open_client.get("/api/v1/stats/most-scraped?range=7d")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["demo"] is True
+    assert body["range"] == "7d"
+    assert {"route", "automatedRequests", "families", "topFamily", "automatedShare"} <= set(
+        body["rows"][0]
+    )
+
+
+async def test_most_scraped_live_rows(open_app):
+    seen = []
+
+    def handler(request):
+        seen.append(request.content.decode())
+        return httpx.Response(200, json={"data": SCRAPED_ROWS})
+
+    resp = await _scraped_with_clickhouse(open_app, handler, "/api/v1/stats/most-scraped?range=7d")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert "demo" not in body
+    routes = [r["route"] for r in body["rows"]]
+    assert routes[0] == "/blog/a"  # most automated requests first
+    assert seen, "must query ClickHouse on the live path"
+
+
+async def test_most_scraped_clickhouse_error_serves_demo(open_app):
+    resp = await _scraped_with_clickhouse(
+        open_app, lambda r: httpx.Response(500, text="boom"), "/api/v1/stats/most-scraped"
+    )
+    assert resp.status_code == 200
+    assert resp.json()["demo"] is True
+
+
+async def test_most_scraped_bad_range(open_client):
+    assert (await open_client.get("/api/v1/stats/most-scraped?range=2y")).status_code == 422

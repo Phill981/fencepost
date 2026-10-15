@@ -12,12 +12,14 @@ from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import Org, Site
 from fencepost_control.services.alerts import Notifier, evaluate_alerts
+from fencepost_control.services.anomaly import scan_anomalies
 from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
 from fencepost_control.services.clickhouse import ClickHouse
 from fencepost_control.services.digest import send_weekly_digests
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import scan_low_confidence
 from fencepost_control.services.security import audit
+from fencepost_control.services.theft import scan_content_theft
 from fencepost_control.services.usage import (
     org_decisions_between,
     org_decisions_month_to_date,
@@ -175,16 +177,30 @@ async def run_hourly_tasks(
     settings: Settings,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """The hourly job: the low-confidence unsure-band scan.
+    """The hourly job: low-confidence scan, anomaly detection, content-theft radar.
 
     Structured like :func:`run_daily_tasks`: callable directly (tests, one-off
     CLI) or from the periodic scheduler task. ``emailer`` should be the alert
     emailer (console unless both FENCEPOST_RESEND_API_KEY and
-    FENCEPOST_ALERT_FROM are set).
+    FENCEPOST_ALERT_FROM are set). Each scan runs in its own try/except and
+    commits on its own, so one failing (count reported as None, error logged)
+    never stops the others.
     """
-    fired = await scan_low_confidence(session, clickhouse, emailer, settings, now)
-    await session.commit()
-    report = {"low_confidence_alerts": len(fired)}
+    report: dict[str, Any] = {}
+    scans = (
+        ("low_confidence_alerts", scan_low_confidence),
+        ("anomaly_alerts", scan_anomalies),
+        ("content_theft_alerts", scan_content_theft),
+    )
+    for key, scan in scans:
+        try:
+            fired = await scan(session, clickhouse, emailer, settings, now)
+            await session.commit()
+            report[key] = len(fired)
+        except Exception:
+            log.exception("hourly scan %s failed", key)
+            await session.rollback()
+            report[key] = None
     log.info("hourly job: %s", report)
     return report
 

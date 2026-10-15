@@ -223,7 +223,7 @@ async def test_run_hourly_tasks_reports_fired_count(app):
         report = await run_hourly_tasks(
             session, fake_clickhouse(rows), emailer, make_settings(lowconf_min=50)
         )
-    assert report == {"low_confidence_alerts": 1}
+    assert report["low_confidence_alerts"] == 1
     assert len(emailer.sent) == 1
 
 

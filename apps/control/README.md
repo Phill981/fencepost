@@ -177,6 +177,30 @@ calls are auto-instrumented, with explicit `clickhouse.query` spans on top.
 Tracing never blocks a boot: a missing package or a broken exporter is logged
 and the control plane starts anyway.
 
+Anomaly detection and content-theft radar (hourly, alongside the
+low-confidence scan). The job learns a baseline for every route, every bot
+family and every route's block rate: the median and MAD of the same hour of
+day over the last 14 days (all hours while a key has fewer than 7 such
+samples; keys under 50 events in 14 days are ignored as noise). An hour is
+flagged when its robust z-score is at least `FENCEPOST_ANOMALY_Z` (default 4)
+**and** it moved by at least max(`FENCEPOST_ANOMALY_MIN_DELTA` (default 30),
+50% of normal) requests — so 3 → 9 never alerts. Drops are reported only for
+routes that usually see 100+ requests an hour, since a sudden drop can mean
+the SDK stopped reporting. A family or route with no history serving 200+
+requests in an hour is flagged as new (once the site has 24 h of history).
+Owners get one bundled email per run (kind `anomaly`, never repeated within
+6 h). The content-theft radar calls a route fresh when Fencepost recorded its
+first request within the last 48 h — an approximation of "published", not the
+same thing: pages that existed before install, or went 30 days (the event
+retention) without a visit, look fresh too. It alerts (kind `content_theft`,
+once per route, ever) when 3+ automated families or 2+ networks of
+unverified automation fetch the route within 15 minutes of that first
+request; humans and verified search engines never count.
+`GET /api/v1/stats/most-scraped?range=1h|24h|7d|30d` ranks routes by automated
+requests (families, top family, automated share). Like every alert email,
+these only log to the console unless both `FENCEPOST_RESEND_API_KEY` and
+`FENCEPOST_ALERT_FROM` are set.
+
 Slack alerts: add a Slack destination to an alert rule (`{"type": "slack",
 "url": "<incoming webhook>"}`). Alerts about a single bot family arrive as
 Block Kit messages with **Block <family>**, **Allow <family>** and **Open in
