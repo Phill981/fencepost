@@ -35,7 +35,10 @@ test('invite a member by email; they sign up from the link, accept, and get a ne
 	await guest.goto(link);
 	await expect(guest.getByRole('heading', { name: `Join ${org}` })).toBeVisible();
 	await guest.getByRole('link', { name: 'Sign in to accept' }).click();
+	await expect(guest.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 	await guest.getByRole('link', { name: 'Create an account' }).click();
+	// Both forms label their field "Work email": wait for the sign-up form.
+	await expect(guest.getByRole('heading', { name: 'Create your account' })).toBeVisible();
 	await guest.getByLabel('Work email').fill(invitee);
 	await guest.getByLabel('Your name').fill('Max Invitee');
 	await guest.getByLabel('Organisation').fill('Invitee Own Org');
@@ -52,7 +55,12 @@ test('invite a member by email; they sign up from the link, accept, and get a ne
 	await expect(row.getByLabel(`Role of ${invitee}`)).toHaveValue('admin');
 	await expect(members.getByText('No pending invites.')).toBeVisible();
 
+	// The select saves on change; wait for the PATCH before reloading.
+	const saved = page.waitForResponse(
+		(r) => r.request().method() === 'PATCH' && r.url().includes('/api/v1/org/members/')
+	);
 	await row.getByLabel(`Role of ${invitee}`).selectOption('member');
+	expect((await saved).ok()).toBe(true);
 	await page.reload();
 	await expect(members.getByLabel(`Role of ${invitee}`)).toHaveValue('member');
 
