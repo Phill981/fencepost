@@ -15,6 +15,8 @@
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
 	import type { TimeRange } from '$lib/types';
 	import { fmtNum, timeAgo } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
+	import { labelMap } from '$lib/i18n/translate';
 
 	let {
 		families,
@@ -30,12 +32,12 @@
 
 	const maxCount = $derived(Math.max(1, ...families.map((f) => f.blockedCount + f.limitedCount)));
 
-	const OPTION_LABEL: Record<OverrideAction, string> = {
-		allow: 'Allow',
-		limit: 'Limit',
-		block: 'Block',
-		clear: 'Clear override'
-	};
+	const OPTION_LABEL = labelMap<OverrideAction>({
+		allow: 'blocked.opt.allow',
+		limit: 'blocked.opt.limit',
+		block: 'blocked.opt.block',
+		clear: 'blocked.opt.clear'
+	});
 
 	function pick(f: BlockedFamily, e: Event) {
 		const select = e.currentTarget as HTMLSelectElement;
@@ -66,15 +68,15 @@
 	<table class="data">
 		<thead>
 			<tr>
-				<th>Family</th>
-				<th>Operator</th>
-				<th>Why</th>
-				<th>Action</th>
-				<th class="num">Blocked</th>
-				<th class="num">Limited</th>
-				<th>Volume</th>
-				<th>Last seen</th>
-				<th>Override</th>
+				<th>{t('blocked.colFamily')}</th>
+				<th>{t('blocked.colOperator')}</th>
+				<th>{t('blocked.colWhy')}</th>
+				<th>{t('blocked.colAction')}</th>
+				<th class="num">{t('blocked.colBlocked')}</th>
+				<th class="num">{t('blocked.colLimited')}</th>
+				<th>{t('blocked.colVolume')}</th>
+				<th>{t('blocked.colLastSeen')}</th>
+				<th>{t('blocked.colOverride')}</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -93,7 +95,10 @@
 						<div
 							class="bar"
 							role="img"
-							aria-label={`${fmtNum(f.blockedCount)} blocked, ${fmtNum(f.limitedCount)} limited`}
+							aria-label={t('blocked.barLabel', {
+								blocked: fmtNum(f.blockedCount),
+								limited: fmtNum(f.limitedCount)
+							})}
 						>
 							{#if f.blockedCount > 0}
 								<span class="bar-blocked" style:width={`${(f.blockedCount / maxCount) * 100}%`}
@@ -109,11 +114,11 @@
 					<td>
 						<select
 							class="input mono"
-							aria-label={`Override for ${f.id}`}
+							aria-label={t('blocked.overrideFor', { id: f.id })}
 							value=""
 							onchange={(e) => pick(f, e)}
 						>
-							<option value="" disabled>change…</option>
+							<option value="" disabled>{t('blocked.change')}</option>
 							{#each OVERRIDE_ACTIONS as a (a)}
 								<option value={a}>{OPTION_LABEL[a]}</option>
 							{/each}
@@ -124,9 +129,9 @@
 		</tbody>
 	</table>
 	<p class="hint">
-		{fmtNum(families.reduce((s, f) => s + f.blockedCount + f.limitedCount, 0))} requests blocked or limited
-		in the selected range. An override applies site-wide and ships to SDKs within ~60 s; precedence: allowlist
-		&gt; override &gt; route rule &gt; site default.
+		{t('blocked.hint', {
+			n: fmtNum(families.reduce((s, f) => s + f.blockedCount + f.limitedCount, 0))
+		})}
 	</p>
 </div>
 

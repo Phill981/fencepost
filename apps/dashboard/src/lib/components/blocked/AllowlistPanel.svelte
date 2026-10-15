@@ -5,22 +5,20 @@
 	 */
 	import type { BlockedAllowlistEntry } from '$lib/api/blocked';
 	import EmptyState from '$lib/components/EmptyState.svelte';
+	import { t } from '$lib/i18n';
 
 	let { allowlist }: { allowlist: BlockedAllowlistEntry[] } = $props();
 </script>
 
 {#if allowlist.length === 0}
-	<EmptyState
-		title="Nothing allowlisted"
-		body="Allowlist entries always pass, before any override, route rule or site default. Add them on the Policies screen."
-	/>
+	<EmptyState title={t('blocked.allowEmpty')} body={t('blocked.allowEmptyBody')} />
 {:else}
 	<div class="panel-inset" style="overflow-x: auto;">
 		<table class="data">
 			<thead>
 				<tr>
-					<th>Kind</th>
-					<th>Value</th>
+					<th>{t('blocked.kind')}</th>
+					<th>{t('blocked.value')}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -33,8 +31,7 @@
 			</tbody>
 		</table>
 		<p class="hint">
-			Allowlist entries outrank everything on this screen — allowlist &gt; override &gt; route rule
-			&gt; site default. <a href="/policies">Edit the allowlist in Policies</a>.
+			{t('blocked.allowHint')} <a href="/policies">{t('blocked.editAllowlist')}</a>.
 		</p>
 	</div>
 {/if}

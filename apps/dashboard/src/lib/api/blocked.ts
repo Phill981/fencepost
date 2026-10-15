@@ -7,9 +7,10 @@
  * races the main api/mock modules. The mock derives from a fixed seed and
  * anchor, so the dashboard demos standalone and tests can assert exact values.
  */
+import { labelMap, t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import type { Action, FamilyGroup, TimeRange } from '../types';
-import { GROUP_LABELS } from '../types';
+import { ACTION_LABELS, GROUP_LABELS } from '../types';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 
@@ -80,22 +81,22 @@ export function blockedRangeDays(range: TimeRange): number {
 	}
 }
 
-const ACTION_VERB: Record<Action, string> = {
-	allow: 'Allowed',
-	block: 'Blocked',
-	limit: 'Rate-limited',
-	cache: 'Served from cache',
-	tarpit: 'Tarpitted'
-};
+const ACTION_VERB = labelMap<Action>({
+	allow: 'blocked.verb.allow',
+	block: 'blocked.verb.block',
+	limit: 'blocked.verb.limit',
+	cache: 'blocked.verb.cache',
+	tarpit: 'blocked.verb.tarpit'
+});
 
 /** Plain-language explanation of why a family gets its action. */
 export function sourceLabel(f: Pick<BlockedFamily, 'source' | 'action' | 'group'>): string {
 	const verb = ACTION_VERB[f.action] ?? f.action;
-	if (f.source === 'family_override') return `${verb} by a site-wide override (set here)`;
+	if (f.source === 'family_override') return t('blocked.byOverride', { verb });
 	if (f.source.startsWith('route:')) {
-		return `${verb} by the ${f.source.slice('route:'.length)} route rule`;
+		return t('blocked.byRoute', { verb, route: f.source.slice('route:'.length) });
 	}
-	return `${verb} by the site default for ${GROUP_LABELS[f.group].toLowerCase()}`;
+	return t('blocked.byDefault', { verb, group: GROUP_LABELS[f.group].toLowerCase() });
 }
 
 /** ~requests/day this family produced in the range (blocked + limited). */
@@ -105,23 +106,22 @@ export function perDay(f: Pick<BlockedFamily, 'blockedCount' | 'limitedCount'>, 
 
 /** The one-line ConfirmLine summary for an override. */
 export function confirmSummary(f: BlockedFamily, action: OverrideAction, range: TimeRange): string {
-	const volume = `~${perDay(f, range).toLocaleString('en-US')} requests/day`;
-	if (action === 'clear') {
-		return (
-			`Clear the site-wide override on ${f.id} — ` +
-			`route rules and site defaults apply again, ${volume}`
-		);
-	}
-	const verb = action.charAt(0).toUpperCase() + action.slice(1);
+	const volume = t('blocked.perDay', { n: perDay(f, range) });
+	if (action === 'clear') return t('blocked.clearSummary', { id: f.id, volume });
+	const verb = t(`blocked.opt.${action}`);
+	const current = ACTION_LABELS[f.action];
 	let overrides: string;
 	if (f.source === 'family_override') {
-		overrides = `replaces the current ${f.action} override`;
+		overrides = t('blocked.replaces', { action: current });
 	} else if (f.source.startsWith('route:')) {
-		overrides = `overrides the ${f.source.slice('route:'.length)} ${f.action} rule`;
+		overrides = t('blocked.overridesRoute', {
+			route: f.source.slice('route:'.length),
+			action: current
+		});
 	} else {
-		overrides = `overrides the ${f.action} site default`;
+		overrides = t('blocked.overridesDefault', { action: current });
 	}
-	return `${verb} ${f.id} site-wide — ${overrides}, ${volume}`;
+	return t('blocked.summary', { verb, id: f.id, overrides, volume });
 }
 
 /* ------------------------------------------------------------------ */

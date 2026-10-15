@@ -6,6 +6,12 @@
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { ui } from '$lib/ui.svelte';
+	import { t } from '$lib/i18n';
+	import { tabKeydown } from '$lib/a11y/tabs';
+	import { ACTION_LABELS } from '$lib/types';
+
+	const optLabel = (a: OverrideAction) =>
+		a === 'clear' ? t('blocked.opt.clear') : ACTION_LABELS[a];
 
 	let view: BlockedView | null = $state(null);
 	let tab: 'blocked' | 'allowlist' = $state('blocked');
@@ -18,22 +24,26 @@
 	async function applyAction(f: BlockedFamily, action: OverrideAction) {
 		const result = await blockedApi.setAction(f.id, action);
 		if (!result.ok) {
-			notice = `Could not apply ${action} to ${f.id} — the control plane rejected it.`;
+			notice = t('blocked.rejected', { action: optLabel(action), id: f.id });
 			return;
 		}
 		notice =
 			action === 'clear'
-				? `Override on ${result.family} cleared — route rules and site defaults apply again. SDKs pick this up within ~60 s.`
-				: `${result.family} is now set to ${action} site-wide` +
-					(result.version ? ` (policy v${result.version})` : '') +
-					'. SDKs pick this up within ~60 s.';
+				? t('blocked.cleared', { family: result.family })
+				: t('blocked.setTo', {
+						family: result.family,
+						action: optLabel(action),
+						version: result.version
+							? t('blocked.versionParen', { version: String(result.version) })
+							: ''
+					});
 		view = await blockedApi.view(ui.range);
 	}
 </script>
 
-<PageHeader title="Blocked">
+<PageHeader title={t('blocked.title')}>
 	{#snippet action()}
-		<a href="/policies" class="btn" style="text-decoration: none;">Edit policies</a>
+		<a href="/policies" class="btn" style="text-decoration: none;">{t('bots.editPolicies')}</a>
 	{/snippet}
 </PageHeader>
 
@@ -42,43 +52,50 @@
 		<p class="notice panel" role="status">{notice}</p>
 	{/if}
 
-	<div class="tabs" role="tablist" aria-label="Blocked view">
+	<div class="tabs" role="tablist" aria-label={t('blocked.tabs')}>
 		<button
 			type="button"
 			role="tab"
+			id="tab-blocked"
+			aria-controls="blocked-panel"
+			tabindex={tab === 'blocked' ? 0 : -1}
 			class="chip"
 			class:active={tab === 'blocked'}
 			aria-selected={tab === 'blocked'}
 			onclick={() => (tab = 'blocked')}
+			onkeydown={(e) => tabKeydown(e, ['blocked', 'allowlist'] as const, tab, (id) => (tab = id))}
 		>
-			Blocked families{#if view}&nbsp;({view.families.length}){/if}
+			{t('blocked.tabFamilies')}{#if view}&nbsp;({view.families.length}){/if}
 		</button>
 		<button
 			type="button"
 			role="tab"
+			id="tab-allowlist"
+			aria-controls="blocked-panel"
+			tabindex={tab === 'allowlist' ? 0 : -1}
 			class="chip"
 			class:active={tab === 'allowlist'}
 			aria-selected={tab === 'allowlist'}
 			onclick={() => (tab = 'allowlist')}
+			onkeydown={(e) => tabKeydown(e, ['blocked', 'allowlist'] as const, tab, (id) => (tab = id))}
 		>
-			Allowlist{#if view}&nbsp;({view.allowlist.length}){/if}
+			{t('blocked.tabAllowlist')}{#if view}&nbsp;({view.allowlist.length}){/if}
 		</button>
 	</div>
 
-	{#if !view}
-		<p class="loading mono">loading…</p>
-	{:else if tab === 'blocked'}
-		{#if view.families.length === 0}
-			<EmptyState
-				title="Nothing blocked or limited"
-				body="When the policy blocks or rate-limits a bot family, it shows up here with the rule that fired — and a one-click way to override it."
-			/>
+	<div role="tabpanel" id="blocked-panel" aria-labelledby="tab-{tab}">
+		{#if !view}
+			<p class="loading mono" role="status">{t('blocked.loading')}</p>
+		{:else if tab === 'blocked'}
+			{#if view.families.length === 0}
+				<EmptyState title={t('blocked.empty')} body={t('blocked.emptyBody')} />
+			{:else}
+				<BlockedFamiliesTable families={view.families} range={view.range} onaction={applyAction} />
+			{/if}
 		{:else}
-			<BlockedFamiliesTable families={view.families} range={view.range} onaction={applyAction} />
+			<AllowlistPanel allowlist={view.allowlist} />
 		{/if}
-	{:else}
-		<AllowlistPanel allowlist={view.allowlist} />
-	{/if}
+	</div>
 </div>
 
 <style>

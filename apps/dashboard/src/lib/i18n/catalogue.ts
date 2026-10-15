@@ -6,6 +6,7 @@
  */
 import * as common from './messages/common';
 import * as bench from './messages/bench';
+import * as blocked from './messages/blocked';
 import * as bots from './messages/bots';
 import * as charts from './messages/charts';
 import * as metadata from './messages/metadata';
@@ -19,6 +20,7 @@ import * as wizard from './messages/wizard';
 export const NAMESPACES = {
 	common,
 	bench,
+	blocked,
 	bots,
 	charts,
 	metadata,
@@ -34,6 +36,7 @@ export const catalogue = {
 	en: {
 		...common.en,
 		...bench.en,
+		...blocked.en,
 		...bots.en,
 		...charts.en,
 		...metadata.en,
@@ -47,6 +50,7 @@ export const catalogue = {
 	de: {
 		...common.de,
 		...bench.de,
+		...blocked.de,
 		...bots.de,
 		...charts.de,
 		...metadata.de,
