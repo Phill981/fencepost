@@ -2,6 +2,24 @@
 
 Tick items as they land. Phases follow §10 of the build plan.
 
+## Product gaps before a public launch (not deployment-related)
+
+Identified 2026-10-15. The backend for most of these exists; what is missing is mostly the customer-facing flow.
+
+- [ ] Sign-up and login UI: the control plane has magic-link + GitHub OAuth, but the dashboard has no login, sign-up or logout screen (it only runs in open lab mode)
+- [ ] Onboarding flow: create org -> create site -> get key -> install snippet -> "first event received" check
+- [ ] Billing UI: plan upgrade / Stripe Checkout from the Billing screen (today only a portal link), trial countdown wired to real data
+- [ ] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
+- [ ] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
+- [ ] Security hardening: CSRF protection for the session cookie, rate limits on login/magic-link and the management API, secure cookie flags, dependency scanning in CI, an external pen test
+- [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab
+- [ ] Load test of the decision API (p99 target from the plan) and the plan's chaos test (kill the PoP mid-request, SDK must fail open)
+- [ ] Table publisher for multiple PoPs (plan: versioned tables to PoPs via object storage + pub/sub); today each decide reads bots.json from disk
+- [ ] Legal pages: Impressum (required in Austria), terms of service, privacy policy for the website itself
+- [ ] German-language UI and docs (the plan's DACH angle)
+- [ ] Transactional email templates (magic link, invite, digest, alerts) designed for real sending
+- [ ] Accessibility audit of dashboard and marketing site
+
 ## Phase 0 · Foundations
 
 - [x] Monorepo scaffold: folder per component, pnpm workspace, uv projects, Go module
