@@ -5,6 +5,7 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import type { SdkStatus } from '$lib/types';
 	import { timeAgo } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let status: SdkStatus | null = $state(null);
 	$effect(() => {
@@ -37,40 +38,50 @@
 	}
 </script>
 
-<PageHeader title="Install" showRange={false}>
+<PageHeader title={t('install.title')} showRange={false}>
 	{#snippet action()}
-		<a href="https://docs.fencepost.dev" class="btn" style="text-decoration: none;">SDK docs</a>
+		<a href="https://docs.fencepost.dev" class="btn" style="text-decoration: none;"
+			>{t('install.sdkDocs')}</a
+		>
 	{/snippet}
 </PageHeader>
 
 <div class="content p-6 grid grid-cols-12 gap-4" style="align-content: start;">
 	<section class="col-span-8 panel section">
-		<h2>Add the SDK</h2>
+		<h2>{t('install.addSdk')}</h2>
 		<SdkSnippets />
 		<p class="muted" style="margin-top: 8px;">
-			The SDK classifies every request locally against the fast-path table and applies your
-			<a href="/policies">policies</a>; verdicts stream back here.
+			{t('install.explain1')}
+			<a href="/policies">{t('install.policies')}</a>{t('install.explain2')}
 		</p>
 	</section>
 
 	<section class="col-span-4 panel section">
-		<h2>Site key</h2>
+		<h2>{t('install.siteKey')}</h2>
 		{#if status}
 			<p class="mono key">{revealed ? status.siteKey : masked(status.siteKey)}</p>
 			<div class="key-actions">
-				<button class="btn" onclick={() => (revealed = !revealed)}
-					>{revealed ? 'Mask' : 'Reveal'}</button
+				<button class="btn" aria-pressed={revealed} onclick={() => (revealed = !revealed)}
+					>{revealed ? t('install.mask') : t('install.reveal')}</button
 				>
-				<button class="btn" onclick={() => copy(status!.siteKey, 'key')}
-					>{copied === 'key' ? 'Copied' : 'Copy'}</button
+				<button
+					class="btn"
+					aria-label={t('install.copyKey')}
+					onclick={() => copy(status!.siteKey, 'key')}
+					>{copied === 'key' ? t('common.copied') : t('common.copy')}</button
 				>
-				<button class="btn btn-danger" onclick={() => (rotating = true)}>Rotate</button>
+				<button class="btn btn-danger" onclick={() => (rotating = true)}
+					>{t('install.rotate')}</button
+				>
+				<span class="sr-only" role="status"
+					>{copied === 'key' ? t('install.copiedAnnounce') : ''}</span
+				>
 			</div>
 			{#if rotating}
 				<div style="margin-top: 12px;">
 					<ConfirmLine
-						summary="Rotate the site key — every deployed SDK keeps working for 24 h on the old key, then must use the new one."
-						confirmLabel="Rotate key"
+						summary={t('install.rotateSummary')}
+						confirmLabel={t('install.rotateKey')}
 						danger
 						onconfirm={rotate}
 						oncancel={() => (rotating = false)}
@@ -78,9 +89,9 @@
 				</div>
 			{/if}
 
-			<h2 style="margin-top: 24px;">SDK status</h2>
+			<h2 style="margin-top: 24px;">{t('install.sdkStatus')}</h2>
 			<dl class="status mono">
-				<dt>heartbeat</dt>
+				<dt>{t('install.heartbeat')}</dt>
 				<dd>
 					<span
 						class="dot"
@@ -89,13 +100,13 @@
 					{status.heartbeat}
 					{#if status.lastSeen}· {timeAgo(status.lastSeen)}{/if}
 				</dd>
-				<dt>sdk version</dt>
+				<dt>{t('install.sdkVersion')}</dt>
 				<dd>{status.sdkVersion ?? '—'}</dd>
-				<dt>fast-path table</dt>
+				<dt>{t('install.fastPath')}</dt>
 				<dd>v{status.fastPathVersion ?? '—'}</dd>
 			</dl>
 		{:else}
-			<p class="muted">Loading…</p>
+			<p class="muted" role="status">{t('common.loading')}</p>
 		{/if}
 	</section>
 </div>

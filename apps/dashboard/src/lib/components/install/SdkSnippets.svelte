@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { highlight, type Lang } from '$lib/utils/highlight';
+	import { t } from '$lib/i18n';
+	import { tabKeydown } from '$lib/a11y/tabs';
 
 	type Fw = 'nextjs' | 'fastapi' | 'worker';
 	let fw: Fw = $state('nextjs');
@@ -50,6 +52,8 @@ export default withFencepost(
 		}
 	};
 
+	const FWS: Fw[] = ['nextjs', 'fastapi', 'worker'];
+
 	async function copy(text: string, what: string) {
 		try {
 			await navigator.clipboard.writeText(text);
@@ -61,23 +65,32 @@ export default withFencepost(
 	}
 </script>
 
-<div class="tabs" role="tablist">
+<div class="tabs" role="tablist" aria-label={t('install.frameworks')}>
 	{#each Object.entries(SNIPPETS) as [id, s] (id)}
 		<button
 			class="tab"
 			role="tab"
+			id="fw-{id}"
+			aria-controls="fw-panel"
 			aria-selected={fw === id}
+			tabindex={fw === id ? 0 : -1}
 			class:active={fw === id}
-			onclick={() => (fw = id as Fw)}>{s.label}</button
+			onclick={() => (fw = id as Fw)}
+			onkeydown={(e) => tabKeydown(e, FWS, fw, (x) => (fw = x), 'fw')}>{s.label}</button
 		>
 	{/each}
 </div>
-<div class="code panel">
+<div class="code panel" role="tabpanel" id="fw-panel" aria-labelledby="fw-{fw}">
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -- static snippets, highlighter escapes all input -->
-	<pre>{@html highlight(SNIPPETS[fw].code, SNIPPETS[fw].lang)}</pre>
-	<button class="btn copy" onclick={() => copy(SNIPPETS[fw].code, fw)}>
-		{copied === fw ? 'Copied' : 'Copy'}
+	<pre tabindex="0">{@html highlight(SNIPPETS[fw].code, SNIPPETS[fw].lang)}</pre>
+	<button
+		class="btn copy"
+		aria-label={t('install.copySnippet')}
+		onclick={() => copy(SNIPPETS[fw].code, fw)}
+	>
+		{copied === fw ? t('common.copied') : t('common.copy')}
 	</button>
+	<span class="sr-only" role="status">{copied === fw ? t('install.copiedAnnounce') : ''}</span>
 </div>
 
 <style>

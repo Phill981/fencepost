@@ -248,7 +248,7 @@
 				<span class="org"
 					>{session.me ? (session.me.orgs[0]?.name ?? t('menu.noOrg')) : 'Acme Dev'}</span
 				>
-				<span class="user mono">{session.me ? session.me.email : 'philh.goetz@gmail.com'}</span>
+				<span class="user mono">{session.me ? session.me.email : 'you@example.com'}</span>
 			</button>
 			{#if menuOpen}
 				<!-- A disclosure, not role="menu": it mixes links, a language group and a button.
