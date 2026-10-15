@@ -59,6 +59,9 @@ func (s *Server) Router() http.Handler {
 	r.Use(requestLogger)
 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
+		// Readable cross-origin so a status page can poll it from a browser.
+		// Only this route: it carries no data and no credentials.
+		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Content-Type", "application/json")
 		w.Write([]byte(`{"ok":true}`))
 	})

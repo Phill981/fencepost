@@ -507,3 +507,26 @@ func TestPolicyRoutesMatchDespiteAQueryString(t *testing.T) {
 		t.Errorf("GPTBot on /blog/x?utm=1 got %q, want block", out.Verdict)
 	}
 }
+
+func TestHealthzIsReadableCrossOrigin(t *testing.T) {
+	ts, _ := testServer(t)
+	resp, err := http.Get(ts.URL + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if got := resp.Header.Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Errorf("healthz CORS = %q, want *", got)
+	}
+
+	// The decision endpoints stay closed to browsers.
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/decide", nil)
+	resp2, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp2.Body.Close()
+	if got := resp2.Header.Get("Access-Control-Allow-Origin"); got != "" {
+		t.Errorf("/v1/decide must not send CORS headers, got %q", got)
+	}
+}
