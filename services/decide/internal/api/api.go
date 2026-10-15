@@ -280,7 +280,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	}
 
 	res := score.Evaluate(score.Input{
-		UA: req.UA, IP: ip, Path: req.Path,
+		UA: req.UA, IP: ip, Path: routePath(req.Path),
 		Headers: headerMap(req.Hdr), RatePM: ratePM, Match: match,
 		WBA: s.checkWBA(req, match),
 	})
@@ -295,7 +295,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	// client ran a browser's JS, so it lowers the score; an unsolved or
 	// invalid one on an enabled route asks for a proof. Verification failures
 	// fail open — they are treated as "no token", never as a block.
-	challengeOn, difficulty := pol.ChallengeFor(req.Path)
+	challengeOn, difficulty := pol.ChallengeFor(routePath(req.Path))
 	var askChallenge bool
 	if challengeOn {
 		if req.Tok != nil && *req.Tok != "" {
@@ -311,7 +311,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		}
 	}
 
-	dec := pol.Decide(req.Path, res.Group, res.Family)
+	dec := pol.Decide(routePath(req.Path), res.Group, res.Family)
 
 	resp := DecideResponse{
 		Verdict:  dec.Action,
@@ -366,7 +366,7 @@ func (s *Server) lateSignals(
 ) []score.Signal {
 	var sigs []score.Signal
 	if s.Behaviour != nil && ip.IsValid() {
-		sigs = append(sigs, s.Behaviour.Observe(ctx, site+":"+ip.String(), req.Path, pol.Honeypots)...)
+		sigs = append(sigs, s.Behaviour.Observe(ctx, site+":"+ip.String(), routePath(req.Path), pol.Honeypots)...)
 	}
 	if s.JA4 != nil && req.JA4 != "" {
 		sigs = append(sigs, ja4.Signals(req.JA4, s.JA4.Observe(ctx, req.JA4, req.UA))...)
@@ -375,6 +375,18 @@ func (s *Server) lateSignals(
 		sigs = append(sigs, s.Reputation.Signals(ctx, ip, req.JA4)...)
 	}
 	return sigs
+}
+
+// routePath is the request path without its query string. SDKs send the
+// full path because Web Bot Auth signatures may cover the query (@query,
+// @target-uri); policy routes, honeypots and the challenge match the path
+// alone, so "/pricing?ref=x" still matches a "/pricing" rule.
+func routePath(p string) string {
+	path, _, _ := strings.Cut(p, "?")
+	if path == "" {
+		return "/"
+	}
+	return path
 }
 
 func headerMap(hdr [][2]string) map[string]string {

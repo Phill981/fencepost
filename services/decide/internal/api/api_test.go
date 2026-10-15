@@ -478,3 +478,32 @@ func (r DecideResponse) Band() string {
 		return "confirmed"
 	}
 }
+
+func TestRoutePathStripsTheQuery(t *testing.T) {
+	cases := map[string]string{
+		"/pricing":           "/pricing",
+		"/pricing?ref=x":     "/pricing",
+		"/blog/post?a=1&b=2": "/blog/post",
+		"?only=query":        "/",
+		"":                   "/",
+	}
+	for in, want := range cases {
+		if got := routePath(in); got != want {
+			t.Errorf("routePath(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPolicyRoutesMatchDespiteAQueryString(t *testing.T) {
+	ts, _ := testServer(t)
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+	// The default policy enforces a block on /blog/* for AI training; a query
+	// string must not let a verified GPTBot slip past it.
+	out, _ := postDecide(t, ts, jwt, map[string]any{
+		"site": "site_dev", "ip": "20.171.206.9", "method": "GET", "path": "/blog/x?utm=1",
+		"ua": "Mozilla/5.0 (compatible; GPTBot/1.1; +https://openai.com/gptbot)",
+	})
+	if out.Verdict != "block" {
+		t.Errorf("GPTBot on /blog/x?utm=1 got %q, want block", out.Verdict)
+	}
+}
