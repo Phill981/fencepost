@@ -38,7 +38,7 @@ from fencepost_control.api import (
     visibility,
     whitelabel,
 )
-from fencepost_control.config import Settings, get_settings
+from fencepost_control.config import DEV_ENVIRONMENTS, Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
 from fencepost_control.services.alerts import HttpxNotifier
 from fencepost_control.services.billing import make_stripe
@@ -64,6 +64,12 @@ class SessionMiddleware(BaseHTTPMiddleware):
 
 def create_app(settings: Settings | None = None, engine: AsyncEngine | None = None) -> FastAPI:
     settings = settings or get_settings()
+    insecure = settings.insecure_defaults()
+    if insecure and settings.environment not in DEV_ENVIRONMENTS:
+        raise RuntimeError(
+            f"refusing to start in environment {settings.environment!r} with the "
+            f"shipped dev value for: {', '.join(insecure)}"
+        )
     engine = engine or make_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
 

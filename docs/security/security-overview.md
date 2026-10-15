@@ -82,12 +82,12 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
 ## Known weaknesses (honest list)
 
 - Development defaults for `FENCEPOST_SECRET_KEY`, `FENCEPOST_JWT_SECRET` and `FENCEPOST_INTERNAL_TOKEN` are
-  shipped in code (`config.py`, `services/decide/cmd/decide/main.go`), and nothing refuses to start with them.
-  Production must override all three. **Plan:** refuse to boot in production with a default.
-- `decide` validates a secret key by calling the control plane with the key in a query parameter
-  (`services/decide/internal/license/license.go`); request logs on that internal hop must not record query
-  strings. The control plane compares the internal token with `!=`, not a constant-time comparison
-  (`api/internal.py`).
+  shipped in code. Control plane and `decide` refuse to start with them (or with an empty value) unless
+  `FENCEPOST_ENVIRONMENT` is `dev` or `test`, so a deployment that forgets to set the environment still
+  runs with the dev secrets: production must set `FENCEPOST_ENVIRONMENT=production` on both.
+- The control plane still accepts the secret key as a `key` query parameter on `/internal/v1/entitlements`
+  for `decide` builds older than the `X-Fencepost-Key` header; current `decide` sends the header only. The
+  query fallback should be removed once every `decide` is upgraded.
 - No rate limiting on the sign-in endpoints of the control plane.
 - `FENCEPOST_OPEN_DASHBOARD=1` disables dashboard authentication (lab mode, `config.py`); it must never be set in
   production.

@@ -22,7 +22,7 @@ import (
 func regionServer(t *testing.T, leaves map[string]*events.Sink) (*httptest.Server, *Server) {
 	t.Helper()
 	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Query().Get("key") {
+		switch r.Header.Get("X-Fencepost-Key") {
 		case "fp_live_eu":
 			w.Write([]byte(`{"site_id":"site_eu","plan":"growth","status":"active","region":"eu"}`))
 		case "fp_live_us":

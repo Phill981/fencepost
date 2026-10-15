@@ -16,7 +16,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -203,12 +202,13 @@ func (v *KeyValidator) Validate(ctx context.Context, key string) (*Entitlement, 
 }
 
 func (v *KeyValidator) fetch(ctx context.Context, key string) (*Entitlement, error) {
-	u := v.controlURL + "/internal/v1/entitlements?key=" + url.QueryEscape(key)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, v.controlURL+"/internal/v1/entitlements", nil)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUpstream, err)
 	}
 	req.Header.Set("X-Internal-Token", v.internalToken)
+	// A header, not a query parameter: URLs end up in access and proxy logs.
+	req.Header.Set("X-Fencepost-Key", key)
 	resp, err := v.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrUpstream, err)

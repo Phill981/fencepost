@@ -12,9 +12,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [ ] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
 - [ ] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
 - [ ] Security hardening: CSRF protection for the session cookie, rate limits on login/magic-link and the management API, secure cookie flags, dependency scanning in CI, an external pen test
-  - [ ] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
-  - [ ] Constant-time comparison for the internal token
-  - [ ] decide sends the SDK secret key as a query parameter to /internal/v1/entitlements — move it to a header
+  - [x] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
+  - [x] Constant-time comparison for the internal token
+  - [x] decide sends the SDK secret key in `X-Fencepost-Key` instead of a query parameter
+  - [ ] Drop the deprecated `?key=` fallback on /internal/v1/entitlements once every decide is upgraded
   - [ ] Management tokens never expire; logout does not invalidate a copied session cookie; no MFA/SSO
   - [ ] Deletion/export tooling (purge a site's ClickHouse rows, delete org/user, export data) — needed for the DPA
 - [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab

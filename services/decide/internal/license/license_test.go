@@ -77,7 +77,7 @@ func TestControlPlaneEntitlementsAndCache(t *testing.T) {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		switch r.URL.Query().Get("key") {
+		switch r.Header.Get("X-Fencepost-Key") {
 		case "fp_live_good":
 			w.Write([]byte(`{"site_id":"site_42","plan":"starter","status":"active"}`))
 		case "fp_live_suspended":

@@ -1,5 +1,7 @@
 """Internal API consumed by the Go decision API. Guarded by X-Internal-Token."""
 
+import hmac
+
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import select
@@ -20,16 +22,27 @@ async def check_internal_token(
     request: Request, x_internal_token: str | None = Header(default=None)
 ) -> None:
     expected = request.app.state.settings.internal_token
-    if x_internal_token != expected:
+    if not x_internal_token or not hmac.compare_digest(
+        x_internal_token.encode(), expected.encode()
+    ):
         raise HTTPException(status_code=401, detail="Invalid internal token")
 
 
 @router.get("/entitlements", dependencies=[Depends(check_internal_token)])
 async def entitlements(
-    key: str = Query(..., description="full API key secret"),
+    x_fencepost_key: str | None = Header(default=None, description="full API key secret"),
+    key: str | None = Query(
+        default=None,
+        deprecated=True,
+        description="full API key secret; only for decide builds older than the header",
+    ),
     host: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ):
+    # The header keeps the secret out of access logs and proxy URLs.
+    key = x_fencepost_key or key
+    if not key:
+        raise HTTPException(status_code=422, detail="X-Fencepost-Key header required")
     api_key = await db.scalar(select(ApiKey).where(ApiKey.hash == sha256_hex(key)))
     now = utcnow()
     if api_key is None or (api_key.expires_at and api_key.expires_at <= now):

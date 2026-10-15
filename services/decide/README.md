@@ -55,7 +55,7 @@ forced to 200; `enforce`: SDK acts on it).
 | `ADDR` | `:8080` | Listen address |
 | `FENCEPOST_JWT_SECRET` | `dev-secret-change-me` | HS256 secret for license JWTs |
 | `CONTROL_URL` | unset | Control plane base URL. Unset → dev mode: keys `fp_test_dev`/`fp_live_dev` map to `site_dev` (plan growth), policies are embedded defaults |
-| `INTERNAL_TOKEN` | `dev-internal-token` | `X-Internal-Token` header for control-plane calls |
+| `INTERNAL_TOKEN` | `dev-internal-token` | `X-Internal-Token` header for control-plane calls (the secret key being validated goes in `X-Fencepost-Key`, never in the URL) |
 | `BOTS_FILE` | unset | Explicit bot-tables JSON path; else `../../packages/bots/bots.json` if present, else the embedded fixture |
 | `REDIS_URL` | unset | Redis for rate counters, behaviour and JA4 state, metering, and the read-only shared reputation keys; unset → in-memory state and no reputation layer |
 | `CLICKHOUSE_URL` | unset | ClickHouse HTTP endpoint for event inserts (`events` table, JSONEachRow, async) and pay-per-crawl ledger rows (`crawl_ledger`, always direct, never Kafka); unset → in-memory ring + count logging |
@@ -72,7 +72,7 @@ forced to 200; `enforce`: SDK acts on it).
 | `LOG_LEVEL` | `info` | `debug` enables per-request logs |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP/HTTP collector base URL (spans go to `<url>/v1/traces`). Unset → tracing fully off: no exporter, no span middleware, one nil check on the hot path. See [Tracing](#tracing-opentelemetry) |
 | `OTEL_TRACES_SAMPLER_ARG` | `0.01` | Root-span sampling ratio 0..1 (parent-based); bad values → default, out of range → clamped |
-| `FENCEPOST_ENVIRONMENT` | `dev` | `deployment.environment` resource attribute on traces (same variable as the control plane) |
+| `FENCEPOST_ENVIRONMENT` | `dev` | `deployment.environment` resource attribute on traces (same variable as the control plane). Anything but `dev`/`test` makes decide refuse to start while `FENCEPOST_JWT_SECRET` or `INTERNAL_TOKEN` is empty or at its dev default |
 | `FEATURE_LOGGING` | `0` | `1` logs a sample of feature vectors + the served verdict to the ClickHouse `features` table (`infra/clickhouse/006_features.sql`). See [ML scoring](#ml-scoring-shadow-mode) |
 | `FEATURE_LOG_RATE` | `0.01` | Sampling probability for feature rows, (0, 1]; out of range → default. Rows carry `sample_rate` = 1/rate |
 | `MODEL_FILE` | unset | Shadow model (`fencepost-tree-ensemble` JSON from `services/trainer`). Validated at boot; a bad file is logged and decide runs without shadow scoring. **Never changes a verdict** |

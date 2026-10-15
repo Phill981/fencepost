@@ -4,6 +4,11 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+DEV_SECRET_KEY = "dev-secret-change-me"
+DEV_INTERNAL_TOKEN = "dev-internal-token"
+# Environments that may run with the shipped dev secrets (the lab included).
+DEV_ENVIRONMENTS = frozenset({"dev", "test"})
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="FENCEPOST_", env_file=".env", extra="ignore")
@@ -15,12 +20,12 @@ class Settings(BaseSettings):
     database_url: str = "sqlite+aiosqlite:///./dev.db"
     auto_create_db: bool = True  # create tables at startup (dev/sqlite convenience)
 
-    secret_key: str = "dev-secret-change-me"
+    secret_key: str = DEV_SECRET_KEY
     session_cookie: str = "fp_session"
     session_max_age: int = 60 * 60 * 24 * 14  # 14 days
     magic_link_max_age: int = 60 * 15  # 15 minutes
 
-    internal_token: str = "dev-internal-token"
+    internal_token: str = DEV_INTERNAL_TOKEN
 
     resend_api_key: str | None = None
     email_from: str = "Fencepost <login@fencepost.dev>"
@@ -64,6 +69,14 @@ class Settings(BaseSettings):
     clickhouse_url: str | None = None
     clickhouse_url_eu: str | None = None
     clickhouse_url_us: str | None = None
+
+    def insecure_defaults(self) -> list[str]:
+        """Secrets still at their shipped dev value (refused outside dev/test)."""
+        defaults = {
+            "FENCEPOST_SECRET_KEY": (self.secret_key, DEV_SECRET_KEY),
+            "FENCEPOST_INTERNAL_TOKEN": (self.internal_token, DEV_INTERNAL_TOKEN),
+        }
+        return [name for name, (value, dev) in defaults.items() if not value or value == dev]
 
     def clickhouse_urls(self) -> dict[str, str]:
         """region → ClickHouse URL for every configured region."""

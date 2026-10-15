@@ -68,7 +68,7 @@ func TestPreRegionTokenMeansDefaultRegion(t *testing.T) {
 
 func TestEntitlementCarriesRegion(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Query().Get("key") {
+		switch r.Header.Get("X-Fencepost-Key") {
 		case "fp_live_us":
 			w.Write([]byte(`{"site_id":"site_us","plan":"growth","status":"active","region":"us"}`))
 		default: // an older control plane: no region field

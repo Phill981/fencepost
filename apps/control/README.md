@@ -51,7 +51,8 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | --- | --- | --- |
 | `FENCEPOST_DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | SQLAlchemy async URL |
 | `FENCEPOST_SECRET_KEY` | `dev-secret-change-me` | signs sessions + magic links |
-| `FENCEPOST_INTERNAL_TOKEN` | `dev-internal-token` | `X-Internal-Token` for `/internal/v1/*` |
+| `FENCEPOST_INTERNAL_TOKEN` | `dev-internal-token` | `X-Internal-Token` for `/internal/v1/*` (compared in constant time) |
+| `FENCEPOST_ENVIRONMENT` | `dev` | anything but `dev`/`test` refuses to start while `FENCEPOST_SECRET_KEY` or `FENCEPOST_INTERNAL_TOKEN` is empty or at its dev default; `production` also marks session cookies `Secure` |
 | `FENCEPOST_BASE_URL` | `http://localhost:8000` | used in magic links / OAuth redirects |
 | `FENCEPOST_DASHBOARD_URL` | `http://localhost:5173` | post-login redirect target |
 | `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs); set → Resend |

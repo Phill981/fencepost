@@ -45,9 +45,9 @@ func main() {
 
 	var (
 		addr          = env("ADDR", ":8080")
-		jwtSecret     = env("FENCEPOST_JWT_SECRET", "dev-secret-change-me")
+		jwtSecret     = env("FENCEPOST_JWT_SECRET", devJWTSecret)
 		controlURL    = env("CONTROL_URL", "")
-		internalToken = env("INTERNAL_TOKEN", "dev-internal-token")
+		internalToken = env("INTERNAL_TOKEN", devInternalToken)
 		botsFile      = env("BOTS_FILE", "")
 		redisURL      = env("REDIS_URL", "")
 		// The default region's ClickHouse (CLICKHOUSE_URL_EU, else the
@@ -57,6 +57,13 @@ func main() {
 		wbaExtra      = env("WBA_EXTRA_ORIGINS", "")
 		wbaDisabled   = env("WBA_DISABLED", "") != ""
 	)
+
+	if environment := env("FENCEPOST_ENVIRONMENT", "dev"); !devEnvironments[environment] {
+		if insecure := insecureDefaults(jwtSecret, internalToken); len(insecure) > 0 {
+			slog.Error("refusing to start with the shipped dev secrets", "environment", environment, "set", insecure)
+			os.Exit(1)
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -213,5 +220,25 @@ func regionalReputation(ctx context.Context, rdb *redis.Client) map[string]*repu
 		regions = append(regions, r)
 	}
 	slog.Info("shared reputation per data region", "regions", regions)
+	return out
+}
+
+const (
+	devJWTSecret     = "dev-secret-change-me"
+	devInternalToken = "dev-internal-token"
+)
+
+// devEnvironments may run with the shipped dev secrets (the sim lab included).
+var devEnvironments = map[string]bool{"dev": true, "test": true}
+
+// insecureDefaults names the secrets still at their shipped dev value (or empty).
+func insecureDefaults(jwtSecret, internalToken string) []string {
+	var out []string
+	if jwtSecret == "" || jwtSecret == devJWTSecret {
+		out = append(out, "FENCEPOST_JWT_SECRET")
+	}
+	if internalToken == "" || internalToken == devInternalToken {
+		out = append(out, "INTERNAL_TOKEN")
+	}
 	return out
 }
