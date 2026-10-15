@@ -11,6 +11,7 @@
  * filterable everywhere a built-in flag is.
  */
 import { browser } from '$app/environment';
+import { t } from '$lib/i18n/translate';
 import type { TrafficEntry } from './types';
 
 export interface FlagDef {
@@ -20,12 +21,24 @@ export interface FlagDef {
 	builtin?: boolean;
 }
 
+/** Label follows the UI language (a getter, so existing reads stay reactive). */
+function builtin(id: 'red' | 'amber' | 'blue' | 'green', css: string): FlagDef {
+	return {
+		id,
+		css,
+		builtin: true,
+		get label() {
+			return t(`flag.${id}`);
+		}
+	};
+}
+
 /** Built-in flags; their ids double as the stored value on a request. */
 export const BUILTIN_FLAGS: FlagDef[] = [
-	{ id: 'red', label: 'Suspicious', css: '#d64541', builtin: true },
-	{ id: 'amber', label: 'Follow up', css: '#d6a141', builtin: true },
-	{ id: 'blue', label: 'Interesting', css: '#4178d6', builtin: true },
-	{ id: 'green', label: 'Cleared', css: '#3aa36a', builtin: true }
+	builtin('red', '#d64541'),
+	builtin('amber', '#d6a141'),
+	builtin('blue', '#4178d6'),
+	builtin('green', '#3aa36a')
 ];
 
 /** Palette offered when creating a custom flag. */

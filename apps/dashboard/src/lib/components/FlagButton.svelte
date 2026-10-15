@@ -1,11 +1,18 @@
 <script lang="ts">
 	import type { FlagDef } from '$lib/flags.svelte';
+	import { t } from '$lib/i18n';
 
 	let {
 		def,
 		title,
+		expanded,
 		onclick
-	}: { def: FlagDef | null; title?: string; onclick?: (e: MouseEvent) => void } = $props();
+	}: {
+		def: FlagDef | null;
+		title?: string;
+		expanded?: boolean;
+		onclick?: (e: MouseEvent) => void;
+	} = $props();
 </script>
 
 <button
@@ -13,9 +20,10 @@
 	class="flag-btn"
 	class:set={def !== null}
 	style:color={def ? def.css : undefined}
-	title={title ?? (def ? `Flagged: ${def.label} — click to change` : 'Flag this request')}
-	aria-label={def ? `Flag: ${def.label}` : 'Flag this request'}
+	title={title ?? (def ? t('flagBtn.flagged', { label: def.label }) : t('flagBtn.flagThis'))}
+	aria-label={def ? t('flagBtn.flag', { label: def.label }) : t('flagBtn.flagThis')}
 	aria-haspopup="menu"
+	aria-expanded={expanded}
 	{onclick}
 >
 	<svg

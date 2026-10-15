@@ -10,6 +10,7 @@
 	} from '$lib/flags.svelte';
 	import type { TrafficEntry } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
+	import { t } from '$lib/i18n';
 
 	let { entry, onremove }: { entry: TrafficEntry; onremove?: () => void } = $props();
 
@@ -18,12 +19,13 @@
 	const defs = $derived((customFlags.length, allFlags()));
 </script>
 
-<div class="flag-picker" role="group" aria-label="Flag">
+<div class="flag-picker" role="group" aria-label={t('flagged.flag')}>
 	{#each defs as d (d.id)}
 		<button
 			type="button"
 			class="flag-choice"
 			class:active={flag?.color === d.id}
+			aria-pressed={flag?.color === d.id}
 			style:--flag={d.css}
 			onclick={() => setFlag(entry, d.id, ui.siteId)}
 		>
@@ -32,7 +34,7 @@
 		</button>
 	{/each}
 	<button type="button" class="flag-choice" onclick={() => openNewFlagModal(entry)}>
-		+ Custom…
+		{t('flagPicker.custom')}
 	</button>
 	{#if flag}
 		<button
@@ -43,7 +45,7 @@
 				onremove?.();
 			}}
 		>
-			Remove
+			{t('flagPicker.remove')}
 		</button>
 	{/if}
 </div>
@@ -51,7 +53,8 @@
 	<textarea
 		class="input flag-note"
 		rows="3"
-		placeholder="Why is this one worth a second look? (saved automatically)"
+		aria-label={t('flagPicker.noteLabel')}
+		placeholder={t('flagPicker.note')}
 		value={flag.note}
 		oninput={(e) => setNote(entry.id, (e.currentTarget as HTMLTextAreaElement).value)}
 	></textarea>

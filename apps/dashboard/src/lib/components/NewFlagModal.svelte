@@ -7,6 +7,8 @@
 		setFlag
 	} from '$lib/flags.svelte';
 	import { ui } from '$lib/ui.svelte';
+	import { t } from '$lib/i18n';
+	import { focusTrap } from '$lib/a11y/focusTrap';
 
 	let name = $state('');
 	let css = $state<string>(CUSTOM_FLAG_PALETTE[0]);
@@ -37,25 +39,36 @@
 <svelte:window {onkeydown} />
 
 {#if open}
-	<button type="button" class="backdrop" aria-label="Cancel" onclick={cancel}></button>
-	<div class="modal" role="dialog" aria-modal="true" aria-label="New custom flag">
-		<h2>New custom flag</h2>
-		<p class="hint">
-			Custom flags are your own review groups — they show up in the flag menu and as filters in
-			Traffic and Flagged.
-		</p>
+	<button
+		type="button"
+		class="backdrop"
+		tabindex="-1"
+		aria-label={t('common.cancel')}
+		onclick={cancel}
+	></button>
+	<div
+		class="modal"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="new-flag-title"
+		aria-describedby="new-flag-hint"
+		use:focusTrap
+	>
+		<h2 id="new-flag-title">{t('newFlag.title')}</h2>
+		<p class="hint" id="new-flag-hint">{t('newFlag.hint')}</p>
 		<!-- svelte-ignore a11y_autofocus -->
 		<input
 			class="input"
 			type="text"
-			placeholder="Name, e.g. “rate-limit candidates”"
+			aria-label={t('newFlag.name')}
+			placeholder={t('newFlag.placeholder')}
 			maxlength="40"
 			bind:value={name}
 			autofocus
 			onkeydown={(e) => e.key === 'Enter' && create()}
 		/>
-		<div class="swatches" role="radiogroup" aria-label="Color">
-			{#each CUSTOM_FLAG_PALETTE as c (c)}
+		<div class="swatches" role="radiogroup" aria-label={t('newFlag.color')}>
+			{#each CUSTOM_FLAG_PALETTE as c, i (c)}
 				<button
 					type="button"
 					class="swatch"
@@ -63,15 +76,15 @@
 					style:--flag={c}
 					role="radio"
 					aria-checked={css === c}
-					aria-label={`Color ${c}`}
+					aria-label={t('newFlag.colorN', { n: i + 1 })}
 					onclick={() => (css = c)}
 				></button>
 			{/each}
 		</div>
 		<div class="actions">
-			<button type="button" class="btn" onclick={cancel}>Cancel</button>
+			<button type="button" class="btn" onclick={cancel}>{t('common.cancel')}</button>
 			<button type="button" class="btn primary" disabled={!name.trim()} onclick={create}>
-				Create & flag
+				{t('newFlag.create')}
 			</button>
 		</div>
 	</div>

@@ -12,7 +12,9 @@
 		flags,
 		type FlaggedRequest
 	} from '$lib/flags.svelte';
-	import { timeAgo } from '$lib/utils/format';
+	import { fmtDec, timeAgo } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
+	import { VERDICT_LABELS } from '$lib/types';
 
 	let flagFilter: string = $state('');
 
@@ -43,23 +45,25 @@
 	}
 </script>
 
-<PageHeader title="Flagged" showRange={false} />
+<PageHeader title={t('flagged.title')} showRange={false} />
 
 <div class="content p-6">
-	<div class="filters">
+	<div class="filters" role="group" aria-label={t('flagged.filters')}>
 		<button
 			type="button"
 			class="chip"
 			class:active={flagFilter === ''}
+			aria-pressed={flagFilter === ''}
 			onclick={() => (flagFilter = '')}
 		>
-			All ({Object.keys(flags).length})
+			{t('flagged.all', { n: Object.keys(flags).length })}
 		</button>
 		{#each chips as c (c.id)}
 			<button
 				type="button"
 				class="chip"
 				class:active={flagFilter === c.id}
+				aria-pressed={flagFilter === c.id}
 				style:--flag={c.css}
 				onclick={() => (flagFilter = flagFilter === c.id ? '' : c.id)}
 			>
@@ -70,24 +74,21 @@
 	</div>
 
 	{#if list.length === 0}
-		<EmptyState
-			title="Nothing flagged"
-			body="Flag requests in the traffic view (the flag icon on each row, or inside the request drawer) and they collect here for later analysis. Flags survive reloads — this is your review queue."
-		/>
+		<EmptyState title={t('flagged.empty')} body={t('flagged.emptyBody')} />
 	{:else}
 		<div class="panel-inset" style="overflow-x: auto;">
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Flag</th>
-						<th>Flagged</th>
-						<th>Seen</th>
-						<th>Family</th>
-						<th>Verdict</th>
-						<th>Route</th>
-						<th class="num">Score</th>
-						<th>Note</th>
-						<th></th>
+						<th>{t('flagged.colFlag')}</th>
+						<th>{t('flagged.colFlagged')}</th>
+						<th>{t('flagged.colSeen')}</th>
+						<th>{t('flagged.colFamily')}</th>
+						<th>{t('flagged.colVerdict')}</th>
+						<th>{t('flagged.colRoute')}</th>
+						<th class="num">{t('flagged.colScore')}</th>
+						<th>{t('flagged.colNote')}</th>
+						<th><span class="sr-only">{t('flagged.colActions')}</span></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -106,21 +107,38 @@
 							</td>
 							<td class="mono">{timeAgo(f.flaggedAt)}</td>
 							<td class="mono">{timeAgo(f.entry.ts)}</td>
-							<td class="mono">{f.entry.family}</td>
+							<td class="mono">
+								<button
+									type="button"
+									class="row-open"
+									aria-label={t('traffic.openDetails', {
+										family: f.entry.family,
+										route: f.entry.route
+									})}
+									onclick={(e) => {
+										e.stopPropagation();
+										openRow(f);
+									}}>{f.entry.family}</button
+								>
+							</td>
 							<td><Badge verdict={f.entry.verdict} /></td>
 							<td class="mono">{f.entry.route}</td>
-							<td class="num">{f.entry.score.toFixed(2)}</td>
+							<td class="num">{fmtDec(f.entry.score, 2)}</td>
 							<td class="note-cell" title={f.note}>{f.note || '—'}</td>
 							<td>
 								<button
 									type="button"
 									class="btn"
+									aria-label={t('flagged.unflagFor', {
+										family: f.entry.family,
+										route: f.entry.route
+									})}
 									onclick={(e) => {
 										e.stopPropagation();
 										clearFlag(f.entry.id);
 									}}
 								>
-									Unflag
+									{t('flagged.unflag')}
 								</button>
 							</td>
 						</tr>
@@ -136,19 +154,23 @@
 	title={selected ? `${selected.entry.family} · ${selected.entry.route}` : ''}
 >
 	{#if selected}
-		<h2 style="margin-bottom: 8px;">Policy fired</h2>
+		<h2 style="margin-bottom: 8px;">{t('traffic.policyFired')}</h2>
 		<p class="panel policy mono" class:monitor={selected.entry.monitor}>
 			{selected.entry.policyFired}
 			{#if selected.entry.monitor}<span class="would-have">
-					— monitor mode, request was allowed</span
+					{t('traffic.monitorAllowed')}</span
 				>{/if}
 		</p>
 
-		<h2 style="margin: 16px 0 8px;">Signals</h2>
+		<h2 style="margin: 16px 0 8px;">{t('traffic.signals')}</h2>
 		<div class="panel-inset">
 			<table class="data">
 				<thead>
-					<tr><th>Signal</th><th>Value</th><th class="num">Weight</th></tr>
+					<tr>
+						<th>{t('traffic.signal')}</th>
+						<th>{t('traffic.value')}</th>
+						<th class="num">{t('traffic.weight')}</th>
+					</tr>
 				</thead>
 				<tbody>
 					{#each selected.entry.signals as s (s.name)}
@@ -156,7 +178,7 @@
 							<td class="mono">{s.name}</td>
 							<td class="mono" style="white-space: normal;">{s.value}</td>
 							<td class="num" style:color={s.weight > 0 ? 'var(--warn)' : 'var(--accent)'}>
-								{s.weight > 0 ? '+' : ''}{s.weight.toFixed(2)}
+								{s.weight > 0 ? '+' : ''}{fmtDec(s.weight, 2)}
 							</td>
 						</tr>
 					{/each}
@@ -165,24 +187,37 @@
 		</div>
 
 		<dl class="meta mono">
-			<dt>request id</dt>
+			<dt>{t('traffic.requestId')}</dt>
 			<dd>{selected.entry.id}</dd>
-			<dt>timestamp</dt>
+			<dt>{t('traffic.timestamp')}</dt>
 			<dd>{selected.entry.ts}</dd>
-			<dt>verdict</dt>
-			<dd>{selected.entry.verdict}</dd>
-			<dt>asn</dt>
+			<dt>{t('traffic.verdict')}</dt>
+			<dd>{VERDICT_LABELS[selected.entry.verdict]}</dd>
+			<dt>{t('traffic.asn')}</dt>
 			<dd>{selected.entry.asn}</dd>
-			<dt>country</dt>
+			<dt>{t('flagged.country')}</dt>
 			<dd>{selected.entry.country}</dd>
 		</dl>
 
-		<h2 style="margin: 16px 0 8px;">Flag</h2>
+		<h2 style="margin: 16px 0 8px;">{t('flagged.flag')}</h2>
 		<FlagPicker entry={selected.entry} onremove={() => (drawerOpen = false)} />
 	{/if}
 </Drawer>
 
 <style>
+	.row-open {
+		font: inherit;
+		color: inherit;
+		background: none;
+		border: none;
+		padding: 0;
+		cursor: pointer;
+		text-align: left;
+	}
+	.row-open:hover {
+		text-decoration: underline;
+		text-decoration-color: var(--accent);
+	}
 	.filters {
 		display: flex;
 		align-items: center;

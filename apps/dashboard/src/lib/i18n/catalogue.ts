@@ -10,6 +10,7 @@ import * as bench from './messages/bench';
 import * as blocked from './messages/blocked';
 import * as bots from './messages/bots';
 import * as charts from './messages/charts';
+import * as flags from './messages/flags';
 import * as metadata from './messages/metadata';
 import * as monetize from './messages/monetize';
 import * as overview from './messages/overview';
@@ -27,6 +28,7 @@ export const NAMESPACES = {
 	blocked,
 	bots,
 	charts,
+	flags,
 	metadata,
 	monetize,
 	overview,
@@ -46,6 +48,7 @@ export const catalogue = {
 		...blocked.en,
 		...bots.en,
 		...charts.en,
+		...flags.en,
 		...metadata.en,
 		...monetize.en,
 		...overview.en,
@@ -63,6 +66,7 @@ export const catalogue = {
 		...blocked.de,
 		...bots.de,
 		...charts.de,
+		...flags.de,
 		...metadata.de,
 		...monetize.de,
 		...overview.de,
