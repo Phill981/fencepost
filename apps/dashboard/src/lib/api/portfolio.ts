@@ -275,6 +275,7 @@ async function get<T>(path: string, fallback: () => T): Promise<T> {
 	try {
 		const res = await fetch(`${base}/api/v1${path}`, {
 			signal: AbortSignal.timeout(TIMEOUT_MS),
+			credentials: 'include',
 			headers: { accept: 'application/json' }
 		});
 		if (!res.ok) throw new Error(`control plane responded ${res.status}`);

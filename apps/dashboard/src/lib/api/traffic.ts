@@ -70,6 +70,7 @@ export async function fetchTrafficPage(
 		const qs = apiQuery(filters, range, { cursor, limit });
 		const res = await fetch(`${base}/api/v1${withSite(`/traffic?${qs}`)}`, {
 			signal: AbortSignal.timeout(TIMEOUT_MS),
+			credentials: 'include',
 			headers: { accept: 'application/json' }
 		});
 		if (!res.ok) throw new Error(`control plane responded ${res.status}`);

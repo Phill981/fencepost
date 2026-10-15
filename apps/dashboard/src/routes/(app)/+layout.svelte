@@ -3,6 +3,9 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
+	import { auth, hasControlPlane, type AuthConfig, type Me } from '$lib/api/auth';
+	import { decideGuard } from '$lib/auth/guard';
+	import { session } from '$lib/auth/session.svelte';
 	import { selectedSite, selectSite, switchSite } from '$lib/api/site';
 	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
@@ -28,12 +31,46 @@
 		{ href: '/billing', label: 'Billing', key: '' }
 	];
 
+	/* Guard: without a control plane the shell renders at once on mock data, as
+	   before sign-in existed; otherwise it waits for the session check
+	   ($lib/auth/guard) so no page fetches as an anonymous caller. */
+	let ready = $state(!hasControlPlane());
+	if (!hasControlPlane()) session.mode = 'mock';
+
+	$effect(() => {
+		if (ready) return;
+		const path = page.url.pathname + page.url.search;
+		(async () => {
+			const config: AuthConfig | null = await auth.config().catch(() => null);
+			let me: Me | null | 'error' = null;
+			if (config && !config.open_dashboard) me = await auth.me().catch(() => 'error' as const);
+			const result = decideGuard({ controlConfigured: true, config, me, path });
+			if (result.kind === 'redirect') {
+				await goto(result.to, { replaceState: true });
+				return;
+			}
+			session.mode = result.mode;
+			session.me = me && me !== 'error' ? me : null;
+			ready = true;
+		})();
+	});
+
+	let menuOpen = $state(false);
+	async function signOut() {
+		menuOpen = false;
+		await auth.logout().catch(() => undefined);
+		session.me = null;
+		session.mode = null;
+		await goto('/login');
+	}
+
 	let sites: Site[] = $state([]);
 	// The remembered site wins; once the site list arrives, an unknown id (other
 	// account, deleted site) falls back to the first site the caller can see.
 	const remembered = selectedSite();
 	if (remembered) ui.siteId = remembered;
 	$effect(() => {
+		if (!ready) return;
 		api.sites().then((s) => {
 			sites = s;
 			if (s.length === 0) return;
@@ -103,7 +140,12 @@
 	<title>Fencepost</title>
 </svelte:head>
 
-<svelte:window {onkeydown} />
+<svelte:window
+	{onkeydown}
+	onclick={(e) => {
+		if (menuOpen && !(e.target as HTMLElement).closest('.org-menu')) menuOpen = false;
+	}}
+/>
 
 <div class="shell">
 	<nav class="rail" aria-label="Primary">
@@ -139,10 +181,30 @@
 		</ul>
 
 		<div class="org-menu">
-			<div class="who">
-				<div class="org">Acme Dev</div>
-				<div class="user mono">philh.goetz@gmail.com</div>
-			</div>
+			{#if session.me}
+				<button
+					type="button"
+					class="who who-btn"
+					aria-haspopup="menu"
+					aria-expanded={menuOpen}
+					onclick={() => (menuOpen = !menuOpen)}
+				>
+					<div class="org">{session.me.orgs[0]?.name ?? 'No organisation'}</div>
+					<div class="user mono">{session.me.email}</div>
+				</button>
+				{#if menuOpen}
+					<div class="user-menu panel" role="menu">
+						{#if session.me.name}<div class="menu-name">{session.me.name}</div>{/if}
+						<a role="menuitem" href="/settings" onclick={() => (menuOpen = false)}>Settings</a>
+						<button type="button" role="menuitem" onclick={signOut}>Sign out</button>
+					</div>
+				{/if}
+			{:else}
+				<div class="who">
+					<div class="org">Acme Dev</div>
+					<div class="user mono">philh.goetz@gmail.com</div>
+				</div>
+			{/if}
 			<ThemeToggle />
 		</div>
 	</nav>
@@ -151,9 +213,11 @@
 		<!-- Keyed on refreshTick and the selected site: the refresh button or a
 		     site switch remounts the page, re-creating every data promise (with
 		     the new ?site=) without a full browser reload. -->
-		{#key `${ui.refreshTick}:${ui.siteId}`}
-			{@render children()}
-		{/key}
+		{#if ready}
+			{#key `${ui.refreshTick}:${ui.siteId}`}
+				{@render children()}
+			{/key}
+		{/if}
 	</main>
 </div>
 
@@ -243,6 +307,7 @@
 		padding-top: 8px;
 	}
 	.org-menu {
+		position: relative;
 		flex: none;
 		display: flex;
 		align-items: center;
@@ -253,6 +318,55 @@
 	.who {
 		flex: 1;
 		min-width: 0;
+	}
+	.who-btn {
+		text-align: left;
+		background: none;
+		border: none;
+		padding: 2px 4px;
+		margin: -2px -4px;
+		border-radius: var(--radius);
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	.who-btn:hover {
+		background: var(--bg-panel);
+	}
+	.user-menu {
+		position: absolute;
+		left: 8px;
+		right: 8px;
+		bottom: calc(100% + 4px);
+		display: flex;
+		flex-direction: column;
+		padding: 4px;
+		z-index: 20;
+	}
+	.user-menu a,
+	.user-menu button {
+		display: block;
+		text-align: left;
+		padding: 6px 8px;
+		font: inherit;
+		font-size: var(--text-sm);
+		color: var(--ink);
+		background: none;
+		border: none;
+		border-radius: var(--radius);
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.user-menu a:hover,
+	.user-menu button:hover {
+		background: var(--bg-inset);
+	}
+	.menu-name {
+		padding: 6px 8px 4px;
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+		border-bottom: 1px solid var(--rule);
+		margin-bottom: 4px;
 	}
 	.org {
 		font-size: var(--text-sm);
