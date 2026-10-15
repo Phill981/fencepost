@@ -9,8 +9,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [ ] Sign-up and login UI: the control plane has magic-link + GitHub OAuth, but the dashboard has no login, sign-up or logout screen (it only runs in open lab mode)
 - [ ] Onboarding flow: create org -> create site -> get key -> install snippet -> "first event received" check
 - [ ] Billing UI: plan upgrade / Stripe Checkout from the Billing screen (today only a portal link), trial countdown wired to real data
-- [ ] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
-- [ ] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
+- [x] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
+- [x] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
+  - [ ] System alerts (low confidence, digest, anomaly, content theft) to Slack/destinations — today owner email only
+  - [ ] Generic webhook destination
 - [ ] Security hardening: CSRF protection for the session cookie, rate limits on login/magic-link and the management API, secure cookie flags, dependency scanning in CI, an external pen test
   - [x] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
   - [x] Constant-time comparison for the internal token

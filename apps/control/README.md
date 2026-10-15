@@ -82,7 +82,10 @@ Sessions are itsdangerous-signed cookies.
 Dashboard/management API (`/api/v1/*`, session cookie **or** `Authorization:
 Bearer <mgmt token>`, org-scoped):
 
-- `orgs` — CRUD, members (invite by email), mgmt tokens (secret shown once), audit log
+- `orgs` — CRUD, members (add by email, `PATCH …/members/{user}` role change), mgmt tokens
+  (secret shown once, optional `expires_in_days` 30/90/365 — stored and shown, enforcement
+  is a separate item), audit log. Role rules live in `services/team.py`: only owners grant or
+  touch the owner role, and the last owner can be neither demoted nor removed
 - `orgs/{id}/sites` + `sites/{id}` — sites CRUD (plan limits enforced)
 - `sites/{id}/keys` — create (`fp_live_…`/`fp_test_…`, secret shown **once**,
   sha256 at rest), rotate (old key gets a 24h overlap window), masked list
@@ -94,7 +97,8 @@ Bearer <mgmt token>`, org-scoped):
 - `bot-families` — read-only catalog
 - `sites/{id}/usage` — hourly counters; `sites/{id}/events` — ClickHouse proxy,
   or deterministic demo data (`"demo": true`) when `CLICKHOUSE_URL` is unset
-- `sites/{id}/alert-rules` + `alert-events` — alert rules CRUD and fired events
+- `sites/{id}/alert-rules` + `alert-events` — alert rules CRUD and fired events (deleting a
+  rule deletes its events)
 - `orgs/{id}/billing` — summary, `…/checkout`, `…/spend-cap`; `GET /api/v1/billing/plans`
 
 ## Serving the dashboard
@@ -142,8 +146,26 @@ Endpoints (all `GET` unless noted; `range` ∈ `1h|24h|7d|30d`):
   version and writes the audit log, so dashboard edits reach
   `GET /internal/v1/policies/{site}` for the decision API
 - `/sdk/health`, `/sdk/status`, `POST /sdk/rotate-key`
-- `/alerts/rules`, `/alerts/destinations`, `/alerts/events`
-- `/billing`, `/org/members`, `/org/tokens`, `/org/settings`
+- Alerts (`api/dashboard_alerts.py`): `GET /alerts/kinds` (every kind with its threshold
+  spec), `GET|POST /alerts/rules`, `PATCH|DELETE /alerts/rules/{id}`, `GET|POST
+  /alerts/destinations`, `PATCH|DELETE /alerts/destinations/{id}`, `POST
+  /alerts/destinations/{id}/test`, `GET /alerts/events?kind=&days=&undelivered=&before=&limit=`.
+  System kinds (low_confidence, weekly_digest, anomaly, content_theft) are listed as
+  `sys_<kind>` until first changed; `enabled=false` pauses their scan for the site, they
+  always email the owner and cannot be deleted. Destinations are email or Slack incoming
+  webhooks on `FENCEPOST_SLACK_RESPONSE_HOSTS` (URL masked in responses). A test send uses the
+  real path: alert emailer (console unless both Resend vars are set) or a real webhook POST
+- `/billing`
+- Settings (`api/dashboard_org.py`): `GET /org/me` (caller's role), `GET /org/members`,
+  `PATCH|DELETE /org/members/{user}`, `GET|POST /org/invites`, `POST
+  /org/invites/{id}/resend`, `DELETE /org/invites/{id}`, `GET /invites/{token}` +
+  `POST /invites/{token}/accept` (signed-in user with the invited email), `GET|POST
+  /org/tokens`, `DELETE /org/tokens/{id}`, `GET|PATCH /org/settings`, `GET /org/sites`,
+  `PATCH /org/sites/{id}`, `DELETE /org/sites/{id}` (owner, body `{confirm: <site name>}`;
+  deletes every row that references the site, ClickHouse rows age out with the TTL),
+  `GET /org/audit?limit=&offset=`. The dashboard calls this compat layer rather than the
+  session API because it does not know org ids and must work in open lab mode (which acts
+  as owner); both layers share the rules in `services/team.py` / `services/alert_config.py`
 - `/blocked?range=` — families the policy blocks/limits (ClickHouse counts
   joined with the compiled policy to explain why: family override, route rule
   or site default; demo fallback without ClickHouse) plus the allowlist;
