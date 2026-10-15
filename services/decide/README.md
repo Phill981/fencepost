@@ -69,6 +69,7 @@ forced to 200; `enforce`: SDK acts on it).
 | `KAFKA_BROKERS_EU` / `KAFKA_BROKERS_US` | `KAFKA_BROKERS` | Per-region brokers; `_US` falls back to `KAFKA_BROKERS` only when `KAFKA_TOPIC_US` is set |
 | `EVENTS_SINK_EU` / `EVENTS_SINK_US` | `EVENTS_SINK` | Per-region destination; a us region with only a topic is forced to `kafka` |
 | `REPUTATION_REDIS_URL_EU` / `REPUTATION_REDIS_URL_US` | eu: `REDIS_URL` | Redis holding that region's `fp:rep:*` keys (written by that region's scorer). A us site without `_US` has no reputation layer |
+| `REDIS_HOT_PATH_TIMEOUT` | `10ms` | Redis budget of one decision (Go duration), shared by the rate counter and the concurrent layer 4-5 lookups. A detector that has not answered by then adds no signal. Invalid or ≤ 0 → default. See [Hot path and Redis](#hot-path-and-redis) |
 | `LOG_LEVEL` | `info` | `debug` enables per-request logs |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP/HTTP collector base URL (spans go to `<url>/v1/traces`). Unset → tracing fully off: no exporter, no span middleware, one nil check on the hot path. See [Tracing](#tracing-opentelemetry) |
 | `OTEL_TRACES_SAMPLER_ARG` | `0.01` | Root-span sampling ratio 0..1 (parent-based); bad values → default, out of range → clamped |
@@ -399,7 +400,11 @@ without WBA).
 
 Layers 4–5 cost more, so they run only when layers 1–3 were inconclusive:
 family still `unknown` and score below 60 (`score.Result.Inconclusive`).
-Each detector is optional and fails open to "no signal".
+Each detector is optional and fails open to "no signal". The 4a/4b/4d
+lookups and the two reputation reads are independent, so they run
+concurrently and their signals are applied in the order listed below; one
+that errors, panics or misses the store deadline (`REDIS_HOT_PATH_TIMEOUT`)
+adds nothing. See *Hot path and Redis* under Operational notes.
 
 4. Late heuristics:
    - **4a Behaviour** (`internal/behaviour`, per `site:ip`, Redis or
@@ -555,6 +560,54 @@ pipeline.
   `fp:meter:<site>:<hour>` when available) every minute.
 - **Graceful shutdown**: SIGINT/SIGTERM drains HTTP, flushes events and
   metering.
+- **Rate-limited warnings**: Redis errors of the rate counter, behaviour,
+  JA4 and reputation stores, and late-layer timeouts/panics, log at most one
+  line per source per 10 s (`internal/ratelog`) with `suppressed` (lines
+  dropped since the previous one) and `total`. An outage shows up as one
+  line per detector every 10 s, not one per request.
+
+### Hot path and Redis
+
+An inconclusive decision touches Redis in two phases: the rate counter
+(sequential, because its count decides whether layers 4-5 run at all), then
+behaviour, JA4, h2fp (on the JA4 tracker) and the reputation ip/ja4 reads,
+all at once. In-memory trackers (no `REDIS_URL`) run inline on the request
+goroutine.
+
+Both phases share one deadline, `REDIS_HOT_PATH_TIMEOUT` (default 10 ms).
+The SDKs give up after a 25 ms hard timeout including the network and
+decide's target is p99 < 10 ms (build plan §6); a healthy same-PoP Redis
+answers both phases in well under 2 ms. So a paused or partitioned Redis
+costs a decision at most the budget and it still returns decide's answer
+from layers 1-3 plus whatever did answer, before the SDK falls back to its
+own default. A store that ignores the deadline is abandoned; its result is
+discarded when it finally returns.
+
+The go-redis clients (`REDIS_URL`, `REPUTATION_REDIS_URL_<R>`) are built
+with `ContextTimeoutEnabled` (without it a context deadline never reaches
+the socket), dial 1 s, read/write 200 ms, pool wait 100 ms and one retry;
+the socket timeouts only bound calls without a deadline (boot ping,
+metering flush). The URL's query parameters (`dial_timeout`,
+`read_timeout`, `write_timeout`, `pool_timeout`, `max_retries`) override
+them.
+
+`go test -bench 'DecideInMemory|DecideRemoteState' ./internal/api/` drives
+an inconclusive request with a JA4 and an h2 fingerprint through the full
+router; the `RemoteState` fakes add a fixed delay per store call and vary
+the source /48 and JA4 so the reputation cache never answers (the worst
+case). Apple M2, go1.27.2, medians of 5 interleaved runs:
+
+| benchmark | before | after | allocs/op before → after |
+| --- | --- | --- | --- |
+| `DecideInMemory` (no Redis: memory trackers, no reputation) | 17.1 µs | 18.4 µs | 149 → 157 |
+| `DecideRemoteStateMemory` (remote fakes, 0 latency) | 17.4 µs | 28.8 µs | 152 → 170 |
+| `DecideRemoteState200us` (200 µs per call) | 1.23 ms | 0.51 ms | 168 → 186 |
+| `DecideRemoteState1ms` (1 ms per call) | 5.95 ms | 2.44 ms | 166 → 186 |
+
+Six round trips in series became two. The zero-latency row is the cost of
+the goroutines themselves (start and wake-up on idle cores in a benchmark
+that runs one request at a time); it is only paid when the stores are
+remote, against at least four saved round trips.
 
 ## Tracing (OpenTelemetry)
 

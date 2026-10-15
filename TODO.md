@@ -34,6 +34,8 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [ ] External penetration test (cannot be done in code)
 - [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab
 - [ ] Load test of the decision API (p99 target from the plan) and the plan's chaos test (kill the PoP mid-request, SDK must fail open)
+  - [x] decide hot path against a slow Redis: layer 4-5 lookups run concurrently (6 round trips in series → 2), one `REDIS_HOT_PATH_TIMEOUT` budget per decision (10 ms), go-redis timeouts set explicitly, store warnings rate-limited; slow-store benchmarks in `internal/api` (services/decide/README.md "Hot path and Redis")
+  - [ ] Load test against a real Redis (and a paused one) on PoP hardware; the numbers so far come from in-process fakes
 - [ ] Table publisher for multiple PoPs (plan: versioned tables to PoPs via object storage + pub/sub); today each decide reads bots.json from disk
 - [x] Legal pages: Impressum (required in Austria), terms of service, privacy policy for the website itself — templates at /legal/*, DE + EN, one company object; NOT legal advice
   - [ ] Fill `apps/dashboard/src/lib/legal/company.ts` + `FENCEPOST_COMPANY_*`, resolve every [Prüfen]/[Review] marker, review by an Austrian lawyer (manual)
