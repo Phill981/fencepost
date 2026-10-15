@@ -95,7 +95,7 @@ class Config:
     key: str
     api_url: str = "https://decide.fencepost.dev"
     site: str | None = None
-    mode: str = "enforce"
+    mode: str = "monitor"
     on_error: str = "allow"
     routes: list[str] | None = None
     decide_timeout: float = 0.025  # hard 25 ms budget for /v1/decide

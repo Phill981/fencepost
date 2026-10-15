@@ -31,8 +31,8 @@ Requests outside `routes` pass through completely untouched.
 
 | `mode` | behaviour |
 | --- | --- |
-| `"enforce"` (default) | Act on verdicts, for decisions that carry no mode of their own. |
-| `"monitor"` | Record only, never interrupt, for decisions that carry no mode of their own. |
+| `"monitor"` (default) | Record only, never interrupt, for decisions that carry no mode of their own. |
+| `"enforce"` | Act on verdicts, for decisions that carry no mode of their own. |
 | `"off"` | Kill switch: every request passes straight through. No API calls, no events, no headers. |
 
 Whenever the decision API returns a mode (the matched route rule's mode, or

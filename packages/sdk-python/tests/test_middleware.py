@@ -443,3 +443,13 @@ async def test_off_passes_everything_untouched_with_zero_network(api: ApiState):
     assert api.decide_calls == 0
     assert api.event_batches == []
     assert app.core.reporter.pending == 0
+
+
+def test_default_mode_is_monitor():
+    # Monitor-first, like the Node and Go SDKs: without a mode from the
+    # decision API, nothing is interrupted unless the caller opts in.
+    from fencepost.asgi import FencepostMiddleware
+    from fencepost.types import Config
+
+    assert Config(key="k").mode == "monitor"
+    assert FencepostMiddleware(ok_app, key="k").config.mode == "monitor"

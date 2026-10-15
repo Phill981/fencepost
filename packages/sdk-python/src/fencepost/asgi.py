@@ -66,7 +66,7 @@ class FencepostMiddleware:
         app: Callable[..., Awaitable[None]],
         *,
         key: str,
-        mode: str = "enforce",
+        mode: str = "monitor",
         routes: list[str] | None = None,
         on_error: str = "allow",
         api_url: str = "https://decide.fencepost.dev",

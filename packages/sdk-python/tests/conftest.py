@@ -215,6 +215,9 @@ async def middleware(api: ApiState, transport: httpx.AsyncBaseTransport | None =
     kwargs.setdefault("key", "sk_test_123")
     kwargs.setdefault("api_url", "https://api.fencepost.test")
     kwargs.setdefault("site", "example.com")
+    # Most tests exercise enforcement mechanics, so they opt in explicitly;
+    # the SDK's own default is "monitor" (see test_default_mode_is_monitor).
+    kwargs.setdefault("mode", "enforce")
     app = FencepostMiddleware(ok_app, transport=transport or api.transport(), **kwargs)
     try:
         yield app

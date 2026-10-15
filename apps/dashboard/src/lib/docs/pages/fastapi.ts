@@ -18,8 +18,11 @@ app.add_middleware(
 export const PY_MODE = {
 	head: ['`mode`', 'behaviour'],
 	rows: [
-		['`"enforce"` (default)', 'Act on verdicts, for decisions that carry no mode of their own.'],
-		['`"monitor"`', 'Record only, never interrupt, for decisions that carry no mode of their own.'],
+		[
+			'`"monitor"` (default)',
+			'Record only, never interrupt, for decisions that carry no mode of their own.'
+		],
+		['`"enforce"`', 'Act on verdicts, for decisions that carry no mode of their own.'],
 		[
 			'`"off"`',
 			'Kill switch: every request passes straight through. No API calls, no events, no headers.'
@@ -102,7 +105,7 @@ export const fastapi: DocPage = {
 						['`key`', 'required', 'Fencepost secret key.'],
 						[
 							'`mode`',
-							'`"enforce"`',
+							'`"monitor"`',
 							'Default for decisions without a mode of their own: `"enforce"` or `"monitor"`. The decision API’s mode wins; `"off"` is the kill switch. See [Mode](#mode).'
 						],
 						['`routes`', 'every route', 'Route patterns to cover, e.g. `"/blog/*"`.'],
