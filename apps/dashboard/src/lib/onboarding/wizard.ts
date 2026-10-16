@@ -1,3 +1,4 @@
+import { labelMap } from '$lib/i18n/translate';
 /**
  * Onboarding wizard state: which step to show, derived from what already
  * exists on the control plane plus the step the user last reached (kept in
@@ -10,13 +11,13 @@
 export const STEPS = ['org', 'site', 'key', 'install', 'wait'] as const;
 export type Step = (typeof STEPS)[number];
 
-export const STEP_LABEL: Record<Step, string> = {
-	org: 'Organisation',
-	site: 'Site',
-	key: 'API key',
-	install: 'Install',
-	wait: 'First event'
-};
+export const STEP_LABEL = labelMap<Step>({
+	org: 'onb.step.org',
+	site: 'onb.step.site',
+	key: 'onb.step.key',
+	install: 'onb.step.install',
+	wait: 'onb.step.wait'
+});
 
 export interface ServerState {
 	orgId: string | null;

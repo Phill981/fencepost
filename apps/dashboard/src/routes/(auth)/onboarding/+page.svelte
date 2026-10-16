@@ -27,6 +27,7 @@
 	} from '$lib/onboarding/wizard';
 	import type { SdkStatus } from '$lib/types';
 	import { timeAgo } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	const POLL_MS = 3000;
 
@@ -69,7 +70,7 @@
 		phase = 'loading';
 		if (!hasControlPlane()) {
 			phase = 'unavailable';
-			loadError = 'No control plane is configured, so there is nothing to set up.';
+			loadError = t('onb.noControl');
 			return;
 		}
 		try {
@@ -98,7 +99,7 @@
 			phase = 'ready';
 		} catch (err) {
 			phase = 'unavailable';
-			loadError = err instanceof ApiError ? err.message : 'Could not load your account.';
+			loadError = err instanceof ApiError ? err.message : t('onb.loadFailed');
 		}
 	}
 
@@ -110,7 +111,7 @@
 		try {
 			await fn();
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Something went wrong. Try again.';
+			error = err instanceof ApiError ? err.message : t('auth.genericError');
 		} finally {
 			busy = false;
 		}
@@ -201,32 +202,32 @@
 </script>
 
 <svelte:head>
-	<title>Set up · Fencepost</title>
+	<title>{t('onb.pageTitle')}</title>
 </svelte:head>
 
 {#if phase === 'loading'}
-	<div class="panel auth-card"><p class="lede">Loading your account…</p></div>
+	<div class="panel auth-card" role="status"><p class="lede">{t('onb.loading')}</p></div>
 {:else if phase === 'unavailable'}
 	<div class="panel auth-card" role="alert">
-		<h1>Setup is not available</h1>
+		<h1>{t('onb.unavailable')}</h1>
 		<p class="lede">{loadError}</p>
 		<div class="row">
-			<button type="button" class="btn btn-primary" onclick={load}>Try again</button>
-			<a class="btn" href="/overview">Open dashboard</a>
+			<button type="button" class="btn btn-primary" onclick={load}>{t('auth.tryAgain')}</button>
+			<a class="btn" href="/overview">{t('auth.openDash')}</a>
 		</div>
 	</div>
 {:else}
 	<div class="wizard">
 		<aside>
-			<h1>Set up Fencepost</h1>
-			<p class="muted">Five steps, about five minutes.</p>
-			<ol class="steps">
+			<h1>{t('onb.title')}</h1>
+			<p class="muted">{t('onb.fiveSteps')}</p>
+			<ol class="steps" aria-label={t('onb.stepsLabel')}>
 				{#each STEPS as s, i (s)}
 					{@const st = stepState(s, step)}
 					<li class={st} aria-current={st === 'current' ? 'step' : undefined}>
-						<span class="num mono">{st === 'done' ? '✓' : i + 1}</span>
+						<span class="num mono" aria-hidden="true">{st === 'done' ? '✓' : i + 1}</span>
 						<span class="label">
-							{STEP_LABEL[s]}
+							{STEP_LABEL[s]}{#if st === 'done'}<span class="sr-only"> ({t('onb.done')})</span>{/if}
 							{#if st === 'done' && summary(s)}<span class="sum mono">{summary(s)}</span>{/if}
 						</span>
 					</li>
@@ -236,11 +237,11 @@
 
 		<section class="panel body">
 			{#if step === 'org'}
-				<h2>Create your organisation</h2>
-				<p class="lede">Sites, members and billing belong to an organisation.</p>
+				<h2>{t('onb.createOrgTitle')}</h2>
+				<p class="lede">{t('onb.createOrgLede')}</p>
 				<form onsubmit={createOrg}>
 					<label class="field">
-						Organisation name
+						{t('onb.orgName')}
 						<input
 							class="input"
 							required
@@ -251,133 +252,139 @@
 					</label>
 					{#if error}<p class="error" role="alert">{error}</p>{/if}
 					<button class="btn btn-primary" type="submit" disabled={busy || !orgName.trim()}
-						>Create organisation</button
+						>{t('onb.createOrg')}</button
 					>
 				</form>
 			{:else if step === 'site'}
-				<h2>Add your first site</h2>
-				<p class="lede">One site per app or domain you want to protect.</p>
+				<h2>{t('onb.addSiteTitle')}</h2>
+				<p class="lede">{t('onb.addSiteLede')}</p>
 				<form onsubmit={createSite}>
 					<label class="field">
-						Domain
+						{t('onb.domain')}
 						<input
 							class="input mono"
 							required
 							bind:value={domain}
 							placeholder="shop.example.com"
 							aria-invalid={domain.trim() !== '' && !domainValue}
+							aria-describedby="domain-hint"
 						/>
-						{#if domain.trim() && !domainValue}
-							<span class="hint warn">Enter a domain like example.com</span>
-						{/if}
+						<span class="hint warn" id="domain-hint" aria-live="polite"
+							>{domain.trim() && !domainValue ? t('onb.domainHint') : ''}</span
+						>
 					</label>
 					<label class="field">
-						Name <span class="muted">(optional)</span>
+						{t('onb.name')} <span class="muted">{t('onb.optional')}</span>
 						<input class="input" maxlength="200" bind:value={siteName} placeholder={domainValue} />
 					</label>
 					<fieldset class="field region">
-						<legend>Data region</legend>
+						<legend>{t('onb.dataRegion')}</legend>
 						<label
 							><input type="radio" name="region" value="eu" bind:group={region} /> EU
-							<span class="muted">Germany / Finland · default</span></label
+							<span class="muted">{t('onb.euNote')}</span></label
 						>
 						<label
 							><input type="radio" name="region" value="us" bind:group={region} /> US
-							<span class="muted">United States</span></label
+							<span class="muted">{t('onb.usNote')}</span></label
 						>
-						<span class="hint"
-							>This site's request events are stored and processed only in this region, and it is
-							fixed once the site has data.</span
-						>
+						<span class="hint">{t('onb.regionHint')}</span>
 					</fieldset>
 					{#if error}<p class="error" role="alert">{error}</p>{/if}
 					<button class="btn btn-primary" type="submit" disabled={busy || !domainValue}
-						>Create site</button
+						>{t('onb.createSite')}</button
 					>
 				</form>
 			{:else if step === 'key'}
-				<h2>Create an API key</h2>
+				<h2>{t('onb.keyTitle')}</h2>
 				{#if secret}
 					<p class="lede">
-						Copy it now: this is the only time the full key is shown. Store it as
-						<span class="mono">FENCEPOST_SITE_KEY</span> in your app's environment.
+						{t('onb.copyNow1')}
+						<span class="mono">FENCEPOST_SITE_KEY</span>
+						{t('onb.copyNow2')}
 					</p>
 					<div class="secret">
 						<code class="mono" data-testid="key-secret">{secret}</code>
-						<button type="button" class="btn" onclick={copySecret}
-							>{copied ? 'Copied' : 'Copy'}</button
+						<button type="button" class="btn" aria-label={t('onb.copyKey')} onclick={copySecret}
+							>{copied ? t('common.copied') : t('common.copy')}</button
 						>
 					</div>
 					<div class="row">
 						<button type="button" class="btn btn-primary" onclick={() => go('install')}
-							>I stored it, continue</button
+							>{t('onb.stored')}</button
 						>
 					</div>
 				{:else}
 					{#if keys.length > 0}
 						<p class="lede">
-							This site already has a key (<span class="mono">{keys[0].prefix}…</span>). Its secret
-							was shown once when it was created; if you did not store it, create another one.
+							{t('onb.hasKey1')}<span class="mono">{keys[0].prefix}…</span>{t('onb.hasKey2')}
 						</p>
 					{:else}
-						<p class="lede">The SDK uses this key to identify your site.</p>
+						<p class="lede">{t('onb.keyLede')}</p>
 					{/if}
 					<fieldset class="field region">
-						<legend>Key type</legend>
+						<legend>{t('onb.keyType')}</legend>
 						<label
-							><input type="radio" name="keytype" value="live" bind:group={keyType} /> Live
-							<span class="muted">production traffic</span></label
+							><input type="radio" name="keytype" value="live" bind:group={keyType} />
+							{t('onb.live')}
+							<span class="muted">{t('onb.liveNote')}</span></label
 						>
 						<label
-							><input type="radio" name="keytype" value="test" bind:group={keyType} /> Test
-							<span class="muted">staging and local development</span></label
+							><input type="radio" name="keytype" value="test" bind:group={keyType} />
+							{t('onb.test')}
+							<span class="muted">{t('onb.testNote')}</span></label
 						>
 					</fieldset>
 					{#if error}<p class="error" role="alert">{error}</p>{/if}
 					<div class="row">
 						<button type="button" class="btn btn-primary" disabled={busy} onclick={createKey}
-							>{keys.length > 0 ? 'Create another key' : 'Create key'}</button
+							>{keys.length > 0 ? t('onb.createAnother') : t('onb.createKey')}</button
 						>
 						{#if keys.length > 0}
-							<button type="button" class="btn" onclick={() => go('install')}>Continue</button>
+							<button type="button" class="btn" onclick={() => go('install')}
+								>{t('common.continue')}</button
+							>
 						{/if}
 					</div>
 				{/if}
 			{:else if step === 'install'}
-				<h2>Install the SDK</h2>
+				<h2>{t('onb.installTitle')}</h2>
 				<p class="lede">
-					Add the middleware to your app and set <span class="mono">FENCEPOST_SITE_KEY</span>. New
-					sites start in monitor mode, so nothing is blocked yet.
+					{t('onb.install1')} <span class="mono">FENCEPOST_SITE_KEY</span>{t('onb.install2')}
 				</p>
 				<SdkSnippets />
 				<div class="row" style="margin-top: 16px;">
 					<button type="button" class="btn btn-primary" onclick={() => go('wait')}
-						>I deployed it</button
+						>{t('onb.deployed')}</button
 					>
-					<button type="button" class="btn" onclick={() => go('key')}>Back</button>
+					<button type="button" class="btn" onclick={() => go('key')}>{t('common.back')}</button>
 				</div>
 			{:else}
-				<h2>Waiting for the first event</h2>
+				<h2>{t('onb.waitTitle')}</h2>
 				<div class="wait" class:ok={seen} role="status" aria-live="polite">
-					<span class="dot" class:pulse={!seen}></span>
+					<span class="dot" class:pulse={!seen} aria-hidden="true"></span>
 					{#if seen && status}
 						<span>
-							<strong>Your SDK reported in</strong>
+							<strong>{t('onb.reported')}</strong>
 							{#if status.lastSeen}<span class="muted"> · {timeAgo(status.lastSeen)}</span>{/if}
 						</span>
 					{:else}
 						<span
-							>Send a request to <span class="mono">{site?.domains[0] ?? 'your app'}</span>; this
-							turns green when the SDK reaches Fencepost.</span
+							>{t('onb.send1')} <span class="mono">{site?.domains[0] ?? t('onb.yourApp')}</span>{t(
+								'onb.send2'
+							)}</span
 						>
 					{/if}
 				</div>
 				<div class="row" style="margin-top: 16px;">
 					{#if seen}
-						<button type="button" class="btn btn-primary" onclick={finish}>Open dashboard</button>
+						<button type="button" class="btn btn-primary" onclick={finish}
+							>{t('auth.openDash')}</button
+						>
 					{:else}
-						<button type="button" class="btn" onclick={() => go('install')}>Back</button>
-						<button type="button" class="btn" onclick={finish}>Skip for now</button>
+						<button type="button" class="btn" onclick={() => go('install')}
+							>{t('common.back')}</button
+						>
+						<button type="button" class="btn" onclick={finish}>{t('onb.skip')}</button>
 					{/if}
 				</div>
 			{/if}
