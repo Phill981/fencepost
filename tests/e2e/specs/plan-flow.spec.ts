@@ -70,14 +70,19 @@ test('pricing → Starter → sign-up → wizard plan step → Checkout → Bill
 	);
 
 	// Changing the plan is persisted on the org; the choice survives a reload.
+	// The PATCH is awaited (armed before the change) so the reload sees it.
+	const patched = () =>
+		page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/orgs/'));
+	let saved = patched();
 	await select.selectOption('scale');
+	expect((await saved).ok()).toBe(true);
 	await expect(card).toContainText('€249/mo excl. VAT');
-	await page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/orgs/'));
 	await page.reload();
 	await expect(page.getByRole('heading', { name: 'Choose your plan' })).toBeVisible();
 	await expect(select).toHaveValue('scale');
+	saved = patched();
 	await select.selectOption('starter');
-	await page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/orgs/'));
+	expect((await saved).ok()).toBe(true);
 
 	// Checkout's "← Back" returns to the plan step, plan still selected.
 	await page.getByRole('button', { name: 'Continue to checkout' }).click();
