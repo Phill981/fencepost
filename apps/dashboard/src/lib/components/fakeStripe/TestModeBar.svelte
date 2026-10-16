@@ -1,16 +1,16 @@
 <script lang="ts">
+	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import { t } from '$lib/i18n';
 
 	let { what }: { what: string } = $props();
 </script>
 
 <div class="test-bar" role="note">
-	<span class="tag mono">TEST MODE – no real payment</span>
-	<span class="muted"
-		>{what} is simulated by Fencepost's offline Stripe gateway. Use a Stripe test card; real cards are
-		refused.</span
-	>
+	<span class="tag mono">{t('fs.testMode')}</span>
+	<span class="muted">{t('fs.simulated', { what })}</span>
 	<span class="spacer"></span>
+	<LanguageSwitch compact />
 	<ThemeToggle />
 </div>
 

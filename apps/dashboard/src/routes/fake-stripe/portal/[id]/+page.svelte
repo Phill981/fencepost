@@ -22,7 +22,8 @@
 	import CardFields from '$lib/components/fakeStripe/CardFields.svelte';
 	import TestModeBar from '$lib/components/fakeStripe/TestModeBar.svelte';
 	import ThreeDSecure from '$lib/components/fakeStripe/ThreeDSecure.svelte';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtDate, fmtNum } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	const id = page.params.id ?? '';
 
@@ -90,10 +91,7 @@
 	async function confirmPlan() {
 		if (!target) return;
 		const plan = target;
-		await run(
-			() => changePlan(id, plan),
-			`Plan changed to ${plan[0].toUpperCase()}${plan.slice(1)}.`
-		);
+		await run(() => changePlan(id, plan), t('fs.planChanged', { plan: name(plan) }));
 		picking = false;
 		target = null;
 		preview = null;
@@ -119,7 +117,7 @@
 	async function finishCard() {
 		editingCard = false;
 		number = expiry = cvc = '';
-		notice = 'Payment method updated. Open invoices were retried with the new card.';
+		notice = t('fs.cardUpdated');
 		await load();
 	}
 
@@ -139,23 +137,42 @@
 
 	const sub = $derived(view?.subscription ?? null);
 	const name = (plan: string) => plan[0].toUpperCase() + plan.slice(1);
+	const SUB_STATUS = [
+		'active',
+		'trialing',
+		'past_due',
+		'unpaid',
+		'incomplete',
+		'canceled'
+	] as const;
+	const subStatus = (s: string) =>
+		(SUB_STATUS as readonly string[]).includes(s)
+			? t(`billing.sub.${s as (typeof SUB_STATUS)[number]}`)
+			: s.replace('_', ' ');
+	const INV = ['paid', 'open', 'void', 'uncollectible', 'draft'] as const;
+	const invStatus = (s: string) =>
+		(INV as readonly string[]).includes(s) ? t(`billing.inv.${s as (typeof INV)[number]}`) : s;
 </script>
 
-<svelte:head><title>Billing portal (test mode) · Fencepost</title></svelte:head>
+<svelte:head><title>{t('fs.portalTitle')}</title></svelte:head>
 
 <div class="page">
-	<TestModeBar what="This billing portal" />
+	<TestModeBar what={t('fs.thisPortal')} />
 	{#if view}
-		<main class="portal">
+		<main class="portal" id="main">
 			<aside class="side">
-				<a class="back muted" href={view.returnUrl}>← Return to Fencepost</a>
+				<a class="back muted" href={view.returnUrl}>{t('fs.returnArrow')}</a>
 				<h1>Fencepost</h1>
-				<p class="muted">Billing for {view.customer.email}</p>
+				<p class="muted">{t('fs.billingFor', { email: view.customer.email ?? '' })}</p>
 				<p class="muted">
-					Tax: {view.tax.label}{view.customer.vatId ? ` · VAT ID ${view.customer.vatId}` : ''}
+					{t('fs.tax', { label: view.tax.label })}{view.customer.vatId
+						? t('fs.vatIdSuffix', { id: view.customer.vatId })
+						: ''}
 				</p>
 				{#if view.customer.balanceCents < 0}
-					<p class="mono credit">Credit balance {fmtEurCents(-view.customer.balanceCents)}</p>
+					<p class="mono credit">
+						{t('fs.credit', { amount: fmtEurCents(-view.customer.balanceCents) })}
+					</p>
 				{/if}
 			</aside>
 
@@ -164,39 +181,38 @@
 				{#if error}<p class="banner panel-inset err" role="alert">{error}</p>{/if}
 
 				<section class="panel block">
-					<h2>Current plan</h2>
+					<h2>{t('fs.currentPlan')}</h2>
 					{#if sub}
-						<p class="plan mono">{name(sub.plan)} · {fmtEurCents(sub.unitAmountCents)}/month</p>
+						<p class="plan mono">
+							{t('fs.planPrice', { plan: name(sub.plan), price: fmtEurCents(sub.unitAmountCents) })}
+						</p>
 						<p class="muted">
 							<span class="badge {sub.status === 'active' ? 'badge-allow' : 'badge-warn'}"
-								>{sub.status.replace('_', ' ')}</span
+								>{subStatus(sub.status)}</span
 							>
 							{#if sub.currentPeriodEnd}
-								{sub.cancelAtPeriodEnd ? 'Cancels on' : 'Renews on'}
-								{fmtDay(sub.currentPeriodEnd)}
+								{sub.cancelAtPeriodEnd
+									? t('fs.cancelsOn', { date: fmtDay(sub.currentPeriodEnd) })
+									: t('fs.renewsOn', { date: fmtDay(sub.currentPeriodEnd) })}
 							{/if}
 						</p>
 						<div class="actions">
 							<button class="btn" disabled={busy} onclick={() => (picking = !picking)}
-								>Change plan</button
+								>{t('fs.changePlan')}</button
 							>
 							{#if sub.cancelAtPeriodEnd}
 								<button
 									class="btn btn-primary"
 									disabled={busy}
-									onclick={() =>
-										run(() => resumeSubscription(id), 'Your plan will renew as usual.')}
-									>Resume plan</button
+									onclick={() => run(() => resumeSubscription(id), t('fs.resumeOk'))}
+									>{t('fs.resume')}</button
 								>
 							{:else}
 								<button
 									class="btn btn-danger"
 									disabled={busy}
-									onclick={() =>
-										run(
-											() => cancelAtPeriodEnd(id),
-											'Your plan stays active until the end of the period, then ends.'
-										)}>Cancel plan</button
+									onclick={() => run(() => cancelAtPeriodEnd(id), t('fs.cancelOk'))}
+									>{t('fs.cancelPlan')}</button
 								>
 							{/if}
 						</div>
@@ -211,11 +227,16 @@
 										onclick={() => pick(plan.id)}
 									>
 										<strong>{plan.name}</strong>
-										<span class="mono">{fmtEurCents(plan.priceCents)}/mo</span>
-										<span class="muted"
-											>{fmtNum(plan.includedDecisions)} decisions · {plan.maxSites ?? 'unlimited'} sites</span
+										<span class="mono"
+											>{t('fs.perMo', { price: fmtEurCents(plan.priceCents) })}</span
 										>
-										{#if plan.id === sub.plan}<span class="muted">current</span>{/if}
+										<span class="muted"
+											>{t('fs.planMeta', {
+												n: fmtNum(plan.includedDecisions),
+												sites: plan.maxSites === null ? t('fs.unlimited') : String(plan.maxSites)
+											})}</span
+										>
+										{#if plan.id === sub.plan}<span class="muted">{t('fs.current')}</span>{/if}
 									</button>
 								{/each}
 							</div>
@@ -223,44 +244,44 @@
 								<div class="preview panel-inset">
 									<p>
 										<strong
-											>{preview.direction === 'upgrade' ? 'Upgrade' : 'Downgrade'} to {name(
-												target
-											)}</strong
+											>{preview.direction === 'upgrade'
+												? t('fs.upgradeTo', { plan: name(target) })
+												: t('fs.downgradeTo', { plan: name(target) })}</strong
 										>
-										<span class="badge">estimate</span>
+										<span class="badge">{t('fs.estimate')}</span>
 									</p>
 									<table class="lines">
 										<tbody>
 											<tr
-												><td>Unused time on {name(preview.current_plan)}</td><td class="num"
-													>−{fmtEurCents(preview.credit_cents)}</td
+												><td>{t('fs.unused', { plan: name(preview.current_plan) })}</td><td
+													class="num">−{fmtEurCents(preview.credit_cents)}</td
 												></tr
 											>
 											<tr
-												><td>Remaining time on {name(target)}</td><td class="num"
+												><td>{t('fs.remaining', { plan: name(target) })}</td><td class="num"
 													>{fmtEurCents(preview.charge_cents)}</td
 												></tr
 											>
 											<tr class="muted"><td>{preview.tax_label}</td><td></td></tr>
 											{#if preview.amount_due_now_cents > 0}
 												<tr class="total"
-													><td>Charged now (incl. VAT)</td><td class="num"
+													><td>{t('fs.chargedNow')}</td><td class="num"
 														>{fmtEurCents(preview.amount_due_now_cents)}</td
 													></tr
 												>
 											{:else}
 												<tr class="total"
-													><td>Credited to your balance</td><td class="num"
+													><td>{t('fs.credited')}</td><td class="num"
 														>{fmtEurCents(preview.credit_to_balance_cents)}</td
 													></tr
 												>
 											{/if}
 											<tr class="muted"
 												><td
-													>Then {fmtEurCents(
-														preview.next_invoice_cents
-													)}/month{preview.next_invoice_at
-														? ` from ${fmtDay(preview.next_invoice_at)}`
+													>{t('fs.then', {
+														amount: fmtEurCents(preview.next_invoice_cents)
+													})}{preview.next_invoice_at
+														? t('fs.from', { date: fmtDay(preview.next_invoice_at) })
 														: ''}</td
 												><td></td></tr
 											>
@@ -268,10 +289,10 @@
 									</table>
 									<div class="actions">
 										<button class="btn" onclick={() => ((target = null), (preview = null))}
-											>Cancel</button
+											>{t('common.cancel')}</button
 										>
 										<button class="btn btn-primary" disabled={busy} onclick={confirmPlan}
-											>Confirm change</button
+											>{t('fs.confirmChange')}</button
 										>
 									</div>
 								</div>
@@ -279,18 +300,20 @@
 						{/if}
 					{:else}
 						<p class="muted">
-							No active subscription. Choose a plan on Fencepost's Billing screen.
+							{t('fs.noSub')}
 						</p>
 					{/if}
 				</section>
 
 				<section class="panel block">
-					<h2>Payment method</h2>
+					<h2>{t('fs.paymentMethod')}</h2>
 					{#if view.paymentMethod && !editingCard}
 						<p class="mono">
-							{view.paymentMethod.brand.toUpperCase()} •••• {view.paymentMethod.last4} · expires {String(
-								view.paymentMethod.exp_month
-							).padStart(2, '0')}/{view.paymentMethod.exp_year}
+							{t('fs.cardLine', {
+								brand: view.paymentMethod.brand.toUpperCase(),
+								last4: view.paymentMethod.last4,
+								exp: `${String(view.paymentMethod.exp_month).padStart(2, '0')}/${view.paymentMethod.exp_year}`
+							})}
 						</p>
 					{/if}
 					{#if editingCard}
@@ -298,47 +321,59 @@
 							<CardFields bind:number bind:expiry bind:cvc errors={cardErrors} />
 							<div class="actions">
 								<button type="button" class="btn" onclick={() => (editingCard = false)}
-									>Cancel</button
+									>{t('common.cancel')}</button
 								>
-								<button class="btn btn-primary" type="submit" disabled={busy}>Save card</button>
+								<button class="btn btn-primary" type="submit" disabled={busy}
+									>{t('fs.saveCard')}</button
+								>
 							</div>
 						</form>
 					{:else}
 						<div class="actions">
 							<button class="btn" onclick={() => (editingCard = true)}
-								>{view.paymentMethod ? 'Update card' : 'Add card'}</button
+								>{view.paymentMethod ? t('fs.updateCard') : t('fs.addCard')}</button
 							>
 						</div>
 					{/if}
 				</section>
 
 				<section class="panel block">
-					<h2>Invoice history</h2>
+					<h2>{t('fs.invoices')}</h2>
 					{#if view.invoices.length === 0}
-						<p class="muted">No invoices yet.</p>
+						<p class="muted">{t('fs.noInvoices')}</p>
 					{:else}
 						<div class="panel-inset">
 							<table class="data">
+								<thead class="sr-only">
+									<tr>
+										<th>{t('fs.invoice')}</th>
+										<th>{t('fs.date')}</th>
+										<th>{t('fs.amount')}</th>
+										<th>{t('fs.status')}</th>
+										<th>{t('fs.actions')}</th>
+									</tr>
+								</thead>
 								<tbody>
 									{#each view.invoices as inv (inv.id)}
 										<tr>
 											<td class="mono">{inv.number}</td>
-											<td class="mono">{inv.date}</td>
+											<td class="mono">{inv.date ? fmtDate(inv.date) : '—'}</td>
 											<td class="num">{fmtEurCents(inv.totalCents)}</td>
 											<td>
 												<span class="badge {inv.status === 'paid' ? 'badge-allow' : 'badge-warn'}"
-													>{inv.status}</span
+													>{invStatus(inv.status)}</span
 												>
 											</td>
 											<td>
-												{#if inv.url}<a href={inv.url} target="_blank" rel="noopener">Download</a
+												{#if inv.url}<a href={inv.url} target="_blank" rel="noopener"
+														>{t('fs.download')}</a
 													>{/if}
 												{#if inv.status === 'open'}
 													<button
 														class="btn"
 														disabled={busy}
-														onclick={() => run(() => payInvoice(id, inv.id), 'Invoice paid.')}
-														>Pay {fmtEurCents(inv.amountDueCents)}</button
+														onclick={() => run(() => payInvoice(id, inv.id), t('fs.invoicePaid'))}
+														>{t('fs.pay', { amount: fmtEurCents(inv.amountDueCents) })}</button
 													>
 												{/if}
 											</td>
@@ -352,18 +387,14 @@
 
 				{#if sub}
 					<section class="panel block tools">
-						<h2>Test mode tools</h2>
-						<p class="muted">
-							Like a Stripe test clock: end the current billing period now. The renewal invoice is
-							charged to the card on file (use 4000 0000 0000 0341 to simulate a failed payment and
-							the dunning flow); a plan set to cancel ends instead.
-						</p>
+						<h2>{t('fs.tools')}</h2>
+						<p class="muted">{t('fs.toolsBody')}</p>
 						<div class="actions">
 							<button
 								class="btn"
 								disabled={busy}
-								onclick={() => run(() => advancePeriod(id), 'Billing period advanced.')}
-								>Simulate renewal</button
+								onclick={() => run(() => advancePeriod(id), t('fs.advanced'))}
+								>{t('fs.simulate')}</button
 							>
 						</div>
 					</section>
@@ -371,17 +402,17 @@
 			</div>
 		</main>
 		{#if challenge}
-			<ThreeDSecure amount="the card setup" {busy} ondecide={decide} />
+			<ThreeDSecure amount={t('fs.tdsCardSetup')} {busy} ondecide={decide} />
 		{/if}
 	{:else if loadError}
-		<main class="portal">
+		<main class="portal" id="main">
 			<aside class="side">
-				<h1>Portal unavailable</h1>
+				<h1>{t('fs.portalUnavailable')}</h1>
 				<p class="muted">{loadError}</p>
 			</aside>
 		</main>
 	{:else}
-		<p class="muted loading">Loading…</p>
+		<p class="muted loading" role="status">{t('common.loading')}</p>
 	{/if}
 </div>
 

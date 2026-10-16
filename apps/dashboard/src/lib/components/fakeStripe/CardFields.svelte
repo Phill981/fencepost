@@ -7,6 +7,7 @@
 		formatExpiry,
 		type CardErrors
 	} from '$lib/api/fakeStripe';
+	import { t } from '$lib/i18n';
 
 	let {
 		number = $bindable(''),
@@ -28,15 +29,16 @@
 </script>
 
 <fieldset class="card">
-	<legend>Card information</legend>
+	<legend>{t('fs.cardInfo')}</legend>
 	<div class="row">
 		<input
 			class="input mono num"
 			inputmode="numeric"
 			autocomplete="cc-number"
 			placeholder="1234 1234 1234 1234"
-			aria-label="Card number"
+			aria-label={t('fs.cardNumber')}
 			aria-invalid={!!errors.number}
+			aria-describedby={errors.number ? 'card-err-number' : hint ? 'card-hint' : undefined}
 			value={number}
 			oninput={(e) => (number = formatCardNumber(e.currentTarget.value))}
 		/>
@@ -47,9 +49,10 @@
 			class="input mono"
 			inputmode="numeric"
 			autocomplete="cc-exp"
-			placeholder="MM / YY"
-			aria-label="Expiration date"
+			placeholder={t('fs.expiryPlaceholder')}
+			aria-label={t('fs.expiry')}
 			aria-invalid={!!errors.expiry}
+			aria-describedby={errors.expiry ? 'card-err-expiry' : undefined}
 			value={expiry}
 			oninput={(e) => (expiry = formatExpiry(e.currentTarget.value))}
 		/>
@@ -59,34 +62,57 @@
 			autocomplete="cc-csc"
 			placeholder="CVC"
 			maxlength="4"
-			aria-label="CVC"
+			aria-label={t('fs.cvc')}
 			aria-invalid={!!errors.cvc}
+			aria-describedby={errors.cvc ? 'card-err-cvc' : undefined}
 			bind:value={cvc}
 		/>
 	</div>
-	{#each [errors.number, errors.expiry, errors.cvc].filter(Boolean) as msg (msg)}
-		<p class="error">{msg}</p>
+	{#each [['number', errors.number], ['expiry', errors.expiry], ['cvc', errors.cvc]].filter(([, m]) => m) as [field, msg] (field)}
+		<p class="error" id="card-err-{field}">{msg}</p>
 	{/each}
-	{#if hint && !errors.number}<p class="hint muted">{hint}</p>{/if}
-	<button type="button" class="link muted" onclick={() => (showCards = !showCards)}
-		>{showCards ? 'Hide' : 'Show'} Stripe test cards</button
+	{#if hint && !errors.number}<p class="hint muted" id="card-hint">{hint}</p>{/if}
+	<button
+		type="button"
+		class="link muted"
+		aria-expanded={showCards}
+		onclick={() => (showCards = !showCards)}
+		>{showCards ? t('fs.hideCards') : t('fs.showCards')}</button
 	>
 	{#if showCards}
 		<table class="data cards">
 			<tbody>
 				{#each TEST_CARDS as c (c.number)}
 					<tr class="clickable" onclick={() => fill(c.number)}>
-						<td class="mono">{formatCardNumber(c.number)}</td>
+						<td class="mono">
+							<button
+								type="button"
+								class="card-pick"
+								aria-label={t('fs.useCard', { number: formatCardNumber(c.number) })}
+								onclick={(e) => {
+									e.stopPropagation();
+									fill(c.number);
+								}}>{formatCardNumber(c.number)}</button
+							>
+						</td>
 						<td>{c.description}</td>
 					</tr>
 				{/each}
 			</tbody>
 		</table>
-		<p class="muted">Any future expiry date and any 3-digit CVC work.</p>
+		<p class="muted">{t('fs.anyExpiry')}</p>
 	{/if}
 </fieldset>
 
 <style>
+	.card-pick {
+		font: inherit;
+		color: inherit;
+		background: none;
+		border: none;
+		padding: 0;
+		cursor: pointer;
+	}
 	.card {
 		border: none;
 		padding: 0;

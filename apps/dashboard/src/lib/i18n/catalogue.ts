@@ -13,6 +13,7 @@ import * as billing from './messages/billing';
 import * as blocked from './messages/blocked';
 import * as bots from './messages/bots';
 import * as charts from './messages/charts';
+import * as fakestripe from './messages/fakestripe';
 import * as flags from './messages/flags';
 import * as install from './messages/install';
 import * as metadata from './messages/metadata';
@@ -39,6 +40,7 @@ export const NAMESPACES = {
 	blocked,
 	bots,
 	charts,
+	fakestripe,
 	flags,
 	install,
 	metadata,
@@ -67,6 +69,7 @@ export const catalogue = {
 		...blocked.en,
 		...bots.en,
 		...charts.en,
+		...fakestripe.en,
 		...flags.en,
 		...install.en,
 		...metadata.en,
@@ -93,6 +96,7 @@ export const catalogue = {
 		...blocked.de,
 		...bots.de,
 		...charts.de,
+		...fakestripe.de,
 		...flags.de,
 		...install.de,
 		...metadata.de,

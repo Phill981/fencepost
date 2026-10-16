@@ -1,5 +1,7 @@
 <script lang="ts">
 	/** Stand-in for the bank's 3-D Secure challenge Stripe shows for 4000 0025 0000 3155. */
+	import { focusTrap } from '$lib/a11y/focusTrap';
+	import { t } from '$lib/i18n';
 	let {
 		amount,
 		busy = false,
@@ -8,18 +10,21 @@
 </script>
 
 <div class="scrim">
-	<div class="dialog panel" role="dialog" aria-modal="true" aria-labelledby="tds-title">
-		<p class="tag mono">TEST MODE – 3-D Secure</p>
-		<h2 id="tds-title">Confirm this payment</h2>
-		<p class="muted">
-			Your bank asks you to confirm {amount}. In test mode no bank is involved: choose the outcome.
-		</p>
+	<div
+		class="dialog panel"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="tds-title"
+		aria-describedby="tds-body"
+		use:focusTrap
+	>
+		<p class="tag mono">{t('fs.tdsTag')}</p>
+		<h2 id="tds-title">{t('fs.tdsTitle')}</h2>
+		<p class="muted" id="tds-body">{t('fs.tdsBody', { amount })}</p>
 		<div class="actions">
-			<button class="btn" disabled={busy} onclick={() => ondecide(false)}
-				>Fail authentication</button
-			>
+			<button class="btn" disabled={busy} onclick={() => ondecide(false)}>{t('fs.tdsFail')}</button>
 			<button class="btn btn-primary" disabled={busy} onclick={() => ondecide(true)}
-				>Complete authentication</button
+				>{t('fs.tdsComplete')}</button
 			>
 		</div>
 	</div>

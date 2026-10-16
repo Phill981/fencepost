@@ -19,6 +19,7 @@
 	import TestModeBar from '$lib/components/fakeStripe/TestModeBar.svelte';
 	import ThreeDSecure from '$lib/components/fakeStripe/ThreeDSecure.svelte';
 	import { fmtNum } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	const id = page.params.id ?? '';
 
@@ -101,78 +102,81 @@
 	}
 </script>
 
-<svelte:head><title>Checkout (test mode) · Fencepost</title></svelte:head>
+<svelte:head><title>{t('fs.checkoutTitle')}</title></svelte:head>
 
 <div class="page">
-	<TestModeBar what="This checkout" />
+	<TestModeBar what={t('fs.thisCheckout')} />
 	{#if view}
-		<main class="checkout">
+		<main class="checkout" id="main">
 			<section class="summary">
-				<a class="back muted" href={view.cancelUrl}>← Back to Fencepost</a>
-				<p class="muted">Subscribe to</p>
+				<a class="back muted" href={view.cancelUrl}>{t('fs.back')}</a>
+				<p class="muted">{t('fs.subscribeTo')}</p>
 				<h1>Fencepost {view.planName}</h1>
 				<p class="big mono">
-					{fmtEurCents(view.unitAmountCents)}<span class="muted"> per month</span>
+					{fmtEurCents(view.unitAmountCents)}<span class="muted">{t('fs.perMonth')}</span>
 				</p>
 				<p class="muted">
-					{view.maxSites === null ? 'Unlimited sites' : `${view.maxSites} sites`} · {fmtNum(
-						view.includedDecisions
-					)} decisions/mo · €1 per 100k over, billed monthly in arrears
+					{view.maxSites === null
+						? t('fs.unlimitedSites')
+						: t('fs.nSites', { count: view.maxSites })} · {t('fs.decisionsMo', {
+						n: fmtNum(view.includedDecisions)
+					})} · {t('fs.overage')}
 				</p>
 				{#if totals}
 					<table class="lines">
 						<tbody>
 							<tr
-								><td>{view.planName} plan, billed monthly</td><td class="num"
+								><td>{t('fs.planLine', { plan: view.planName })}</td><td class="num"
 									>{fmtEurCents(totals.netCents)}</td
 								></tr
 							>
 							<tr class="muted"
-								><td>Subtotal</td><td class="num">{fmtEurCents(totals.netCents)}</td></tr
+								><td>{t('fs.subtotal')}</td><td class="num">{fmtEurCents(totals.netCents)}</td></tr
 							>
 							<tr class="muted"
 								><td>{totals.tax.label}</td><td class="num">{fmtEurCents(totals.vatCents)}</td></tr
 							>
 							<tr class="total"
-								><td>Total due today</td><td class="num">{fmtEurCents(totals.totalCents)}</td></tr
+								><td>{t('fs.totalToday')}</td><td class="num">{fmtEurCents(totals.totalCents)}</td
+								></tr
 							>
 						</tbody>
 					</table>
 					<p class="muted">
-						VAT is an estimate from your country and VAT ID; the invoice shows the final amount.
+						{t('fs.vatNote')}
 					</p>
 				{/if}
 			</section>
 
 			<section class="form panel">
 				{#if view.status === 'complete'}
-					<h2>Already paid</h2>
-					<p class="muted">This checkout is complete.</p>
-					<a class="btn btn-primary" href={view.successUrl}>Return to Fencepost</a>
+					<h2>{t('fs.alreadyPaid')}</h2>
+					<p class="muted">{t('fs.complete')}</p>
+					<a class="btn btn-primary" href={view.successUrl}>{t('fs.return')}</a>
 				{:else if view.status === 'expired'}
-					<h2>Checkout expired</h2>
-					<p class="muted">Start again from the Billing screen.</p>
-					<a class="btn" href={view.cancelUrl}>Back to Fencepost</a>
+					<h2>{t('fs.expired')}</h2>
+					<p class="muted">{t('fs.startAgain')}</p>
+					<a class="btn" href={view.cancelUrl}>{t('fs.backPlain')}</a>
 				{:else}
 					<form onsubmit={pay} novalidate>
 						<label>
-							<span>Email</span>
+							<span>{t('fs.email')}</span>
 							<input class="input" type="email" autocomplete="email" bind:value={email} required />
 						</label>
 						<CardFields bind:number bind:expiry bind:cvc errors={cardErrors} />
 						<label>
-							<span>Cardholder name</span>
+							<span>{t('fs.cardholder')}</span>
 							<input class="input" autocomplete="cc-name" bind:value={name} />
 						</label>
 						<label>
-							<span>Country or region</span>
+							<span>{t('fs.country')}</span>
 							<select class="input" bind:value={country} autocomplete="country">
 								{#each COUNTRIES as c (c.code)}<option value={c.code}>{c.name}</option>{/each}
 							</select>
 						</label>
 						{#if isEu && country !== 'AT'}
 							<label>
-								<span>VAT ID (optional, for EU reverse charge)</span>
+								<span>{t('fs.vatId')}</span>
 								<input
 									class="input mono"
 									placeholder="{country === 'GR' ? 'EL' : country}123456789"
@@ -183,12 +187,11 @@
 						{#if formError}<p class="error" role="alert">{formError}</p>{/if}
 						<button class="btn btn-primary pay" type="submit" disabled={paying}>
 							{paying
-								? 'Processing…'
-								: `Subscribe · ${totals ? fmtEurCents(totals.totalCents) : ''}`}
+								? t('fs.processing')
+								: t('fs.subscribe', { total: totals ? fmtEurCents(totals.totalCents) : '' })}
 						</button>
 						<p class="muted fine">
-							TEST MODE: no money moves. By subscribing you would authorise Fencepost to charge this
-							card monthly until you cancel.
+							{t('fs.fine')}
 						</p>
 					</form>
 				{/if}
@@ -198,14 +201,14 @@
 			<ThreeDSecure amount={fmtEurCents(totals.totalCents)} busy={paying} ondecide={decide} />
 		{/if}
 	{:else if loadError}
-		<main class="checkout">
+		<main class="checkout" id="main">
 			<section class="summary">
-				<h1>Checkout unavailable</h1>
+				<h1>{t('fs.checkoutUnavailable')}</h1>
 				<p class="muted">{loadError}</p>
 			</section>
 		</main>
 	{:else}
-		<p class="muted loading">Loading…</p>
+		<p class="muted loading" role="status">{t('common.loading')}</p>
 	{/if}
 </div>
 

@@ -7,6 +7,9 @@
  * every outcome (apps/control services/fake_stripe.py); the helpers here only
  * mirror its validation and VAT rule for instant feedback while typing.
  */
+import type { MessageKey } from '$lib/i18n/catalogue';
+import { t } from '$lib/i18n/translate';
+import { countryName, fmtMoney } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
 
 const TIMEOUT_MS = 5000;
@@ -29,33 +32,30 @@ export interface TestCard {
 	description: string;
 }
 
+/** The description follows the UI language (a getter). */
+function card(
+	number: string,
+	brand: TestCard['brand'],
+	behaviour: CardBehaviour,
+	key: MessageKey
+): TestCard {
+	return {
+		number,
+		brand,
+		behaviour,
+		get description() {
+			return t(key);
+		}
+	};
+}
+
 export const TEST_CARDS: TestCard[] = [
-	{ number: '4242424242424242', brand: 'visa', behaviour: 'succeeds', description: 'Succeeds' },
-	{
-		number: '4000002500003155',
-		brand: 'visa',
-		behaviour: 'authenticate',
-		description: 'Asks for 3-D Secure, then succeeds'
-	},
-	{ number: '4000000000000002', brand: 'visa', behaviour: 'decline', description: 'Declined' },
-	{
-		number: '4000000000009995',
-		brand: 'visa',
-		behaviour: 'insufficient_funds',
-		description: 'Declined: insufficient funds'
-	},
-	{
-		number: '4000000000000341',
-		brand: 'visa',
-		behaviour: 'charge_fails',
-		description: 'Saves, but every later charge fails (dunning)'
-	},
-	{
-		number: '5555555555554444',
-		brand: 'mastercard',
-		behaviour: 'succeeds',
-		description: 'Succeeds (Mastercard)'
-	}
+	card('4242424242424242', 'visa', 'succeeds', 'fs.card.succeeds'),
+	card('4000002500003155', 'visa', 'authenticate', 'fs.card.authenticate'),
+	card('4000000000000002', 'visa', 'decline', 'fs.card.decline'),
+	card('4000000000009995', 'visa', 'insufficient_funds', 'fs.card.insufficient'),
+	card('4000000000000341', 'visa', 'charge_fails', 'fs.card.chargeFails'),
+	card('5555555555554444', 'mastercard', 'succeeds', 'fs.card.mastercard')
 ];
 
 export function digits(s: string): string {
@@ -125,16 +125,16 @@ export type CardErrors = Partial<Record<keyof CardForm, string>>;
 export function validateCard(form: CardForm, now: Date = new Date()): CardErrors {
 	const errors: CardErrors = {};
 	const number = digits(form.number);
-	if (!number) errors.number = 'Your card number is incomplete.';
-	else if (!luhnValid(number)) errors.number = 'Your card number is incorrect.';
+	if (!number) errors.number = t('fs.numIncomplete');
+	else if (!luhnValid(number)) errors.number = t('fs.numIncorrect');
 	const exp = parseExpiry(form.expiry);
-	if (!exp) errors.expiry = "Your card's expiration date is incomplete.";
+	if (!exp) errors.expiry = t('fs.expIncomplete');
 	else if (
 		exp.year < now.getUTCFullYear() ||
 		(exp.year === now.getUTCFullYear() && exp.month < now.getUTCMonth() + 1)
 	)
-		errors.expiry = "Your card's expiration date is in the past.";
-	if (!/^\d{3,4}$/.test(form.cvc.trim())) errors.cvc = "Your card's security code is incomplete.";
+		errors.expiry = t('fs.expPast');
+	if (!/^\d{3,4}$/.test(form.cvc.trim())) errors.cvc = t('fs.cvcIncomplete');
 	return errors;
 }
 
@@ -142,11 +142,9 @@ export function validateCard(form: CardForm, now: Date = new Date()): CardErrors
 export function cardHint(number: string): string | null {
 	const d = digits(number);
 	if (d.length < 16) return null;
-	const card = testCard(d);
-	if (card) return `Test card: ${card.description.toLowerCase()}.`;
-	return luhnValid(d)
-		? 'Not a Stripe test card: test mode refuses real cards.'
-		: 'Your card number is incorrect.';
+	const found = testCard(d);
+	if (found) return t('fs.testCard', { description: found.description.toLowerCase() });
+	return luhnValid(d) ? t('fs.notTestCard') : t('fs.numIncorrect');
 }
 
 export function cardPayload(form: CardForm) {
@@ -202,7 +200,12 @@ export const COUNTRIES: { code: string; name: string }[] = [
 	['US', 'United States'],
 	['CA', 'Canada'],
 	['AU', 'Australia']
-].map(([code, name]) => ({ code, name }));
+].map(([code, name]) => ({
+	code,
+	get name() {
+		return countryName(code, name);
+	}
+}));
 
 export function normalizeVatId(vatId: string): string {
 	return vatId.replace(/[\s.-]/g, '').toUpperCase();
@@ -223,20 +226,19 @@ export interface TaxTreatment {
 export function taxTreatment(country: string, vatId = ''): TaxTreatment {
 	const c = country.toUpperCase();
 	const v = normalizeVatId(vatId);
-	if (c === SELLER_COUNTRY)
-		return { ratePct: 20, label: 'Austrian VAT 20% (estimate)', reverseCharge: false };
+	if (c === SELLER_COUNTRY) return { ratePct: 20, label: t('fs.taxAt'), reverseCharge: false };
 	if (EU_COUNTRIES.has(c)) {
 		if (v && vatIdValid(c, v))
 			return {
 				ratePct: 0,
-				label: 'EU reverse charge: VAT 0%, payable by the customer',
+				label: t('fs.taxReverse'),
 				reverseCharge: true
 			};
-		return { ratePct: 20, label: 'VAT 20% (estimate, Austrian rate)', reverseCharge: false };
+		return { ratePct: 20, label: t('fs.taxEu'), reverseCharge: false };
 	}
 	return {
 		ratePct: 0,
-		label: 'No EU VAT: customer outside the EU (estimate)',
+		label: t('fs.taxNonEu'),
 		reverseCharge: false
 	};
 }
@@ -255,14 +257,7 @@ export function checkoutTotals(netCents: number, country: string, vatId = '') {
 
 export function fmtEurCents(cents: number): string {
 	const sign = cents < 0 ? '−' : '';
-	return (
-		sign +
-		'€' +
-		(Math.abs(cents) / 100).toLocaleString('en-US', {
-			minimumFractionDigits: 2,
-			maximumFractionDigits: 2
-		})
-	);
+	return sign + fmtMoney(Math.abs(cents) / 100, 'EUR', { minimumFractionDigits: 2 });
 }
 
 /* ------------------------------------------------------------------ */
