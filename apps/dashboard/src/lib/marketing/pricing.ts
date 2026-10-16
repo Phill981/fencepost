@@ -214,9 +214,9 @@ const DE: PricingCopy = {
 			label: 'Mehrverbrauch',
 			values: [
 				'—',
-				'1 € / 100.000 Entscheidungen',
-				'1 € / 100.000 Entscheidungen',
-				'1 € / 100.000 Entscheidungen'
+				'1 € / 100.000',
+				'1 € / 100.000',
+				'1 € / 100.000'
 			]
 		},
 		{

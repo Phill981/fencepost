@@ -150,7 +150,7 @@ export const de: Translation<typeof en> = {
 	'home.f.eu.fact': 'Hetzner DE/FI · IPs nach 7 T. gekürzt',
 	'home.v.block': 'blockieren',
 	'home.v.allow': 'zulassen',
-	'home.v.rdns': 'per rDNS verifiziert',
+	'home.v.rdns': 'rDNS-verifiziert',
 	'home.v.toAllow': '→ zulassen',
 	'home.v.wouldHave': 'hätte blockiert · 1,2k',
 	'home.v.after7': 'nach 7 Tagen',

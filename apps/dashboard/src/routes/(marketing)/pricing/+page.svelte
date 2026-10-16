@@ -94,6 +94,9 @@
 </main>
 
 <style>
+	.compare :global(table.data td) {
+		white-space: normal;
+	}
 	.wrap {
 		max-width: 1040px;
 		margin: 0 auto;
