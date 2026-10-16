@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { PAGES } from './content';
 	import { buildIndex, hitHref, searchDocs } from './search';
+	import { t } from '$lib/i18n';
 
 	const index = buildIndex(PAGES);
 
@@ -37,8 +38,13 @@
 	<input
 		class="input"
 		type="search"
-		placeholder="Search docs"
-		aria-label="Search docs"
+		placeholder={t('docs.search')}
+		aria-label={t('docs.search')}
+		role="combobox"
+		aria-expanded={open && !!query.trim()}
+		aria-controls="docs-results"
+		aria-autocomplete="list"
+		aria-activedescendant={open && query.trim() && hits[active] ? `docs-hit-${active}` : undefined}
 		autocomplete="off"
 		bind:value={query}
 		oninput={() => {
@@ -50,9 +56,9 @@
 		{onkeydown}
 	/>
 	{#if open && query.trim()}
-		<ul class="results panel" role="listbox" aria-label="Search results">
+		<ul class="results panel" id="docs-results" role="listbox" aria-label={t('docs.results')}>
 			{#each hits as hit, i (hitHref(hit))}
-				<li role="option" aria-selected={i === active}>
+				<li role="option" id="docs-hit-{i}" aria-selected={i === active}>
 					<a
 						href={hitHref(hit)}
 						class:active={i === active}
@@ -66,7 +72,9 @@
 					</a>
 				</li>
 			{:else}
-				<li class="empty muted">No matches</li>
+				<li class="empty muted" role="option" aria-selected="false" aria-disabled="true">
+					{t('docs.noMatches')}
+				</li>
 			{/each}
 		</ul>
 	{/if}

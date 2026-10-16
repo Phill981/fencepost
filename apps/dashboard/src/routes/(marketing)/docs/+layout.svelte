@@ -2,21 +2,25 @@
 	import { page } from '$app/state';
 	import { NAV } from '$lib/docs/content';
 	import DocsSearch from '$lib/docs/DocsSearch.svelte';
+	import { localizeNav } from '$lib/docs/de';
+	import { i18n, t } from '$lib/i18n';
+
+	const nav = $derived(localizeNav(NAV, i18n.locale));
 
 	let { children } = $props();
 
 	const current = $derived(page.url.pathname.replace(/\/$/, ''));
 </script>
 
-<div class="docs wrap">
-	<aside class="sidebar" aria-label="Documentation">
+<div class="docs wrap" id="main" tabindex="-1">
+	<aside class="sidebar" aria-label={t('docs.nav')}>
 		<div class="sidebar-inner">
 			<a class="docs-home mono" href="/docs" aria-current={current === '/docs' ? 'page' : undefined}
-				>docs</a
+				>{t('docs.home')}</a
 			>
 			<DocsSearch />
 			<nav>
-				{#each NAV as group (group.label)}
+				{#each nav as group (group.label)}
 					<p class="group">{group.label}</p>
 					<ul>
 						{#each group.items as item (item.slug)}
@@ -30,9 +34,9 @@
 						{/each}
 					</ul>
 				{/each}
-				<p class="group">Service</p>
+				<p class="group">{t('docs.service')}</p>
 				<ul>
-					<li><a href="/status">Status</a></li>
+					<li><a href="/status">{t('docs.status')}</a></li>
 				</ul>
 			</nav>
 		</div>

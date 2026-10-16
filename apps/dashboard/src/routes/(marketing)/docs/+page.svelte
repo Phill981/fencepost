@@ -1,33 +1,33 @@
 <script lang="ts">
 	import { NAV, getPage } from '$lib/docs/content';
 	import Inline from '$lib/docs/Inline.svelte';
+	import { headOf, localizeNav } from '$lib/docs/de';
+	import { i18n, t } from '$lib/i18n';
+
+	const nav = $derived(localizeNav(NAV, i18n.locale));
 </script>
 
 <svelte:head>
-	<title>Docs — Fencepost</title>
-	<meta
-		name="description"
-		content="Fencepost documentation: install the Next.js, ASGI or Cloudflare Worker integration, how detection and policies work, the management API, MCP server and log analyzer."
-	/>
+	<title>{t('docs.title')}</title>
+	<meta name="description" content={t('docs.description')} />
 </svelte:head>
 
 <header class="head">
-	<h1>Documentation</h1>
+	<h1>{t('docs.h1')}</h1>
 	<p class="lead">
-		Install a fail-open middleware in an afternoon, watch your traffic in monitor mode, then enforce
-		per route. Start with <a href="/docs/getting-started">Getting started</a>.
+		{t('docs.lead1')} <a href="/docs/getting-started">{t('docs.gettingStarted')}</a>.
 	</p>
 </header>
 
-{#each NAV as group (group.label)}
-	<section class="group" aria-labelledby="g-{group.label}">
-		<h2 id="g-{group.label}">{group.label}</h2>
+{#each nav as group, gi (group.label)}
+	<section class="group" aria-labelledby="g-{gi}">
+		<h2 id="g-{gi}">{group.label}</h2>
 		<div class="cards">
 			{#each group.items as item (item.slug)}
 				{@const p = getPage(item.slug)}
 				<a class="card panel" href="/docs/{item.slug}">
 					<span class="card-title">{item.title}</span>
-					{#if p}<span class="card-lead"><Inline text={p.lead} /></span>{/if}
+					{#if p}<span class="card-lead"><Inline text={headOf(p, i18n.locale).lead} /></span>{/if}
 				</a>
 			{/each}
 		</div>

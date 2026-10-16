@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { highlight } from '$lib/utils/highlight';
 	import type { CodeLang } from './types';
+	import { t } from '$lib/i18n';
 
 	let { code, lang, title }: { code: string; lang: CodeLang; title?: string } = $props();
 
@@ -34,15 +35,17 @@
 <figure class="code panel">
 	<figcaption>
 		<span class="mono label">{title ?? lang}</span>
-		<button type="button" class="btn copy" onclick={copy} aria-label="Copy code to clipboard">
-			{copied ? 'Copied' : 'Copy'}
+		<button type="button" class="btn copy" onclick={copy}>
+			{copied ? t('docs.copied') : t('docs.copy')}<span class="sr-only">
+				({t('docs.copyCode')})</span
+			>
 		</button>
 	</figcaption>
 	{#if html}
 		<!-- eslint-disable-next-line svelte/no-at-html-tags -- static docs snippet, highlighter escapes all input -->
-		<pre>{@html html}</pre>
+		<pre tabindex="0">{@html html}</pre>
 	{:else}
-		<pre>{code}</pre>
+		<pre tabindex="0">{code}</pre>
 	{/if}
 </figure>
 

@@ -81,3 +81,15 @@ describe('detectLocale', () => {
 		expect(detectLocale(null, ['fr', 'it'])).toBe('en');
 	});
 });
+
+describe('localized marketing data', () => {
+	it('pricing has the same shape in every language', async () => {
+		const { PRICING } = await import('$lib/marketing/pricing');
+		const en = PRICING.en;
+		const de = PRICING.de;
+		expect(de.tiers.map((t) => t.name)).toEqual(en.tiers.map((t) => t.name));
+		expect(de.tiers.map((t) => t.features.length)).toEqual(en.tiers.map((t) => t.features.length));
+		expect(de.comparison.length).toBe(en.comparison.length);
+		expect(de.faq.map((f) => f.id)).toEqual(en.faq.map((f) => f.id));
+	});
+});
