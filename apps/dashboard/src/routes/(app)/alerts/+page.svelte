@@ -17,6 +17,7 @@
 	import { atLeast, needs, teamApi } from '$lib/api/team';
 	import type { AlertDestination, AlertEvent, AlertKind, AlertRule, Role } from '$lib/types';
 	import { timeAgo } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	let role = $state<Role>('member');
 	const canEdit = $derived(atLeast(role, 'admin'));
@@ -40,7 +41,7 @@
 			.then((me) => (role = me.role))
 			.catch(() => {});
 		Promise.all([alertsApi.kinds().then((k) => (kinds = k)), loadRules(), loadEvents(true)]).catch(
-			(e) => (loadError = errorText(e, 'Alerts could not be loaded.'))
+			(e) => (loadError = errorText(e, t('alerts.loadFailed')))
 		);
 	});
 
@@ -103,7 +104,7 @@
 			drawerOpen = false;
 			await loadRules();
 		} catch (e) {
-			formError = errorText(e, 'Could not save the rule.');
+			formError = errorText(e, t('alerts.saveFailed'));
 		} finally {
 			formBusy = false;
 		}
@@ -114,7 +115,7 @@
 		try {
 			await alertsApi.updateRule(rule.id, { enabled });
 		} catch (e) {
-			ruleError = errorText(e, 'Could not change the rule.');
+			ruleError = errorText(e, t('alerts.changeFailed'));
 		}
 		await loadRules().catch(() => {});
 	}
@@ -129,18 +130,18 @@
 			await loadRules();
 			await loadEvents(true);
 		} catch (e) {
-			ruleError = errorText(e, 'Could not delete the rule.');
+			ruleError = errorText(e, t('alerts.deleteFailed'));
 		}
 	}
 
 	function deliversTo(rule: AlertRule): string {
-		if (rule.system) return 'organization owner (email)';
+		if (rule.system) return t('alerts.owner');
 		const names = rule.destinations
 			.map((id) => destinations.find((d) => d.id === id))
 			.filter((d): d is AlertDestination => !!d)
-			.map((d) => (d.enabled ? destinationName(d) : `${destinationName(d)} (off)`));
-		if (rule.apiDestinations) names.push(`${rule.apiDestinations} set via API`);
-		return names.length ? names.join(', ') : 'nowhere yet';
+			.map((d) => (d.enabled ? destinationName(d) : t('alerts.off', { name: destinationName(d) })));
+		if (rule.apiDestinations) names.push(t('alerts.viaApi', { n: rule.apiDestinations }));
+		return names.length ? names.join(', ') : t('alerts.nowhere');
 	}
 
 	/* --- Destinations --------------------------------------------------------- */
@@ -164,7 +165,7 @@
 			destLabel = '';
 			await loadRules();
 		} catch (e) {
-			destError = errorText(e, 'Could not add the destination.');
+			destError = errorText(e, t('alerts.addDestFailed'));
 		} finally {
 			destBusy = false;
 		}
@@ -175,7 +176,7 @@
 		try {
 			await alertsApi.updateDestination(d.id, { enabled });
 		} catch (e) {
-			destError = errorText(e, 'Could not change the destination.');
+			destError = errorText(e, t('alerts.changeDestFailed'));
 		}
 		await loadRules().catch(() => {});
 	}
@@ -188,7 +189,7 @@
 			await alertsApi.deleteDestination(d.id);
 			await loadRules();
 		} catch (e) {
-			destError = errorText(e, 'Could not remove the destination.');
+			destError = errorText(e, t('alerts.removeDestFailed'));
 		}
 	}
 
@@ -200,7 +201,7 @@
 		} catch (e) {
 			testResults = {
 				...testResults,
-				[d.id]: { ok: false, text: errorText(e, 'The test alert failed.') }
+				[d.id]: { ok: false, text: errorText(e, t('alerts.testFailed')) }
 			};
 		} finally {
 			testing = null;
@@ -208,7 +209,7 @@
 	}
 
 	const testLabel = (d: AlertDestination) =>
-		d.kind === 'slack' ? 'Send test (posts to Slack)' : 'Send test (console)';
+		d.kind === 'slack' ? t('alerts.testSlack') : t('alerts.testConsole');
 
 	/* --- Events ----------------------------------------------------------------- */
 
@@ -235,7 +236,7 @@
 			events = reset ? page : [...events, ...page];
 			evMore = page.length === EVENT_PAGE;
 		} catch (e) {
-			evError = errorText(e, 'The alert history could not be loaded.');
+			evError = errorText(e, t('alerts.historyFailed'));
 		} finally {
 			evBusy = false;
 		}
@@ -244,13 +245,13 @@
 	const ruleLabel = (id: string | null) => rules.find((r) => r.id === id)?.label ?? null;
 </script>
 
-<PageHeader title="Alerts" showRange={false}>
+<PageHeader title={t('alerts.title')} showRange={false}>
 	{#snippet action()}
 		<button
 			class="btn btn-primary"
 			disabled={!canEdit || creatable.length === 0}
 			title={canEdit ? undefined : editWhy}
-			onclick={openCreate}>Add rule</button
+			onclick={openCreate}>{t('alerts.addRule')}</button
 		>
 	{/snippet}
 </PageHeader>
@@ -258,23 +259,28 @@
 <div class="content p-6 grid grid-cols-12 gap-4" style="align-content: start;">
 	{#if loadError}<p class="col-span-12 error panel banner" role="alert">{loadError}</p>{/if}
 	{#if !canEdit}
-		<p class="col-span-12 muted">{editWhy} You can read rules, destinations and history.</p>
+		<p class="col-span-12 muted">{editWhy} {t('alerts.readOnly')}</p>
 	{/if}
 
 	<section class="col-span-12 panel section" aria-labelledby="alerts-rules">
-		<h2 id="alerts-rules">Rules</h2>
+		<h2 id="alerts-rules">{t('alerts.rules')}</h2>
 		<div class="panel-inset">
 			<table class="data">
 				<thead
-					><tr><th>Rule</th><th>Fires when</th><th>Delivers to</th><th>On</th><th></th></tr></thead
+					><tr
+						><th>{t('alerts.rule')}</th><th>{t('alerts.firesWhen')}</th><th
+							>{t('alerts.deliversTo')}</th
+						><th>{t('alerts.on')}</th><th><span class="sr-only">{t('alerts.actions')}</span></th
+						></tr
+					></thead
 				>
 				<tbody>
 					{#each rules as r (r.id)}
 						<tr class:off={!r.enabled}>
 							<td>
 								{r.label}
-								{#if r.system}<span class="tag mono" title="Runs as its own scan, once per site"
-										>system</span
+								{#if r.system}<span class="tag mono" title={t('alerts.systemTitle')}
+										>{t('alerts.system')}</span
 									>{/if}
 							</td>
 							<td class="wrap-cell">{r.threshold}</td>
@@ -285,23 +291,27 @@
 									checked={r.enabled}
 									disabled={!canEdit}
 									title={canEdit ? undefined : editWhy}
-									aria-label={`${r.enabled ? 'Pause' : 'Enable'} ${r.label}`}
+									aria-label={r.enabled
+										? t('alerts.pause', { label: r.label })
+										: t('alerts.enable', { label: r.label })}
 									onchange={(e) => toggleRule(r, e.currentTarget.checked)}
 								/>
 							</td>
 							<td class="actions-cell">
-								<button class="btn" disabled={!canEdit} onclick={() => openEdit(r)}>Edit</button>
+								<button class="btn" disabled={!canEdit} onclick={() => openEdit(r)}
+									>{t('alerts.edit')}</button
+								>
 								{#if !r.system}
 									<button
 										class="btn btn-danger"
 										disabled={!canEdit}
-										onclick={() => (deletingRule = r)}>Delete</button
+										onclick={() => (deletingRule = r)}>{t('alerts.delete')}</button
 									>
 								{/if}
 							</td>
 						</tr>
 					{:else}
-						<tr><td colspan="5" class="muted">No rules yet.</td></tr>
+						<tr><td colspan="5" class="muted">{t('alerts.noRules')}</td></tr>
 					{/each}
 				</tbody>
 			</table>
@@ -309,8 +319,8 @@
 		{#if deletingRule}
 			<div class="gap">
 				<ConfirmLine
-					summary={`Delete "${deletingRule.label}" — it stops firing and its alert history is removed.`}
-					confirmLabel="Delete rule"
+					summary={t('alerts.deleteSummary', { label: deletingRule.label })}
+					confirmLabel={t('alerts.deleteRule')}
 					danger
 					onconfirm={deleteRule}
 					oncancel={() => (deletingRule = null)}
@@ -319,23 +329,26 @@
 		{/if}
 		{#if ruleError}<p class="error small" role="alert">{ruleError}</p>{/if}
 		<p class="muted small gap">
-			System alerts run as their own scans and always email the organization owner; pause them here.
-			The other rules are checked by the daily job and go to the destinations you pick.
+			{t('alerts.systemNote')}
 		</p>
 	</section>
 
 	<section class="col-span-12 panel section" aria-labelledby="alerts-destinations">
-		<h2 id="alerts-destinations">Destinations</h2>
+		<h2 id="alerts-destinations">{t('alerts.destinations')}</h2>
 		<div class="panel-inset">
 			<table class="data">
 				<thead
-					><tr><th>Kind</th><th>Target</th><th>Label</th><th>Rules</th><th>On</th><th></th></tr
+					><tr
+						><th>{t('alerts.kind')}</th><th>{t('alerts.target')}</th><th>{t('alerts.label')}</th><th
+							>{t('alerts.rules')}</th
+						><th>{t('alerts.on')}</th><th><span class="sr-only">{t('alerts.actions')}</span></th
+						></tr
 					></thead
 				>
 				<tbody>
 					{#each destinations as d (d.id)}
 						<tr class:off={!d.enabled}>
-							<td class="mono">{d.kind}</td>
+							<td class="mono">{d.kind === 'slack' ? 'Slack' : t('alerts.email')}</td>
 							<td class="mono">{d.target}</td>
 							<td>{d.label ?? '—'}</td>
 							<td class="num">{d.rules}</td>
@@ -344,7 +357,7 @@
 									type="checkbox"
 									checked={d.enabled}
 									disabled={!canEdit}
-									aria-label={`Enable ${destinationName(d)}`}
+									aria-label={t('alerts.enableDest', { name: destinationName(d) })}
 									onchange={(e) => toggleDest(d, e.currentTarget.checked)}
 								/>
 							</td>
@@ -353,28 +366,31 @@
 									class="btn"
 									disabled={!canEdit || testing === d.id}
 									title={canEdit ? undefined : editWhy}
-									onclick={() => sendTest(d)}>{testing === d.id ? 'Sending…' : testLabel(d)}</button
+									onclick={() => sendTest(d)}
+									>{testing === d.id ? t('alerts.sending') : testLabel(d)}</button
 								>
 								<button
 									class="btn btn-danger"
 									disabled={!canEdit}
-									onclick={() => (removingDest = d)}>Remove</button
+									onclick={() => (removingDest = d)}>{t('alerts.remove')}</button
 								>
 							</td>
 						</tr>
 						{#if testResults[d.id]}
 							<tr class="result">
-								<td colspan="6" class:error={!testResults[d.id].ok} class="small"
-									>{testResults[d.id].ok ? 'Test sent: ' : ''}{testResults[d.id].text}</td
+								<td
+									colspan="6"
+									class:error={!testResults[d.id].ok}
+									class="small"
+									role={testResults[d.id].ok ? 'status' : 'alert'}
+									>{testResults[d.id].ok
+										? t('alerts.testSent', { text: testResults[d.id].text })
+										: testResults[d.id].text}</td
 								>
 							</tr>
 						{/if}
 					{:else}
-						<tr
-							><td colspan="6" class="muted"
-								>No destinations yet — add an email or Slack webhook.</td
-							></tr
-						>
+						<tr><td colspan="6" class="muted">{t('alerts.noDests')}</td></tr>
 					{/each}
 				</tbody>
 			</table>
@@ -382,8 +398,11 @@
 		{#if removingDest}
 			<div class="gap">
 				<ConfirmLine
-					summary={`Remove ${destinationName(removingDest)} — ${removingDest.rules} rule(s) stop delivering there.`}
-					confirmLabel="Remove destination"
+					summary={t('alerts.removeSummary', {
+						name: destinationName(removingDest),
+						count: removingDest.rules
+					})}
+					confirmLabel={t('alerts.removeDest')}
 					danger
 					onconfirm={removeDestination}
 					oncancel={() => (removingDest = null)}
@@ -398,13 +417,18 @@
 				addDestination();
 			}}
 		>
-			<select class="input" aria-label="Destination kind" bind:value={destKind} disabled={!canEdit}>
-				<option value="email">Email</option>
-				<option value="slack">Slack webhook</option>
+			<select
+				class="input"
+				aria-label={t('alerts.destKind')}
+				bind:value={destKind}
+				disabled={!canEdit}
+			>
+				<option value="email">{t('alerts.email')}</option>
+				<option value="slack">{t('alerts.slack')}</option>
 			</select>
 			<input
 				class="input grow mono"
-				aria-label="Destination target"
+				aria-label={t('alerts.destTarget')}
 				placeholder={destKind === 'email'
 					? 'oncall@company.com'
 					: 'https://hooks.slack.com/services/T…/B…/…'}
@@ -413,66 +437,67 @@
 			/>
 			<input
 				class="input label-input"
-				aria-label="Destination label"
-				placeholder={destKind === 'slack' ? '#channel (optional)' : 'label (optional)'}
+				aria-label={t('alerts.destLabel')}
+				placeholder={destKind === 'slack' ? t('alerts.channelOptional') : t('alerts.labelOptional')}
 				maxlength="80"
 				bind:value={destLabel}
 				disabled={!canEdit}
 			/>
-			<button class="btn btn-primary" disabled={!canEdit || destBusy}>Add destination</button>
+			<button class="btn btn-primary" disabled={!canEdit || destBusy}>{t('alerts.addDest')}</button>
 		</form>
 		{#if destError}<p class="error small" role="alert">{destError}</p>{/if}
 		<p class="muted small">
 			{#if !hasControlPlane()}
-				Demo mode: nothing is stored or sent.
+				{t('alerts.demo')}
 			{:else if destKind === 'email'}
-				Email sending is off on this deployment: alert and test emails are written to the
-				control-plane log instead of being sent.
+				{t('alerts.emailOff')}
 			{:else}
-				Slack webhook URLs are secrets: only a hint is shown after saving. "Send test" makes a real
-				POST to the URL you entered, so a message appears in that Slack channel.
+				{t('alerts.slackSecret')}
 			{/if}
 		</p>
 	</section>
 
 	<section class="col-span-12 panel section">
 		<div class="head">
-			<h2>Alert history</h2>
-			<div class="row tight">
+			<h2 id="alerts-history">{t('alerts.history')}</h2>
+			<div class="row tight" role="group" aria-label={t('alerts.historyFilters')}>
 				<select
 					class="input"
-					aria-label="Filter by kind"
+					aria-label={t('alerts.filterKind')}
 					bind:value={evKind}
 					onchange={() => loadEvents(true)}
 				>
-					<option value="">All kinds</option>
+					<option value="">{t('alerts.allKinds')}</option>
 					{#each kinds as k (k.kind)}<option value={k.kind}>{k.label}</option>{/each}
 				</select>
 				<select
 					class="input"
-					aria-label="Filter by period"
+					aria-label={t('alerts.filterPeriod')}
 					bind:value={evDays}
 					onchange={() => loadEvents(true)}
 				>
-					<option value={undefined}>All time</option>
-					<option value={1}>Last 24 h</option>
-					<option value={7}>Last 7 days</option>
-					<option value={30}>Last 30 days</option>
+					<option value={undefined}>{t('alerts.allTime')}</option>
+					<option value={1}>{t('alerts.last24')}</option>
+					<option value={7}>{t('alerts.last7')}</option>
+					<option value={30}>{t('alerts.last30')}</option>
 				</select>
 				<label class="check muted">
 					<input type="checkbox" bind:checked={evUndelivered} onchange={() => loadEvents(true)} />
-					Not delivered only
+					{t('alerts.undeliveredOnly')}
 				</label>
 			</div>
 		</div>
 		{#if evError}<p class="error small" role="alert">{evError}</p>{/if}
 		{#if events.length === 0 && !evBusy}
-			<p class="muted">No alerts match — that's a quiet fence.</p>
+			<p class="muted">{t('alerts.quiet')}</p>
 		{:else}
 			<div class="panel-inset">
 				<table class="data">
 					<thead
-						><tr><th>When</th><th>Kind</th><th>Rule</th><th>Message</th><th>Delivered to</th></tr
+						><tr
+							><th>{t('alerts.when')}</th><th>{t('alerts.kind')}</th><th>{t('alerts.rule')}</th><th
+								>{t('alerts.message')}</th
+							><th>{t('alerts.deliveredTo')}</th></tr
 						></thead
 					>
 					<tbody>
@@ -485,7 +510,7 @@
 								<td class="mono wrap-cell">
 									{e.delivered.length
 										? e.delivered.map(deliveredLabel).join(', ')
-										: 'not delivered'}
+										: t('alerts.notDelivered')}
 								</td>
 							</tr>
 						{/each}
@@ -494,14 +519,17 @@
 			</div>
 			{#if evMore}
 				<button class="btn gap" disabled={evBusy} onclick={() => loadEvents(false)}
-					>Load older</button
+					>{t('alerts.loadOlder')}</button
 				>
 			{/if}
 		{/if}
 	</section>
 </div>
 
-<Drawer bind:open={drawerOpen} title={editing ? `Edit: ${editing.label}` : 'Add alert rule'}>
+<Drawer
+	bind:open={drawerOpen}
+	title={editing ? t('alerts.editTitle', { label: editing.label }) : t('alerts.addTitle')}
+>
 	<form
 		class="form"
 		onsubmit={(e) => {
@@ -511,58 +539,63 @@
 	>
 		{#if !editing}
 			<label class="field">
-				<small>Kind</small>
+				<small>{t('alerts.kind')}</small>
 				<select class="input" bind:value={formKind}>
 					{#each creatable as k (k.kind)}<option value={k.kind}
-							>{k.label}{k.system ? ' (system)' : ''}</option
+							>{k.label}{k.system ? t('alerts.systemSuffix') : ''}</option
 						>{/each}
 				</select>
 			</label>
 		{/if}
 		{#if formSpec}
-			<p class="small">Fires when {formSpec.description}.</p>
-			<p class="muted small">{formSpec.schedule}; delivered to {formSpec.delivery}.</p>
+			<p class="small">{t('alerts.firesWhenLine', { description: formSpec.description })}</p>
+			<p class="muted small">
+				{t('alerts.scheduleLine', { schedule: formSpec.schedule, delivery: formSpec.delivery })}
+			</p>
 			{#if formSpec.threshold}
-				{@const t = formSpec.threshold}
+				{@const th = formSpec.threshold}
 				<label class="field">
-					<small>{t.label} ({t.unit})</small>
+					<small>{th.label} ({th.unit})</small>
 					<input
 						class="input mono"
 						inputmode="decimal"
-						placeholder={`default ${t.default}`}
+						placeholder={t('alerts.defaultN', { n: th.default })}
+						aria-describedby="threshold-hint"
 						bind:value={formThreshold}
 					/>
-					<span class="muted small"
-						>{t.min}–{t.max}; leave empty for the default ({t.default}).</span
+					<span class="muted small" id="threshold-hint"
+						>{t('alerts.range', { min: th.min, max: th.max, default: th.default })}</span
 					>
 				</label>
 			{:else}
-				<p class="muted small">No adjustable threshold for this alert.</p>
+				<p class="muted small">{t('alerts.noAdjustable')}</p>
 			{/if}
 			{#if !formSpec.system}
 				<fieldset class="field">
-					<small>Deliver to</small>
+					<legend class="legend-small">{t('alerts.deliverTo')}</legend>
 					{#each destinations as d (d.id)}
 						<label class="check">
 							<input type="checkbox" value={d.id} bind:group={formDests} />
-							{destinationName(d)}{d.enabled ? '' : ' (off)'}
+							{destinationName(d)}{d.enabled ? '' : t('alerts.offSuffix')}
 						</label>
 					{:else}
-						<span class="muted small"
-							>No destinations yet — add one on the Alerts screen first.</span
-						>
+						<span class="muted small">{t('alerts.noDestsYet')}</span>
 					{/each}
 				</fieldset>
 			{/if}
 		{/if}
 		<label class="check">
 			<input type="checkbox" bind:checked={formEnabled} />
-			Enabled
+			{t('alerts.enabled')}
 		</label>
 		{#if formError}<p class="error small" role="alert">{formError}</p>{/if}
 		<div class="row">
-			<button class="btn btn-primary" disabled={formBusy}>{editing ? 'Save' : 'Add rule'}</button>
-			<button type="button" class="btn" onclick={() => (drawerOpen = false)}>Cancel</button>
+			<button class="btn btn-primary" disabled={formBusy}
+				>{editing ? t('alerts.save') : t('alerts.addRule')}</button
+			>
+			<button type="button" class="btn" onclick={() => (drawerOpen = false)}
+				>{t('common.cancel')}</button
+			>
 		</div>
 	</form>
 </Drawer>
@@ -646,6 +679,11 @@
 		border: none;
 		padding: 0;
 		margin: 0;
+	}
+	.legend-small {
+		padding: 0;
+		font-size: var(--text-xs);
+		color: var(--ink-2);
 	}
 	.check {
 		display: flex;

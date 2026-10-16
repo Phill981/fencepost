@@ -11,6 +11,7 @@
  * Like `./team.ts`: no mock fallback on a real deployment (errors throw with
  * the server's reason); an in-memory demo store when no control plane is set.
  */
+import { t } from '$lib/i18n/translate';
 import type { AlertDestination, AlertEvent, AlertKind, AlertRule } from '../types';
 import * as mock from './mock';
 import { ApiError, call, hasControlPlane } from './request';
@@ -66,13 +67,17 @@ export function parseThreshold(
 ): { value: number | null; error: string | null } {
 	const text = raw.trim();
 	if (!text) return { value: null, error: null };
-	if (!spec) return { value: null, error: 'This alert has no adjustable threshold.' };
+	if (!spec) return { value: null, error: t('alerts.noThreshold') };
 	const value = Number(text);
-	if (!Number.isFinite(value)) return { value: null, error: `${spec.label} must be a number.` };
+	if (!Number.isFinite(value))
+		return { value: null, error: t('alerts.mustNumber', { label: spec.label }) };
 	if (value < spec.min || value > spec.max)
-		return { value: null, error: `${spec.label} must be between ${spec.min} and ${spec.max}.` };
+		return {
+			value: null,
+			error: t('alerts.between', { label: spec.label, min: spec.min, max: spec.max })
+		};
 	if (spec.integer && !Number.isInteger(value))
-		return { value: null, error: `${spec.label} must be a whole number.` };
+		return { value: null, error: t('alerts.whole', { label: spec.label }) };
 	return { value, error: null };
 }
 
@@ -86,19 +91,19 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export function destinationError(kind: 'email' | 'slack', raw: string): string | null {
 	const target = raw.trim();
 	if (kind === 'email') {
-		if (!target) return 'Enter an email address.';
-		return EMAIL.test(target) && target.length <= 320 ? null : 'Enter a valid email address.';
+		if (!target) return t('team.enterEmail');
+		return EMAIL.test(target) && target.length <= 320 ? null : t('team.validEmail');
 	}
-	if (!target) return 'Paste the Slack incoming-webhook URL.';
+	if (!target) return t('alerts.slackPaste');
 	let url: URL;
 	try {
 		url = new URL(target);
 	} catch {
-		return 'That is not a URL.';
+		return t('alerts.notUrl');
 	}
-	if (url.protocol !== 'https:') return 'Slack webhook URLs start with https://.';
+	if (url.protocol !== 'https:') return t('alerts.slackHttps');
 	if (!url.pathname.startsWith('/services/') || url.pathname.length <= '/services/'.length)
-		return 'That is not an incoming-webhook URL (it should contain /services/…).';
+		return t('alerts.notWebhook');
 	return null;
 }
 
