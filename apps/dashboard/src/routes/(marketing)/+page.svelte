@@ -7,96 +7,58 @@
 	import VerdictFeed from '$lib/marketing/VerdictFeed.svelte';
 	import VerdictStrip from '$lib/marketing/VerdictStrip.svelte';
 	import { FAMILIES, RAW_TOOLS, SEARCH_ENGINES } from '$lib/marketing/bots-data';
-	import { FAQ, TIERS } from '$lib/marketing/pricing';
+	import { faq, tiers } from '$lib/marketing/pricing';
+	import { t, type MessageKey } from '$lib/i18n';
 	import { highlight } from '$lib/utils/highlight';
 
 	const SNIPPET = `import { fencepost } from "@fencepost/next";
 export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 
 	// Every number here is true of the product, never a usage or customer stat.
-	const STATS = [
-		{ value: FAMILIES.length, suffix: '', label: 'crawler families in the operator table' },
-		{ value: 5, suffix: '', label: 'verdict actions: allow, monitor, limit, challenge, block' },
-		{ value: 15, suffix: ' ms', prefix: 'p99 < ', label: 'decision time on the fast path' },
-		{ value: 25, suffix: ' ms', label: 'hard timeout — then the request is allowed through' }
+	const STATS: { value: number; suffix: string; prefix?: string; label: MessageKey }[] = [
+		{ value: FAMILIES.length, suffix: '', label: 'home.stat.families' },
+		{ value: 5, suffix: '', label: 'home.stat.actions' },
+		{ value: 15, suffix: ' ms', prefix: 'p99 < ', label: 'home.stat.p99' },
+		{ value: 25, suffix: ' ms', label: 'home.stat.timeout' }
 	];
 
-	const FEATURES = [
-		{
-			id: 'crawler',
-			title: 'Every crawler by name',
-			body: 'GPTBot, ClaudeBot, Bytespider and the long tail behind them, identified per request and verified against the operator where verification exists.',
-			fact: 'verified via rDNS + published IP ranges'
-		},
-		{
-			id: 'routes',
-			title: 'Per-route policy in code, decided in a dashboard',
-			body: 'Route rules ship with your app. Which action each rule takes — allow, limit, block — is flipped in the dashboard without a redeploy.',
-			fact: 'actions: allow · limit · cache · tarpit · block'
-		},
-		{
-			id: 'search',
-			title: 'Verified search engines always allowed',
-			body: 'Googlebot and friends are verified by reverse DNS and always pass, whatever your other rules say. Your SEO is not an experiment.',
-			fact: `Googlebot, Bingbot, Applebot + ${SEARCH_ENGINES.length - 3} more`
-		},
-		{
-			id: 'failopen',
-			title: 'Fail-open by design',
-			body: 'No verdict in time means the request goes through. Your site never goes down because of us.',
-			fact: '25 ms hard timeout, then allow'
-		},
-		{
-			id: 'monitor',
-			title: 'Monitor first, enforce when sure',
-			body: 'Every rule starts in monitor mode and records what it would have done. You enforce with evidence, not guesses.',
-			fact: 'default for the first 7 days'
-		},
-		{
-			id: 'eu',
-			title: 'EU-hosted, GDPR-clean',
-			body: 'Processing in the EU. IPs truncated before storage, 30-day raw retention. Metadata only — never request bodies.',
-			fact: 'Hetzner DE/FI · IPs truncated after 7 d'
-		}
-	];
+	const FEATURE_IDS = ['crawler', 'routes', 'search', 'failopen', 'monitor', 'eu'] as const;
+	const FEATURES = $derived(
+		FEATURE_IDS.map((id) => ({
+			id,
+			title: t(`home.f.${id}.title`),
+			body: t(`home.f.${id}.body`),
+			fact: t(`home.f.${id}.fact`, { n: SEARCH_ENGINES.length - 3 })
+		}))
+	);
 
-	/** Audience tagline per tier; names, prices, features and the highlight come from TIERS. */
-	const TIER_TAGS: Record<string, string> = {
-		Free: 'For side projects',
-		Starter: 'For solo founders',
-		Growth: 'For growing SaaS teams',
-		Scale: 'For larger SMBs and agencies'
-	};
+	/** Audience tagline per tier; names, prices, features and the highlight come from tiers(). */
+	const tierTag = (name: string) =>
+		['Free', 'Starter', 'Growth', 'Scale'].includes(name)
+			? t(`home.tag.${name as 'Free' | 'Starter' | 'Growth' | 'Scale'}`)
+			: '';
 
 	// Two items from the shared FAQ; the honesty question lives only on home.
-	const HOME_FAQ = [
-		...FAQ.filter((f) => f.q.includes('down') || f.q.includes('proxy')),
-		{
-			q: 'Will this stop every scraper?',
-			a: 'No. A determined scraper with residential proxies and a real browser can still get through. Fencepost identifies the large majority that never try that hard, makes the rest pay a real cost in time and effort, and records exactly who did what — which is what you need to act.'
-		}
-	];
+	const HOME_FAQ = $derived([
+		...faq().filter((f) => f.id === 'down' || f.id === 'proxy'),
+		{ id: 'honest', q: t('home.honestQ'), a: t('home.honestA') }
+	]);
 </script>
 
 <svelte:head>
-	<title>Fencepost — Know what's crawling you. Then decide.</title>
-	<meta
-		name="description"
-		content="One middleware install shows you every AI crawler on your site, by name. Monitor first, then block, limit or challenge per route. No DNS change, no enterprise contract."
-	/>
+	<title>{t('home.title')}</title>
+	<meta name="description" content={t('home.description')} />
 </svelte:head>
 
-<main>
+<main id="main" tabindex="-1">
 	<!-- ============================== Hero ============================== -->
 	<section class="hero wrap">
 		<div class="hero-copy">
-			<h1>Know what's crawling you. Then&nbsp;decide.</h1>
-			<p class="sub">
-				One middleware install. Every AI crawler, by name. No DNS change, no enterprise contract.
-			</p>
+			<h1>{t('home.h1a')} <span class="nowrap">{t('home.h1b')}</span></h1>
+			<p class="sub">{t('home.sub')}</p>
 			<div class="ctas">
-				<a class="btn btn-primary btn-lg" href="/overview">Open the dashboard</a>
-				<a class="btn btn-lg" href="/pricing">See pricing</a>
+				<a class="btn btn-primary btn-lg" href="/overview">{t('home.openDashboard')}</a>
+				<a class="btn btn-lg" href="/pricing">{t('home.seePricing')}</a>
 			</div>
 		</div>
 		<div class="hero-globe">
@@ -105,14 +67,14 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	</section>
 
 	<!-- ============================ True numbers ============================ -->
-	<section class="stats wrap" aria-label="Product facts">
+	<section class="stats wrap" aria-label={t('home.facts')}>
 		{#each STATS as stat (stat.label)}
 			<Reveal>
 				<div class="stat">
 					<span class="stat-n"
 						><CountUp value={stat.value} prefix={stat.prefix ?? ''} suffix={stat.suffix} /></span
 					>
-					<span class="stat-label muted">{stat.label}</span>
+					<span class="stat-label muted">{t(stat.label)}</span>
 				</div>
 			</Reveal>
 		{/each}
@@ -122,23 +84,19 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 
 	<!-- ========================== How it works ========================== -->
 	<section id="how" class="section wrap">
-		<h2>How it works</h2>
+		<h2>{t('home.how')}</h2>
 
 		<Reveal>
 			<div class="step">
 				<div class="step-copy">
 					<span class="step-n mono">1</span>
-					<h3>Install in minutes</h3>
-					<p>
-						One package, two lines, shipped with your next deploy. The SDK classifies every request
-						locally against the fast-path table — no DNS change, nothing in front of your origin,
-						nothing new in your critical path.
-					</p>
+					<h3>{t('home.step1')}</h3>
+					<p>{t('home.step1Body')}</p>
 				</div>
 				<div class="step-visual">
 					<div class="code panel">
 						<!-- eslint-disable-next-line svelte/no-at-html-tags -- static snippet, highlighter escapes all input -->
-						<pre>{@html highlight(SNIPPET, 'ts')}</pre>
+						<pre tabindex="0">{@html highlight(SNIPPET, 'ts')}</pre>
 					</div>
 				</div>
 			</div>
@@ -148,12 +106,8 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 			<div class="step flip-order">
 				<div class="step-copy">
 					<span class="step-n mono">2</span>
-					<h3>Blocking from the first request</h3>
-					<p>
-						The versioned operator table identifies GPTBot, ClaudeBot, Bytespider and {FAMILIES.length -
-							3} other families on their very first request — and the default policy can block known AI
-						training crawlers from day one. Verified search engines always pass.
-					</p>
+					<h3>{t('home.step2')}</h3>
+					<p>{t('home.step2Body', { n: FAMILIES.length - 3 })}</p>
 				</div>
 				<div class="step-visual">
 					<VerdictFeed />
@@ -165,12 +119,8 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 			<div class="step">
 				<div class="step-copy">
 					<span class="step-n mono">3</span>
-					<h3>Tune the long tail with evidence</h3>
-					<p>
-						For the unverified rest — headless browsers, HTTP libraries, the odd unknown UA —
-						monitor mode records what every rule would have done. When the log looks right, flip a
-						route from monitor to enforce in the dashboard. No redeploy.
-					</p>
+					<h3>{t('home.step3')}</h3>
+					<p>{t('home.step3Body')}</p>
 				</div>
 				<div class="step-visual">
 					<PolicyFlip />
@@ -183,7 +133,7 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 
 	<!-- ============================ Features ============================ -->
 	<section class="section wrap">
-		<h2>What you get</h2>
+		<h2>{t('home.whatYouGet')}</h2>
 		<div class="features">
 			{#each FEATURES as f, i (f.title)}
 				<Reveal delay={(i % 3) * 70}>
@@ -203,12 +153,12 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 								<div class="vlines">
 									<span class="vline"
 										><span class="vpath">/blog/*</span><span class="varrow">&rarr;</span><span
-											class="v-block">block</span
+											class="v-block">{t('home.v.block')}</span
 										></span
 									>
 									<span class="vline"
 										><span class="vpath">/api/*</span><span class="varrow">&rarr;</span><span
-											class="v-allow">allow</span
+											class="v-allow">{t('home.v.allow')}</span
 										></span
 									>
 								</div>
@@ -216,7 +166,7 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 								<div class="vlines">
 									<span class="vline"
 										><span class="vname">Googlebot</span><span
-											><span class="v-allow">&check;</span> rDNS verified</span
+											><span class="v-allow">&check;</span> {t('home.v.rdns')}</span
 										></span
 									>
 									<span class="vline vfaded"
@@ -228,11 +178,11 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 							{:else if f.id === 'failopen'}
 								<span class="vtimeline"
 									><span>0 ms</span><span class="vrule"></span><span>25 ms</span><span
-										class="v-allow">&rarr; allow</span
+										class="v-allow">{t('home.v.toAllow')}</span
 									></span
 								>
 							{:else if f.id === 'monitor'}
-								<span class="vghost">would have blocked &middot; 1.2k</span>
+								<span class="vghost">{t('home.v.wouldHave')}</span>
 							{:else if f.id === 'eu'}
 								<div class="vlines">
 									<span class="vline"
@@ -242,7 +192,7 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 											></span
 										></span
 									>
-									<span class="vafter">after 7 days</span>
+									<span class="vafter">{t('home.v.after7')}</span>
 								</div>
 							{/if}
 						</div>
@@ -259,32 +209,41 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	<section class="band bots-band">
 		<Reveal>
 			<div class="wrap">
-				<h2>Who shows up</h2>
+				<h2>{t('home.whoShowsUp')}</h2>
 			</div>
 			<BotMarquee />
 			<div class="wrap">
 				<div class="bots-footer">
-					<div class="legend mono" aria-label="Chip colors by crawler purpose">
+					<div class="legend mono" role="group" aria-label={t('home.legend')}>
 						<span class="legend-item"
-							><span class="ldot" style:background="var(--cat-2)"></span>training</span
+							><span class="ldot" style:background="var(--cat-2)"></span>{t(
+								'home.legendTraining'
+							)}</span
 						>
 						<span class="legend-item"
-							><span class="ldot" style:background="var(--cat-3)"></span>search</span
+							><span class="ldot" style:background="var(--cat-3)"></span>{t(
+								'home.legendSearch'
+							)}</span
 						>
 						<span class="legend-item"
-							><span class="ldot" style:background="var(--cat-1)"></span>agent</span
+							><span class="ldot" style:background="var(--cat-1)"></span>{t(
+								'home.legendAgent'
+							)}</span
 						>
 					</div>
 					<div class="bots-cta">
 						<p class="stat-line mono">
-							<b>{FAMILIES.length} families</b> · {SEARCH_ENGINES.length} verified search engines ·
-							{RAW_TOOLS.length} raw tools
+							{t('home.botStats', {
+								families: FAMILIES.length,
+								search: SEARCH_ENGINES.length,
+								raw: RAW_TOOLS.length
+							})}
 						</p>
-						<a class="btn" href="/crawlers">Browse the directory &rarr;</a>
+						<a class="btn" href="/crawlers">{t('home.browse')} &rarr;</a>
 					</div>
 				</div>
 				<p class="muted bots-caption">
-					The operator table is versioned, refreshed daily, and open source.
+					{t('home.tableNote')}
 				</p>
 			</div>
 		</Reveal>
@@ -292,42 +251,42 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 
 	<!-- ========================= Pricing teaser ========================= -->
 	<section class="section wrap">
-		<h2>Pricing</h2>
+		<h2>{t('home.pricing')}</h2>
 		<div class="tiers">
-			{#each TIERS as tier, i (tier.name)}
+			{#each tiers() as tier, i (tier.name)}
 				<Reveal delay={i * 70}>
 					<a class="tier" class:hot={tier.highlight} href="/pricing">
 						{#if tier.highlight}
-							<span class="hot-label mono">Most teams</span>
+							<span class="hot-label mono">{t('home.mostTeams')}</span>
 						{/if}
 						<span class="tier-name">{tier.name}</span>
 						<span class="tier-price">
 							<span class="amount mono">{tier.price}</span>
 							{#if tier.period}<span class="per mono">{tier.period}</span>{/if}
 						</span>
-						<p class="tier-tag">{TIER_TAGS[tier.name]}</p>
+						<p class="tier-tag">{tierTag(tier.name)}</p>
 						<ul class="tier-feats">
 							{#each tier.features.slice(0, 4) as f (f)}
 								<li>{f}</li>
 							{/each}
 						</ul>
-						<span class="tier-go">See details &rarr;</span>
+						<span class="tier-go">{t('home.seeDetails')} &rarr;</span>
 					</a>
 				</Reveal>
 			{/each}
 		</div>
 		<Reveal delay={280}>
 			<p class="tiers-cta">
-				<a class="btn" href="/pricing">Full pricing &amp; comparison &rarr;</a>
+				<a class="btn" href="/pricing">{t('home.fullPricing')} &rarr;</a>
 			</p>
 		</Reveal>
 	</section>
 
 	<!-- =============================== FAQ =============================== -->
 	<section class="section wrap faq">
-		<h2>Questions</h2>
+		<h2>{t('home.questions')}</h2>
 		<div class="faq-grid">
-			{#each HOME_FAQ as item, i (item.q)}
+			{#each HOME_FAQ as item, i (item.id)}
 				<Reveal delay={i * 70}>
 					<details class="faq-card">
 						<summary>
@@ -339,7 +298,7 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 				</Reveal>
 			{/each}
 			<Reveal delay={210}>
-				<a class="faq-ghost" href="/pricing#faq">All questions &rarr;</a>
+				<a class="faq-ghost" href="/pricing#faq">{t('home.allQuestions')} &rarr;</a>
 			</Reveal>
 		</div>
 	</section>
@@ -348,15 +307,18 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	<section class="band cta-band">
 		<Reveal>
 			<div class="wrap cta-inner">
-				<h2>See who's crawling you by tonight.</h2>
-				<p>Install in monitor mode over coffee. The dashboard fills within minutes.</p>
-				<a class="btn btn-primary" href="/overview">Open the dashboard &rarr;</a>
+				<h2>{t('home.ctaTitle')}</h2>
+				<p>{t('home.ctaBody')}</p>
+				<a class="btn btn-primary" href="/overview">{t('home.openDashboard')} &rarr;</a>
 			</div>
 		</Reveal>
 	</section>
 </main>
 
 <style>
+	.nowrap {
+		white-space: nowrap;
+	}
 	/* The one display size this page earns, hero headline only. */
 	main {
 		--text-display: clamp(34px, 6.5vw, 44px);

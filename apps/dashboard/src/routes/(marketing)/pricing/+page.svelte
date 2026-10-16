@@ -1,31 +1,26 @@
 <script lang="ts">
 	import Reveal from '$lib/marketing/Reveal.svelte';
-	import { COMPARISON, FAQ, OVERAGE_NOTE, TIERS } from '$lib/marketing/pricing';
+	import { comparison, faq, overageNote, tiers } from '$lib/marketing/pricing';
+	import { t } from '$lib/i18n';
 </script>
 
 <svelte:head>
-	<title>Pricing — Fencepost</title>
-	<meta
-		name="description"
-		content="Fencepost pricing: free monitoring and known-crawler blocking, paid tiers from €19/mo. Metered overage with a spend cap you set, 14-day Growth trial, no card."
-	/>
+	<title>{t('pricing.title')}</title>
+	<meta name="description" content={t('pricing.description')} />
 </svelte:head>
 
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
 	<header class="head">
-		<h1>Pricing</h1>
-		<p class="sub">
-			Decisions are what you pay for — one classified request is one decision. Every tier includes
-			the full operator table and fail-open middleware.
-		</p>
+		<h1>{t('pricing.h1')}</h1>
+		<p class="sub">{t('pricing.sub')}</p>
 	</header>
 
-	<section class="tiers" aria-label="Plans">
-		{#each TIERS as tier, i (tier.name)}
+	<section class="tiers" aria-label={t('pricing.plans')}>
+		{#each tiers() as tier, i (tier.name)}
 			<Reveal delay={i * 60}>
 				<article class="panel tier" class:tier-highlight={tier.highlight}>
 					{#if tier.highlight}
-						<span class="most-teams mono">Most teams</span>
+						<span class="most-teams mono">{t('home.mostTeams')}</span>
 					{/if}
 					<h2>{tier.name}</h2>
 					<p class="price">
@@ -44,30 +39,35 @@
 		{/each}
 	</section>
 
-	<p class="muted note">{OVERAGE_NOTE}</p>
+	<p class="muted note">{overageNote()}</p>
 
-	<section class="compare" aria-label="Feature comparison">
-		<h2>Everything, by tier</h2>
-		<div class="table-scroll">
+	<section class="compare" aria-labelledby="compare-title">
+		<h2 id="compare-title">{t('pricing.everything')}</h2>
+		<div class="table-scroll" role="region" aria-label={t('pricing.compare')} tabindex="0">
 			<table class="data">
 				<thead>
 					<tr>
-						<th>Feature</th>
-						{#each TIERS as tier (tier.name)}
+						<th>{t('pricing.feature')}</th>
+						{#each tiers() as tier (tier.name)}
 							<th class:hl={tier.highlight}>{tier.name}</th>
 						{/each}
 					</tr>
 				</thead>
 				<tbody>
-					{#each COMPARISON as row (row.label)}
+					{#each comparison() as row (row.label)}
 						<tr>
 							<td>{row.label}</td>
 							{#each row.values as value, i (i)}
 								<td
 									class="mono"
-									class:hl={TIERS[i].highlight}
+									class:hl={tiers()[i].highlight}
 									class:yes={value === '✓'}
-									class:no={value === '—'}>{value}</td
+									class:no={value === '—'}
+									>{#if value === '✓'}<span aria-hidden="true">✓</span><span class="sr-only"
+											>{t('pricing.yes')}</span
+										>{:else if value === '—'}<span aria-hidden="true">—</span><span class="sr-only"
+											>{t('pricing.no')}</span
+										>{:else}{value}{/if}</td
 								>
 							{/each}
 						</tr>
@@ -77,9 +77,9 @@
 		</div>
 	</section>
 
-	<section id="faq" class="faq" aria-label="Frequently asked questions">
-		<h2>Questions</h2>
-		{#each FAQ as item (item.q)}
+	<section id="faq" class="faq" aria-labelledby="faq-title">
+		<h2 id="faq-title">{t('home.questions')}</h2>
+		{#each faq() as item (item.id)}
 			<details>
 				<summary>{item.q}</summary>
 				<p>{item.a}</p>
@@ -88,8 +88,8 @@
 	</section>
 
 	<section class="cta-band panel">
-		<p>Start in monitor mode on the free tier — see your own traffic before you decide anything.</p>
-		<a class="btn btn-primary" href="/overview">Open the dashboard</a>
+		<p>{t('pricing.cta')}</p>
+		<a class="btn btn-primary" href="/overview">{t('home.openDashboard')}</a>
 	</section>
 </main>
 
