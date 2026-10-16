@@ -3,6 +3,7 @@
  * table — imported at build time so the marketing pages never invent a bot.
  */
 import raw from '../../../../../packages/bots/bots.json';
+import { labelMap, t } from '$lib/i18n/translate';
 
 export type Purpose = 'training' | 'search' | 'agent';
 
@@ -38,31 +39,28 @@ export const SEARCH_ENGINES = raw.search_engines as SearchEngine[];
 export const RAW_TOOLS = raw.raw_tools as RawTool[];
 
 /** What each purpose means for the person who owns the site. */
-export const PURPOSE_INFO: Record<Purpose, { label: string; explain: string }> = {
-	training: {
-		label: 'training',
-		explain:
-			'Collects your pages to train foundation models. Blocking it has no effect on your search ranking or your traffic — the model simply trains without your content.'
+const purposeInfo = (p: Purpose) => ({
+	get label() {
+		return t(`crawl.purpose.${p}`);
 	},
-	search: {
-		label: 'search',
-		explain:
-			'Fetches pages to answer user questions, usually with a citation. Blocking it removes you from those answers; allowing it can send you readers.'
-	},
-	agent: {
-		label: 'agent',
-		explain:
-			'Acts for one user or script at request time — browsing assistants, scrapers, HTTP libraries. Volume is low per user but adds up, and intent varies.'
+	get explain() {
+		return t(`crawl.explain.${p}`);
 	}
+});
+
+export const PURPOSE_INFO: Record<Purpose, { readonly label: string; readonly explain: string }> = {
+	training: purposeInfo('training'),
+	search: purposeInfo('search'),
+	agent: purposeInfo('agent')
 };
 
 /** How a family's identity can be checked, in plain language. */
-export const VERIFY_INFO: Record<string, string> = {
-	rdns: 'reverse DNS',
-	ip: 'published IP ranges',
-	wba: 'Web Bot Auth signature',
-	none: 'user-agent string only (spoofable)'
-};
+export const VERIFY_INFO: Record<string, string> = labelMap({
+	rdns: 'crawl.verify.rdns',
+	ip: 'crawl.verify.ip',
+	wba: 'crawl.verify.wba',
+	none: 'crawl.verify.none'
+});
 
 export function verifySummary(verify: string[]): string {
 	const real = verify.filter((v) => v !== 'none');

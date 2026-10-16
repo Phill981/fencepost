@@ -10,6 +10,7 @@
 		type BotFamily,
 		type Purpose
 	} from '$lib/marketing/bots-data';
+	import { t } from '$lib/i18n';
 
 	let query = $state('');
 
@@ -17,7 +18,8 @@
 		f.name.toLowerCase().includes(q) ||
 		f.operator.toLowerCase().includes(q) ||
 		f.purpose.includes(q) ||
-		f.ua_tokens.some((t) => t.toLowerCase().includes(q));
+		PURPOSE_INFO[f.purpose].label.toLowerCase().includes(q) ||
+		f.ua_tokens.some((tok) => tok.toLowerCase().includes(q));
 
 	const filtered = $derived.by(() => {
 		const q = query.trim().toLowerCase();
@@ -29,25 +31,24 @@
 </script>
 
 <svelte:head>
-	<title>The operator table — Fencepost</title>
-	<meta
-		name="description"
-		content="Every AI crawler family Fencepost identifies: operator, user-agent token, purpose, and how its identity is verified. Versioned, refreshed daily, open source."
-	/>
+	<title>{t('crawl.title')}</title>
+	<meta name="description" content={t('crawl.description')} />
 </svelte:head>
 
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
 	<header class="head">
-		<h1>The operator table</h1>
+		<h1>{t('crawl.h1')}</h1>
 		<p class="sub">
-			Every request to your site is classified against this table — {FAMILIES.length} AI crawler families,
-			{SEARCH_ENGINES.length} verified search engines and {RAW_TOOLS.length} raw tools. It is versioned,
-			refreshed daily, and open source.
+			{t('crawl.sub', {
+				families: FAMILIES.length,
+				search: SEARCH_ENGINES.length,
+				raw: RAW_TOOLS.length
+			})}
 		</p>
-		<p class="mono version">table version {BOTS_VERSION}</p>
+		<p class="mono version">{t('crawl.version', { v: BOTS_VERSION })}</p>
 	</header>
 
-	<section class="legend" aria-label="What each purpose means">
+	<section class="legend" aria-label={t('crawl.legend')}>
 		{#each PURPOSES as p (p)}
 			<div class="panel legend-item">
 				<span class="badge">{PURPOSE_INFO[p].label}</span>
@@ -60,15 +61,18 @@
 		<input
 			class="input"
 			type="search"
-			placeholder="Filter by name, operator, UA token or purpose…"
-			aria-label="Filter crawler families"
+			placeholder={t('crawl.placeholder')}
+			aria-label={t('crawl.filter')}
+			aria-describedby="crawl-count"
 			bind:value={query}
 		/>
-		<span class="muted">{filtered.length} of {FAMILIES.length} families</span>
+		<span class="muted" id="crawl-count" role="status"
+			>{t('crawl.count', { n: filtered.length, total: FAMILIES.length })}</span
+		>
 	</div>
 
 	{#if grouped.length === 0}
-		<p class="muted empty">No family matches “{query}”.</p>
+		<p class="muted empty">{t('crawl.noMatch', { q: query })}</p>
 	{/if}
 
 	{#each grouped as [operator, families] (operator)}
@@ -79,18 +83,19 @@
 					<article class="panel family">
 						<div class="family-head">
 							<h3 class="mono">{f.name}</h3>
-							<span class="badge">{f.purpose}</span>
+							<span class="badge">{PURPOSE_INFO[f.purpose].label}</span>
 						</div>
 						<dl>
-							<dt>UA token</dt>
+							<dt>{t('crawl.uaToken')}</dt>
 							<dd class="mono">{f.ua_tokens.join(', ')}</dd>
-							<dt>Verified by</dt>
+							<dt>{t('crawl.verifiedBy')}</dt>
 							<dd>{verifySummary(f.verify)}</dd>
 						</dl>
 						<p class="explain">{PURPOSE_INFO[f.purpose].explain}</p>
 						{#if f.doc_url}
 							<a class="doc" href={f.doc_url} rel="noopener noreferrer" target="_blank"
-								>Operator documentation &rarr;</a
+								>{t('crawl.docs')}<span class="sr-only">: {f.name} {t('auth.opensNewTab')}</span>
+								<span aria-hidden="true">&rarr;</span></a
 							>
 						{/if}
 					</article>
@@ -100,11 +105,8 @@
 	{/each}
 
 	<section class="extra">
-		<h2>Verified search engines</h2>
-		<p class="extra-sub muted">
-			Always allowed, whatever your rules say — their identity is checked by reverse DNS or
-			published IP ranges, so an impostor claiming to be one is caught.
-		</p>
+		<h2>{t('crawl.searchTitle')}</h2>
+		<p class="extra-sub muted">{t('crawl.searchSub')}</p>
 		<ul class="chip-list">
 			{#each SEARCH_ENGINES as se (se.id)}
 				<li>
@@ -116,12 +118,8 @@
 	</section>
 
 	<section class="extra">
-		<h2>Raw tools</h2>
-		<p class="extra-sub muted">
-			HTTP libraries and scraping frameworks that announce themselves. No verification exists — the
-			UA string is all there is — which is exactly why monitor mode and the behavioural layer handle
-			them per route rather than by name alone.
-		</p>
+		<h2>{t('crawl.rawTitle')}</h2>
+		<p class="extra-sub muted">{t('crawl.rawSub')}</p>
 		<ul class="chip-list">
 			{#each RAW_TOOLS as tool (tool.id)}
 				<li><span class="mono">{tool.name}</span></li>
