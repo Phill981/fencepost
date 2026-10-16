@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { fly } from 'svelte/transition';
+	import { t } from '$lib/i18n';
+	import { MOTION_EVENT, motion } from './motion.svelte';
 
 	// A ticking stream of PLAUSIBLE verdict rows. Clearly labeled an
 	// illustration — it never pretends to be live data or real metrics.
@@ -60,8 +62,9 @@
 		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 		animate = true;
 		let timer: ReturnType<typeof setInterval> | undefined;
+		let onscreen = false;
 		const start = () => {
-			if (timer) return;
+			if (timer || motion.paused) return;
 			timer = setInterval(() => {
 				rows = [makeRow(), ...rows].slice(0, MAX_ROWS);
 			}, 1500);
@@ -72,35 +75,39 @@
 		};
 		const io = new IntersectionObserver(
 			(entries) => {
-				if (entries[0]?.isIntersecting && !document.hidden) start();
+				onscreen = !!entries[0]?.isIntersecting;
+				if (onscreen && !document.hidden) start();
 				else stop();
 			},
 			{ threshold: 0.1 }
 		);
 		io.observe(el);
 		const onVisibility = () => (document.hidden ? stop() : undefined);
+		const onMotion = () => (motion.paused ? stop() : onscreen && start());
 		document.addEventListener('visibilitychange', onVisibility);
+		window.addEventListener(MOTION_EVENT, onMotion);
 		return () => {
 			stop();
 			io.disconnect();
 			document.removeEventListener('visibilitychange', onVisibility);
+			window.removeEventListener(MOTION_EVENT, onMotion);
 		};
 	});
 </script>
 
-<div bind:this={el} class="feed panel">
-	<div class="head mono">verdicts</div>
+<div bind:this={el} class="feed panel" role="group" aria-label={t('mkt.feedLabel')}>
+	<div class="head mono" aria-hidden="true">{t('mkt.verdicts')}</div>
 	<ul>
 		{#each rows as row (row.id)}
 			<li in:fly={animate ? { y: -10, duration: 250 } : { duration: 0 }}>
 				<span class="mono time">{row.time}</span>
 				<span class="mono bot">{row.bot}</span>
 				<span class="mono route">{row.route}</span>
-				<span class="badge {BADGE[row.verdict]}">{row.verdict}</span>
+				<span class="badge {BADGE[row.verdict]}">{t(`mkt.${row.verdict}`)}</span>
 			</li>
 		{/each}
 	</ul>
-	<p class="muted note">Illustration — not live data</p>
+	<p class="muted note">{t('mkt.illustration')}</p>
 </div>
 
 <style>

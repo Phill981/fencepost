@@ -6,6 +6,8 @@
 	 * prefers-reduced-motion the rows stand still and wrap instead.
 	 */
 	import { FAMILIES, type BotFamily, type Purpose } from '$lib/marketing/bots-data';
+	import { t } from '$lib/i18n';
+	import { motion } from './motion.svelte';
 
 	const DOT: Record<Purpose, string> = {
 		training: 'var(--cat-2)',
@@ -19,7 +21,7 @@
 	];
 </script>
 
-<div class="marquee" aria-label="Crawler families Fencepost identifies by name">
+<div class="marquee" class:paused={motion.paused} role="group" aria-label={t('mkt.marquee')}>
 	{#each rows as row, r (r)}
 		<div class="row" class:reverse={r === 1}>
 			<div class="track">
@@ -38,6 +40,9 @@
 </div>
 
 <style>
+	.marquee.paused .track {
+		animation-play-state: paused;
+	}
 	.marquee {
 		position: relative;
 		display: flex;

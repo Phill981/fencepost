@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { t } from '$lib/i18n';
+	import { MOTION_EVENT, motion } from './motion.svelte';
 	import { onMount } from 'svelte';
 	import { onSchemeChange } from '$lib/theme.svelte';
 	import {
@@ -361,7 +363,7 @@
 		};
 
 		const syncRunning = () => {
-			const shouldRun = onscreen && !document.hidden && !reducedMotion.matches;
+			const shouldRun = onscreen && !document.hidden && !reducedMotion.matches && !motion.paused;
 			if (shouldRun && !running) {
 				running = true;
 				lastNow = performance.now();
@@ -384,6 +386,7 @@
 
 		const onVisibility = () => syncRunning();
 		document.addEventListener('visibilitychange', onVisibility);
+		window.addEventListener(MOTION_EVENT, onVisibility);
 
 		const onMotionPref = () => {
 			syncRunning();
@@ -407,6 +410,7 @@
 			cancelAnimationFrame(raf);
 			io.disconnect();
 			document.removeEventListener('visibilitychange', onVisibility);
+			window.removeEventListener(MOTION_EVENT, onVisibility);
 			reducedMotion.removeEventListener('change', onMotionPref);
 		};
 	});
@@ -415,11 +419,7 @@
 <!-- role="img" + aria-label is the recommended pattern for a non-interactive
      canvas graphic; Svelte's heuristic treats canvas as interactive. -->
 <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-<canvas
-	bind:this={canvas}
-	role="img"
-	aria-label="A wireframe globe with small hub dots at world cities. Requests travel between hubs along raised arcs, colored green when allowed, amber when rate-limited and red when blocked; blocked ones stop just short while a fence pane briefly tints red."
-></canvas>
+<canvas bind:this={canvas} role="img" aria-label={t('mkt.globe')}></canvas>
 
 <style>
 	canvas {

@@ -10,6 +10,7 @@
 	import { faq, tiers } from '$lib/marketing/pricing';
 	import { t, type MessageKey } from '$lib/i18n';
 	import { highlight } from '$lib/utils/highlight';
+	import { motion, setMotionPaused } from '$lib/marketing/motion.svelte';
 
 	const SNIPPET = `import { fencepost } from "@fencepost/next";
 export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
@@ -63,6 +64,13 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		</div>
 		<div class="hero-globe">
 			<GlobeHero />
+			<button
+				type="button"
+				class="motion-btn"
+				aria-pressed={motion.paused}
+				onclick={() => setMotionPaused(!motion.paused)}
+				>{motion.paused ? t('mkt.play') : t('mkt.pause')}</button
+			>
 		</div>
 	</section>
 
@@ -316,6 +324,25 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 </main>
 
 <style>
+	.hero-globe {
+		position: relative;
+	}
+	.motion-btn {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		font: inherit;
+		font-size: var(--text-xs);
+		padding: 3px 8px;
+		color: var(--ink-2);
+		background: var(--bg);
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		cursor: pointer;
+	}
+	.motion-btn:hover {
+		color: var(--ink);
+	}
 	.nowrap {
 		white-space: nowrap;
 	}

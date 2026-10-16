@@ -17,6 +17,7 @@ import * as fakestripe from './messages/fakestripe';
 import * as flags from './messages/flags';
 import * as install from './messages/install';
 import * as landing from './messages/landing';
+import * as marketing from './messages/marketing';
 import * as metadata from './messages/metadata';
 import * as monetize from './messages/monetize';
 import * as onboarding from './messages/onboarding';
@@ -45,6 +46,7 @@ export const NAMESPACES = {
 	flags,
 	install,
 	landing,
+	marketing,
 	metadata,
 	monetize,
 	onboarding,
@@ -75,6 +77,7 @@ export const catalogue = {
 		...flags.en,
 		...install.en,
 		...landing.en,
+		...marketing.en,
 		...metadata.en,
 		...monetize.en,
 		...onboarding.en,
@@ -103,6 +106,7 @@ export const catalogue = {
 		...flags.de,
 		...install.de,
 		...landing.de,
+		...marketing.de,
 		...metadata.de,
 		...monetize.de,
 		...onboarding.de,
