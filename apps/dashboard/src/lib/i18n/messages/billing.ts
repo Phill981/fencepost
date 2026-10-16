@@ -3,6 +3,7 @@ import type { Translation } from '../types';
 /** Billing screen and src/lib/api/billing.ts view logic. */
 export const en = {
 	'billing.title': 'Billing',
+	'billing.demoReason': 'Demo data: connect a control plane to change plans.',
 	'billing.unavailable': 'Billing could not be loaded. Try again in a moment.',
 	'billing.testMode': 'test mode',
 	'billing.testModeTitle': 'Payments go to the offline test gateway',
@@ -96,6 +97,7 @@ export const en = {
 
 export const de: Translation<typeof en> = {
 	'billing.title': 'Abrechnung',
+	'billing.demoReason': 'Demodaten: Verbinden Sie eine Control Plane, um den Tarif zu ändern.',
 	'billing.unavailable':
 		'Die Abrechnung konnte nicht geladen werden. Versuchen Sie es gleich noch einmal.',
 	'billing.testMode': 'Testmodus',

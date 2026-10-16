@@ -21,7 +21,7 @@ rephrase the sentence rather than inventing a synonym.
 | allowlist                      | Zulassungsliste                        |                                                        |
 | request                        | Anfrage                                | traffic stays "Traffic"                                |
 | human                          | Mensch                                 |                                                        |
-| verified / unverified          | verifiziert / nicht verifiziert        |                                                        |
+| verified / unverified          | verifiziert / nicht verifiziert        | verdict badge: "nicht verifizierter Bot" (short)       |
 | AI                             | KI                                     | KI-Crawler, KI-Training, KI-Suche, KI-Agenten          |
 | crawler, scraper, bot          | Crawler, Scraper, Bot                  | kept                                                   |
 | site                           | Website                                | the customer's property                                |

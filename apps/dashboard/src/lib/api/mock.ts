@@ -5,6 +5,7 @@
  * `pnpm dev` demos the full product standalone with stable, plausible data,
  * and tests can assert exact values.
  */
+import { t } from '$lib/i18n/translate';
 import type {
 	AlertDestination,
 	AlertEvent,
@@ -788,7 +789,7 @@ export function getBilling(): BillingInfo {
 			{ id: 'scale', name: 'Scale', priceEur: 249, maxSites: null, includedDecisions: 150_000_000 }
 		],
 		canManage: false,
-		manageReason: 'Demo data: connect a control plane to change plans.',
+		manageReason: t('billing.demoReason'),
 		hasBillingAccount: false,
 		testMode: true,
 		demo: true

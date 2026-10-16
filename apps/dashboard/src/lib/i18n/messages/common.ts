@@ -82,7 +82,7 @@ export const de: Translation<typeof en> = {
 	'verdict.human': 'Mensch',
 	'verdict.verified_search': 'verifizierte Suche',
 	'verdict.verified_ai_crawler': 'verifizierter KI-Crawler',
-	'verdict.unverified_automation': 'nicht verifizierte Automatisierung',
+	'verdict.unverified_automation': 'nicht verifizierter Bot',
 	'verdict.unknown': 'unbekannt',
 
 	'action.allow': 'zulassen',
