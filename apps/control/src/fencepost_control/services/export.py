@@ -89,8 +89,9 @@ class ExportQuery:
 def export_window(q: ExportQuery, now: datetime | None = None) -> Window:
     """[start, end) aligned to the granularity, ending at the current period's end.
 
-    The newest (partial) period is included so "today" shows up; the window
-    holds exactly range / granularity periods.
+    The newest (partial) period is included so "today" shows up, and the window
+    reaches back far enough to cover the whole range before ``now``: right after
+    midnight, 24h at day granularity is yesterday and today, not just today.
     """
     if q.range_key not in RANGE_SECONDS:
         raise ExportParamError(f"unknown range {q.range_key!r}")
@@ -104,9 +105,9 @@ def export_window(q: ExportQuery, now: datetime | None = None) -> Window:
         )
     now = now or utcnow()
     end = (epoch_utc(now) // step + 1) * step
-    count = span // step
-    return Window(start=_from_epoch(end - count * step), end=_from_epoch(end), count=count,
-                  step_s=step)
+    start = (epoch_utc(now) - span) // step * step
+    count = (end - start) // step
+    return Window(start=_from_epoch(start), end=_from_epoch(end), count=count, step_s=step)
 
 
 def export_sql(q: ExportQuery, step_s: int) -> str:

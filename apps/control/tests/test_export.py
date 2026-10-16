@@ -167,14 +167,25 @@ def test_window_alignment_and_validation():
     now = datetime(2026, 10, 15, 13, 37, 5)
     win = export_window(ExportQuery("7d", "day", "get"), now)
     assert (win.start, win.end, win.count) == (
-        datetime(2026, 10, 9), datetime(2026, 10, 16), 7,
+        datetime(2026, 10, 8), datetime(2026, 10, 16), 8,
     )
     win = export_window(ExportQuery("24h", "hour", "get"), now)
-    assert (win.end, win.count) == (datetime(2026, 10, 15, 14), 24)
+    assert (win.start, win.end, win.count) == (
+        datetime(2026, 10, 14, 13), datetime(2026, 10, 15, 14), 25,
+    )
     with pytest.raises(ExportParamError):
         export_window(ExportQuery("1h", "day", "get"), now)
     with pytest.raises(ExportParamError):
         export_window(ExportQuery("90d", "day", "get"), now)
+
+
+def test_window_covers_the_whole_range_right_after_midnight():
+    now = datetime(2026, 10, 16, 0, 1, 58)
+    win = export_window(ExportQuery("24h", "day", "get"), now)
+    assert (win.start, win.end, win.count) == (
+        datetime(2026, 10, 15), datetime(2026, 10, 17), 2,
+    )
+    assert win.start <= now - timedelta(hours=24)
 
 
 def test_demo_payload_is_deterministic_and_consistent():
