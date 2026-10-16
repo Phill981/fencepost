@@ -7,13 +7,14 @@ export const en = {
 	'onb.step.key': 'API key',
 	'onb.step.install': 'Install',
 	'onb.step.wait': 'First event',
+	'onb.step.plan': 'Plan',
 	'onb.noControl': 'No control plane is configured, so there is nothing to set up.',
 	'onb.loadFailed': 'Could not load your account.',
 	'onb.pageTitle': 'Set up · Fencepost',
 	'onb.loading': 'Loading your account…',
 	'onb.unavailable': 'Setup is not available',
 	'onb.title': 'Set up Fencepost',
-	'onb.fiveSteps': 'Five steps, about five minutes.',
+	'onb.stepsLede': 'Six steps, about five minutes.',
 	'onb.stepsLabel': 'Setup steps',
 	'onb.done': 'done',
 	'onb.createOrgTitle': 'Create your organisation',
@@ -57,7 +58,28 @@ export const en = {
 	'onb.send1': 'Send a request to',
 	'onb.yourApp': 'your app',
 	'onb.send2': '; this turns green when the SDK reaches Fencepost.',
-	'onb.skip': 'Skip for now'
+	'onb.skip': 'Skip for now',
+	'onb.planTitle': 'Choose your plan',
+	'onb.planLede':
+		'The plan to continue with after setup. Prices are per month and exclude VAT; you can change plans any time in Billing.',
+	'onb.planLabel': 'Plan',
+	'onb.planChosen': 'chosen on the pricing page',
+	'onb.comparePlans': 'Compare plans',
+	'onb.planPrice': '{price}{period} excl. VAT',
+	'onb.planNothingToPay': 'Nothing to pay',
+	'onb.planCheckoutNote':
+		'Billed monthly from today. The next page takes your card; nothing is charged until you confirm there.',
+	'onb.planCheckout': 'Continue to checkout',
+	'onb.planTrial':
+		"You're on the free 14-day Growth trial until {date}. No card is needed now: keep Growth or upgrade any time in Billing before it ends.",
+	'onb.planFree':
+		'Nothing to pay. Your organisation keeps the Growth trial until it ends, then moves to Free; upgrade any time in Billing.',
+	'onb.planPortal':
+		'This organisation already has a subscription. Plan changes go through Manage billing, never a second checkout.',
+	'onb.planManage': 'Manage billing',
+	'onb.planOwnerOnly':
+		'Only an owner of the organisation can choose a paid plan. You can use the dashboard right away; ask an owner to upgrade in Billing.',
+	'onb.planCancelled': 'Checkout cancelled. Nothing was charged; your plan is still selected below.'
 };
 
 export const de: Translation<typeof en> = {
@@ -66,13 +88,14 @@ export const de: Translation<typeof en> = {
 	'onb.step.key': 'API-Schlüssel',
 	'onb.step.install': 'Installation',
 	'onb.step.wait': 'Erstes Event',
+	'onb.step.plan': 'Tarif',
 	'onb.noControl': 'Es ist keine Control Plane konfiguriert – es gibt also nichts einzurichten.',
 	'onb.loadFailed': 'Ihr Konto konnte nicht geladen werden.',
 	'onb.pageTitle': 'Einrichtung · Fencepost',
 	'onb.loading': 'Ihr Konto wird geladen …',
 	'onb.unavailable': 'Einrichtung nicht verfügbar',
 	'onb.title': 'Fencepost einrichten',
-	'onb.fiveSteps': 'Fünf Schritte, etwa fünf Minuten.',
+	'onb.stepsLede': 'Sechs Schritte, etwa fünf Minuten.',
 	'onb.stepsLabel': 'Schritte der Einrichtung',
 	'onb.done': 'erledigt',
 	'onb.createOrgTitle': 'Organisation anlegen',
@@ -118,5 +141,27 @@ export const de: Translation<typeof en> = {
 	'onb.send1': 'Senden Sie eine Anfrage an',
 	'onb.yourApp': 'Ihre App',
 	'onb.send2': '; die Anzeige wird grün, sobald das SDK Fencepost erreicht.',
-	'onb.skip': 'Vorerst überspringen'
+	'onb.skip': 'Vorerst überspringen',
+	'onb.planTitle': 'Tarif wählen',
+	'onb.planLede':
+		'Der Tarif, mit dem es nach der Einrichtung weitergeht. Preise pro Monat zzgl. USt.; den Tarif können Sie jederzeit unter „Abrechnung“ ändern.',
+	'onb.planLabel': 'Tarif',
+	'onb.planChosen': 'auf der Preisseite gewählt',
+	'onb.comparePlans': 'Tarife vergleichen',
+	'onb.planPrice': '{price}{period} zzgl. USt.',
+	'onb.planNothingToPay': 'Nichts zu bezahlen',
+	'onb.planCheckoutNote':
+		'Monatliche Abrechnung ab heute. Auf der nächsten Seite geben Sie Ihre Karte ein; berechnet wird erst, wenn Sie dort bestätigen.',
+	'onb.planCheckout': 'Weiter zum Checkout',
+	'onb.planTrial':
+		'Sie nutzen die kostenlose 14-tägige Growth-Testphase bis {date}. Jetzt ist keine Karte nötig: Behalten Sie Growth oder wechseln Sie vor Ablauf jederzeit unter „Abrechnung“.',
+	'onb.planFree':
+		'Nichts zu bezahlen. Ihre Organisation behält die Growth-Testphase bis zu deren Ende und wechselt dann zu Free; ein Upgrade ist jederzeit unter „Abrechnung“ möglich.',
+	'onb.planPortal':
+		'Diese Organisation hat bereits ein Abo. Tarifwechsel laufen über „Abrechnung verwalten“, nie über einen zweiten Checkout.',
+	'onb.planManage': 'Abrechnung verwalten',
+	'onb.planOwnerOnly':
+		'Nur ein Owner der Organisation kann einen kostenpflichtigen Tarif wählen. Sie können das Dashboard sofort nutzen; bitten Sie einen Owner um das Upgrade unter „Abrechnung“.',
+	'onb.planCancelled':
+		'Checkout abgebrochen. Es wurde nichts berechnet; Ihr Tarif ist unten weiterhin ausgewählt.'
 };

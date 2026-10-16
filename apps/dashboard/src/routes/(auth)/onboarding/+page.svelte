@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, goto, replaceState } from '$app/navigation';
+	import { page } from '$app/state';
 	import {
 		ApiError,
 		auth,
@@ -8,10 +9,14 @@
 		onboardingApi,
 		type ApiKeyOut,
 		type Me,
+		type MeOrg,
 		type SiteOut
 	} from '$lib/api/auth';
+	import { fmtDay, openPortal, startCheckout } from '$lib/api/billing';
 	import { switchSite } from '$lib/api/site';
 	import SdkSnippets from '$lib/components/install/SdkSnippets.svelte';
+	import { tiers } from '$lib/marketing/pricing';
+	import { PLAN_IDS, initialPlan, planStepAction } from '$lib/onboarding/plan';
 	import {
 		STEPS,
 		STEP_LABEL,
@@ -25,7 +30,7 @@
 		stepState,
 		type Step
 	} from '$lib/onboarding/wizard';
-	import type { SdkStatus } from '$lib/types';
+	import type { PlanId, SdkStatus } from '$lib/types';
 	import { timeAgo } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 
@@ -34,13 +39,25 @@
 	let phase: 'loading' | 'ready' | 'unavailable' = $state('loading');
 	let loadError = $state('');
 	let me: Me | null = $state(null);
-	let org: { id: string; name: string } | null = $state(null);
+	let org: MeOrg | null = $state(null);
 	let site: SiteOut | null = $state(null);
 	let keys: ApiKeyOut[] = $state([]);
 	let step: Step = $state('org');
 
 	let busy = $state(false);
 	let error = $state('');
+
+	// Checkout's "← Back" lands on /onboarding?status=cancelled: read once, then
+	// dropped from the address bar so a reload does not repeat the notice.
+	const returned = page.url.searchParams.get('status') === 'cancelled';
+	afterNavigate(() => {
+		if (page.url.searchParams.has('status')) replaceState('/onboarding', {});
+	});
+
+	// Plan step: the pricing-page choice (org.intended_plan), changeable here.
+	let chosen: PlanId = $state('growth');
+	const chosenTier = $derived(tiers().find((x) => x.id === chosen));
+	const planKind = $derived(org ? planStepAction(org, chosen) : 'free');
 
 	// Form fields
 	let orgName = $state('');
@@ -87,13 +104,15 @@
 			const saved = loadSaved(me.id);
 			org = pickOrg(me.orgs, saved?.orgId ?? null);
 			if (org) {
+				chosen = initialPlan(org);
 				const sites = await onboardingApi.sites(org.id);
 				site = sites.find((s) => s.id === saved?.siteId) ?? sites[0] ?? null;
 			}
 			if (site) keys = await onboardingApi.keys(site.id);
 			step = resolveStep(
 				{ orgId: org?.id ?? null, siteId: site?.id ?? null, keyCount: keys.length },
-				saved?.step ?? null
+				saved?.step ?? null,
+				returned
 			);
 			persist();
 			phase = 'ready';
@@ -121,7 +140,14 @@
 		e.preventDefault();
 		return run(async () => {
 			const created = await onboardingApi.createOrg(orgName.trim());
-			org = { id: created.id, name: created.name };
+			org = {
+				id: created.id,
+				name: created.name,
+				plan: created.plan,
+				intended_plan: created.intended_plan ?? null,
+				role: 'owner'
+			};
+			chosen = initialPlan(org);
 			go('site');
 		});
 	};
@@ -193,6 +219,32 @@
 		await goto('/overview');
 	}
 
+	/* The select changes the stored intent too, so the choice survives a
+	   reload or another browser; the billed plan only changes through Stripe. */
+	function changePlan(e: Event) {
+		const value = (e.currentTarget as HTMLSelectElement).value as PlanId;
+		chosen = value;
+		if (!org || (org.role !== 'owner' && org.role !== 'admin')) return;
+		const orgId = org.id;
+		run(async () => {
+			await onboardingApi.setIntendedPlan(orgId, value);
+			if (org) org.intended_plan = value;
+		});
+	}
+
+	/* Checkout and portal leave for the hosted (FakeStripe) page; the site is
+	   selected first so the dashboard-compat billing API resolves this org. */
+	function leaveFor(url: () => Promise<string>) {
+		if (site) switchSite(site.id);
+		persist();
+		return run(async () => {
+			window.location.assign(await url());
+		});
+	}
+	const checkout = () =>
+		leaveFor(() => startCheckout(chosen as 'starter' | 'growth' | 'scale', 'onboarding'));
+	const portal = () => leaveFor(() => openPortal());
+
 	function summary(s: Step): string {
 		if (s === 'org') return org?.name ?? '';
 		if (s === 'site') return site ? (site.domains[0] ?? site.name) : '';
@@ -220,7 +272,7 @@
 	<div class="wizard">
 		<aside>
 			<h1>{t('onb.title')}</h1>
-			<p class="muted">{t('onb.fiveSteps')}</p>
+			<p class="muted">{t('onb.stepsLede')}</p>
 			<ol class="steps" aria-label={t('onb.stepsLabel')}>
 				{#each STEPS as s, i (s)}
 					{@const st = stepState(s, step)}
@@ -358,7 +410,7 @@
 					>
 					<button type="button" class="btn" onclick={() => go('key')}>{t('common.back')}</button>
 				</div>
-			{:else}
+			{:else if step === 'wait'}
 				<h2>{t('onb.waitTitle')}</h2>
 				<div class="wait" class:ok={seen} role="status" aria-live="polite">
 					<span class="dot" class:pulse={!seen} aria-hidden="true"></span>
@@ -377,15 +429,93 @@
 				</div>
 				<div class="row" style="margin-top: 16px;">
 					{#if seen}
-						<button type="button" class="btn btn-primary" onclick={finish}
-							>{t('auth.openDash')}</button
+						<button type="button" class="btn btn-primary" onclick={() => go('plan')}
+							>{t('common.continue')}</button
 						>
 					{:else}
 						<button type="button" class="btn" onclick={() => go('install')}
 							>{t('common.back')}</button
 						>
-						<button type="button" class="btn" onclick={finish}>{t('onb.skip')}</button>
+						<button type="button" class="btn" onclick={() => go('plan')}>{t('onb.skip')}</button>
 					{/if}
+				</div>
+			{:else}
+				<h2>{t('onb.planTitle')}</h2>
+				<p class="lede">{t('onb.planLede')}</p>
+				{#if returned}
+					<p class="notice panel-inset" role="status">{t('onb.planCancelled')}</p>
+				{/if}
+				<div class="plan-pick">
+					<label class="field plan-select">
+						{t('onb.planLabel')}
+						<select class="input" value={chosen} onchange={changePlan} disabled={busy}>
+							{#each PLAN_IDS as id (id)}
+								{@const tier = tiers().find((x) => x.id === id)}
+								<option value={id}>{tier?.name ?? id}</option>
+							{/each}
+						</select>
+					</label>
+					<a class="compare" href="/pricing" target="_blank" rel="noopener"
+						>{t('onb.comparePlans')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
+					>
+				</div>
+				{#if chosenTier}
+					<div class="plan-card panel-inset" data-testid="plan-card">
+						<p class="plan-name">
+							<strong>{chosenTier.name}</strong>
+							{#if org?.intended_plan === chosen}
+								<span class="muted">· {t('onb.planChosen')}</span>
+							{/if}
+						</p>
+						<p class="plan-price mono">
+							{chosen === 'free'
+								? t('onb.planNothingToPay')
+								: t('onb.planPrice', { price: chosenTier.price, period: chosenTier.period })}
+						</p>
+						<ul class="plan-feats muted">
+							{#each chosenTier.features as feat (feat)}
+								<li>{feat}</li>
+							{/each}
+						</ul>
+					</div>
+				{/if}
+				{#if planKind === 'checkout'}
+					<p class="hint">{t('onb.planCheckoutNote')}</p>
+				{:else if planKind === 'trial'}
+					<p class="hint" data-testid="plan-trial">
+						{t('onb.planTrial', { date: org?.trial_ends_at ? fmtDay(org.trial_ends_at) : '' })}
+					</p>
+				{:else if planKind === 'free'}
+					<p class="hint">{t('onb.planFree')}</p>
+				{:else if planKind === 'portal'}
+					<p class="hint">{t('onb.planPortal')}</p>
+				{:else}
+					<p class="hint">{t('onb.planOwnerOnly')}</p>
+				{/if}
+				{#if error}<p class="error" role="alert">{error}</p>{/if}
+				<div class="row" style="margin-top: 16px;">
+					{#if planKind === 'checkout'}
+						<button type="button" class="btn btn-primary" disabled={busy} onclick={checkout}
+							>{busy ? t('billing.opening') : t('onb.planCheckout')}</button
+						>
+						<button type="button" class="btn" disabled={busy} onclick={finish}
+							>{t('onb.skip')}</button
+						>
+					{:else if planKind === 'portal'}
+						<button type="button" class="btn btn-primary" disabled={busy} onclick={portal}
+							>{busy ? t('billing.opening') : t('onb.planManage')}</button
+						>
+						<button type="button" class="btn" disabled={busy} onclick={finish}
+							>{t('auth.openDash')}</button
+						>
+					{:else}
+						<button type="button" class="btn btn-primary" disabled={busy} onclick={finish}
+							>{t('auth.openDash')}</button
+						>
+					{/if}
+					<button type="button" class="btn" disabled={busy} onclick={() => go('wait')}
+						>{t('common.back')}</button
+					>
 				</div>
 			{/if}
 		</section>
@@ -516,6 +646,47 @@
 		border: 1px dashed var(--rule);
 		border-radius: var(--radius);
 		font-size: var(--text-sm);
+	}
+	.notice {
+		padding: 8px 12px;
+		margin: 0 0 16px;
+		font-size: var(--text-sm);
+		border-left: 3px solid var(--accent);
+	}
+	.plan-pick {
+		display: flex;
+		align-items: flex-end;
+		gap: 16px;
+		margin-bottom: 12px;
+	}
+	.plan-select {
+		margin: 0;
+		width: 220px;
+	}
+	.compare {
+		font-size: var(--text-sm);
+		padding-bottom: 8px;
+	}
+	.plan-card {
+		padding: 12px;
+		max-width: 420px;
+		margin-bottom: 12px;
+	}
+	.plan-name {
+		margin: 0;
+	}
+	.plan-price {
+		margin: 2px 0 8px;
+		font-size: var(--text-lg);
+	}
+	.plan-feats {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		font-size: var(--text-sm);
+	}
+	.plan-feats li {
+		padding: 2px 0;
 	}
 	.wait.ok {
 		border: 1px solid var(--accent);

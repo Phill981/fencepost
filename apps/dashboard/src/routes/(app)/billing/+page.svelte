@@ -3,21 +3,25 @@
 	import { page } from '$app/state';
 	import {
 		banners,
+		checkoutIntent,
 		fetchBilling,
 		fmtDay,
 		fmtEur,
 		openPortal,
 		planAction,
 		projectMonth,
+		requestedCheckout,
+		returnPlan,
 		returnStatus,
 		saveSpendCap,
 		startCheckout,
 		trialCountdown,
-		usagePct
+		usagePct,
+		type Banner
 	} from '$lib/api/billing';
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
-	import type { BillingInfo, PlanOption } from '$lib/types';
+	import type { BillingInfo, PlanId, PlanOption } from '$lib/types';
 	import { fmtNum, fmtPct } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 	import { labelMap } from '$lib/i18n/translate';
@@ -31,9 +35,15 @@
 	let capError = $state<string | null>(null);
 
 	// Read the Checkout/portal return status once, then drop it from the URL
-	// so a reload does not show the banner again.
+	// so a reload does not show the banner again. A cancelled Checkout brings
+	// its plan back (`&plan=`) so it stays selected; `?checkout=<plan>` is a
+	// pricing-page button asking to open that plan's checkout.
 	const status = returnStatus(page.url.search);
-	if (status) replaceState('/billing', {});
+	const cancelledPlan = status === 'cancelled' ? returnPlan(page.url.search) : null;
+	const requested = requestedCheckout(page.url.search);
+	if (status || requested) replaceState('/billing', {});
+	let intentBanner = $state<Banner | null>(null);
+	let leaving = $state<string | null>(null);
 
 	function capText(cents: number | null): string {
 		return cents === null ? '' : String(cents / 100);
@@ -44,8 +54,25 @@
 			billing = b;
 			failed = b === null;
 			if (b) capInput = capText(b.spendCapCents);
+			if (b && requested) openRequested(b, requested);
 		});
 	});
+
+	function planName(id: PlanId): string {
+		return billing?.plans.find((p) => p.id === id)?.name ?? id;
+	}
+
+	function openRequested(b: BillingInfo, plan: PlanId) {
+		const intent = checkoutIntent(b, plan);
+		intentBanner = intent.banner;
+		if (intent.kind === 'checkout') {
+			leaving = t('billing.checkoutOpening', { plan: planName(plan) });
+			go(plan, () => startCheckout(plan as 'starter' | 'growth' | 'scale'));
+		} else if (intent.kind === 'portal') {
+			leaving = t('billing.portalOpening', { plan: planName(plan) });
+			go(plan, () => openPortal(plan as 'starter' | 'growth' | 'scale'));
+		}
+	}
 
 	const now = new Date();
 	const pct = $derived(billing ? usagePct(billing) : 0);
@@ -64,6 +91,7 @@
 		} catch (e) {
 			actionError = e instanceof Error ? e.message : String(e);
 			busy = null;
+			leaving = null;
 		}
 	}
 
@@ -136,8 +164,32 @@
 			>
 				<strong>{b.title}.</strong>
 				{b.text}
+				{#if b.kind === 'success' && status === 'success'}
+					<a class="banner-link" href="/overview">{t('billing.backToOverview')} &rarr;</a>
+				{/if}
+				{#if status === 'cancelled' && cancelledPlan && b.title === t('billing.checkoutCancelled')}
+					{t('billing.stillSelected', { plan: planName(cancelledPlan) })}
+					<button
+						type="button"
+						class="btn banner-btn"
+						disabled={busy !== null}
+						onclick={() => {
+							const plan = billing?.plans.find((p) => p.id === cancelledPlan);
+							if (plan) choose(plan);
+						}}>{busy === cancelledPlan ? t('billing.opening') : t('billing.tryAgain')}</button
+					>
+				{/if}
 			</div>
 		{/each}
+		{#if intentBanner}
+			<div class="col-span-12 banner panel-inset {intentBanner.kind}" role="status">
+				<strong>{intentBanner.title}.</strong>
+				{intentBanner.text}
+			</div>
+		{/if}
+		{#if leaving}
+			<p class="col-span-12 muted owner-note" role="status">{leaving}</p>
+		{/if}
 		{#if actionError}
 			<div class="col-span-12 banner panel-inset block" role="alert">
 				<strong>{t('billing.didNotWork')}</strong>
@@ -276,6 +328,7 @@
 					<div
 						class="plan-card panel-inset"
 						class:current={plan.id === billing.planId}
+						class:selected={plan.id === cancelledPlan}
 						role="group"
 						aria-label={plan.name}
 					>
@@ -409,6 +462,18 @@
 	}
 	.banner.block {
 		border-color: var(--block);
+	}
+	.banner-link {
+		margin-left: 8px;
+	}
+	.banner-btn {
+		margin-left: 8px;
+		height: 24px;
+		padding: 0 8px;
+		font-size: var(--text-xs);
+	}
+	.plan-card.selected {
+		border-color: var(--ink-2);
 	}
 	.owner-note {
 		margin: 0;

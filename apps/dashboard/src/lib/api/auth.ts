@@ -7,7 +7,7 @@
  */
 import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
-import type { SdkStatus } from '../types';
+import type { PlanId, SdkStatus } from '../types';
 import { csrfHeaders, setCsrfToken } from './csrf';
 
 const TIMEOUT_MS = 5000;
@@ -36,6 +36,11 @@ export interface MeOrg {
 	plan?: string;
 	role: 'owner' | 'admin' | 'member';
 	sites?: number;
+	/** The plan picked on the pricing page before sign-up ($lib/onboarding/plan.ts). */
+	intended_plan?: string | null;
+	trial_ends_at?: string | null;
+	/** The org has a live Stripe subscription (plan changes go through the portal). */
+	subscribed?: boolean;
 }
 
 export interface Me {
@@ -78,6 +83,7 @@ export interface OrgOut {
 	id: string;
 	name: string;
 	plan: string;
+	intended_plan?: string | null;
 }
 
 export interface SiteOut {
@@ -182,6 +188,8 @@ export const auth = {
 		org_name: string;
 		accept_terms: boolean;
 		next: string;
+		/** From `/signup?plan=`; stored on the first org as `intended_plan`. */
+		plan?: PlanId;
 	}) => call<LinkSent>('POST', '/auth/signup', body),
 	verify: async (token: string) =>
 		remember(await call<Verified>('POST', '/auth/verify', { token })),
@@ -197,6 +205,11 @@ export const auth = {
 
 export const onboardingApi = {
 	createOrg: (name: string) => call<OrgOut>('POST', '/api/v1/orgs', { name }),
+	/** The wizard's plan step changed its mind; the billed plan is untouched. */
+	setIntendedPlan: (orgId: string, plan: PlanId) =>
+		call<OrgOut>('PATCH', `/api/v1/orgs/${encodeURIComponent(orgId)}`, {
+			intended_plan: plan
+		}),
 	sites: (orgId: string) =>
 		call<SiteOut[]>('GET', `/api/v1/orgs/${encodeURIComponent(orgId)}/sites`),
 	createSite: (orgId: string, body: { name: string; domains: string[]; data_region: string }) =>

@@ -9,7 +9,7 @@
 
 import { labelMap } from '$lib/i18n/translate';
 
-export const STEPS = ['org', 'site', 'key', 'install', 'wait'] as const;
+export const STEPS = ['org', 'site', 'key', 'install', 'wait', 'plan'] as const;
 export type Step = (typeof STEPS)[number];
 
 export const STEP_LABEL = labelMap<Step>({
@@ -17,7 +17,8 @@ export const STEP_LABEL = labelMap<Step>({
 	site: 'onb.step.site',
 	key: 'onb.step.key',
 	install: 'onb.step.install',
-	wait: 'onb.step.wait'
+	wait: 'onb.step.wait',
+	plan: 'onb.step.plan'
 });
 
 export interface ServerState {
@@ -39,12 +40,17 @@ export function isStep(value: unknown): value is Step {
 	return typeof value === 'string' && (STEPS as readonly string[]).includes(value);
 }
 
-/** The step to show. `saved` only matters once org, site and a key exist. */
-export function resolveStep(server: ServerState, saved: Step | null): Step {
+/**
+ * The step to show. `saved` only matters once org, site and a key exist;
+ * `returned` is set when Checkout sent the user back (`?status=cancelled`),
+ * which lands on the plan step whatever this browser remembered.
+ */
+export function resolveStep(server: ServerState, saved: Step | null, returned = false): Step {
 	if (!server.orgId) return 'org';
 	if (!server.siteId) return 'site';
 	if (server.keyCount === 0) return 'key';
-	if (saved === 'key' || saved === 'install' || saved === 'wait') return saved;
+	if (returned) return 'plan';
+	if (saved === 'key' || saved === 'install' || saved === 'wait' || saved === 'plan') return saved;
 	return 'install';
 }
 

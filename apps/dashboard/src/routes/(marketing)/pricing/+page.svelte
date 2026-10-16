@@ -1,7 +1,26 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { auth, hasControlPlane } from '$lib/api/auth';
 	import Reveal from '$lib/marketing/Reveal.svelte';
 	import { comparison, faq, overageNote, tiers } from '$lib/marketing/pricing';
+	import { planHref } from '$lib/onboarding/plan';
 	import { t } from '$lib/i18n';
+
+	/* A visitor's button leads to sign-up with the plan; someone already signed
+	   in goes straight to Billing, which opens that plan's checkout. Until the
+	   session check answers (or without a control plane) the links are the
+	   visitor's, so nothing is ever blocked on it. */
+	let signedIn = $state(false);
+	onMount(async () => {
+		if (!hasControlPlane()) return;
+		try {
+			const config = await auth.config();
+			if (config.open_dashboard) return;
+			signedIn = (await auth.me()) !== null;
+		} catch {
+			signedIn = false;
+		}
+	});
 </script>
 
 <svelte:head>
@@ -33,7 +52,12 @@
 							<li>{feat}</li>
 						{/each}
 					</ul>
-					<a class="btn tier-cta" class:btn-primary={tier.highlight} href="/overview">{tier.cta}</a>
+					<a
+						class="btn tier-cta"
+						class:btn-primary={tier.highlight}
+						href={planHref(tier.id, signedIn)}
+						data-plan={tier.id}>{signedIn ? tier.ctaSignedIn : tier.cta}</a
+					>
 				</article>
 			</Reveal>
 		{/each}
@@ -89,7 +113,9 @@
 
 	<section class="cta-band panel">
 		<p>{t('pricing.cta')}</p>
-		<a class="btn btn-primary" href="/overview">{t('home.openDashboard')}</a>
+		<a class="btn btn-primary" href={signedIn ? '/overview' : '/signup'}
+			>{signedIn ? t('home.openDashboard') : t('auth.createAccount')}</a
+		>
 	</section>
 </main>
 

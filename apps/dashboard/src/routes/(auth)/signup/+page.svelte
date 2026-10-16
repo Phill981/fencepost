@@ -3,12 +3,18 @@
 	import { ApiError, auth, hasControlPlane, type AuthConfig } from '$lib/api/auth';
 	import { safeNext } from '$lib/auth/next';
 	import CheckInbox from '$lib/components/auth/CheckInbox.svelte';
+	import { tiers } from '$lib/marketing/pricing';
+	import { isPaid, parsePlan } from '$lib/onboarding/plan';
 	import { t } from '$lib/i18n';
 
 	// A new account starts in the onboarding wizard unless it was sent elsewhere.
 	const next = $derived(
 		page.url.searchParams.get('next') ? safeNext(page.url.searchParams.get('next')) : '/onboarding'
 	);
+	// The plan picked on the pricing page (`?plan=`). It travels in the sign-in
+	// link, not in this browser: the control plane stores it on the new org.
+	const plan = $derived(parsePlan(page.url.searchParams.get('plan')));
+	const planTier = $derived(isPaid(plan) ? tiers().find((x) => x.id === plan) : undefined);
 
 	let config: AuthConfig | null = $state(null);
 	let email = $state('');
@@ -39,7 +45,8 @@
 				name: name.trim(),
 				org_name: orgName.trim(),
 				accept_terms: accept,
-				next
+				next,
+				...(plan ? { plan } : {})
 			});
 			sent = { email: email.trim(), devLink: res.dev_link ?? null };
 		} catch (err) {
@@ -66,6 +73,15 @@
 	<div class="panel auth-card">
 		<h1>{t('auth.createYours')}</h1>
 		<p class="lede">{t('auth.trial')}</p>
+		{#if planTier && planTier.id !== 'growth'}
+			<p class="note plan-note" data-testid="plan-note">
+				{t('auth.planHint', {
+					plan: planTier.name,
+					price: planTier.price,
+					period: planTier.period
+				})}
+			</p>
+		{/if}
 
 		{#if !hasControlPlane()}
 			<p class="note">
@@ -133,7 +149,10 @@
 
 		<p class="switch">
 			{t('auth.haveAccount')}
-			<a href={`/login${next === '/onboarding' ? '' : `?next=${encodeURIComponent(next)}`}`}
+			<a
+				href={isPaid(plan)
+					? `/login?next=${encodeURIComponent(`/billing?checkout=${plan}`)}`
+					: `/login${next === '/onboarding' ? '' : `?next=${encodeURIComponent(next)}`}`}
 				>{t('auth.signIn')}</a
 			>
 		</p>
@@ -148,6 +167,9 @@
 		border: 1px solid var(--rule);
 		border-radius: var(--radius);
 		background: var(--bg-inset);
+	}
+	.plan-note {
+		margin: -8px 0 16px;
 	}
 	.terms {
 		display: flex;

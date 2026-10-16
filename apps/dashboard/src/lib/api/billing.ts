@@ -12,6 +12,7 @@ import { intlTag } from '$lib/i18n/locale.svelte';
 import { t } from '$lib/i18n/translate';
 import { fmtMoney } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
+import { parsePlan } from '$lib/onboarding/plan';
 import type { BillingInfo, PlanId, PlanOption } from '../types';
 import { csrfHeaders } from './csrf';
 import * as mock from './mock';
@@ -64,9 +65,17 @@ export async function fetchBilling(): Promise<BillingInfo | null> {
 	}
 }
 
-/** URL of a Checkout Session for `plan`. Throws Error(server reason). */
-export async function startCheckout(plan: PlanId): Promise<string> {
-	return (await call<{ url: string }>('POST', '/billing/checkout', { plan })).url;
+/**
+ * URL of a Checkout Session for `plan`. Throws Error(server reason).
+ * `returnTo` is where Checkout's "← Back" lands: Billing (`?status=cancelled&plan=`)
+ * or the onboarding wizard's plan step (`/onboarding?status=cancelled`).
+ */
+export async function startCheckout(
+	plan: PlanId,
+	returnTo: 'billing' | 'onboarding' = 'billing'
+): Promise<string> {
+	return (await call<{ url: string }>('POST', '/billing/checkout', { plan, return_to: returnTo }))
+		.url;
 }
 
 /** URL of a Customer Portal session; with `plan` it opens on confirming that change. */
@@ -279,4 +288,44 @@ export function planAction(b: BillingInfo, plan: PlanOption): PlanAction {
 export function returnStatus(search: string): 'success' | 'cancelled' | 'portal' | null {
 	const s = new URLSearchParams(search).get('status');
 	return s === 'success' || s === 'cancelled' || s === 'portal' ? s : null;
+}
+
+/** The plan a cancelled Checkout came back with (`?status=cancelled&plan=`), kept selected. */
+export function returnPlan(search: string): PlanId | null {
+	return parsePlan(new URLSearchParams(search).get('plan'));
+}
+
+/** `/billing?checkout=<plan>`: the plan a pricing-page button asked to buy. */
+export function requestedCheckout(search: string): PlanId | null {
+	return parsePlan(new URLSearchParams(search).get('checkout'));
+}
+
+export interface CheckoutIntent {
+	/** 'checkout' / 'portal' leave the page at once; 'none' shows the banner only. */
+	kind: 'checkout' | 'portal' | 'none';
+	plan: PlanId;
+	banner: Banner | null;
+}
+
+/**
+ * What `/billing?checkout=<plan>` does for this org and viewer: open the
+ * checkout (owner, no subscription), the portal on that plan (already
+ * subscribed: never a second checkout), or explain why nothing opens.
+ */
+export function checkoutIntent(b: BillingInfo, plan: PlanId): CheckoutIntent {
+	const name = b.plans.find((p) => p.id === plan)?.name ?? plan;
+	const sub = b.subscription;
+	const live = sub !== null && sub.status !== 'canceled';
+	const info = (text: string): CheckoutIntent => ({
+		kind: 'none',
+		plan,
+		banner: { kind: 'info', title: t('billing.checkoutTitle', { plan: name }), text }
+	});
+	if (plan === 'free') return info(t('billing.checkoutFree'));
+	if (!b.canManage) return info(b.manageReason ?? t('billing.checkoutOwnerOnly'));
+	if (live) {
+		if (plan === b.planId) return info(t('billing.checkoutAlready', { plan: name }));
+		return { kind: 'portal', plan, banner: null };
+	}
+	return { kind: 'checkout', plan, banner: null };
 }

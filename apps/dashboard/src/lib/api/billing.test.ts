@@ -6,12 +6,15 @@ vi.mock('$env/dynamic/public', () => ({ env: envMock }));
 import type { BillingInfo, PlanOption } from '../types';
 import {
 	banners,
+	checkoutIntent,
 	fetchBilling,
 	fmtEur,
 	openPortal,
 	overageCents,
 	planAction,
 	projectMonth,
+	requestedCheckout,
+	returnPlan,
 	returnStatus,
 	saveSpendCap,
 	startCheckout,
@@ -165,6 +168,55 @@ describe('plan actions', () => {
 		expect(returnStatus('?status=cancelled')).toBe('cancelled');
 		expect(returnStatus('?status=evil')).toBeNull();
 	});
+
+	it('keeps the plan a cancelled Checkout came back with', () => {
+		expect(returnPlan('?status=cancelled&plan=starter')).toBe('starter');
+		expect(returnPlan('?status=cancelled&plan=enterprise')).toBeNull();
+		expect(returnPlan('?status=cancelled')).toBeNull();
+	});
+
+	it('reads the plan a pricing-page button asked to buy', () => {
+		expect(requestedCheckout('?checkout=growth')).toBe('growth');
+		expect(requestedCheckout('?checkout=nope')).toBeNull();
+		expect(requestedCheckout('')).toBeNull();
+	});
+});
+
+describe('checkout intent (/billing?checkout=<plan>)', () => {
+	it('opens the checkout for an owner without a subscription', () => {
+		const trial = info({ planId: 'growth', trialEndsAt: '2026-10-25T12:00:00Z' });
+		expect(checkoutIntent(trial, 'starter')).toEqual({
+			kind: 'checkout',
+			plan: 'starter',
+			banner: null
+		});
+		// Growth during the Growth trial too: paying now keeps it after the trial.
+		expect(checkoutIntent(trial, 'growth').kind).toBe('checkout');
+	});
+
+	it('sends a subscribed org to the portal instead of a second checkout', () => {
+		const subbed = info({ planId: 'growth', subscription: ACTIVE });
+		expect(checkoutIntent(subbed, 'scale')).toEqual({
+			kind: 'portal',
+			plan: 'scale',
+			banner: null
+		});
+		const same = checkoutIntent(subbed, 'growth');
+		expect(same.kind).toBe('none');
+		expect(same.banner?.text).toContain('already on Growth');
+	});
+
+	it('explains instead of opening anything for Free and for non-owners', () => {
+		expect(checkoutIntent(info(), 'free')).toMatchObject({
+			kind: 'none',
+			banner: { kind: 'info', title: 'Free checkout' }
+		});
+		const viewer = info({ canManage: false, manageReason: 'Only an org owner can…' });
+		expect(checkoutIntent(viewer, 'scale')).toMatchObject({
+			kind: 'none',
+			banner: { text: 'Only an org owner can…' }
+		});
+	});
 });
 
 describe('control plane calls', () => {
@@ -201,9 +253,15 @@ describe('control plane calls', () => {
 		const [url, init] = fn.mock.calls[0] as [string, RequestInit];
 		expect(url).toBe('http://control/api/v1/billing/checkout?site=site_1');
 		expect(init.credentials).toBe('include');
-		expect(JSON.parse(String(init.body))).toEqual({ plan: 'starter' });
+		expect(JSON.parse(String(init.body))).toEqual({ plan: 'starter', return_to: 'billing' });
 		expect(JSON.parse(String((fn.mock.calls[1] as [string, RequestInit])[1].body))).toEqual({
 			plan: 'scale'
+		});
+		// From the onboarding wizard, Checkout's "← Back" returns to its plan step.
+		await startCheckout('scale', 'onboarding');
+		expect(JSON.parse(String((fn.mock.calls[3] as [string, RequestInit])[1].body))).toEqual({
+			plan: 'scale',
+			return_to: 'onboarding'
 		});
 	});
 

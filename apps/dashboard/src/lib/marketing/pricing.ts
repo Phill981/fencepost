@@ -2,13 +2,19 @@
  *  every UI language. Names and prices are identical across languages; the
  *  `de` copy must keep the same tiers, rows and FAQ order (i18n.test.ts). */
 import { i18n, type Locale } from '$lib/i18n/locale.svelte';
+import type { PlanId } from '$lib/types';
 
 export interface Tier {
+	/** The control plane's plan id (services/plans.py); drives the sign-up and checkout links. */
+	id: PlanId;
 	name: string;
 	price: string;
 	period: string;
 	highlight: boolean;
+	/** Button label for a visitor (leads to sign-up). */
 	cta: string;
+	/** Button label for someone already signed in (leads to Billing / Checkout). */
+	ctaSignedIn: string;
 	features: string[];
 }
 
@@ -29,27 +35,33 @@ interface PricingCopy {
 const EN: PricingCopy = {
 	tiers: [
 		{
+			id: 'free',
 			name: 'Free',
 			price: '€0',
 			period: '',
 			highlight: false,
 			cta: 'Start free',
+			ctaSignedIn: 'Open Billing',
 			features: ['1 site', '500k decisions/mo', 'Monitor + block known AI crawlers', '7-day data']
 		},
 		{
+			id: 'starter',
 			name: 'Starter',
 			price: '€19',
 			period: '/mo',
 			highlight: false,
 			cta: 'Get started',
+			ctaSignedIn: 'Choose Starter',
 			features: ['3 sites', '5M decisions/mo', 'All actions', 'Alerts', '30-day data']
 		},
 		{
+			id: 'growth',
 			name: 'Growth',
 			price: '€79',
 			period: '/mo',
 			highlight: true,
 			cta: 'Start 14-day trial',
+			ctaSignedIn: 'Choose Growth',
 			features: [
 				'10 sites',
 				'30M decisions/mo',
@@ -61,11 +73,13 @@ const EN: PricingCopy = {
 			]
 		},
 		{
+			id: 'scale',
 			name: 'Scale',
 			price: '€249',
 			period: '/mo',
 			highlight: false,
 			cta: 'Get started',
+			ctaSignedIn: 'Choose Scale',
 			features: [
 				'Unlimited sites',
 				'150M decisions/mo',
@@ -128,11 +142,13 @@ const EN: PricingCopy = {
 const DE: PricingCopy = {
 	tiers: [
 		{
+			id: 'free',
 			name: 'Free',
 			price: '0 €',
 			period: '',
 			highlight: false,
 			cta: 'Kostenlos starten',
+			ctaSignedIn: 'Zur Abrechnung',
 			features: [
 				'1 Website',
 				'500.000 Entscheidungen/Monat',
@@ -141,11 +157,13 @@ const DE: PricingCopy = {
 			]
 		},
 		{
+			id: 'starter',
 			name: 'Starter',
 			price: '19 €',
 			period: '/Monat',
 			highlight: false,
 			cta: 'Loslegen',
+			ctaSignedIn: 'Starter wählen',
 			features: [
 				'3 Websites',
 				'5 Mio. Entscheidungen/Monat',
@@ -155,11 +173,13 @@ const DE: PricingCopy = {
 			]
 		},
 		{
+			id: 'growth',
 			name: 'Growth',
 			price: '79 €',
 			period: '/Monat',
 			highlight: true,
 			cta: '14 Tage testen',
+			ctaSignedIn: 'Growth wählen',
 			features: [
 				'10 Websites',
 				'30 Mio. Entscheidungen/Monat',
@@ -171,11 +191,13 @@ const DE: PricingCopy = {
 			]
 		},
 		{
+			id: 'scale',
 			name: 'Scale',
 			price: '249 €',
 			period: '/Monat',
 			highlight: false,
 			cta: 'Loslegen',
+			ctaSignedIn: 'Scale wählen',
 			features: [
 				'Unbegrenzte Websites',
 				'150 Mio. Entscheidungen/Monat',

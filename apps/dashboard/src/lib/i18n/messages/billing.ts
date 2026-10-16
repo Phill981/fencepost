@@ -92,7 +92,18 @@ export const en = {
 	'billing.act.upgrade': 'Upgrade',
 	'billing.act.downgrade': 'Downgrade',
 	'billing.act.keep': 'Keep {plan}',
-	'billing.act.choose': 'Choose'
+	'billing.act.choose': 'Choose',
+	'billing.backToOverview': 'Back to Overview',
+	'billing.stillSelected': '{plan} is still selected.',
+	'billing.tryAgain': 'Try again',
+	'billing.checkoutTitle': '{plan} checkout',
+	'billing.checkoutOpening': 'Opening the checkout for {plan}…',
+	'billing.portalOpening': 'Opening Manage billing to switch to {plan}…',
+	'billing.checkoutFree':
+		'Free needs no checkout: the org moves to Free when the trial ends or the subscription is cancelled.',
+	'billing.checkoutOwnerOnly': 'Only an org owner can change the plan.',
+	'billing.checkoutAlready':
+		'You are already on {plan}. Payment method and invoices are under Manage billing.'
 };
 
 export const de: Translation<typeof en> = {
@@ -193,5 +204,16 @@ export const de: Translation<typeof en> = {
 	'billing.act.upgrade': 'Upgrade',
 	'billing.act.downgrade': 'Downgrade',
 	'billing.act.keep': '{plan} behalten',
-	'billing.act.choose': 'Auswählen'
+	'billing.act.choose': 'Auswählen',
+	'billing.backToOverview': 'Zurück zur Übersicht',
+	'billing.stillSelected': '{plan} ist weiterhin ausgewählt.',
+	'billing.tryAgain': 'Erneut versuchen',
+	'billing.checkoutTitle': 'Checkout für {plan}',
+	'billing.checkoutOpening': 'Der Checkout für {plan} wird geöffnet …',
+	'billing.portalOpening': '„Abrechnung verwalten“ wird für den Wechsel zu {plan} geöffnet …',
+	'billing.checkoutFree':
+		'Free braucht keinen Checkout: Die Organisation wechselt zu Free, wenn die Testphase endet oder das Abo gekündigt wird.',
+	'billing.checkoutOwnerOnly': 'Nur ein Owner der Organisation kann den Tarif ändern.',
+	'billing.checkoutAlready':
+		'Sie nutzen bereits {plan}. Zahlungsmethode und Rechnungen finden Sie unter „Abrechnung verwalten“.'
 };

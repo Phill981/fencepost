@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	ONBOARDING_STORAGE_KEY,
+	STEPS,
 	clearSaved,
 	firstEventSeen,
 	loadSaved,
@@ -54,8 +55,20 @@ describe('resolveStep', () => {
 		expect(resolveStep(FULL, 'key')).toBe('key');
 		expect(resolveStep(FULL, 'install')).toBe('install');
 		expect(resolveStep(FULL, 'wait')).toBe('wait');
+		expect(resolveStep(FULL, 'plan')).toBe('plan');
 		expect(resolveStep(FULL, 'org')).toBe('install');
 		expect(resolveStep(FULL, 'site')).toBe('install');
+	});
+
+	it('lands on the plan step when Checkout sent the user back, whatever was saved', () => {
+		expect(resolveStep(FULL, null, true)).toBe('plan');
+		expect(resolveStep(FULL, 'install', true)).toBe('plan');
+		// ...but never ahead of what exists on the server.
+		expect(resolveStep(NO_KEY, 'plan', true)).toBe('key');
+	});
+
+	it('ends with the plan step', () => {
+		expect(STEPS[STEPS.length - 1]).toBe('plan');
 	});
 });
 

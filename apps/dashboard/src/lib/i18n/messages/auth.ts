@@ -27,6 +27,8 @@ export const en = {
 	'auth.signupTitle': 'Create account · Fencepost',
 	'auth.createYours': 'Create your account',
 	'auth.trial': '14-day trial of the Growth plan. No card needed.',
+	'auth.planHint':
+		'Plan: {plan}, {price}{period} excl. VAT. Your account starts with the Growth trial; the {plan} checkout is the last step of setup, where you can still change the plan.',
 	'auth.noControlSignup2': '), so accounts cannot be created here.',
 	'auth.yourName': 'Your name',
 	'auth.organisation': 'Organisation',
@@ -129,6 +131,8 @@ export const de: Translation<typeof en> = {
 	'auth.signupTitle': 'Konto erstellen · Fencepost',
 	'auth.createYours': 'Konto erstellen',
 	'auth.trial': '14 Tage Growth-Tarif kostenlos testen. Keine Kreditkarte nötig.',
+	'auth.planHint':
+		'Tarif: {plan}, {price}{period} zzgl. USt. Ihr Konto startet mit der Growth-Testphase; der Checkout für {plan} ist der letzte Schritt der Einrichtung – dort können Sie den Tarif noch ändern.',
 	'auth.noControlSignup2': '), daher können hier keine Konten erstellt werden.',
 	'auth.yourName': 'Ihr Name',
 	'auth.organisation': 'Organisation',
