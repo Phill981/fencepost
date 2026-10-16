@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { errorText, hasControlPlane } from '$lib/api/request';
-	import { loginHref, teamApi, type InvitePreview } from '$lib/api/team';
+	import { ROLE_LABEL, loginHref, teamApi, type InvitePreview } from '$lib/api/team';
+	import { t } from '$lib/i18n';
+	import { fmtDate } from '$lib/utils/format';
+	import type { Role } from '$lib/types';
 
 	const token = $derived(page.params.token ?? '');
 	const here = $derived(`/invite/${token}`);
@@ -18,17 +21,14 @@
 	let acceptError = $state('');
 
 	$effect(() => {
-		const t = token;
+		const tok = token;
 		if (!hasControlPlane()) {
 			view = { state: 'demo' };
 			return;
 		}
-		Promise.all([teamApi.invitePreview(t), teamApi.signedInEmail()])
+		Promise.all([teamApi.invitePreview(tok), teamApi.signedInEmail()])
 			.then(([invite, signedInAs]) => (view = { state: 'ready', invite, signedInAs }))
-			.catch(
-				(e) =>
-					(view = { state: 'error', message: errorText(e, 'This invite could not be loaded.') })
-			);
+			.catch((e) => (view = { state: 'error', message: errorText(e, t('invite.loadFailed')) }));
 	});
 
 	async function accept() {
@@ -38,70 +38,76 @@
 			const joined = await teamApi.acceptInvite(token);
 			view = { state: 'joined', orgName: joined.orgName, role: joined.role };
 		} catch (e) {
-			acceptError = errorText(e, 'The invite could not be accepted.');
+			acceptError = errorText(e, t('invite.acceptFailed'));
 		} finally {
 			busy = false;
 		}
 	}
 
+	const roleName = (r: string) => ROLE_LABEL[r as Role] ?? r;
+
 	const sameEmail = (a: string | null, b: string) => !!a && a.toLowerCase() === b.toLowerCase();
 </script>
 
 <svelte:head>
-	<title>Join an organization — Fencepost</title>
+	<title>{t('invite.pageTitle')}</title>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
 	<div class="card panel">
-		<p class="kicker mono">fencepost · invite</p>
+		<p class="kicker mono">{t('invite.kicker')}</p>
 		{#if view.state === 'loading'}
-			<p class="muted">Loading the invite…</p>
+			<p class="muted" role="status">{t('invite.loading')}</p>
 		{:else if view.state === 'demo'}
-			<h1>Invites need a control plane</h1>
+			<h1>{t('invite.needsControl')}</h1>
 			<p class="muted">
-				This dashboard runs in demo mode (no <span class="mono">PUBLIC_CONTROL_URL</span>), so there
-				is no invite to accept.
+				{t('invite.demo1')} <span class="mono">PUBLIC_CONTROL_URL</span>{t('invite.demo2')}
 			</p>
 		{:else if view.state === 'error'}
-			<h1>Invite not available</h1>
+			<h1>{t('invite.notAvailable')}</h1>
 			<p class="muted">{view.message}</p>
 		{:else if view.state === 'joined'}
-			<h1>You joined {view.orgName}</h1>
-			<p class="muted">Your role is <span class="mono">{view.role}</span>.</p>
-			<a class="btn btn-primary" href="/overview">Open the dashboard</a>
+			<h1>{t('invite.joined', { org: view.orgName })}</h1>
+			<p class="muted" role="status">
+				{t('invite.yourRole')} <span class="mono">{roleName(view.role)}</span>.
+			</p>
+			<a class="btn btn-primary" href="/overview">{t('invite.openDashboard')}</a>
 		{:else}
 			{@const inv = view.invite}
-			<h1>Join {inv.orgName}</h1>
+			<h1>{t('invite.join', { org: inv.orgName })}</h1>
 			<p>
-				<span class="mono">{inv.invitedBy}</span> invited
-				<span class="mono">{inv.email}</span> as <span class="mono">{inv.role}</span>.
+				<span class="mono">{inv.invitedBy}</span>
+				{t('invite.invited')}
+				<span class="mono">{inv.email}</span>
+				{t('invite.as')} <span class="mono">{roleName(inv.role)}</span>.
 			</p>
 			{#if inv.status !== 'pending'}
 				<p class="error">
-					This invite was {inv.status}.{inv.status === 'accepted'
+					{t('invite.wasStatus', { status: t(`invite.status.${inv.status}`) })}{inv.status ===
+					'accepted'
 						? ''
-						: ' Ask an admin of the organization to send a new one.'}
+						: t('invite.askAdmin')}
 				</p>
-				{#if inv.status === 'accepted'}<a class="btn" href="/overview">Open the dashboard</a>{/if}
+				{#if inv.status === 'accepted'}<a class="btn" href="/overview"
+						>{t('invite.openDashboard')}</a
+					>{/if}
 			{:else if view.signedInAs === null}
-				<p class="muted">Sign in with {inv.email} to accept.</p>
-				<a class="btn btn-primary" href={loginHref(here)}>Sign in to accept</a>
+				<p class="muted">{t('invite.signInWith', { email: inv.email })}</p>
+				<a class="btn btn-primary" href={loginHref(here)}>{t('invite.signInToAccept')}</a>
 			{:else if !sameEmail(view.signedInAs, inv.email)}
 				<p class="error">
-					You are signed in as <span class="mono">{view.signedInAs}</span>, but this invite is for
-					<span class="mono">{inv.email}</span>. Sign in with the invited address to accept it.
+					{t('invite.wrong1')} <span class="mono">{view.signedInAs}</span>{t('invite.wrong2')}
+					<span class="mono">{inv.email}</span>{t('invite.wrong3')}
 				</p>
-				<a class="btn" href={loginHref(here)}>Sign in with another address</a>
+				<a class="btn" href={loginHref(here)}>{t('invite.otherAddress')}</a>
 			{:else}
 				<p class="muted">
-					Expires {new Date(inv.expiresAt).toLocaleDateString('en-GB', {
-						day: 'numeric',
-						month: 'short',
-						year: 'numeric'
-					})}.
+					{t('invite.expires', { date: fmtDate(inv.expiresAt) })}
 				</p>
-				<button class="btn btn-primary" disabled={busy} onclick={accept}>Accept invite</button>
+				<button class="btn btn-primary" disabled={busy} onclick={accept}
+					>{t('invite.accept')}</button
+				>
 			{/if}
 			{#if acceptError}<p class="error" role="alert">{acceptError}</p>{/if}
 		{/if}

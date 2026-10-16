@@ -1,4 +1,3 @@
-import { labelMap } from '$lib/i18n/translate';
 /**
  * Onboarding wizard state: which step to show, derived from what already
  * exists on the control plane plus the step the user last reached (kept in
@@ -7,6 +6,8 @@ import { labelMap } from '$lib/i18n/translate';
  * The server state always wins over the saved step: nobody lands on "API
  * key" without a site, and a finished step is never shown as open again.
  */
+
+import { labelMap } from '$lib/i18n/translate';
 
 export const STEPS = ['org', 'site', 'key', 'install', 'wait'] as const;
 export type Step = (typeof STEPS)[number];
