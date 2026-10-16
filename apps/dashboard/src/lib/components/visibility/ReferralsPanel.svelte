@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	/**
 	 * Visits arriving FROM AI assistants (Referer host only, sample-weighted).
 	 * Three states: `null` → the events store cannot answer yet (show the note,
@@ -45,7 +46,7 @@
 			</p>
 		</div>
 	{:else}
-		<div class="panel-inset table-wrap" data-state="table">
+		<div class="panel-inset table-wrap" data-state="table" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

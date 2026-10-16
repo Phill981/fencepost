@@ -1,15 +1,26 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { CONTROL_ORIGIN, mockControlPlane } from './fixtures';
+import { Api, uniqueEmail } from '../support/api';
+import { CONTROL, DASHBOARD } from '../support/env';
+import { linkFromEmail } from '../support/outbox';
 
 /**
- * WCAG 2.2 AA sweep: every route, light + dark, English + German. The build
- * runs on the deterministic mock API; pages that need the control plane
- * (auth, invite, FakeStripe) get canned responses from ./fixtures.
+ * WCAG 2.2 AA sweep with axe-core: every route of the dashboard and the
+ * marketing site, light + dark, English + German. Product screens run signed
+ * in against the real control plane (demo stats, no ClickHouse); invite,
+ * public report and FakeStripe pages get real objects made through the API.
+ *
+ * The UI language is chosen the way a user does (the `fencepost-locale`
+ * localStorage key), so the browser locale stays en-US like the other specs.
  */
 
-const ROUTES = [
-	// marketing
+const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+const THEMES = ['light', 'dark'] as const;
+const LOCALES = ['en', 'de'] as const;
+type Theme = (typeof THEMES)[number];
+type Locale = (typeof LOCALES)[number];
+
+const PUBLIC_ROUTES = [
 	'/',
 	'/pricing',
 	'/crawlers',
@@ -17,11 +28,16 @@ const ROUTES = [
 	'/docs',
 	'/docs/getting-started',
 	'/docs/nextjs',
+	'/docs/policies',
 	'/legal/imprint',
 	'/legal/terms',
 	'/legal/privacy',
-	'/r/demo-report-token',
-	// product
+	'/login',
+	'/signup',
+	'/login/verify?token=not-a-real-token'
+];
+
+const APP_ROUTES = [
 	'/portfolio',
 	'/overview',
 	'/traffic',
@@ -36,45 +52,29 @@ const ROUTES = [
 	'/alerts',
 	'/billing',
 	'/settings',
-	// auth + flows outside the shell
-	'/login',
-	'/signup',
-	'/login/verify?token=expired-token',
-	'/onboarding',
-	'/invite/inv-token',
-	'/fake-stripe/checkout/cs_test_1',
-	'/fake-stripe/portal/bps_test_1'
+	'/onboarding'
 ];
 
-const THEMES = ['light', 'dark'] as const;
-const LOCALES = ['en', 'de'] as const;
-
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-
-async function prepare(page: Page, theme: string, locale: string) {
+async function prepare(page: Page, theme: Theme, locale: Locale) {
 	await page.addInitScript(
 		([th, lo]) => {
-			try {
-				localStorage.setItem('fencepost-theme', th);
-				localStorage.setItem('fencepost-locale', lo);
-			} catch {
-				/* ignore */
-			}
+			localStorage.setItem('fencepost-theme', th);
+			localStorage.setItem('fencepost-locale', lo);
 		},
 		[theme, locale]
 	);
-	await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: theme as 'light' | 'dark' });
-	await mockControlPlane(page);
+	await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
 }
 
 async function settle(page: Page) {
 	await page.waitForLoadState('networkidle');
-	// Await blocks and lazy panels render a frame after the data lands.
-	await page.waitForTimeout(300);
+	// Await blocks render a frame after their data lands.
+	await page.waitForTimeout(250);
 }
 
-function summarise(violations: Awaited<ReturnType<AxeBuilder['analyze']>>['violations']) {
-	return violations.map((v) => ({
+async function expectNoViolations(page: Page) {
+	const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
+	const summary = result.violations.map((v) => ({
 		rule: v.id,
 		impact: v.impact,
 		help: v.help,
@@ -84,69 +84,100 @@ function summarise(violations: Awaited<ReturnType<AxeBuilder['analyze']>>['viola
 				(n) => `${n.target.join(' ')} — ${[...n.any, ...n.all].map((c) => c.message).join(' / ')}`
 			)
 	}));
+	expect(summary).toEqual([]);
 }
 
-for (const route of ROUTES) {
+async function check(page: Page, path: string, locale: Locale) {
+	await page.goto(path);
+	await settle(page);
+	await expect(page.locator('html')).toHaveAttribute('lang', locale);
+	await expectNoViolations(page);
+}
+
+for (const theme of THEMES) {
+	for (const locale of LOCALES) {
+		test.describe(`${theme} · ${locale}`, () => {
+			for (const route of PUBLIC_ROUTES) {
+				test(`public ${route}`, async ({ page }) => {
+					await prepare(page, theme, locale);
+					await check(page, route, locale);
+				});
+			}
+
+			test('product screens (signed in)', async ({ page }) => {
+				test.setTimeout(180_000);
+				await prepare(page, theme, locale);
+				await new Api(page.request).account('a11y');
+				for (const route of APP_ROUTES) {
+					await test.step(route, () => check(page, route, locale));
+				}
+			});
+		});
+	}
+}
+
+test('invite, public report, FakeStripe checkout and portal', async ({ browser }) => {
+	test.setTimeout(180_000);
+	const owner = await browser.newContext();
+	const api = new Api(owner.request);
+	const { site } = await api.account('a11y-flows');
+
+	const invitee = uniqueEmail('a11y-invitee');
+	await api.send('POST', `/api/v1/org/invites?site=${site.id}`, { email: invitee, role: 'member' });
+	const invite = await linkFromEmail([invitee], /\/invite\/[A-Za-z0-9_-]+/);
+
+	const share = await api.send<{ token?: string; url?: string }>(
+		'POST',
+		`/api/v1/sites/${site.id}/report-share`,
+		{ range: '7d', showName: true }
+	);
+	const report = share.url ? new URL(share.url).pathname : `/r/${share.token}`;
+
+	// Two Checkout sessions: one stays open (the form), one is paid so the
+	// portal has a subscription to show.
+	const open = await api.send<{ url: string }>('POST', `/api/v1/billing/checkout?site=${site.id}`, {
+		plan: 'growth'
+	});
+	const paid = await api.send<{ url: string }>('POST', `/api/v1/billing/checkout?site=${site.id}`, {
+		plan: 'starter'
+	});
+	const paidId = new URL(paid.url).pathname.split('/').pop();
+	const pay = await owner.request.post(`${CONTROL}/fake-stripe/api/checkout/${paidId}/pay`, {
+		data: {
+			email: 'owner@e2e.fencepost.dev',
+			name: 'A11y',
+			country: 'AT',
+			vat_id: '',
+			card: { number: '4242424242424242', exp_month: 12, exp_year: 2034, cvc: '123' }
+		}
+	});
+	expect(pay.ok(), await pay.text()).toBeTruthy();
+	const portal = await api.send<{ url: string }>(
+		'POST',
+		`/api/v1/billing/portal?site=${site.id}`,
+		{}
+	);
+	await owner.close();
+
+	const paths = [invite, report, new URL(open.url).pathname, new URL(portal.url).pathname];
 	for (const theme of THEMES) {
 		for (const locale of LOCALES) {
-			test(`${route} · ${theme} · ${locale}`, async ({ page }) => {
-				await prepare(page, theme, locale);
-				await page.goto(route);
-				await settle(page);
-				await expect(page.locator('html')).toHaveAttribute('lang', locale);
-				const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-				expect(summarise(result.violations)).toEqual([]);
-			});
+			const ctx = await browser.newContext({ baseURL: DASHBOARD });
+			const page = await ctx.newPage();
+			await prepare(page, theme, locale);
+			for (const path of paths) {
+				await test.step(`${path} · ${theme} · ${locale}`, () => check(page, path, locale));
+			}
+			await ctx.close();
 		}
 	}
-}
+});
 
-/* Interactive states the static sweep cannot reach. */
-test.describe('open states', () => {
-	for (const locale of LOCALES) {
-		test(`user menu · ${locale}`, async ({ page }) => {
-			await prepare(page, 'light', locale);
-			await page.goto('/overview');
-			await settle(page);
-			const button = page.locator('.who-btn');
-			await button.click();
-			await expect(page.locator('#user-menu')).toBeVisible();
-			const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-			expect(summarise(result.violations)).toEqual([]);
-			await page.keyboard.press('Escape');
-			await expect(page.locator('#user-menu')).toBeHidden();
-			await expect(button).toBeFocused();
-		});
-
-		test(`traffic drawer · ${locale}`, async ({ page }) => {
-			await prepare(page, 'dark', locale);
-			await page.goto('/traffic');
-			await settle(page);
-			await page.locator('table.data tbody tr').first().click();
-			const dialog = page.getByRole('dialog');
-			await expect(dialog).toBeVisible();
-			await expect(dialog.locator(':focus')).toHaveCount(1);
-			const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-			expect(summarise(result.violations)).toEqual([]);
-			await page.keyboard.press('Escape');
-			await expect(dialog).toBeHidden();
-		});
-	}
-
-	test('chart table views', async ({ page }) => {
-		await prepare(page, 'light', 'de');
-		await page.goto('/overview');
-		await settle(page);
-		for (const btn of await page.getByRole('button', { name: 'Als Tabelle anzeigen' }).all()) {
-			await btn.click();
-		}
-		const result = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-		expect(summarise(result.violations)).toEqual([]);
-	});
-
+/* Interactive states a static sweep cannot reach, and the keyboard paths. */
+test.describe('keyboard and open states', () => {
 	test('skip link is the first tab stop and moves focus to main', async ({ page }) => {
 		await prepare(page, 'light', 'en');
-		await page.goto('/overview');
+		await page.goto('/pricing');
 		await settle(page);
 		await page.keyboard.press('Tab');
 		const skip = page.getByRole('link', { name: 'Skip to content' });
@@ -154,6 +185,83 @@ test.describe('open states', () => {
 		await page.keyboard.press('Enter');
 		await expect(page.locator('#main')).toBeFocused();
 	});
-});
 
-export { CONTROL_ORIGIN };
+	test('user menu: opens, passes axe, Escape closes and restores focus; language switch', async ({
+		page
+	}) => {
+		// No init script here: the stored choice must survive a reload on its own.
+		await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+		const { email } = await new Api(page.request).account('a11y-menu');
+		await page.goto('/overview');
+		await settle(page);
+		const button = page.getByRole('button', { name: new RegExp(email) });
+		await button.click();
+		const menu = page.getByRole('menu', { name: 'Account menu' });
+		await expect(menu).toBeVisible();
+		await expectNoViolations(page);
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
+		await expect(button).toBeFocused();
+
+		await button.click();
+		await page.getByRole('menuitemradio', { name: 'Deutsch' }).click();
+		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+		await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
+		await page.reload();
+		await expect(page.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
+	});
+
+	test('traffic drawer: focus moves in, axe passes, Escape closes and restores focus', async ({
+		page
+	}) => {
+		await prepare(page, 'light', 'de');
+		await new Api(page.request).account('a11y-drawer');
+		await page.goto('/traffic');
+		await settle(page);
+		const opener = page.getByRole('button', { name: /^Details zu / }).first();
+		await opener.focus();
+		await page.keyboard.press('Enter');
+		const dialog = page.getByRole('dialog');
+		await expect(dialog).toBeVisible();
+		await expect(dialog.locator(':focus')).toHaveCount(1);
+		await expectNoViolations(page);
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await expect(opener).toBeFocused();
+	});
+
+	test('policy tabs work with the arrow keys', async ({ page }) => {
+		await prepare(page, 'light', 'en');
+		await new Api(page.request).account('a11y-tabs');
+		await page.goto('/policies');
+		await settle(page);
+		const first = page.getByRole('tab', { name: 'Site defaults' });
+		await first.focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(page.getByRole('tab', { name: 'Route rules' })).toBeFocused();
+		await expect(page.getByRole('tab', { name: 'Route rules' })).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+		await expectNoViolations(page);
+	});
+
+	test('chart table views pass axe', async ({ page }) => {
+		await prepare(page, 'dark', 'de');
+		await new Api(page.request).account('a11y-charts');
+		await page.goto('/overview');
+		await settle(page);
+		const toggles = page.getByRole('button', { name: 'Als Tabelle anzeigen' });
+		while ((await toggles.count()) > 0) await toggles.first().click();
+		await expectNoViolations(page);
+	});
+
+	test('legal pages follow the UI language, ?lang= still wins', async ({ page }) => {
+		await prepare(page, 'light', 'en');
+		await page.goto('/legal/imprint');
+		await expect(page.locator('main')).toHaveAttribute('lang', 'en');
+		await page.goto('/legal/imprint?lang=de');
+		await expect(page.locator('main')).toHaveAttribute('lang', 'de');
+		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+	});
+});

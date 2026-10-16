@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	/** Per-family ledger: what each verified crawler would be billed, and who declined. */
 	import { fmtRevenue, type LedgerFamily } from '$lib/api/monetize';
 	import { fmtNum } from '$lib/utils/format';
@@ -7,7 +8,7 @@
 	let { rows }: { rows: LedgerFamily[] } = $props();
 </script>
 
-<div class="panel-inset table-wrap">
+<div class="panel-inset table-wrap" use:scrollRegion>
 	<table class="data">
 		<thead>
 			<tr>

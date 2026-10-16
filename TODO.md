@@ -41,10 +41,15 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [ ] Table publisher for multiple PoPs (plan: versioned tables to PoPs via object storage + pub/sub); today each decide reads bots.json from disk
 - [x] Legal pages: Impressum (required in Austria), terms of service, privacy policy for the website itself — templates at /legal/*, DE + EN, one company object; NOT legal advice
   - [ ] Fill `apps/dashboard/src/lib/legal/company.ts` + `FENCEPOST_COMPANY_*`, resolve every [Prüfen]/[Review] marker, review by an Austrian lawyer (manual)
-- [ ] German-language UI and docs (the plan's DACH angle)
+- [x] German-language UI and docs (the plan's DACH angle)
+  - typed en/de catalogue + parity test, locale switch, Intl formatting, every product/auth/invite/FakeStripe/marketing screen, docs shell + getting started; reference docs bodies English with a note (apps/dashboard/README.md "Languages")
+  - [ ] German bodies for the reference docs pages; server-sent texts (alert kinds, error details, benchmark lists) are still English
+  - [ ] German transactional emails (apps/control templates are English only)
 - [x] Transactional email templates (magic link, invite, digest, alerts) designed for real sending — Jinja2 HTML + text, shared layout, preview CLI, snapshot tests; plus sign-up confirmation, payment failed, invoice paid, trial ending
   - [ ] One-click unsubscribe (List-Unsubscribe) and per-user notification preferences; today the footer links to the Alerts screen
-- [ ] Accessibility audit of dashboard and marketing site
+- [x] Accessibility audit of dashboard and marketing site
+  - axe-core WCAG 2.2 AA sweep of every route, both themes, both languages, in the e2e job; fixes: contrast tokens, skip links, focus traps, keyboard menus/tabs, row buttons, live regions, motion pause (apps/dashboard/README.md "Accessibility")
+  - [ ] Manual screen-reader pass (VoiceOver/NVDA) and an external audit; automated checks catch only part of WCAG
 
 ## Phase 0 · Foundations
 

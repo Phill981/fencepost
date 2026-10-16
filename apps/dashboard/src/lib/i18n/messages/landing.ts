@@ -93,7 +93,6 @@ export const en = {
 	'pricing.feature': 'Feature',
 	'pricing.yes': 'included',
 	'pricing.no': 'not included',
-	'pricing.faq': 'Frequently asked questions',
 	'pricing.cta':
 		'Start in monitor mode on the free tier — see your own traffic before you decide anything.'
 };
@@ -192,7 +191,6 @@ export const de: Translation<typeof en> = {
 	'pricing.feature': 'Funktion',
 	'pricing.yes': 'enthalten',
 	'pricing.no': 'nicht enthalten',
-	'pricing.faq': 'Häufige Fragen',
 	'pricing.cta':
 		'Starten Sie im Überwachungsmodus im kostenlosen Tarif – sehen Sie Ihren eigenen Traffic, bevor Sie irgendetwas entscheiden.'
 };

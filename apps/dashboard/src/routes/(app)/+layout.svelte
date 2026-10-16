@@ -7,11 +7,10 @@
 	import { decideGuard } from '$lib/auth/guard';
 	import { session } from '$lib/auth/session.svelte';
 	import { selectedSite, selectSite, switchSite } from '$lib/api/site';
-	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { flags } from '$lib/flags.svelte';
-	import { t, type MessageKey } from '$lib/i18n';
+	import { i18n, LOCALE_NAME, LOCALES, setLocale, t, type MessageKey } from '$lib/i18n';
 	import { focusables } from '$lib/a11y/focusTrap';
 	import { tick } from 'svelte';
 	import type { Site } from '$lib/types';
@@ -239,6 +238,7 @@
 			<button
 				type="button"
 				class="who who-btn"
+				aria-haspopup="menu"
 				aria-expanded={menuOpen}
 				aria-controls="user-menu"
 				bind:this={menuButton}
@@ -251,25 +251,36 @@
 				<span class="user mono">{session.me ? session.me.email : 'you@example.com'}</span>
 			</button>
 			{#if menuOpen}
-				<!-- A disclosure, not role="menu": it mixes links, a language group and a button.
-				     The keydown handler only routes keys between its focusable children. -->
-				<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 				<div
 					id="user-menu"
 					class="user-menu panel"
-					role="group"
+					role="menu"
+					tabindex="-1"
 					aria-label={t('menu.account')}
 					bind:this={menuEl}
 					onkeydown={onMenuKeydown}
 				>
-					{#if session.me?.name}<div class="menu-name">{session.me.name}</div>{/if}
-					<a href="/settings" onclick={() => (menuOpen = false)}>{t('menu.settings')}</a>
-					<div class="menu-lang">
-						<span class="menu-lang-label">{t('menu.language')}</span>
-						<LanguageSwitch />
+					{#if session.me?.name}<div class="menu-name" role="none">{session.me.name}</div>{/if}
+					<a role="menuitem" href="/settings" onclick={() => (menuOpen = false)}
+						>{t('menu.settings')}</a
+					>
+					<div class="menu-lang" role="group" aria-label={t('menu.language')}>
+						<span class="menu-lang-label" aria-hidden="true">{t('menu.language')}</span>
+						<span class="lang-pair">
+							{#each LOCALES as l (l)}
+								<button
+									type="button"
+									role="menuitemradio"
+									aria-checked={i18n.locale === l}
+									lang={l}
+									class="lang-opt"
+									onclick={() => setLocale(l)}>{LOCALE_NAME[l]}</button
+								>
+							{/each}
+						</span>
 					</div>
 					{#if session.me}
-						<button type="button" onclick={signOut}>{t('menu.signOut')}</button>
+						<button type="button" role="menuitem" onclick={signOut}>{t('menu.signOut')}</button>
 					{/if}
 				</div>
 			{/if}
@@ -421,6 +432,28 @@
 	}
 	.menu-lang-label {
 		color: var(--ink-2);
+	}
+	.lang-pair {
+		display: inline-flex;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		overflow: hidden;
+	}
+	.lang-opt {
+		font: inherit;
+		font-size: var(--text-xs);
+		padding: 3px 8px;
+		background: var(--bg-inset);
+		color: var(--ink-2);
+		border: none;
+		cursor: pointer;
+	}
+	.lang-opt + .lang-opt {
+		border-left: 1px solid var(--rule);
+	}
+	.lang-opt[aria-checked='true'] {
+		background: var(--accent);
+		color: var(--on-accent);
 	}
 	.user-menu > a,
 	.user-menu > button {

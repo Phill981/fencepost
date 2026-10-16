@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import type { UsagePoint, Verdict } from '$lib/types';
 	import { VERDICTS, VERDICT_COLORS, VERDICT_LABELS } from '$lib/types';
 	import { clampTooltip, niceMax, stackSegments } from '$lib/utils/chart';
@@ -168,7 +169,7 @@
 	</div>
 
 	{#if showTable}
-		<div class="panel-inset table-wrap">
+		<div class="panel-inset table-wrap" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

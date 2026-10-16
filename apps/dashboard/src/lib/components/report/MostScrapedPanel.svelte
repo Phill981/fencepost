@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import { fetchMostScraped } from '$lib/api/report';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import type { TimeRange } from '$lib/types';
@@ -23,7 +24,7 @@
 		{#if view.rows.length === 0}
 			<EmptyState title={t('scraped.empty')} body={t('scraped.emptyBody')} />
 		{:else}
-			<div class="table-wrap panel-inset">
+			<div class="table-wrap panel-inset" use:scrollRegion>
 				<table class="data">
 					<thead>
 						<tr>

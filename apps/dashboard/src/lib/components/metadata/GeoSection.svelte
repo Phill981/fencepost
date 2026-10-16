@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import { metadataApi } from '$lib/api/metadata';
 	import type { TimeRange } from '$lib/types';
 	import { countryName, fmtNum, fmtPct } from '$lib/utils/format';
@@ -15,7 +16,7 @@
 		<p class="muted" role="status">{t('common.loading')}</p>
 	{:then rows}
 		{@const maxShare = Math.max(...rows.map((r) => r.sharePct), 1)}
-		<div class="table-wrap panel-inset">
+		<div class="table-wrap panel-inset" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

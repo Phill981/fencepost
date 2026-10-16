@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import {
 		csvUrl,
 		fetchHumanTraffic,
@@ -76,7 +77,7 @@
 			</p>
 		</section>
 
-		<div class="panel-inset table-wrap">
+		<div class="panel-inset table-wrap" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

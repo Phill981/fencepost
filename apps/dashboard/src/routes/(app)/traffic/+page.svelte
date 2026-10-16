@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { untrack } from 'svelte';
@@ -475,7 +476,7 @@
 	{#if !loading && rows.length === 0 && !hasFilters}
 		<EmptyState title={t('traffic.noTraffic')} body={t('traffic.noTrafficBody')} />
 	{:else}
-		<div class="panel-inset" style="overflow-x: auto;">
+		<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
 			<table class="data">
 				<caption class="sr-only">{t('traffic.title')}</caption>
 				<thead>
@@ -567,7 +568,7 @@
 		</p>
 
 		<h2 style="margin: 16px 0 8px;">{t('traffic.signals')}</h2>
-		<div class="panel-inset" style="overflow-x: auto;">
+		<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

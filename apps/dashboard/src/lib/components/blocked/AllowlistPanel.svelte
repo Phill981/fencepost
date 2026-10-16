@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	/**
 	 * Read-only allowlist tab: who always passes, regardless of overrides,
 	 * route rules and defaults. Editing stays on the Policies screen.
@@ -13,7 +14,7 @@
 {#if allowlist.length === 0}
 	<EmptyState title={t('blocked.allowEmpty')} body={t('blocked.allowEmptyBody')} />
 {:else}
-	<div class="panel-inset" style="overflow-x: auto;">
+	<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
 		<table class="data">
 			<thead>
 				<tr>

@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import type { ScoreBucket } from '$lib/types';
 	import { clampTooltip, niceMax } from '$lib/utils/chart';
 	import { fmtInt, fmtNum, fmtPct } from '$lib/utils/format';
@@ -114,7 +115,7 @@
 	</div>
 
 	{#if showTable}
-		<div class="panel-inset table-wrap">
+		<div class="panel-inset table-wrap" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

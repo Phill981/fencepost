@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import {
 		defaultDir,
@@ -67,7 +68,7 @@
 	}
 </script>
 
-<div class="panel-inset wrap">
+<div class="panel-inset wrap" use:scrollRegion>
 	<table class="data">
 		<thead>
 			<tr>

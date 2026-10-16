@@ -22,11 +22,14 @@ const PAGES: [string, RegExp][] = [
 	['/pricing', /pricing/i],
 	['/crawlers', /./],
 	['/docs', /docs|documentation/i],
-	['/legal/imprint', /Impressum/],
-	['/legal/terms', /AGB|Allgemeine/],
-	['/legal/privacy', /Datenschutz/],
-	['/legal/imprint?lang=en', /imprint/i],
-	['/legal/privacy?lang=en', /privacy/i],
+	// The legal pages follow the UI language (English here: locale en-US);
+	// ?lang= still selects a version explicitly.
+	['/legal/imprint', /imprint/i],
+	['/legal/terms', /terms/i],
+	['/legal/privacy', /privacy/i],
+	['/legal/imprint?lang=de', /Impressum/],
+	['/legal/terms?lang=de', /AGB|Allgemeine/],
+	['/legal/privacy?lang=de', /Datenschutz/],
 	['/status', /status/i]
 ];
 

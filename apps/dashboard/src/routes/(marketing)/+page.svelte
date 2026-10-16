@@ -601,8 +601,10 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	.vname {
 		min-width: 17ch;
 	}
-	.vfaded {
-		opacity: 0.55;
+	/* Receded by colour, not opacity: it must keep AA contrast. */
+	.vfaded,
+	.vfaded .vname {
+		color: var(--ink-2);
 	}
 	.varrow {
 		color: var(--ink-2);

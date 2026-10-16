@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import { clampTooltip, niceMax } from '$lib/utils/chart';
 	import { fmtDec } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
@@ -122,7 +123,7 @@
 	</div>
 
 	{#if showTable}
-		<div class="panel-inset table-wrap">
+		<div class="panel-inset table-wrap" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

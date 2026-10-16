@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import { metadataApi } from '$lib/api/metadata';
 	import type { TimeRange } from '$lib/types';
 	import { fmtNum, fmtPct } from '$lib/utils/format';
@@ -37,7 +38,7 @@
 	{#await rowsP}
 		<p class="muted" role="status">{t('common.loading')}</p>
 	{:then rows}
-		<div class="table-wrap panel-inset">
+		<div class="table-wrap panel-inset" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

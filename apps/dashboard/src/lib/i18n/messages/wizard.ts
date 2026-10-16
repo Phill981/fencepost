@@ -20,7 +20,6 @@ export const en = {
 	'wizard.open': 'Suggest policies',
 	'wizard.close': 'Close wizard',
 	'wizard.steps': 'Wizard steps',
-	'wizard.stepOf': 'Step {n} of {total}',
 	'wizard.intro1': 'Suggestions are',
 	'wizard.introRule': 'rule-based',
 	'wizard.intro2':
@@ -76,7 +75,6 @@ export const de: Translation<typeof en> = {
 	'wizard.open': 'Richtlinien vorschlagen',
 	'wizard.close': 'Assistent schließen',
 	'wizard.steps': 'Schritte des Assistenten',
-	'wizard.stepOf': 'Schritt {n} von {total}',
 	'wizard.intro1': 'Die Vorschläge sind',
 	'wizard.introRule': 'regelbasiert',
 	'wizard.intro2':

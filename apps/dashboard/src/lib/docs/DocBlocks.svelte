@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import CodeBlock from './CodeBlock.svelte';
 	import Inline from './Inline.svelte';
 	import type { Block } from './types';
@@ -22,7 +23,7 @@
 	{:else if block.type === 'code'}
 		<CodeBlock code={block.code} lang={block.lang} title={block.title} />
 	{:else if block.type === 'table'}
-		<div class="table-wrap panel">
+		<div class="table-wrap panel" use:scrollRegion>
 			<table class="data doc-table">
 				<thead>
 					<tr>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import { api } from '$lib/api';
 	import EmptyState from '$lib/components/EmptyState.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
@@ -44,7 +45,7 @@
 	{#if families.length === 0}
 		<EmptyState title={t('bots.empty')} body={t('bots.emptyBody')} />
 	{:else}
-		<div class="panel-inset" style="overflow-x: auto;">
+		<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

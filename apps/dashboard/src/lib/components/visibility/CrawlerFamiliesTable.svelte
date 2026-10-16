@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	/**
 	 * AI crawler families (search engines listed after them, for context):
 	 * who reads the site, how much, how verified, and what the policy does.
@@ -12,7 +13,7 @@
 	let { families, now }: { families: VisibilityFamily[]; now?: number } = $props();
 </script>
 
-<div class="panel-inset table-wrap">
+<div class="panel-inset table-wrap" use:scrollRegion>
 	<table class="data">
 		<thead>
 			<tr>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	/**
 	 * Actively blocked/limited families with count bars, a plain-language
 	 * explanation of which rule fires, and a one-click override dropdown.
@@ -64,7 +65,7 @@
 	/>
 {/if}
 
-<div class="panel-inset" style="overflow-x: auto;">
+<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
 	<table class="data">
 		<thead>
 			<tr>

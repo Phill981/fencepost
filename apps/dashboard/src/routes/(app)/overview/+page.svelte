@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import { goto } from '$app/navigation';
 	import { api } from '$lib/api';
 	import Badge from '$lib/components/Badge.svelte';
@@ -166,7 +167,7 @@
 					.sort((a, b) => b.requests - a.requests)
 					.slice(0, 10)}
 				{@const totalReq = families.reduce((s, f) => s + f.requests, 0)}
-				<div class="table-wrap panel-inset">
+				<div class="table-wrap panel-inset" use:scrollRegion>
 					<table class="data">
 						<thead>
 							<tr>
@@ -267,7 +268,7 @@
 			{#if routes.length === 0}
 				<EmptyState title={t('overview.noRoutes')} body={t('overview.noRoutesBody')} />
 			{:else}
-				<div class="table-wrap panel-inset">
+				<div class="table-wrap panel-inset" use:scrollRegion>
 					<table class="data">
 						<thead>
 							<tr>

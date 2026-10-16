@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	/** "What AI reads": routes by AI fetches, which crawlers read them, index freshness. */
 	import { freshnessLabel, type VisibilityRoute } from '$lib/api/visibility';
 	import { fmtNum } from '$lib/utils/format';
@@ -10,7 +11,7 @@
 	const MAX_CHIPS = 4;
 </script>
 
-<div class="panel-inset table-wrap">
+<div class="panel-inset table-wrap" use:scrollRegion>
 	<table class="data">
 		<thead>
 			<tr>

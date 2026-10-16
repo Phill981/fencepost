@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import type { Snippet } from 'svelte';
 	import { focusTrap } from '$lib/a11y/focusTrap';
 	import { t } from '$lib/i18n';
@@ -31,7 +32,7 @@
 			<h2>{title}</h2>
 			<button class="btn" onclick={() => (open = false)}>{t('drawer.escClose')}</button>
 		</header>
-		<div class="body">
+		<div class="body" use:scrollRegion>
 			{@render children?.()}
 		</div>
 	</div>

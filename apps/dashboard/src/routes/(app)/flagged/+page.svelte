@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import Badge from '$lib/components/Badge.svelte';
 	import Drawer from '$lib/components/Drawer.svelte';
 	import EmptyState from '$lib/components/EmptyState.svelte';
@@ -76,7 +77,7 @@
 	{#if list.length === 0}
 		<EmptyState title={t('flagged.empty')} body={t('flagged.emptyBody')} />
 	{:else}
-		<div class="panel-inset" style="overflow-x: auto;">
+		<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
 			<table class="data">
 				<thead>
 					<tr>

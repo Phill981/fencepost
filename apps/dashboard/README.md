@@ -82,13 +82,83 @@ Emails are never sent in dev: when the control plane runs with
 
 `/legal/imprint` (Impressum), `/legal/terms` (AGB) and `/legal/privacy`
 (Datenschutzerklärung) are **templates, not legal advice**, and must be
-reviewed by an Austrian lawyer before launch. German is the primary text,
-`?lang=en` shows the English version. Every operator detail comes from one
+reviewed by an Austrian lawyer before launch. The German text is
+authoritative. The pages follow the UI language (see "Languages"); an
+explicit `?lang=de` / `?lang=en` still wins, for shareable links, and switches
+the site chrome for that view without storing the choice. Every operator detail comes from one
 object, `src/lib/legal/company.ts`: fill it once (and the matching
 `FENCEPOST_COMPANY_*` settings of the control plane for the email footer).
 `src/lib/legal/legal.test.ts` ties the text to the product (trial/grace days,
 overage, cookie and local-storage names), so a product change that makes the
 policy wrong fails the tests.
+
+## Languages
+
+English and German (formal "Sie"). Everything lives in `src/lib/i18n/`:
+
+- `messages/*.ts` — one module per screen group, each exporting `en` and a
+  `de` typed against it (`Translation<typeof en>`), so a missing or extra key
+  is a type error; `i18n.test.ts` checks the same at runtime plus identical
+  `{placeholders}` and plural shapes. `catalogue.ts` merges them.
+- `t(key, params)` — `{name}` interpolation (numbers are formatted for the
+  locale), plurals via `{ one, other }` picked by `Intl.PluralRules` on
+  `count`. `labelMap()` / `labelList()` build label tables whose values follow
+  the locale (`VERDICT_LABELS[v]` keeps working and stays reactive).
+- Locale: the stored choice (`localStorage['fencepost-locale']`, guarded) >
+  `navigator.languages` > English. Switch: the user menu at the bottom of the
+  rail, the marketing header (EN/DE) and footer, the auth and FakeStripe top
+  bars. `<html lang>` is set before first paint (`app.html`) and on every
+  switch.
+- Formatting: `src/lib/utils/format.ts` (`fmtNum`, `fmtInt`, `fmtDec`,
+  `fmtPct`, `fmtMoney`, `fmtDate`, `fmtDateTime`, `fmtClock`, `countryName`,
+  `timeAgo`) — all Intl, `en-GB` / `de`. Never hand-format a number or date.
+- Terminology: `src/lib/i18n/GLOSSARY.md`. Pricing copy is per language in
+  `src/lib/marketing/pricing.ts`.
+
+Not translated, by design: text the control plane sends (alert kind labels
+and descriptions, error `detail`s, benchmark cohort labels and the
+"shared / never shared" lists, data-region labels, mock/demo content such as
+policy names and signal values) and brand/technical terms (SDK, API, Webhook,
+JA4, ASN, header names).
+
+### Docs in German
+
+The docs shell (sidebar, search, index cards, page titles and leads, page
+chrome) is German for every page. Bodies translated in full: **Getting
+started** (`src/lib/docs/de.ts`, same anchors as English). The reference
+pages keep their English body, marked `lang="en"` and introduced by a
+"Nur auf Englisch" note: Next.js, FastAPI / ASGI, Go, Ruby, PHP, Cloudflare
+Worker, How detection works, Policies, Privacy & data, Trust & security,
+Management API, MCP server, Log analyzer CLI.
+
+## Accessibility
+
+Target WCAG 2.2 AA, checked by `tests/e2e/specs/a11y.spec.ts` (axe-core on
+every route, light + dark, English + German, plus menu, drawer, tabs, chart
+tables and the skip link; runs in the CI `e2e` job). What the markup
+guarantees:
+
+- A skip link is the first Tab stop on every layout; `#main` takes focus.
+- Drawers and modals (`Drawer`, the policy wizard, the new-flag modal, the
+  3-D Secure dialog) trap focus, close on Escape and return focus to the
+  opener (`src/lib/a11y/focusTrap.ts`). The user menu and the flag menu are
+  keyboard menus (arrows, Home/End, Escape).
+- Tabs (Policies, Blocked, Install snippets) follow the ARIA tab pattern with
+  arrow keys (`src/lib/a11y/tabs.ts`).
+- Table rows that open a drawer have a real button in the row; scroll
+  containers become focusable only while they overflow
+  (`src/lib/a11y/scrollRegion.ts`).
+- Every chart has a "View as table" toggle and an accessible summary;
+  sparklines describe their trend.
+- Async results announce themselves (`role="status"` / `aria-live`: loading,
+  saves, copy confirmations, "waiting for the first event", status checks).
+- Contrast: `--accent` and `--warn` are one step darker than the original
+  plan colours so text passes 4.5:1 in light mode (`tokens.css`).
+- Motion: a global `prefers-reduced-motion` rule, the canvas/timer
+  animations check it in script, and the landing hero has a "Pause
+  animations" button for the globe, marquee and illustrations (WCAG 2.2.2).
+
+Desktop only; phone layouts are out of scope.
 
 ## Keyboard
 

@@ -6,7 +6,6 @@ export const en = {
 	'time.agoMinutes': '{n}m ago',
 	'time.agoHours': '{n}h ago',
 	'time.agoDays': '{n}d ago',
-	'time.never': 'never',
 
 	'verdict.human': 'human',
 	'verdict.verified_search': 'verified search',
@@ -36,27 +35,15 @@ export const en = {
 	'common.confirm': 'Confirm',
 	'common.save': 'Save',
 	'common.saving': 'Saving…',
-	'common.saved': 'Saved',
-	'common.delete': 'Delete',
-	'common.close': 'Close',
-	'common.edit': 'Edit',
 	'common.copy': 'Copy',
 	'common.copied': 'Copied',
 	'common.loading': 'Loading…',
-	'common.retry': 'Retry',
 	'common.back': 'Back',
 	'common.next': 'Next',
 	'common.continue': 'Continue',
 	'common.done': 'Done',
-	'common.yes': 'Yes',
-	'common.no': 'No',
-	'common.none': 'none',
-	'common.all': 'All',
-	'common.search': 'Search',
 	'common.requests': { one: '{count} request', other: '{count} requests' },
 	'common.wouldHave': 'would have',
-	'common.error': 'Something went wrong.',
-	'common.couldNotLoad': 'Could not load this data.',
 	'common.unreachable': 'The control plane could not be reached. Try again in a moment.',
 	'common.answered': 'The control plane answered {status}.',
 	'common.goToInstall': 'Go to Install',
@@ -67,7 +54,6 @@ export const en = {
 
 	'header.timeRange': 'Time range',
 	'header.refresh': 'Refresh',
-	'header.refreshData': 'Refresh data',
 	'header.refreshHint': 'Refresh data (r)',
 
 	'drawer.close': 'Close drawer',
@@ -83,11 +69,8 @@ export const en = {
 	'theme.clickFor': '{current} (click for {next})',
 
 	'lang.label': 'Language',
-	'lang.switchTo': 'Sprache: Deutsch',
 
-	'a11y.skipToContent': 'Skip to content',
-	'a11y.showTable': 'Show as table',
-	'a11y.showChart': 'Show as chart'
+	'a11y.skipToContent': 'Skip to content'
 };
 
 export const de: Translation<typeof en> = {
@@ -95,7 +78,6 @@ export const de: Translation<typeof en> = {
 	'time.agoMinutes': 'vor {n} min',
 	'time.agoHours': 'vor {n} h',
 	'time.agoDays': 'vor {n} T.',
-	'time.never': 'nie',
 
 	'verdict.human': 'Mensch',
 	'verdict.verified_search': 'verifizierte Suche',
@@ -125,27 +107,15 @@ export const de: Translation<typeof en> = {
 	'common.confirm': 'Bestätigen',
 	'common.save': 'Speichern',
 	'common.saving': 'Wird gespeichert …',
-	'common.saved': 'Gespeichert',
-	'common.delete': 'Löschen',
-	'common.close': 'Schließen',
-	'common.edit': 'Bearbeiten',
 	'common.copy': 'Kopieren',
 	'common.copied': 'Kopiert',
 	'common.loading': 'Wird geladen …',
-	'common.retry': 'Erneut versuchen',
 	'common.back': 'Zurück',
 	'common.next': 'Weiter',
 	'common.continue': 'Weiter',
 	'common.done': 'Fertig',
-	'common.yes': 'Ja',
-	'common.no': 'Nein',
-	'common.none': 'keine',
-	'common.all': 'Alle',
-	'common.search': 'Suchen',
 	'common.requests': { one: '{count} Anfrage', other: '{count} Anfragen' },
 	'common.wouldHave': 'würde',
-	'common.error': 'Etwas ist schiefgelaufen.',
-	'common.couldNotLoad': 'Diese Daten konnten nicht geladen werden.',
 	'common.unreachable':
 		'Die Control Plane ist nicht erreichbar. Versuchen Sie es gleich noch einmal.',
 	'common.answered': 'Die Control Plane antwortete mit {status}.',
@@ -157,7 +127,6 @@ export const de: Translation<typeof en> = {
 
 	'header.timeRange': 'Zeitraum',
 	'header.refresh': 'Aktualisieren',
-	'header.refreshData': 'Daten aktualisieren',
 	'header.refreshHint': 'Daten aktualisieren (r)',
 
 	'drawer.close': 'Seitenleiste schließen',
@@ -173,9 +142,6 @@ export const de: Translation<typeof en> = {
 	'theme.clickFor': '{current} (klicken für {next})',
 
 	'lang.label': 'Sprache',
-	'lang.switchTo': 'Language: English',
 
-	'a11y.skipToContent': 'Zum Inhalt springen',
-	'a11y.showTable': 'Als Tabelle anzeigen',
-	'a11y.showChart': 'Als Diagramm anzeigen'
+	'a11y.skipToContent': 'Zum Inhalt springen'
 };

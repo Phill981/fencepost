@@ -212,12 +212,7 @@ const DE: PricingCopy = {
 		{ label: 'US-PoP', values: ['—', '—', '—', '✓'] },
 		{
 			label: 'Mehrverbrauch',
-			values: [
-				'—',
-				'1 € / 100.000',
-				'1 € / 100.000',
-				'1 € / 100.000'
-			]
+			values: ['—', '1 € / 100.000', '1 € / 100.000', '1 € / 100.000']
 		},
 		{
 			label: 'Ausgabenlimit',
