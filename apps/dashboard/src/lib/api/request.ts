@@ -7,6 +7,7 @@
  * their demo store only when no control plane is configured at all.
  */
 import { env } from '$env/dynamic/public';
+import { t } from '$lib/i18n/translate';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 
@@ -66,7 +67,7 @@ export async function call<T>(
 			body: body === undefined ? undefined : JSON.stringify(body)
 		});
 	} catch {
-		throw new ApiError('The control plane could not be reached. Try again in a moment.', 0);
+		throw new ApiError(t('common.unreachable'), 0);
 	}
 	if (!res.ok) {
 		let detail: string | null = null;
@@ -75,7 +76,7 @@ export async function call<T>(
 		} catch {
 			/* not JSON */
 		}
-		throw new ApiError(detail ?? `The control plane answered ${res.status}.`, res.status);
+		throw new ApiError(detail ?? t('common.answered', { status: String(res.status) }), res.status);
 	}
 	if (res.status === 204) return undefined as T;
 	return (await res.json()) as T;

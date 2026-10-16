@@ -7,6 +7,7 @@
  * the 50-per-site cap, an invalid filter) are thrown with the server's message
  * so the screen can show them; they never fall back silently.
  */
+import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import { csrfHeaders } from './csrf';
 import { selectedSite, withSite } from './site';
@@ -55,9 +56,9 @@ export function canonicalViewQuery(query: string): string {
 
 export function validateName(name: string): string {
 	const cleaned = name.split(/\s+/).filter(Boolean).join(' ');
-	if (!cleaned) throw new SavedViewError('Give the view a name.');
+	if (!cleaned) throw new SavedViewError(t('traffic.viewNameMissing'));
 	if (cleaned.length > NAME_MAX)
-		throw new SavedViewError(`Names are limited to ${NAME_MAX} characters.`);
+		throw new SavedViewError(t('traffic.viewNameLong', { n: NAME_MAX }));
 	return cleaned;
 }
 
@@ -112,9 +113,9 @@ const local = {
 		const views = readLocal();
 		const cleaned = validateName(name);
 		if (views.length >= PER_SITE_MAX)
-			throw new SavedViewError(`A site can keep at most ${PER_SITE_MAX} saved views.`);
+			throw new SavedViewError(t('traffic.viewsMax', { n: PER_SITE_MAX }));
 		if (views.some((v) => v.name.toLowerCase() === cleaned.toLowerCase()))
-			throw new SavedViewError(`A saved view named "${cleaned}" already exists.`);
+			throw new SavedViewError(t('traffic.viewExists', { name: cleaned }));
 		const view: SavedView = {
 			id: `svf_local_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
 			name: cleaned,

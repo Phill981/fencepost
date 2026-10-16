@@ -57,6 +57,8 @@ export const en = {
 	'common.wouldHave': 'would have',
 	'common.error': 'Something went wrong.',
 	'common.couldNotLoad': 'Could not load this data.',
+	'common.unreachable': 'The control plane could not be reached. Try again in a moment.',
+	'common.answered': 'The control plane answered {status}.',
 	'common.goToInstall': 'Go to Install',
 	'common.englishOnly': 'English only',
 	'common.vsPrev': 'vs prev',
@@ -144,6 +146,9 @@ export const de: Translation<typeof en> = {
 	'common.wouldHave': 'würde',
 	'common.error': 'Etwas ist schiefgelaufen.',
 	'common.couldNotLoad': 'Diese Daten konnten nicht geladen werden.',
+	'common.unreachable':
+		'Die Control Plane ist nicht erreichbar. Versuchen Sie es gleich noch einmal.',
+	'common.answered': 'Die Control Plane antwortete mit {status}.',
 	'common.goToInstall': 'Zur Installation',
 	'common.englishOnly': 'Nur auf Englisch',
 	'common.vsPrev': 'ggü. Vorperiode',
