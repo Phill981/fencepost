@@ -108,7 +108,7 @@ export const de: Translation<typeof en> = {
 	'overview.scoreDistribution': 'Score-Verteilung',
 	'overview.bandHuman': 'Mensch',
 	'overview.bandUnsure': 'unsicher',
-	'overview.bandLikely': 'wahrscheinlich automatisiert',
+	'overview.bandLikely': 'eher Bot',
 	'overview.bandConfirmed': 'bestätigt',
 	'overview.mix': 'HTTP- & Entscheidungs-Mix',
 	'overview.methods': 'Methoden',

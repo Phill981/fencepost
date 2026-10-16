@@ -106,8 +106,9 @@
 	}
 	.head {
 		display: flex;
+		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: 8px;
+		gap: 4px 8px;
 		font-size: var(--text-sm);
 		margin-bottom: 6px;
 	}

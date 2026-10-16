@@ -475,7 +475,7 @@
 	}
 	.mix-row {
 		display: grid;
-		grid-template-columns: 64px 1fr 52px 44px;
+		grid-template-columns: 84px 1fr 52px 48px;
 		gap: 8px;
 		align-items: center;
 		min-height: 22px;

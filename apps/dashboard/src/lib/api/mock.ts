@@ -748,7 +748,7 @@ export function getAlertEvents(): AlertEvent[] {
 			ruleId: 'sys_weekly_digest',
 			message:
 				'Weekly digest for acme-docs (2026-W41): 1204331 requests, 38.2% automated; owner emailed',
-			delivered: ['email:philh.goetz@gmail.com']
+			delivered: ['email:you@example.com']
 		}
 	];
 }
@@ -801,7 +801,7 @@ export function getBilling(): BillingInfo {
 
 export function getMembers(): Member[] {
 	return [
-		{ id: 'u_1', name: 'Phil Goetz', email: 'philh.goetz@gmail.com', role: 'owner', you: true },
+		{ id: 'u_1', name: 'Demo Owner', email: 'you@example.com', role: 'owner', you: true },
 		{ id: 'u_2', name: 'Dana Reeve', email: 'dana@acme.dev', role: 'admin', you: false },
 		{ id: 'u_3', name: 'Sam Iyer', email: 'sam@acme.dev', role: 'member', you: false }
 	];

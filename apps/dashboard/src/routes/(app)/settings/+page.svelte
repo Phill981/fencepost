@@ -684,7 +684,11 @@
 							</td>
 							<td class="mono">{s.domain || '—'}</td>
 							<td class="mono">{s.dataRegion}</td>
-							<td class="mono">{s.status}</td>
+							<td class="mono"
+								>{s.status === 'active' || s.status === 'suspended'
+									? t(`settings.site.${s.status}`)
+									: s.status}</td
+							>
 							<td class="mono muted-cell">{s.id}</td>
 							<td class="actions-cell">
 								<button

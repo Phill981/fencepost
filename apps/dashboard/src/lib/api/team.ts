@@ -321,7 +321,7 @@ function findMember(id: string): Member {
 const local = {
 	me: (): Me => ({
 		userId: 'u_1',
-		email: 'philh.goetz@gmail.com',
+		email: 'you@example.com',
 		role: DEMO_ROLE,
 		open: true,
 		orgId: 'org_demo',

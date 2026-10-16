@@ -349,7 +349,7 @@
 					{#each destinations as d (d.id)}
 						<tr class:off={!d.enabled}>
 							<td class="mono">{d.kind === 'slack' ? 'Slack' : t('alerts.email')}</td>
-							<td class="mono">{d.target}</td>
+							<td class="mono wrap-cell break">{d.target}</td>
 							<td>{d.label ?? '—'}</td>
 							<td class="num">{d.rules}</td>
 							<td>
@@ -644,6 +644,9 @@
 	}
 	tr.off td {
 		color: var(--ink-2);
+	}
+	.break {
+		overflow-wrap: anywhere;
 	}
 	.wrap-cell {
 		white-space: normal;
