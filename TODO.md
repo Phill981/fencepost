@@ -10,6 +10,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - /login, /signup, /login/verify (single-use links, expired/used states), logout in the user menu, auth guard with same-origin `next=`, `GET /auth/config`, dev-only `dev_link`
 - [x] Onboarding flow: create org -> create site -> get key -> install snippet -> "first event received" check
 - [x] Billing UI: plan upgrade / Stripe Checkout from the Billing screen (today only a portal link), trial countdown wired to real data — offline FakeStripe Checkout + Customer Portal through the real webhook path; going live = keys + prices (apps/control/README.md "Going live with Stripe"). Still open: billing overage through Stripe (meter counts all decisions, see README)
+  - [x] Choosing a plan leads into the purchase flow: pricing buttons → `/signup?plan=` (intent stored server-side as `orgs.intended_plan`) or `/billing?checkout=` when signed in; onboarding ends with a Plan step (checkout for Starter/Scale, Growth = the trial, deferred); cancel/decline/subscribed cases have no dead end (apps/dashboard/README.md "Choosing a plan")
 - [x] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
 - [x] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
   - [ ] System alerts (low confidence, digest, anomaly, content theft) to Slack/destinations — today owner email only

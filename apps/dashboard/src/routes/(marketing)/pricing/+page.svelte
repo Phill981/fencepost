@@ -9,13 +9,14 @@
 	/* A visitor's button leads to sign-up with the plan; someone already signed
 	   in goes straight to Billing, which opens that plan's checkout. Until the
 	   session check answers (or without a control plane) the links are the
-	   visitor's, so nothing is ever blocked on it. */
+	   visitor's, so nothing is ever blocked on it. A visitor must not see a 401
+	   in the console, hence the cookie probe before /auth/me. */
 	let signedIn = $state(false);
 	onMount(async () => {
 		if (!hasControlPlane()) return;
 		try {
 			const config = await auth.config();
-			if (config.open_dashboard) return;
+			if (config.open_dashboard || !(await auth.hasSession())) return;
 			signedIn = (await auth.me()) !== null;
 		} catch {
 			signedIn = false;

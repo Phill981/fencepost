@@ -171,6 +171,13 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const auth = {
 	config: () => call<AuthConfig>('GET', '/auth/config'),
+	/**
+	 * Whether the browser carries a session cookie, without a 401 in the
+	 * console: `/auth/csrf` answers 200 with a null token when signed out.
+	 * For marketing pages that only adapt their links; `me()` is the authority.
+	 */
+	hasSession: async (): Promise<boolean> =>
+		(await call<{ token: string | null }>('GET', '/auth/csrf')).token !== null,
 	/** The signed-in user, or null when there is no session (401). */
 	me: async (): Promise<Me | null> => {
 		try {

@@ -70,9 +70,39 @@ paths only, `src/lib/auth/next.ts`), and a user whose orgs have no site →
 `/onboarding`. Sign out is in the user menu at the bottom of the rail.
 
 The wizard (org → site with data region → API key shown once → install
-snippets → "first event" poll of `/sdk/status`, with "skip for now") derives its
-step from the control plane plus the step saved in localStorage
+snippets → "first event" poll of `/sdk/status`, with "skip for now" → plan)
+derives its step from the control plane plus the step saved in localStorage
 (`src/lib/onboarding/wizard.ts`), so a reload resumes where the user left off.
+
+### Choosing a plan
+
+Every pricing button (`/pricing`, data in `src/lib/marketing/pricing.ts`,
+logic in `src/lib/onboarding/plan.ts`) leads into the purchase flow:
+
+- a visitor goes to `/signup?plan=starter|growth|scale` (Free: `/signup`). The
+  sign-up form shows the plan with its price excl. VAT and sends `plan` to the
+  control plane, which stores it on the new org as `intended_plan` — inside the
+  signed link, so it survives the link being opened in another browser;
+- someone already signed in (the page asks `/auth/me`) sees "Choose <plan>" and
+  goes to `/billing?checkout=<plan>`: the Billing screen opens that checkout
+  at once for an owner without a subscription, opens the portal on that plan
+  for a subscribed org (never a second checkout), and otherwise explains why
+  (Free, non-owner, already on the plan).
+
+The wizard's last step shows the chosen plan (price, VAT note, features), a
+select to change it (persisted via `PATCH /orgs/{id}`) and a link to the
+comparison. Starter and Scale continue to the (Fake)Stripe Checkout; Growth is
+the trial plan, so a new org sees "you're on the 14-day Growth trial, upgrade
+any time" instead — its checkout is deferred to Billing ("Keep Growth", the
+trial-ending email). Free has nothing to pay; a subscribed org is sent to
+"Manage billing"; a member or admin is told only an owner can buy.
+
+No dead ends: "← Back" in Checkout returns to the plan step
+(`/onboarding?status=cancelled`) or to Billing
+(`/billing?status=cancelled&plan=<plan>`) with the plan still selected and a
+"Try again"; a declined card shows the error on the Checkout page and keeps
+the form; success lands on `/billing?status=success` with "<plan> is now
+active", the invoice and a link back to Overview.
 
 Emails are never sent in dev: when the control plane runs with
 `FENCEPOST_ENVIRONMENT=dev`/`test`, the check-your-inbox screen shows a dashed

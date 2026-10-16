@@ -52,6 +52,18 @@ describe('auth client', () => {
 		await expect(auth.me()).rejects.toBeInstanceOf(ApiError);
 	});
 
+	it('hasSession() probes the CSRF endpoint, which never answers 401', async () => {
+		const fetchFn = vi.fn(async () => json({ token: null }));
+		vi.stubGlobal('fetch', fetchFn);
+		expect(await auth.hasSession()).toBe(false);
+		expect((fetchFn.mock.calls[0] as unknown as [string])[0]).toBe('http://control.test/auth/csrf');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => json({ token: 'tok' }))
+		);
+		expect(await auth.hasSession()).toBe(true);
+	});
+
 	it('surfaces link error codes from verify', async () => {
 		vi.stubGlobal(
 			'fetch',

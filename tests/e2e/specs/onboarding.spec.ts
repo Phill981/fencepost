@@ -54,7 +54,14 @@ test('sign-up through the dev link lands in onboarding and finishes on the first
 
 	await sdkCheckIn(page.request, secret, domain);
 	await expect(waiting).toContainText('Your SDK reported in', { timeout: 15_000 });
+	await page.getByRole('button', { name: 'Continue', exact: true }).click();
 
+	// No plan was picked on the pricing page: the last step shows the Growth
+	// trial the org already runs, with nothing to pay now.
+	await expect(page.getByRole('heading', { name: 'Choose your plan' })).toBeVisible();
+	await expect(page.getByRole('combobox', { name: 'Plan' })).toHaveValue('growth');
+	await expect(page.getByTestId('plan-trial')).toContainText('14-day Growth trial');
+	await expect(page.getByRole('button', { name: 'Continue to checkout' })).toHaveCount(0);
 	await page.getByRole('button', { name: 'Open dashboard' }).click();
 	await expect(page).toHaveURL(/\/overview$/);
 });

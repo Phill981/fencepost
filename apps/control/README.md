@@ -126,7 +126,7 @@ HTML is well-formed.
 ## API overview
 
 Auth (`/auth/*`, JSON POSTs): `GET /auth/config`, `POST /auth/magic-link
-{email, next?}`, `POST /auth/signup {email, name, org_name, accept_terms, next?}`,
+{email, next?}`, `POST /auth/signup {email, name, org_name, accept_terms, next?, plan?}`,
 `POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
 (+callback), `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/sessions`,
 `DELETE /auth/sessions/{id}`, `GET /auth/csrf`, `GET /auth/me`, and the TOTP
@@ -142,6 +142,15 @@ endpoints under `/auth/mfa` (below).
   org (sign-up, first login or `POST /orgs`) gets the 14-day growth trial
   (`services/accounts.create_org_with_owner`). Signing up with a known address
   only emails a sign-in link; the response is identical.
+- `plan` (`free|starter|growth|scale`, the pricing-page button) travels inside
+  the signed link, so it survives the link being opened in another browser:
+  a new account's first org stores it as `orgs.intended_plan` (shown by the
+  onboarding wizard's last step; `PATCH /orgs/{id} {intended_plan}` changes it,
+  the billed `plan` only changes through Stripe), a known address's link lands
+  on `/billing?checkout=<plan>` instead of `next`. Unknown plans are 422.
+  Growth is the trial plan: a new org already runs it, so its checkout is
+  deferred to the end of the trial (trial-ending email, "Keep Growth" in
+  Billing); Starter and Scale are paid from day one.
 - `dev_link` is included only when `FENCEPOST_ENVIRONMENT` is `dev` or `test`
   **and** `FENCEPOST_RESEND_API_KEY` is unset (`dev_links_enabled`); never in
   production or staging.
@@ -150,8 +159,10 @@ endpoints under `/auth/mfa` (below).
   anything else becomes `/overview`.
 - `GET /auth/config` (public, no secrets): `{open_dashboard, github,
   environment, dev_links}`, which the dashboard uses to choose between lab mode
-  and its login guard. `/auth/me` returns `name`, a per-org `sites` count,
-  `mfa_enabled` and the session's `csrf_token`.
+  and its login guard. `/auth/me` returns `name`, per org `sites` (count),
+  `intended_plan`, `trial_ends_at` and `subscribed` (a live subscription:
+  plan changes go through the portal), `mfa_enabled` and the session's
+  `csrf_token`.
 
 ### Sessions, cookies, CSRF, rate limits
 
@@ -485,7 +496,12 @@ With `FENCEPOST_STRIPE_SECRET_KEY` unset the gateway is `FakeStripe`
   `…9995` decline, `4000 0025 0000 3155` shows a fake 3-D Secure step,
   `4000 0000 0000 0341` is declined at checkout but can be saved in the
   portal, where every later charge fails (dunning). Real card numbers are
-  refused, as in Stripe test mode. "← Back" goes to the cancel URL.
+  refused, as in Stripe test mode. "← Back" goes to the cancel URL:
+  `/billing?status=cancelled&plan=<plan>` (the Billing screen keeps the plan
+  selected and offers a retry) or, with `return_to: "onboarding"` in the
+  checkout request, `/onboarding?status=cancelled` (the wizard's plan step).
+  Success always returns to `/billing?status=success`. An org with a live
+  subscription gets 409 instead of a second Checkout.
 - **Customer Portal**: Manage billing opens `<dashboard>/fake-stripe/portal/<bps_id>`:
   change plan (prorated estimate before confirming; upgrades are invoiced
   immediately, downgrades become a credit balance), cancel at period end,
