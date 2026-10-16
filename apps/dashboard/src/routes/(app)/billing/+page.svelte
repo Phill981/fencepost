@@ -2,7 +2,6 @@
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
-		UNAVAILABLE,
 		banners,
 		fetchBilling,
 		fmtDay,
@@ -19,7 +18,9 @@
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import type { BillingInfo, PlanOption } from '$lib/types';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtNum, fmtPct } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
+	import { labelMap } from '$lib/i18n/translate';
 
 	let billing = $state<BillingInfo | null>(null);
 	let failed = $state(false);
@@ -86,22 +87,29 @@
 		}
 	}
 
-	const subLabel: Record<string, string> = {
-		active: 'active',
-		trialing: 'trialing',
-		past_due: 'past due',
-		unpaid: 'unpaid',
-		incomplete: 'incomplete',
-		canceled: 'canceled'
-	};
+	const subLabel: Record<string, string> = labelMap({
+		active: 'billing.sub.active',
+		trialing: 'billing.sub.trialing',
+		past_due: 'billing.sub.past_due',
+		unpaid: 'billing.sub.unpaid',
+		incomplete: 'billing.sub.incomplete',
+		canceled: 'billing.sub.canceled'
+	});
+	const invLabel: Record<string, string> = labelMap({
+		paid: 'billing.inv.paid',
+		open: 'billing.inv.open',
+		void: 'billing.inv.void',
+		uncollectible: 'billing.inv.uncollectible',
+		draft: 'billing.inv.draft'
+	});
 </script>
 
-<PageHeader title="Billing" showRange={false}>
+<PageHeader title={t('billing.title')} showRange={false}>
 	{#snippet action()}
 		{#if billing}
 			{#if billing.testMode}
-				<span class="badge badge-warn" title="Payments go to the offline test gateway"
-					>test mode</span
+				<span class="badge badge-warn" title={t('billing.testModeTitle')}
+					>{t('billing.testMode')}</span
 				>
 			{/if}
 			<button
@@ -110,10 +118,10 @@
 				title={!billing.canManage
 					? (billing.manageReason ?? '')
 					: !billing.hasBillingAccount
-						? 'Choose a plan first: the billing account is created at checkout.'
-						: 'Payment method, invoices, plan changes and cancellation'}
+						? t('billing.choosePlanFirst')
+						: t('billing.manageTitle')}
 				onclick={() => go('portal', () => openPortal())}
-				>{busy === 'portal' ? 'Opening…' : 'Manage billing'}</button
+				>{busy === 'portal' ? t('billing.opening') : t('billing.manage')}</button
 			>
 		{/if}
 	{/snippet}
@@ -132,7 +140,7 @@
 		{/each}
 		{#if actionError}
 			<div class="col-span-12 banner panel-inset block" role="alert">
-				<strong>That did not work.</strong>
+				<strong>{t('billing.didNotWork')}</strong>
 				{actionError}
 			</div>
 		{/if}
@@ -141,13 +149,13 @@
 		{/if}
 
 		<section class="col-span-4 panel section">
-			<h2>Plan</h2>
+			<h2>{t('billing.plan')}</h2>
 			<p class="plan mono">{billing.plan}</p>
 			<p class="muted">
-				{fmtEur(billing.pricePerMonthUsd * 100)}/month excl. VAT · {fmtNum(
-					billing.includedRequests
-				)}
-				decisions included
+				{t('billing.perMonth', {
+					price: fmtEur(billing.pricePerMonthUsd * 100),
+					n: fmtNum(billing.includedRequests)
+				})}
 			</p>
 			{#if billing.subscription}
 				<p class="sub">
@@ -161,8 +169,9 @@
 					>
 					{#if billing.subscription.currentPeriodEnd}
 						<span class="muted">
-							{billing.subscription.cancelAtPeriodEnd ? 'Ends' : 'Renews'}
-							{fmtDay(billing.subscription.currentPeriodEnd)}
+							{billing.subscription.cancelAtPeriodEnd
+								? t('billing.ends', { date: fmtDay(billing.subscription.currentPeriodEnd) })
+								: t('billing.renews', { date: fmtDay(billing.subscription.currentPeriodEnd) })}
 						</span>
 					{/if}
 				</p>
@@ -173,16 +182,20 @@
 		</section>
 
 		<section class="col-span-8 panel section">
-			<h2>Usage this month</h2>
+			<h2>{t('billing.usage')}</h2>
 			<p class="mono" style="margin-bottom: 8px;">
-				{fmtNum(billing.usedRequests)} / {fmtNum(billing.includedRequests)} decisions ({pct}%)
+				{t('billing.usageLine', {
+					used: fmtNum(billing.usedRequests),
+					included: fmtNum(billing.includedRequests),
+					pct: fmtPct(pct)
+				})}
 			</p>
 			<svg
 				viewBox="0 0 100 2"
 				preserveAspectRatio="none"
 				style="width: 100%; height: 12px; display: block;"
 				role="img"
-				aria-label="usage meter {pct}%"
+				aria-label={t('billing.usageMeter', { pct: fmtPct(pct) })}
 			>
 				<rect x="0" y="0" width="100" height="2" fill="var(--rule)" />
 				<rect
@@ -195,50 +208,55 @@
 			</svg>
 			<div class="figures">
 				<div>
-					<span class="muted">Overage so far</span>
+					<span class="muted">{t('billing.overageSoFar')}</span>
 					<span class="mono">{fmtEur(billing.overageCents)}</span>
 				</div>
 				{#if projection}
 					<div>
-						<span class="muted">Month-end estimate</span>
+						<span class="muted">{t('billing.monthEnd')}</span>
 						<span class="mono"
-							>{fmtNum(projection.projectedRequests)} · {fmtEur(projection.projectedOverageCents)} overage</span
+							>{t('billing.monthEndLine', {
+								n: fmtNum(projection.projectedRequests),
+								cost: fmtEur(projection.projectedOverageCents)
+							})}</span
 						>
 					</div>
 				{/if}
 				<div>
-					<span class="muted">Rate</span>
-					<span class="mono">{fmtEur(billing.overagePer100kCents)} per 100k over the plan</span>
+					<span class="muted">{t('billing.rate')}</span>
+					<span class="mono"
+						>{t('billing.rateLine', { price: fmtEur(billing.overagePer100kCents) })}</span
+					>
 				</div>
 			</div>
 
-			<h2 style="margin-top: 24px;">Spend cap</h2>
+			<h2 style="margin-top: 24px;">{t('billing.spendCap')}</h2>
 			<div style="display: flex; gap: 8px; align-items: center;">
 				<input
 					class="input mono"
 					type="number"
 					min="0"
 					step="10"
-					placeholder="no cap"
+					placeholder={t('billing.noCap')}
 					bind:value={capInput}
 					disabled={!billing.canManage}
 					style="width: 120px;"
-					aria-label="Spend cap in EUR"
+					aria-label={t('billing.capLabel')}
+					aria-describedby="cap-hint"
 				/>
-				<span class="muted"
-					>EUR of overage per month; above it the daily billing job suspends your sites. Empty = no
-					cap.</span
-				>
+				<span class="muted" id="cap-hint">{t('billing.capHint')}</span>
 				{#if billing.canManage && capChanged && capValid && !confirmingCap}
-					<button class="btn btn-primary" onclick={() => (confirmingCap = true)}>Update cap</button>
+					<button class="btn btn-primary" onclick={() => (confirmingCap = true)}
+						>{t('billing.updateCap')}</button
+					>
 				{/if}
 			</div>
 			{#if confirmingCap}
 				<div style="margin-top: 8px;">
 					<ConfirmLine
 						summary={capCents === null
-							? 'Remove the monthly spend cap: overage is billed without a limit.'
-							: `Cap overage at ${fmtEur(capCents)} per month; above it your sites are suspended.`}
+							? t('billing.removeCap')
+							: t('billing.setCap', { amount: fmtEur(capCents) })}
 						onconfirm={commitCap}
 						oncancel={() => {
 							capInput = capText(billing?.spendCapCents ?? null);
@@ -247,11 +265,11 @@
 					/>
 				</div>
 			{/if}
-			{#if capError}<p class="error">{capError}</p>{/if}
+			{#if capError}<p class="error" role="alert">{capError}</p>{/if}
 		</section>
 
 		<section class="col-span-12 panel section">
-			<h2>Plans</h2>
+			<h2>{t('billing.plans')}</h2>
 			<div class="plans">
 				{#each billing.plans as plan (plan.id)}
 					{@const action = planAction(billing, plan)}
@@ -263,26 +281,29 @@
 					>
 						<div class="plan-head">
 							<strong>{plan.name}</strong>
-							{#if plan.id === billing.planId}<span class="badge badge-allow">current</span>{/if}
+							{#if plan.id === billing.planId}<span class="badge badge-allow"
+									>{t('billing.current')}</span
+								>{/if}
 						</div>
 						<p class="price mono">
-							{fmtEur(plan.priceEur * 100)}<span class="muted">/mo</span>
+							{fmtEur(plan.priceEur * 100)}<span class="muted">{t('billing.perMo')}</span>
 						</p>
 						<ul class="muted">
 							<li>
 								{plan.maxSites === null
-									? 'Unlimited sites'
-									: `${plan.maxSites} site${plan.maxSites === 1 ? '' : 's'}`}
+									? t('billing.unlimitedSites')
+									: t('billing.sites', { count: plan.maxSites })}
 							</li>
-							<li>{fmtNum(plan.includedDecisions)} decisions/mo</li>
-							<li>{plan.id === 'free' ? 'No overage billing' : '€1 per 100k over'}</li>
+							<li>{t('billing.decisionsMo', { n: fmtNum(plan.includedDecisions) })}</li>
+							<li>{plan.id === 'free' ? t('billing.noOverage') : t('billing.overageRate')}</li>
 						</ul>
 						{#if action.kind !== 'none'}
 							<button
 								class="btn {action.primary ? 'btn-primary' : ''}"
 								disabled={action.disabled || busy !== null}
 								title={action.reason ?? ''}
-								onclick={() => choose(plan)}>{busy === plan.id ? 'Opening…' : action.label}</button
+								onclick={() => choose(plan)}
+								>{busy === plan.id ? t('billing.opening') : action.label}</button
 							>
 						{:else}
 							<span class="muted">{action.label}</span>
@@ -291,39 +312,47 @@
 				{/each}
 			</div>
 			<p class="muted" style="margin-top: 8px;">
-				Prices exclude VAT. Upgrades on a running subscription are prorated; the exact amount is
-				shown before you confirm.
+				{t('billing.pricesNote')}
 			</p>
 		</section>
 
 		<section class="col-span-12 panel section">
-			<h2>Invoices</h2>
+			<h2>{t('billing.invoices')}</h2>
 			{#if billing.invoices.length === 0}
-				<p class="muted">No invoices yet. The first one is issued when you subscribe.</p>
+				<p class="muted">{t('billing.noInvoices')}</p>
 			{:else}
 				<div class="panel-inset">
 					<table class="data">
 						<thead>
 							<tr
-								><th>Invoice</th><th>Date</th><th class="num">Amount</th><th>Status</th><th
-								></th></tr
+								><th>{t('billing.invoice')}</th><th>{t('billing.date')}</th><th class="num"
+									>{t('billing.amount')}</th
+								><th>{t('billing.status')}</th><th
+									><span class="sr-only">{t('billing.download')}</span></th
+								></tr
 							>
 						</thead>
 						<tbody>
 							{#each billing.invoices as inv (inv.id)}
 								<tr>
 									<td class="mono">{inv.number ?? inv.id}</td>
-									<td class="mono">{inv.date}</td>
+									<td class="mono">{inv.date ? fmtDay(inv.date) : '—'}</td>
 									<td class="num"
 										>{fmtEur(inv.amountCents ?? Math.round(inv.amountUsd * 100), true)}</td
 									>
 									<td>
 										<span class="badge {inv.status === 'paid' ? 'badge-allow' : 'badge-warn'}"
-											>{inv.status}</span
+											>{invLabel[inv.status] ?? inv.status}</span
 										>
 									</td>
 									<td>
-										{#if inv.url}<a href={inv.url} target="_blank" rel="noopener">Download</a>{/if}
+										{#if inv.url}<a
+												href={inv.url}
+												target="_blank"
+												rel="noopener"
+												aria-label={t('billing.downloadInvoice', { n: inv.number ?? inv.id })}
+												>{t('billing.download')}</a
+											>{/if}
 									</td>
 								</tr>
 							{/each}
@@ -333,9 +362,9 @@
 			{/if}
 		</section>
 	{:else if failed}
-		<p class="muted col-span-12">{UNAVAILABLE}</p>
+		<p class="muted col-span-12" role="alert">{t('billing.unavailable')}</p>
 	{:else}
-		<p class="muted col-span-12">Loading…</p>
+		<p class="muted col-span-12" role="status">{t('common.loading')}</p>
 	{/if}
 </div>
 

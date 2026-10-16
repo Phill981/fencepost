@@ -8,6 +8,9 @@
  * Stripe's hosted pages (or the offline FakeStripe's under /fake-stripe/…),
  * which come back to /billing?status=success|cancelled|portal.
  */
+import { intlTag } from '$lib/i18n/locale.svelte';
+import { t } from '$lib/i18n/translate';
+import { fmtMoney } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
 import type { BillingInfo, PlanId, PlanOption } from '../types';
 import { csrfHeaders } from './csrf';
@@ -85,17 +88,14 @@ const DAY = 86_400_000;
 const PLAN_ORDER: PlanId[] = ['free', 'starter', 'growth', 'scale'];
 
 export function fmtEur(cents: number, fraction = cents % 100 !== 0): string {
-	return (
-		'€' +
-		(cents / 100).toLocaleString('en-US', {
-			minimumFractionDigits: fraction ? 2 : 0,
-			maximumFractionDigits: 2
-		})
-	);
+	return fmtMoney(cents / 100, 'EUR', {
+		minimumFractionDigits: fraction ? 2 : 0,
+		maximumFractionDigits: 2
+	});
 }
 
 export function fmtDay(iso: string): string {
-	return new Date(iso).toLocaleDateString('en-GB', {
+	return new Date(iso).toLocaleDateString(intlTag(), {
 		day: 'numeric',
 		month: 'short',
 		year: 'numeric',
@@ -133,14 +133,14 @@ export function projectMonth(b: BillingInfo, now: Date = new Date()) {
 export function trialCountdown(trialEndsAt: string | null, now: Date = new Date()) {
 	if (!trialEndsAt) return null;
 	const ms = Date.parse(trialEndsAt) - now.getTime();
-	if (ms <= 0) return { days: 0, ended: true, label: 'Trial ended' };
+	if (ms <= 0) return { days: 0, ended: true, label: t('billing.trialEnded') };
 	const days = Math.ceil(ms / DAY);
 	const hours = Math.ceil(ms / 3_600_000);
 	const when = fmtDay(trialEndsAt);
 	const label =
 		hours <= 24
-			? `Trial ends in ${hours} hour${hours === 1 ? '' : 's'} · ${when}`
-			: `Trial ends in ${days} days · ${when}`;
+			? t('billing.trialHours', { count: hours, when })
+			: t('billing.trialDays', { count: days, when });
 	return { days, ended: false, label };
 }
 
@@ -160,20 +160,20 @@ export function banners(b: BillingInfo, status: string | null, now: Date = new D
 			sub && sub.status === 'active'
 				? {
 						kind: 'success',
-						title: 'Payment received',
-						text: `${b.plan} is now active. A receipt is listed under Invoices.`
+						title: t('billing.paymentReceived'),
+						text: t('billing.nowActive', { plan: b.plan })
 					}
 				: {
 						kind: 'info',
-						title: 'Payment received',
-						text: 'Waiting for Stripe to confirm the subscription. Refresh in a moment.'
+						title: t('billing.paymentReceived'),
+						text: t('billing.waitingStripe')
 					}
 		);
 	} else if (status === 'cancelled') {
 		out.push({
 			kind: 'info',
-			title: 'Checkout cancelled',
-			text: 'Nothing was charged and your plan is unchanged.'
+			title: t('billing.checkoutCancelled'),
+			text: t('billing.nothingCharged')
 		});
 	}
 	if (b.graceUntil) {
@@ -182,41 +182,41 @@ export function banners(b: BillingInfo, status: string | null, now: Date = new D
 			until > now.getTime() && !b.sitesSuspended
 				? {
 						kind: 'warn',
-						title: 'Payment failed',
-						text: `Your last payment did not go through. Update your card by ${fmtDay(b.graceUntil)} (grace period) or your sites stop being protected.`
+						title: t('billing.paymentFailed'),
+						text: t('billing.graceText', { date: fmtDay(b.graceUntil) })
 					}
 				: {
 						kind: 'block',
-						title: 'Sites suspended',
-						text: 'The grace period after a failed payment is over. Pay the open invoice in Manage billing to resume protection.'
+						title: t('billing.sitesSuspended'),
+						text: t('billing.graceOver')
 					}
 		);
 	} else if (sub && (sub.status === 'past_due' || sub.status === 'unpaid')) {
 		out.push({
 			kind: 'warn',
-			title: 'Payment failed',
-			text: 'Your last payment did not go through. Update your card in Manage billing.'
+			title: t('billing.paymentFailed'),
+			text: t('billing.pastDue')
 		});
 	} else if (b.sitesSuspended) {
 		out.push({
 			kind: 'block',
-			title: 'Sites suspended',
-			text: 'At least one site is suspended (spend cap reached or payment missing).'
+			title: t('billing.sitesSuspended'),
+			text: t('billing.someSuspended')
 		});
 	}
 	if (sub?.cancelAtPeriodEnd && sub.currentPeriodEnd) {
 		out.push({
 			kind: 'info',
-			title: 'Plan ends at period end',
-			text: `${b.plan} stays active until ${fmtDay(sub.currentPeriodEnd)}, then the org moves to Free. Resume in Manage billing.`
+			title: t('billing.endsAtPeriod'),
+			text: t('billing.endsAtPeriodText', { plan: b.plan, date: fmtDay(sub.currentPeriodEnd) })
 		});
 	}
 	const trial = trialCountdown(b.trialEndsAt, now);
 	if (!sub && trial && !trial.ended && trial.days <= 3) {
 		out.push({
 			kind: 'warn',
-			title: 'Trial ending soon',
-			text: `${trial.label}. Choose a plan to keep ${b.plan} features; otherwise the org moves to Free.`
+			title: t('billing.trialSoon'),
+			text: t('billing.trialSoonText', { trial: trial.label, plan: b.plan })
 		});
 	}
 	return out;
@@ -247,20 +247,32 @@ export function planAction(b: BillingInfo, plan: PlanOption): PlanAction {
 	if (plan.id === 'free') {
 		if (!live) {
 			return b.planId === 'free'
-				? gate({ label: 'Current plan', kind: 'current', primary: false })
-				: gate({ label: 'After trial', kind: 'none', primary: false });
+				? gate({ label: t('billing.act.current'), kind: 'current', primary: false })
+				: gate({ label: t('billing.act.afterTrial'), kind: 'none', primary: false });
 		}
-		return gate({ label: 'Cancel plan', kind: 'portal', primary: false });
+		return gate({ label: t('billing.act.cancel'), kind: 'portal', primary: false });
 	}
 	if (live) {
 		if (plan.id === b.planId)
-			return gate({ label: 'Current plan', kind: 'current', primary: false });
-		return gate({ label: up ? 'Upgrade' : 'Downgrade', kind: 'portal', primary: up });
+			return gate({ label: t('billing.act.current'), kind: 'current', primary: false });
+		return gate({
+			label: up ? t('billing.act.upgrade') : t('billing.act.downgrade'),
+			kind: 'portal',
+			primary: up
+		});
 	}
 	// No subscription (trial or free): every paid plan goes through Checkout.
 	if (plan.id === b.planId)
-		return gate({ label: `Keep ${plan.name}`, kind: 'checkout', primary: true });
-	return gate({ label: up ? 'Upgrade' : 'Choose', kind: 'checkout', primary: up });
+		return gate({
+			label: t('billing.act.keep', { plan: plan.name }),
+			kind: 'checkout',
+			primary: true
+		});
+	return gate({
+		label: up ? t('billing.act.upgrade') : t('billing.act.choose'),
+		kind: 'checkout',
+		primary: up
+	});
 }
 
 /** The status query param, read once and stripped from the URL by the page. */
