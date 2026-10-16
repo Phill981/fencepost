@@ -257,10 +257,81 @@ async def test_signup_creates_user_org_owner_and_trial(client, app):
     assert me["name"] == "Ada Founder"
     assert me["orgs"] == [
         {"id": me["orgs"][0]["id"], "name": "Acme Labs", "plan": "growth", "role": "owner",
-         "sites": 0}
+         "sites": 0, "intended_plan": None, "trial_ends_at": me["orgs"][0]["trial_ends_at"],
+         "subscribed": False}
     ]
+    assert me["orgs"][0]["trial_ends_at"].endswith("Z")
     org = (await client.get(f"/api/v1/orgs/{me['orgs'][0]['id']}")).json()
     assert org["trial_ends_at"] is not None
+    assert org["intended_plan"] is None
+
+
+# --- the plan picked on the pricing page travels with the sign-up link ---
+
+
+async def test_signup_carries_the_chosen_plan_to_the_first_org(client, app):
+    resp = await client.post(
+        "/auth/signup",
+        json={"email": "starter@example.com", "name": "S", "org_name": "Starter Co",
+              "accept_terms": True, "plan": "starter", "next": "/onboarding"},
+    )
+    assert resp.status_code == 200, resp.text
+    # The intent lives in the signed link, not in this browser: the link may be
+    # opened elsewhere and must still end in the Starter checkout.
+    verified = await client.post("/auth/verify", json={"token": _token(app)})
+    assert verified.json()["next"] == "/onboarding"
+    client.headers["X-CSRF-Token"] = verified.json()["csrf_token"]
+    me = (await client.get("/auth/me")).json()
+    assert me["orgs"][0]["intended_plan"] == "starter"
+    assert me["orgs"][0]["plan"] == "growth"  # the trial still applies, the intent is separate
+    org_id = me["orgs"][0]["id"]
+    assert (await client.get(f"/api/v1/orgs/{org_id}")).json()["intended_plan"] == "starter"
+
+    # The wizard's plan step can change the choice; the billed plan is untouched.
+    patched = await client.patch(f"/api/v1/orgs/{org_id}", json={"intended_plan": "scale"})
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["intended_plan"] == "scale" and patched.json()["plan"] == "growth"
+    assert (
+        await client.patch(f"/api/v1/orgs/{org_id}", json={"intended_plan": "enterprise"})
+    ).status_code == 422
+
+
+async def test_signup_refuses_unknown_plans(client):
+    resp = await client.post(
+        "/auth/signup",
+        json={"email": "p@example.com", "name": "P", "org_name": "P Co", "accept_terms": True,
+              "plan": "enterprise"},
+    )
+    assert resp.status_code == 422
+
+
+async def test_signup_with_a_plan_for_an_existing_account_lands_in_its_checkout(client, app):
+    me = await login(client, app, "returning@example.com")
+    resp = await client.post(
+        "/auth/signup",
+        json={"email": "returning@example.com", "name": "R", "org_name": "Another",
+              "accept_terms": True, "plan": "scale", "next": "/onboarding"},
+    )
+    assert resp.status_code == 200
+    assert set(resp.json()) == {"sent", "dev_link"}  # still indistinguishable from a new address
+    verified = await client.post("/auth/verify", json={"token": _token(app)})
+    assert verified.json() == {
+        **{k: v for k, v in verified.json().items() if k == "csrf_token"},
+        "ok": True, "next": "/billing?checkout=scale", "created": False,
+    }
+    after = (await client.get("/auth/me")).json()
+    assert [o["id"] for o in after["orgs"]] == [o["id"] for o in me["orgs"]]
+    assert after["orgs"][0]["intended_plan"] is None  # no new org, nothing stored
+
+    # Free carries no checkout: the plain sign-in path applies.
+    await client.post(
+        "/auth/signup",
+        json={"email": "returning@example.com", "name": "R", "org_name": "Another",
+              "accept_terms": True, "plan": "free", "next": "/onboarding"},
+    )
+    assert (await client.post("/auth/verify", json={"token": _token(app)})).json()["next"] == (
+        "/onboarding"
+    )
 
 
 async def test_signup_requires_terms_and_names(client):

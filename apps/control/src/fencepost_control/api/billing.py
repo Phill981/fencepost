@@ -147,8 +147,22 @@ async def _ensure_customer(
     return org.stripe_customer_id
 
 
+#: Where Checkout's "← Back" lands, per CheckoutRequest.return_to; the plan
+#: travels along so the page can keep it selected (no dead end after a cancel).
+CANCEL_PATHS = {
+    "billing": "/billing?status=cancelled&plan={plan}",
+    "onboarding": "/onboarding?status=cancelled",
+}
+
+
 async def start_checkout(
-    request: Request, db: AsyncSession, org: Org, plan: str, email: str | None, actor: str
+    request: Request,
+    db: AsyncSession,
+    org: Org,
+    plan: str,
+    email: str | None,
+    actor: str,
+    return_to: str = "billing",
 ) -> str:
     if has_live_subscription(org):
         raise HTTPException(
@@ -164,10 +178,13 @@ async def start_checkout(
             org.id,
             plan,
             success_url=f"{dashboard}/billing?status=success&session_id={{CHECKOUT_SESSION_ID}}",
-            cancel_url=f"{dashboard}/billing?status=cancelled",
+            cancel_url=dashboard + CANCEL_PATHS[return_to].format(plan=plan),
         )
     )
-    audit(db, org.id, actor, "billing.checkout_started", org.id, {"plan": plan})
+    audit(
+        db, org.id, actor, "billing.checkout_started", org.id,
+        {"plan": plan, "return_to": return_to},
+    )
     await db.commit()
     return url
 
@@ -263,7 +280,9 @@ async def create_checkout(
     await require_org(db, actor, org_id, min_role="owner")
     org = await db.get(Org, org_id)
     email = actor.user.email if actor.user else None
-    url = await start_checkout(request, db, org, body.plan, email, actor.label)
+    url = await start_checkout(
+        request, db, org, body.plan, email, actor.label, return_to=body.return_to
+    )
     return {"checkout_url": url}
 
 
@@ -459,7 +478,9 @@ async def dashboard_checkout(
     db: AsyncSession = Depends(get_db),
 ):
     email = await _require_owner(request, db, ctx)
-    url = await start_checkout(request, db, ctx.org, body.plan, email, ctx.actor_label)
+    url = await start_checkout(
+        request, db, ctx.org, body.plan, email, ctx.actor_label, return_to=body.return_to
+    )
     return {"url": url}
 
 

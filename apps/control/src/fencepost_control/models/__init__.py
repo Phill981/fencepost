@@ -65,6 +65,9 @@ class Org(Base):
     # only consenting orgs' sites feed the k-anonymous cohort aggregates, and
     # only consenting orgs can read them (services/benchmarks.py).
     share_benchmarks: Mapped[bool] = mapped_column(default=False, server_default=false())
+    # The plan chosen on the pricing page before sign-up (services/accounts.py),
+    # shown by the onboarding wizard's plan step; never the billed plan.
+    intended_plan: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     sites: Mapped[list["Site"]] = relationship(back_populates="org")

@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fencepost_control.api.billing import has_live_subscription
 from fencepost_control.api.deps import Actor, get_actor, get_db
 from fencepost_control.config import Settings
 from fencepost_control.emails.messages import magic_link_email
@@ -208,14 +209,20 @@ async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depen
     await _email_rate_limit(request, email)
     exists = await db.scalar(select(User.id).where(User.email == email))
     if exists:
-        token = accounts.issue_link_token(settings, email, body.next)
+        # An account that picked a paid plan on the pricing page lands in its
+        # Billing screen with that checkout opened; the wizard is for new orgs.
+        next_path = body.next
+        if body.plan and body.plan != "free":
+            next_path = f"/billing?checkout={body.plan}"
+        token = accounts.issue_link_token(settings, email, next_path)
         mail = magic_link_email(
             settings, email, accounts.link_url(settings, token), already_registered=True
         )
     else:
-        token = accounts.issue_link_token(
-            settings, email, body.next, signup={"name": name, "org": org_name}
-        )
+        signup = {"name": name, "org": org_name}
+        if body.plan:
+            signup["plan"] = body.plan
+        token = accounts.issue_link_token(settings, email, body.next, signup=signup)
         mail = magic_link_email(
             settings, email, accounts.link_url(settings, token), new_user=True, org_name=org_name
         )
@@ -426,7 +433,17 @@ async def me(
         email=actor.user.email,
         name=actor.user.name,
         orgs=[
-            {"id": o.id, "name": o.name, "plan": o.plan, "role": r, "sites": counts.get(o.id, 0)}
+            {
+                "id": o.id,
+                "name": o.name,
+                "plan": o.plan,
+                "role": r,
+                "sites": counts.get(o.id, 0),
+                # For the onboarding wizard's plan step (api/billing.py has the full view).
+                "intended_plan": o.intended_plan,
+                "trial_ends_at": o.trial_ends_at.isoformat() + "Z" if o.trial_ends_at else None,
+                "subscribed": has_live_subscription(o),
+            }
             for o, r in rows
         ],
         mfa_enabled=actor.user.totp_enabled_at is not None,

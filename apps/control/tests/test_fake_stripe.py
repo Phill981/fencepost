@@ -92,7 +92,7 @@ async def test_checkout_success_emits_stripe_events_and_activates_plan(client, a
     assert view["status"] == "open" and view["testMode"] is True
     assert view["plan"] == "growth" and view["unitAmountCents"] == 7_900
     assert view["email"] == "owner@example.com"
-    assert view["cancelUrl"].endswith("/billing?status=cancelled")
+    assert view["cancelUrl"].endswith("/billing?status=cancelled&plan=growth")
 
     resp = await _pay(client, sid)
     assert resp.status_code == 200, resp.text
@@ -208,11 +208,39 @@ async def test_cancel_leaves_everything_as_it_was(client, app, session_user):
     org_id = session_user["org_id"]
     sid = await _checkout(client, org_id, "starter")
     view = (await client.get(f"/fake-stripe/api/checkout/{sid}")).json()
-    # Cancel is a plain navigation back to cancel_url, like Stripe's "← Back".
-    assert view["cancelUrl"] == "http://localhost:5173/billing?status=cancelled"
+    # Cancel is a plain navigation back to cancel_url, like Stripe's "← Back";
+    # the plan rides along so the Billing screen keeps it selected.
+    assert view["cancelUrl"] == "http://localhost:5173/billing?status=cancelled&plan=starter"
     assert app.state.stripe.events == []
     org = await _org(app, org_id)
     assert org.plan == "growth" and org.stripe_subscription_id is None
+
+
+async def test_checkout_from_onboarding_cancels_back_to_the_wizard(client, app, session_user):
+    org_id = session_user["org_id"]
+    resp = await client.post(
+        f"/api/v1/orgs/{org_id}/billing/checkout",
+        json={"plan": "scale", "return_to": "onboarding"},
+    )
+    assert resp.status_code == 200, resp.text
+    sid = resp.json()["checkout_url"].rsplit("/", 1)[1]
+    view = (await client.get(f"/fake-stripe/api/checkout/{sid}")).json()
+    assert view["cancelUrl"] == "http://localhost:5173/onboarding?status=cancelled"
+    assert view["successUrl"].startswith("http://localhost:5173/billing?status=success")
+
+
+async def test_checkout_refuses_unknown_plans_and_return_targets(client, session_user):
+    org_id = session_user["org_id"]
+    for body in (
+        {"plan": "free"},
+        {"plan": "enterprise"},
+        {"plan": "starter", "return_to": "https://evil.example/"},
+        {},
+    ):
+        resp = await client.post(f"/api/v1/orgs/{org_id}/billing/checkout", json=body)
+        assert resp.status_code == 422, body
+        resp = await client.post("/api/v1/billing/checkout", json=body)
+        assert resp.status_code == 422, body
 
 
 async def test_expired_checkout_session_cannot_be_paid(client, app, session_user):

@@ -13,6 +13,7 @@ from fencepost_control.config import DEV_ENVIRONMENTS, Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import MagicLinkRedemption, Membership, Org, User
 from fencepost_control.services import regions as rg
+from fencepost_control.services.plans import PLANS
 from fencepost_control.services.security import audit, magic_link_serializer
 
 DEFAULT_NEXT = "/overview"
@@ -78,20 +79,38 @@ class LinkError(Exception):
 
 
 async def create_org_with_owner(
-    db: AsyncSession, settings: Settings, user: User, name: str, region: str = "eu"
+    db: AsyncSession,
+    settings: Settings,
+    user: User,
+    name: str,
+    region: str = "eu",
+    intended_plan: str | None = None,
 ) -> Org:
-    """An org with ``user`` as owner. A user's first org starts the growth trial."""
+    """An org with ``user`` as owner. A user's first org starts the growth trial.
+
+    ``intended_plan`` is the plan picked on the pricing page; it only steers
+    the onboarding wizard's last step (the billed plan changes via Stripe).
+    """
     first = not await db.scalar(
         select(func.count()).select_from(Membership).where(Membership.user_id == user.id)
     )
     org = Org(name=name, region=rg.normalize_region(region))
+    if intended_plan in PLANS:
+        org.intended_plan = intended_plan
     if first:
         org.plan = "growth"
         org.trial_ends_at = utcnow() + timedelta(days=settings.trial_days)
     db.add(org)
     await db.flush()
     db.add(Membership(user_id=user.id, org_id=org.id, role="owner"))
-    audit(db, org.id, user.email, "org.created", org.id, {"name": name, "trial": first})
+    audit(
+        db,
+        org.id,
+        user.email,
+        "org.created",
+        org.id,
+        {"name": name, "trial": first, "intended_plan": org.intended_plan},
+    )
     return org
 
 
@@ -107,7 +126,9 @@ async def login_or_create(
     db.add(user)
     await db.flush()
     org_name = (signup or {}).get("org") or f"{email.split('@')[0]}'s org"
-    await create_org_with_owner(db, settings, user, org_name)
+    await create_org_with_owner(
+        db, settings, user, org_name, intended_plan=(signup or {}).get("plan")
+    )
     await db.commit()
     return user, True
 

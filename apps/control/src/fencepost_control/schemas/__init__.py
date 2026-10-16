@@ -29,6 +29,9 @@ class SignupRequest(BaseModel):
     org_name: str = Field(min_length=1, max_length=200)
     accept_terms: bool
     next: str | None = Field(default=None, max_length=2000)
+    # The plan picked on the pricing page: stored on the first org as
+    # ``intended_plan`` so the onboarding wizard can finish with its checkout.
+    plan: Plan | None = None
 
 
 class VerifyRequest(BaseModel):
@@ -60,12 +63,15 @@ class OrgCreate(BaseModel):
 class OrgUpdate(BaseModel):
     name: str | None = None
     region: str | None = None
+    # The onboarding wizard's plan step lets the user change their mind.
+    intended_plan: Plan | None = None
 
 
 class OrgOut(BaseModel):
     id: str
     name: str
     plan: str
+    intended_plan: str | None = None
     region: str
     trial_ends_at: datetime | None
     grace_until: datetime | None
@@ -308,6 +314,9 @@ class AlertEventOut(BaseModel):
 # --- billing ---
 class CheckoutRequest(BaseModel):
     plan: Literal["starter", "growth", "scale"]
+    # Where "← Back" in Checkout lands: the Billing screen or the onboarding
+    # wizard's plan step. Success always returns to /billing?status=success.
+    return_to: Literal["billing", "onboarding"] = "billing"
 
 
 class SpendCapRequest(BaseModel):
