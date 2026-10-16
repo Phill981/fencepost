@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { shareWidth, type ReportClass } from '$lib/api/report';
-	import { VERDICT_COLORS } from '$lib/types';
+	import { VERDICT_COLORS, VERDICT_LABELS } from '$lib/types';
+
+	const label = (c: ReportClass) => {
+		const l = VERDICT_LABELS[c.class] ?? c.label;
+		return l.charAt(0).toUpperCase() + l.slice(1);
+	};
 
 	let { classes }: { classes: ReportClass[] } = $props();
 
@@ -12,14 +17,14 @@
 	});
 </script>
 
-<div class="bar" role="img" aria-label={classes.map((c) => `${c.label} ${c.text}`).join(', ')}>
+<div class="bar" role="img" aria-label={classes.map((c) => `${label(c)} ${c.text}`).join(', ')}>
 	{#each classes as c, i (c.class)}
 		{#if widths[i] > 0}
 			<span
 				class="seg"
 				style:width="{widths[i]}%"
 				style:background={VERDICT_COLORS[c.class]}
-				title="{c.label}: {c.text}"
+				title="{label(c)}: {c.text}"
 			></span>
 		{/if}
 	{/each}
@@ -28,7 +33,7 @@
 	{#each classes as c (c.class)}
 		<li>
 			<span class="swatch" style:background={VERDICT_COLORS[c.class]} aria-hidden="true"></span>
-			<span class="label">{c.label}</span>
+			<span class="label">{label(c)}</span>
 			<span class="mono val">{c.text}</span>
 		</li>
 	{/each}

@@ -1,4 +1,4 @@
-export { t, translate, labelMap } from './translate';
+export { t, translate, labelMap, labelList } from './translate';
 export {
 	i18n,
 	setLocale,

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { shareWidth, type ReportFamily } from '$lib/api/report';
+	import { t } from '$lib/i18n';
 
 	let { families }: { families: ReportFamily[] } = $props();
 
@@ -7,7 +8,7 @@
 </script>
 
 {#if families.length === 0}
-	<p class="muted empty">No automated families in this period.</p>
+	<p class="muted empty">{t('report.noFamilies')}</p>
 {:else}
 	<ol class="families">
 		{#each families as f, i (f.name + f.operator)}

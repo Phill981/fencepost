@@ -17,6 +17,7 @@ import * as metadata from './messages/metadata';
 import * as monetize from './messages/monetize';
 import * as overview from './messages/overview';
 import * as policies from './messages/policies';
+import * as report from './messages/report';
 import * as settings from './messages/settings';
 import * as shell from './messages/shell';
 import * as site from './messages/site';
@@ -38,6 +39,7 @@ export const NAMESPACES = {
 	monetize,
 	overview,
 	policies,
+	report,
 	settings,
 	shell,
 	site,
@@ -61,6 +63,7 @@ export const catalogue = {
 		...monetize.en,
 		...overview.en,
 		...policies.en,
+		...report.en,
 		...settings.en,
 		...shell.en,
 		...site.en,
@@ -82,6 +85,7 @@ export const catalogue = {
 		...monetize.de,
 		...overview.de,
 		...policies.de,
+		...report.de,
 		...settings.de,
 		...shell.de,
 		...site.de,

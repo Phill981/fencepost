@@ -11,6 +11,8 @@
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
 	import type { Site } from '$lib/types';
 	import { ui } from '$lib/ui.svelte';
+	import { t } from '$lib/i18n';
+	import { fmtDate } from '$lib/utils/format';
 
 	let { sites }: { sites: Site[] } = $props();
 
@@ -41,7 +43,7 @@
 					showName = s.showName;
 				}
 			})
-			.catch(() => (error = 'Could not load the share settings.'));
+			.catch(() => (error = t('share.loadFailed')));
 	});
 
 	async function run(fn: () => Promise<void>, failure: string) {
@@ -62,13 +64,13 @@
 			created = await shareApi.create(site.id, range, showName);
 			share = created.share;
 			copied = false;
-		}, 'Could not create the link. Owner or admin role required.');
+		}, t('share.createFailed'));
 
 	const update = (patch: { range?: ReportRange; showName?: boolean }) =>
 		run(async () => {
 			if (!site || !share) return;
 			share = await shareApi.update(site.id, patch);
-		}, 'Could not update the link.');
+		}, t('share.updateFailed'));
 
 	const revoke = () =>
 		run(async () => {
@@ -77,7 +79,7 @@
 			share = null;
 			created = null;
 			confirmRevoke = false;
-		}, 'Could not revoke the link.');
+		}, t('share.revokeFailed'));
 
 	async function copy() {
 		if (!created) return;
@@ -91,24 +93,25 @@
 </script>
 
 <section class="panel section">
-	<h2>Public report</h2>
+	<h2>{t('share.title')}</h2>
 	<p class="lede">
-		A shareable one-page bot report for <span class="mono">{site?.domain || site?.name || '—'}</span
-		>. Opt-in, anonymized, and revocable at any time — revoking breaks the link immediately.
-		{#if !hasControlPlane()}<span class="demo mono">demo</span>{/if}
+		{t('share.lede1')} <span class="mono">{site?.domain || site?.name || '—'}</span>{t(
+			'share.lede2'
+		)}
+		{#if !hasControlPlane()}<span class="demo mono">{t('share.demo')}</span>{/if}
 	</p>
 
 	<div class="controls">
 		<label class="field">
-			<small>Period</small>
+			<small>{t('share.period')}</small>
 			<select
 				class="input"
 				bind:value={range}
 				disabled={busy}
 				onchange={() => share && update({ range })}
 			>
-				<option value="7d">Last 7 days</option>
-				<option value="30d">Last 30 days</option>
+				<option value="7d">{t('share.last7')}</option>
+				<option value="30d">{t('share.last30')}</option>
 			</select>
 		</label>
 		<label class="check">
@@ -118,7 +121,7 @@
 				disabled={busy}
 				onchange={() => share && update({ showName })}
 			/>
-			<span>Show site name <span class="muted">(otherwise “A Fencepost site”)</span></span>
+			<span>{t('share.showName')} <span class="muted">{t('share.otherwise')}</span></span>
 		</label>
 	</div>
 
@@ -126,38 +129,44 @@
 		<div class="status panel-inset">
 			<span class="dot" aria-hidden="true"></span>
 			<span>
-				Link active · <span class="mono">/r/{share.prefix}</span> · created
-				<span class="mono">{share.createdAt.slice(0, 10)}</span>
+				{t('share.active')} · <span class="mono">/r/{share.prefix}</span> · {t('share.created')}
+				<span class="mono">{fmtDate(share.createdAt)}</span>
 			</span>
 		</div>
 	{/if}
 
 	{#if created}
 		<div class="minted">
-			<input class="input mono" readonly value={created.url} aria-label="Public report link" />
-			<button class="btn" onclick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-			<a class="btn" href={created.url} target="_blank" rel="noopener">Open</a>
+			<input class="input mono" readonly value={created.url} aria-label={t('share.linkLabel')} />
+			<button class="btn" onclick={copy}>{copied ? t('common.copied') : t('common.copy')}</button>
+			<a
+				class="btn"
+				href={created.url}
+				target="_blank"
+				rel="noopener"
+				aria-label={t('share.openNew')}>{t('share.open')}</a
+			>
 		</div>
-		<p class="muted">Copy it now — only a hash is stored, so the link is shown once.</p>
+		<p class="muted" role="status">{t('share.copyNow')}</p>
 	{/if}
 
 	<div class="actions">
 		<button class="btn btn-primary" onclick={create} disabled={busy || !site}>
-			{share ? 'Create new link' : 'Create link'}
+			{share ? t('share.createNew') : t('share.create')}
 		</button>
 		{#if share}
 			<button class="btn btn-danger" onclick={() => (confirmRevoke = true)} disabled={busy}>
-				Revoke
+				{t('share.revoke')}
 			</button>
 		{/if}
 	</div>
 	{#if share && !created}
-		<p class="muted">Creating a new link revokes the current one.</p>
+		<p class="muted">{t('share.newRevokes')}</p>
 	{/if}
 	{#if confirmRevoke}
 		<ConfirmLine
-			summary="Revoke the public report link — anyone who has it gets “not found” from now on."
-			confirmLabel="Revoke"
+			summary={t('share.revokeSummary')}
+			confirmLabel={t('share.revoke')}
 			danger
 			onconfirm={revoke}
 			oncancel={() => (confirmRevoke = false)}
@@ -167,13 +176,13 @@
 
 	<div class="preview">
 		<div>
-			<h3>What becomes public</h3>
+			<h3>{t('share.public')}</h3>
 			<ul>
 				{#each PUBLIC_FIELDS as f (f)}<li>{f}</li>{/each}
 			</ul>
 		</div>
 		<div>
-			<h3>Never shown</h3>
+			<h3>{t('share.neverShown')}</h3>
 			<ul class="never">
 				{#each NEVER_PUBLIC as f (f)}<li>{f}</li>{/each}
 			</ul>

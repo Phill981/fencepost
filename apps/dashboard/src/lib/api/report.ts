@@ -14,6 +14,7 @@
  * Authenticated calls carry the selected site (`withSite`); the public
  * `/public/report/{token}` call is site-agnostic by design and never does.
  */
+import { labelList, t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import type { TimeRange, Verdict } from '../types';
 import { csrfHeaders } from './csrf';
@@ -116,17 +117,17 @@ export function shareWidth(s: Share): number {
 
 /** "about 10,000" — the total is already rounded server-side, say so. */
 export function fmtApprox(n: number): string {
-	if (n === 0) return 'no';
-	return `about ${n.toLocaleString('en-US')}`;
+	if (n === 0) return t('report.no');
+	return t('report.about', { n });
 }
 
 export function rangePhrase(range: ReportRange): string {
-	return range === '30d' ? 'this month' : 'this week';
+	return range === '30d' ? t('report.thisMonth') : t('report.thisWeek');
 }
 
 export function reportTitle(r: Pick<PublicReport, 'site' | 'range' | 'siteNameHidden'>): string {
-	const who = r.siteNameHidden ? 'a Fencepost site' : r.site;
-	return `Who crawled ${who} ${rangePhrase(r.range)}`;
+	const who = r.siteNameHidden ? t('report.aSite') : r.site;
+	return t('report.title', { who, range: rangePhrase(r.range) });
 }
 
 export function reportDescription(r: PublicReport): string {
@@ -134,27 +135,27 @@ export function reportDescription(r: PublicReport): string {
 		.slice(0, 3)
 		.map((f) => f.name)
 		.join(', ');
-	const tail = top ? ` Top crawlers: ${top}.` : '';
-	return `${r.automated.text} of requests were automated ${rangePhrase(r.range)}.${tail}`;
+	const tail = top ? t('report.topCrawlers', { list: top }) : '';
+	return t('report.description', { pct: r.automated.text, range: rangePhrase(r.range), tail });
 }
 
 /** Plain-language list of everything the public report shows — and never shows. */
-export const PUBLIC_FIELDS: string[] = [
-	'Your site name (unless hidden) and the report period',
-	'Total requests, rounded to two significant figures (12,345 → 12,000)',
-	'The share of automated traffic',
-	'The share of each traffic class: human, verified search, verified AI crawler, unverified automation, unknown',
-	'The top 10 bot families by share, with operator and purpose; anything under 1% shows as "<1%"',
-	'The share of requests blocked, and the share from impersonators'
-];
+export const PUBLIC_FIELDS = labelList([
+	'report.field.0',
+	'report.field.1',
+	'report.field.2',
+	'report.field.3',
+	'report.field.4',
+	'report.field.5'
+]);
 
-export const NEVER_PUBLIC: string[] = [
-	'Routes or page paths',
-	'IP addresses or prefixes, ASNs, countries',
-	'TLS fingerprints (JA4) or user agents',
-	'Exact request counts',
-	'Your policy and its rules'
-];
+export const NEVER_PUBLIC = labelList([
+	'report.never.0',
+	'report.never.1',
+	'report.never.2',
+	'report.never.3',
+	'report.never.4'
+]);
 
 /* ------------------------------------------------------------------ */
 /* Mocks (standalone demo only)                                        */

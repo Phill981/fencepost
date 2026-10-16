@@ -49,6 +49,13 @@ export function t(key: MessageKey, params?: Params): string {
 	return translate(i18n.locale, key, params);
 }
 
+/** A list whose items follow the locale (index access, length, join, each). */
+export function labelList(keys: MessageKey[]): readonly string[] {
+	const out: string[] = [];
+	keys.forEach((k, i) => Object.defineProperty(out, i, { get: () => t(k), enumerable: true }));
+	return out;
+}
+
 /** A label map whose values follow the locale: `map[k]` calls t() on access,
  *  so existing `LABELS[x]` lookups stay reactive without changing call sites. */
 export function labelMap<K extends string>(
