@@ -16,13 +16,15 @@
 		type ProbeResult
 	} from '$lib/status/health';
 	import { INCIDENTS } from '$lib/status/incidents';
+	import { t } from '$lib/i18n';
+	import { fmtClock, fmtDateTime, fmtInt } from '$lib/utils/format';
 
 	// Same source as the API client (src/lib/api/index.ts): $env/dynamic/public,
 	// baked in at build time for the static SPA.
 	const controlBase = normalizeBase(env.PUBLIC_CONTROL_URL);
 	const decideBase = normalizeBase(env.PUBLIC_DECIDE_URL);
 
-	const UNMONITORED = 'Unknown — not monitored from this deployment';
+	const unmonitored = () => t('status.unmonitored');
 
 	let decide = $state<ProbeResult | null>(null);
 	let control = $state<ProbeResult | null>(null);
@@ -32,7 +34,7 @@
 	let checking = $state(false);
 
 	const pipeline = $derived<PipelineStatus>(
-		controlBase ? derivePipeline(metricsText) : { state: 'unknown', detail: UNMONITORED }
+		controlBase ? derivePipeline(metricsText) : { state: 'unknown', detail: unmonitored() }
 	);
 	const uptime = $derived(controlUptime(metricsText));
 
@@ -78,14 +80,13 @@
 	});
 
 	function detailFor(r: ProbeResult | null, state: HealthState): string {
-		if (!r) return 'Checking…';
-		if (!r.url) return UNMONITORED;
-		if (r.error === 'timeout') return 'No answer from the health check within 5 s.';
-		if (r.error === 'network')
-			return 'Unknown — the health endpoint could not be reached from this browser (network or CORS).';
-		if (state === 'down') return `Health check answered HTTP ${r.status}.`;
-		if (state === 'degraded') return `Health check is slower than ${DEGRADED_MS / 1000} s.`;
-		return 'Health check passing.';
+		if (!r) return t('status.checking');
+		if (!r.url) return unmonitored();
+		if (r.error === 'timeout') return t('status.timeout');
+		if (r.error === 'network') return t('status.network');
+		if (state === 'down') return t('status.httpDown', { status: String(r.status) });
+		if (state === 'degraded') return t('status.slow', { s: DEGRADED_MS / 1000 });
+		return t('status.passing');
 	}
 
 	const BADGE: Record<HealthState, string> = {
@@ -97,11 +98,11 @@
 
 	// "No recent events" is not a fault (a quiet hour looks the same), so it
 	// never colours the summary — only the two health checks do.
-	const PIPELINE_LABEL = {
-		receiving: 'Receiving events',
-		idle: 'No recent events',
-		unknown: 'Unknown'
-	};
+	const PIPELINE_LABEL = $derived({
+		receiving: t('status.receiving'),
+		idle: t('status.idle'),
+		unknown: t('status.unknown')
+	});
 	const PIPELINE_BADGE = { receiving: 'badge-allow', idle: 'badge-ink', unknown: '' };
 
 	const components = $derived.by(() => {
@@ -109,11 +110,12 @@
 		const cs = control ? classify(control) : 'unknown';
 		let pipelineDetail = pipeline.detail;
 		if (controlBase && metricsText === null && metricsStatus === 401)
-			pipelineDetail = 'Unknown — control-plane metrics require a token.';
+			pipelineDetail = t('status.metricsToken');
 		return [
 			{
-				name: 'Decision API',
-				note: 'POST /v1/decide — the hot path your SDK calls',
+				id: 'decide',
+				name: t('status.decide'),
+				note: t('status.decideNote'),
 				state: ds,
 				label: STATE_LABEL[ds],
 				badge: BADGE[ds],
@@ -121,8 +123,9 @@
 				latency: decide?.latencyMs
 			},
 			{
-				name: 'Control plane',
-				note: 'dashboard, management API, policy sync',
+				id: 'control',
+				name: t('status.control'),
+				note: t('status.controlNote'),
 				state: cs,
 				label: STATE_LABEL[cs],
 				badge: BADGE[cs],
@@ -130,14 +133,15 @@
 				latency: control?.latencyMs
 			},
 			{
-				name: 'Event pipeline',
-				note: 'events stored in the last hour',
+				id: 'pipeline',
+				name: t('status.pipeline'),
+				note: t('status.pipelineNote'),
 				state: null,
 				label: PIPELINE_LABEL[pipeline.state],
 				badge: PIPELINE_BADGE[pipeline.state],
 				detail:
 					pipeline.state === 'receiving'
-						? `Receiving events — ${pipeline.eventsLastHour?.toLocaleString('en')} in the last hour.`
+						? t('status.receivingN', { n: fmtInt(pipeline.eventsLastHour ?? 0) })
 						: pipelineDetail,
 				latency: undefined
 			}
@@ -146,61 +150,56 @@
 
 	const overall = $derived.by(() => {
 		const states = components.flatMap((c) => (c.state ? [c.state] : []));
-		if (states.every((s) => s === 'unknown')) return { tone: 'unknown', text: 'Status unknown' };
-		if (states.includes('down')) return { tone: 'down', text: 'Some components are down' };
-		if (states.includes('degraded'))
-			return { tone: 'degraded', text: 'Some components are degraded' };
-		if (states.includes('unknown'))
-			return { tone: 'unknown', text: 'Monitored components operational' };
-		return { tone: 'ok', text: 'All monitored components operational' };
+		if (states.every((s) => s === 'unknown'))
+			return { tone: 'unknown', text: t('status.allUnknown') };
+		if (states.includes('down')) return { tone: 'down', text: t('status.someDown') };
+		if (states.includes('degraded')) return { tone: 'degraded', text: t('status.someDegraded') };
+		if (states.includes('unknown')) return { tone: 'unknown', text: t('status.monitoredOk') };
+		return { tone: 'ok', text: t('status.allOk') };
 	});
 
 	function fmtTime(d: Date | null): string {
-		return d ? d.toLocaleTimeString('en-GB', { hour12: false }) : '—';
+		return d ? fmtClock(d) : '—';
 	}
 	function fmtDate(iso: string): string {
-		return new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+		return fmtDateTime(iso);
 	}
 </script>
 
 <svelte:head>
-	<title>Status — Fencepost</title>
-	<meta
-		name="description"
-		content="Live health of the Fencepost decision API, control plane and event pipeline, checked from your browser."
-	/>
+	<title>{t('status.title')}</title>
+	<meta name="description" content={t('status.description')} />
 </svelte:head>
 
-<main class="wrap">
+<main class="wrap" id="main" tabindex="-1">
 	<header class="head">
-		<h1>System status</h1>
-		<p class="sub">
-			Checked live from your browser every 30 seconds while this tab is visible. Nothing here is
-			cached or assumed: a component we cannot check is shown as unknown.
-		</p>
+		<h1>{t('status.h1')}</h1>
+		<p class="sub">{t('status.sub')}</p>
 	</header>
 
 	<section class="panel summary tone-{overall.tone}" aria-live="polite">
 		<span class="dot" aria-hidden="true"></span>
 		<span class="summary-text">{overall.text}</span>
 		<span class="muted checked mono">
-			{checking ? 'Checking…' : `Last checked ${fmtTime(lastChecked)}`}
+			{checking ? t('status.checking') : t('status.lastChecked', { time: fmtTime(lastChecked) })}
 		</span>
-		<button type="button" class="btn" onclick={refresh} disabled={checking}>Check now</button>
+		<button type="button" class="btn" onclick={refresh} disabled={checking}
+			>{t('status.checkNow')}</button
+		>
 	</section>
 
-	<section aria-label="Components">
+	<section aria-label={t('status.components')}>
 		<table class="data components">
 			<thead>
 				<tr>
-					<th>Component</th>
-					<th>Status</th>
-					<th>Detail</th>
-					<th class="num">Health call</th>
+					<th>{t('status.component')}</th>
+					<th>{t('status.status')}</th>
+					<th>{t('status.detail')}</th>
+					<th class="num">{t('status.healthCall')}</th>
 				</tr>
 			</thead>
 			<tbody>
-				{#each components as c (c.name)}
+				{#each components as c (c.id)}
 					<tr>
 						<td>
 							<span class="c-name">{c.name}</span>
@@ -215,23 +214,24 @@
 		</table>
 		{#if uptime !== undefined}
 			<p class="muted foot-note">
-				Control-plane process up for <span class="mono">{formatDuration(uptime)}</span> (from
-				<span class="mono">/metrics</span>; this is process uptime, not an availability figure).
+				{t('status.uptime1')} <span class="mono">{formatDuration(uptime)}</span>
+				{t('status.uptime2')}
+				<span class="mono">/metrics</span>{t('status.uptime3')}
 			</p>
 		{/if}
 	</section>
 
 	<section class="incidents" aria-labelledby="incidents-h">
-		<h2 id="incidents-h">Incidents</h2>
+		<h2 id="incidents-h">{t('status.incidents')}</h2>
 		{#if INCIDENTS.length === 0}
-			<p class="panel empty">No incidents reported.</p>
+			<p class="panel empty">{t('status.noIncidents')}</p>
 		{:else}
 			{#each INCIDENTS as inc (inc.id)}
 				<article class="panel incident">
 					<header>
 						<h3>{inc.title}</h3>
 						<span class="badge {inc.resolvedAt ? 'badge-allow' : 'badge-warn'}"
-							>{inc.resolvedAt ? 'Resolved' : 'Ongoing'}</span
+							>{inc.resolvedAt ? t('status.resolved') : t('status.ongoing')}</span
 						>
 					</header>
 					<p class="muted mono">
@@ -249,24 +249,25 @@
 	</section>
 
 	<section class="about" aria-labelledby="about-h">
-		<h2 id="about-h">How this page works</h2>
+		<h2 id="about-h">{t('status.how')}</h2>
 		<ul>
 			<li>
-				<strong>Decision API</strong> — <span class="mono">GET /healthz</span> on
-				<span class="mono">PUBLIC_DECIDE_URL</span>{decideBase ? '' : ' (not set)'}.
+				<strong>{t('status.decide')}</strong> — <span class="mono">GET /healthz</span>
+				{t('status.on')}
+				<span class="mono">PUBLIC_DECIDE_URL</span>{decideBase ? '' : t('status.notSet')}.
 			</li>
 			<li>
-				<strong>Control plane</strong> — <span class="mono">GET /healthz</span> on
-				<span class="mono">PUBLIC_CONTROL_URL</span>{controlBase ? '' : ' (not set)'}.
+				<strong>{t('status.control')}</strong> — <span class="mono">GET /healthz</span>
+				{t('status.on')}
+				<span class="mono">PUBLIC_CONTROL_URL</span>{controlBase ? '' : t('status.notSet')}.
 			</li>
 			<li>
-				<strong>Event pipeline</strong> — <span class="mono">fencepost_events_ingested_total</span>
-				from the control plane’s <span class="mono">/metrics</span> (events stored in the last hour).
+				<strong>{t('status.pipeline')}</strong> —
+				<span class="mono">fencepost_events_ingested_total</span>
+				{t('status.pipelineHow1')} <span class="mono">/metrics</span>
+				{t('status.pipelineHow2')}
 			</li>
-			<li>
-				Operational below {DEGRADED_MS / 1000} s, degraded above, down on an error status or no answer
-				within 5 s.
-			</li>
+			<li>{t('status.thresholds', { s: DEGRADED_MS / 1000 })}</li>
 		</ul>
 	</section>
 </main>

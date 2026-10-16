@@ -6,6 +6,8 @@
  * browser/CORS restriction, is "unknown" — never green and never red.
  */
 
+import { labelMap, t } from '$lib/i18n/translate';
+
 export type HealthState = 'ok' | 'degraded' | 'down' | 'unknown';
 
 /** Latency above this makes an otherwise healthy check "degraded". */
@@ -106,19 +108,19 @@ export interface PipelineStatus {
  */
 export function derivePipeline(metricsText: string | null): PipelineStatus {
 	if (metricsText === null) {
-		return { state: 'unknown', detail: 'Control-plane metrics are not available.' };
+		return { state: 'unknown', detail: t('status.noMetrics') };
 	}
 	const v = parseMetrics(metricsText).get('fencepost_events_ingested_total');
 	if (v === undefined) {
 		return {
 			state: 'unknown',
-			detail: 'The control plane does not report event ingestion (no analytics store configured).'
+			detail: t('status.noIngest')
 		};
 	}
 	if (v > 0) {
-		return { state: 'receiving', eventsLastHour: v, detail: 'Receiving events.' };
+		return { state: 'receiving', eventsLastHour: v, detail: t('status.receivingDot') };
 	}
-	return { state: 'idle', eventsLastHour: 0, detail: 'No recent events in the last hour.' };
+	return { state: 'idle', eventsLastHour: 0, detail: t('status.noRecent') };
 }
 
 /** Control-plane process uptime in seconds, if reported. */
@@ -138,9 +140,9 @@ export function formatDuration(seconds: number): string {
 	return `${s}s`;
 }
 
-export const STATE_LABEL: Record<HealthState, string> = {
-	ok: 'Operational',
-	degraded: 'Degraded',
-	down: 'Down',
-	unknown: 'Unknown'
-};
+export const STATE_LABEL = labelMap<HealthState>({
+	ok: 'status.ok',
+	degraded: 'status.degraded',
+	down: 'status.down',
+	unknown: 'status.unknown'
+});

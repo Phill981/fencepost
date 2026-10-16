@@ -28,6 +28,7 @@ import * as report from './messages/report';
 import * as settings from './messages/settings';
 import * as shell from './messages/shell';
 import * as site from './messages/site';
+import * as status from './messages/status';
 import * as traffic from './messages/traffic';
 import * as visibility from './messages/visibility';
 import * as whitelabel from './messages/whitelabel';
@@ -58,6 +59,7 @@ export const NAMESPACES = {
 	settings,
 	shell,
 	site,
+	status,
 	traffic,
 	visibility,
 	whitelabel,
@@ -90,6 +92,7 @@ export const catalogue = {
 		...settings.en,
 		...shell.en,
 		...site.en,
+		...status.en,
 		...traffic.en,
 		...visibility.en,
 		...whitelabel.en,
@@ -120,6 +123,7 @@ export const catalogue = {
 		...settings.de,
 		...shell.de,
 		...site.de,
+		...status.de,
 		...traffic.de,
 		...visibility.de,
 		...whitelabel.de,
