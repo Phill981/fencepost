@@ -45,3 +45,6 @@ packages/sdk-ruby/.bundle/
 
 # Agent worktrees (Claude Code)
 .claude/worktrees/
+
+# Local cloc config
+.clocignore
