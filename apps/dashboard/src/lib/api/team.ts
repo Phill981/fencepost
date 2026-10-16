@@ -8,6 +8,7 @@
  * plane configured (standalone demo) an in-memory store seeded from
  * `./mock.ts` applies the same rules.
  */
+import { labelMap, t } from '$lib/i18n/translate';
 import type { ApiToken, Member, OrgSettings, Role } from '../types';
 import * as mock from './mock';
 import { ApiError, call, controlBase, hasControlPlane } from './request';
@@ -83,19 +84,44 @@ export interface MintedToken {
 export const ROLES: Role[] = ['owner', 'admin', 'member'];
 const RANK: Record<Role, number> = { member: 0, admin: 1, owner: 2 };
 
-export const ROLE_HINT: Record<Role, string> = {
-	owner: 'everything, incl. owners and deleting sites',
-	admin: 'manage members, tokens, sites, policies and alerts',
-	member: 'read everything, save traffic views'
-};
+export const ROLE_HINT = labelMap<Role>({
+	owner: 'team.hint.owner',
+	admin: 'team.hint.admin',
+	member: 'team.hint.member'
+});
+
+/** Role names in the UI language (stored values stay owner/admin/member). */
+export const ROLE_LABEL = labelMap<Role>({
+	owner: 'team.role.owner',
+	admin: 'team.role.admin',
+	member: 'team.role.member'
+});
+
+export type NeedsWhat =
+	| 'changeRoles'
+	| 'grantOwner'
+	| 'removeMembers'
+	| 'removeOwner'
+	| 'changeAlerts'
+	| 'inviteMembers'
+	| 'manageMembers'
+	| 'readAudit'
+	| 'renameSites'
+	| 'renameOrg'
+	| 'tokens'
+	| 'deleteSites'
+	| 'resendOwner';
 
 export function atLeast(role: Role, min: Role): boolean {
 	return RANK[role] >= RANK[min];
 }
 
 /** The explanation shown next to a control the caller may not use. */
-export function needs(min: Role, what: string): string {
-	return `Only ${min === 'owner' ? 'owners' : 'admins and owners'} can ${what}.`;
+export function needs(min: Role, what: NeedsWhat): string {
+	const action = t(`team.what.${what}`);
+	return min === 'owner'
+		? t('team.needsOwner', { what: action })
+		: t('team.needsAdmin', { what: action });
 }
 
 export function ownerCount(members: Member[]): number {
@@ -116,22 +142,20 @@ export function roleChangeBlock(
 	next: Role,
 	members: Member[]
 ): string | null {
-	if (!atLeast(actor, 'admin')) return needs('admin', 'change roles');
+	if (!atLeast(actor, 'admin')) return needs('admin', 'changeRoles');
 	if (target.role === next) return null;
 	if ((target.role === 'owner' || next === 'owner') && actor !== 'owner')
-		return needs('owner', 'grant or change the owner role');
-	if (target.role === 'owner' && ownerCount(members) <= 1)
-		return "This is the organization's only owner. Make someone else an owner first.";
+		return needs('owner', 'grantOwner');
+	if (target.role === 'owner' && ownerCount(members) <= 1) return t('team.onlyOwnerRole');
 	return null;
 }
 
 /** Why `actor` may not remove `target`, or null when allowed. */
 export function removeBlock(actor: Role, target: Member, members: Member[]): string | null {
-	if (!atLeast(actor, 'admin')) return needs('admin', 'remove members');
+	if (!atLeast(actor, 'admin')) return needs('admin', 'removeMembers');
 	if (target.role === 'owner') {
-		if (actor !== 'owner') return needs('owner', 'remove an owner');
-		if (ownerCount(members) <= 1)
-			return "This is the organization's only owner and cannot be removed.";
+		if (actor !== 'owner') return needs('owner', 'removeOwner');
+		if (ownerCount(members) <= 1) return t('team.onlyOwnerRemove');
 	}
 	return null;
 }
@@ -142,8 +166,8 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export function emailError(raw: string): string | null {
 	const email = raw.trim();
-	if (!email) return 'Enter an email address.';
-	if (email.length > 320 || !EMAIL.test(email)) return 'Enter a valid email address.';
+	if (!email) return t('team.enterEmail');
+	if (email.length > 320 || !EMAIL.test(email)) return t('team.validEmail');
 	return null;
 }
 
@@ -153,17 +177,37 @@ export function cleanName(raw: string): string {
 
 export function tokenLabelError(raw: string, existing: ApiToken[]): string | null {
 	const label = cleanName(raw);
-	if (!label) return 'Give the token a name.';
-	if (label.length > 200) return 'Token names are limited to 200 characters.';
-	if (existing.some((t) => t.label === label)) return `A token named "${label}" already exists.`;
+	if (!label) return t('team.tokenName');
+	if (label.length > 200) return t('team.tokenLong');
+	if (existing.some((x) => x.label === label)) return t('team.tokenExists', { label });
 	return null;
 }
 
-export const EXPIRY_OPTIONS: { days: number | null; label: string }[] = [
-	{ days: 30, label: '30 days' },
-	{ days: 90, label: '90 days' },
-	{ days: 365, label: '1 year' },
-	{ days: null, label: 'Never' }
+export const EXPIRY_OPTIONS: { days: number | null; readonly label: string }[] = [
+	{
+		days: 30,
+		get label() {
+			return t('team.exp30');
+		}
+	},
+	{
+		days: 90,
+		get label() {
+			return t('team.exp90');
+		}
+	},
+	{
+		days: 365,
+		get label() {
+			return t('team.exp365');
+		}
+	},
+	{
+		days: null,
+		get label() {
+			return t('team.expNever');
+		}
+	}
 ];
 
 /** YYYY-MM-DD the token would expire on, or null for "never". */
@@ -181,10 +225,10 @@ export function confirmMatches(typed: string, name: string): boolean {
 export { loginHref } from '../auth/next';
 
 export function pageLabel(page: AuditPage): string {
-	if (page.total === 0) return 'No entries';
+	if (page.total === 0) return t('team.noEntries');
 	const first = page.offset + 1;
 	const last = Math.min(page.offset + page.rows.length, page.total);
-	return `${first}–${last} of ${page.total}`;
+	return t('team.pageOf', { first, last, total: page.total });
 }
 
 function shortValue(v: unknown): string {
@@ -244,6 +288,11 @@ export function resetDemo(): void {
 
 const DEMO_ROLE: Role = 'owner';
 
+/** The demo answers 409 (like the control plane) when the last owner is touched. */
+function lastOwner(m: Member): boolean {
+	return m.role === 'owner' && ownerCount(demo.members) <= 1;
+}
+
 function refuse(reason: string | null, status = 403): void {
 	if (reason) throw new ApiError(reason, status);
 }
@@ -281,7 +330,7 @@ const local = {
 	changeRole(id: string, role: Role): Member {
 		const m = findMember(id);
 		const reason = roleChangeBlock(DEMO_ROLE, m, role, demo.members);
-		refuse(reason, reason?.includes('only owner') ? 409 : 403);
+		refuse(reason, lastOwner(m) ? 409 : 403);
 		if (m.role !== role) log('member.role_changed', m.email, { from: m.role, to: role });
 		m.role = role;
 		return { ...m };
@@ -289,7 +338,7 @@ const local = {
 	removeMember(id: string): void {
 		const m = findMember(id);
 		const reason = removeBlock(DEMO_ROLE, m, demo.members);
-		refuse(reason, reason?.includes('only owner') ? 409 : 403);
+		refuse(reason, lastOwner(m) ? 409 : 403);
 		demo.members = demo.members.filter((x) => x.id !== id);
 		log('member.removed', m.email);
 	},

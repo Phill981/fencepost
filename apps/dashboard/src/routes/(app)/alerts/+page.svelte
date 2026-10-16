@@ -20,7 +20,7 @@
 
 	let role = $state<Role>('member');
 	const canEdit = $derived(atLeast(role, 'admin'));
-	const editWhy = needs('admin', 'change alerts');
+	const editWhy = needs('admin', 'changeAlerts');
 
 	let kinds: KindSpec[] = $state([]);
 	let rules: AlertRule[] = $state([]);

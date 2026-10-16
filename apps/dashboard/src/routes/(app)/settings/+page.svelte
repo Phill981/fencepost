@@ -6,7 +6,6 @@
 	import WhiteLabelPanel from '$lib/components/whitelabel/WhiteLabelPanel.svelte';
 	import type { ApiToken, Member, OrgSettings, Role, Site } from '$lib/types';
 	import {
-		UNAVAILABLE as REGION_UNAVAILABLE,
 		changeSummary,
 		explanation,
 		fetchSiteRegion,
@@ -19,6 +18,7 @@
 		EXPIRY_OPTIONS,
 		ROLES,
 		ROLE_HINT,
+		ROLE_LABEL,
 		atLeast,
 		cleanName,
 		confirmMatches,
@@ -37,7 +37,8 @@
 		type Me,
 		type OrgSite
 	} from '$lib/api/team';
-	import { timeAgo } from '$lib/utils/format';
+	import { fmtDate, timeAgo } from '$lib/utils/format';
+	import { t } from '$lib/i18n';
 
 	const AUDIT_PAGE = 25;
 
@@ -63,7 +64,7 @@
 		try {
 			me = await teamApi.me();
 		} catch (e) {
-			loadError = errorText(e, 'Settings could not be loaded.');
+			loadError = errorText(e, t('settings.loadFailed'));
 			return;
 		}
 		const admin = atLeast(me.role, 'admin');
@@ -72,12 +73,12 @@
 			teamApi.org().then((o) => (org = o)),
 			teamApi.sites().then((s) => (sites = s)),
 			admin ? teamApi.invites().then((i) => (invites = i)) : Promise.resolve(),
-			admin ? teamApi.tokens().then((t) => (tokens = t)) : Promise.resolve(),
+			admin ? teamApi.tokens().then((x) => (tokens = x)) : Promise.resolve(),
 			admin ? loadAudit(0) : Promise.resolve()
 		]);
 		const failed = results.find((r) => r.status === 'rejected') as
 			PromiseRejectedResult | undefined;
-		if (failed) loadError = errorText(failed.reason, 'Part of Settings could not be loaded.');
+		if (failed) loadError = errorText(failed.reason, t('settings.partFailed'));
 	}
 
 	async function loadAudit(offset: number) {
@@ -112,7 +113,7 @@
 			orgEditing = false;
 			refreshAudit();
 		} catch (e) {
-			orgError = errorText(e, 'Could not rename the organization.');
+			orgError = errorText(e, t('settings.renameFailed'));
 		} finally {
 			orgBusy = false;
 		}
@@ -131,7 +132,7 @@
 			if (m.you) me = me ? { ...me, role: updated.role } : me;
 			refreshAudit();
 		} catch (e) {
-			memberError = errorText(e, 'Could not change the role.');
+			memberError = errorText(e, t('settings.roleFailed'));
 			// Re-read so the select shows the stored role again.
 			members = await teamApi.members().catch(() => members.map((x) => ({ ...x })));
 		}
@@ -147,7 +148,7 @@
 			members = members.filter((x) => x.id !== m.id);
 			refreshAudit();
 		} catch (e) {
-			memberError = errorText(e, 'Could not remove the member.');
+			memberError = errorText(e, t('settings.removeFailed'));
 		}
 	}
 
@@ -168,12 +169,12 @@
 		try {
 			const invite = await teamApi.invite(inviteEmail, inviteRole);
 			invites = [invite, ...invites];
-			inviteNote = `Invite for ${invite.email} created. ${emailNote}`;
+			inviteNote = t('settings.inviteCreated', { email: invite.email, note: emailNote() });
 			inviteEmail = '';
 			inviteRole = 'member';
 			refreshAudit();
 		} catch (e) {
-			inviteError = errorText(e, 'Could not send the invite.');
+			inviteError = errorText(e, t('settings.inviteFailed'));
 		} finally {
 			inviteBusy = false;
 		}
@@ -185,10 +186,10 @@
 		try {
 			const fresh = await teamApi.resendInvite(invite.id);
 			invites = invites.map((i) => (i.id === invite.id ? fresh : i));
-			inviteNote = `New link for ${invite.email}; the previous link no longer works. ${emailNote}`;
+			inviteNote = t('settings.newLink', { email: invite.email, note: emailNote() });
 			refreshAudit();
 		} catch (e) {
-			inviteError = errorText(e, 'Could not resend the invite.');
+			inviteError = errorText(e, t('settings.resendFailed'));
 		}
 	}
 
@@ -201,13 +202,11 @@
 			invites = invites.filter((i) => i.id !== invite.id);
 			refreshAudit();
 		} catch (e) {
-			inviteError = errorText(e, 'Could not revoke the invite.');
+			inviteError = errorText(e, t('settings.revokeInviteFailed'));
 		}
 	}
 
-	const emailNote = hasControlPlane()
-		? 'Email sending is off on this deployment: the message with the link is in the control-plane log.'
-		: 'Demo mode: no email is sent.';
+	const emailNote = () => (hasControlPlane() ? t('settings.emailOff') : t('settings.emailDemo'));
 
 	/* --- Management tokens --------------------------------------------------- */
 
@@ -231,7 +230,7 @@
 			tokenLabel = '';
 			refreshAudit();
 		} catch (e) {
-			tokenError = errorText(e, 'Could not create the token.');
+			tokenError = errorText(e, t('settings.tokenFailed'));
 		} finally {
 			tokenBusy = false;
 		}
@@ -248,16 +247,16 @@
 	}
 
 	async function revokeToken() {
-		const t = revokingToken;
+		const tok = revokingToken;
 		revokingToken = null;
-		if (!t) return;
+		if (!tok) return;
 		tokenError = '';
 		try {
-			await teamApi.revokeToken(t.id);
-			tokens = tokens.filter((x) => x.id !== t.id);
+			await teamApi.revokeToken(tok.id);
+			tokens = tokens.filter((x) => x.id !== tok.id);
 			refreshAudit();
 		} catch (e) {
-			tokenError = errorText(e, 'Could not revoke the token.');
+			tokenError = errorText(e, t('settings.revokeTokenFailed'));
 		}
 	}
 
@@ -278,7 +277,7 @@
 			renamingSite = null;
 			refreshAudit();
 		} catch (e) {
-			siteError = errorText(e, 'Could not rename the site.');
+			siteError = errorText(e, t('settings.siteRenameFailed'));
 		}
 	}
 
@@ -294,7 +293,7 @@
 			deleteTyped = '';
 			refreshAudit();
 		} catch (e) {
-			siteError = errorText(e, 'Could not delete the site.');
+			siteError = errorText(e, t('settings.siteDeleteFailed'));
 		} finally {
 			deleteBusy = false;
 		}
@@ -317,7 +316,7 @@
 			region = await saveSiteRegion(regionChoice);
 			regionChoice = region.region;
 		} catch (e) {
-			regionError = e instanceof Error ? e.message : 'Could not change the data region.';
+			regionError = e instanceof Error ? e.message : t('settings.regionFailed');
 			regionChoice = region?.region ?? regionChoice;
 		} finally {
 			regionBusy = false;
@@ -326,13 +325,12 @@
 
 	function expires(iso: string): string {
 		const ms = Date.parse(iso) - Date.now();
-		if (ms <= 0) return 'expired';
-		const days = Math.ceil(ms / 86_400_000);
-		return days === 1 ? 'in 1 day' : `in ${days} days`;
+		if (ms <= 0) return t('settings.expired');
+		return t('settings.inDays', { count: Math.ceil(ms / 86_400_000) });
 	}
 </script>
 
-<PageHeader title="Settings" showRange={false} />
+<PageHeader title={t('settings.title')} showRange={false} />
 
 <div class="content p-6 grid grid-cols-12 gap-4" style="align-content: start;">
 	{#if loadError}
@@ -342,17 +340,19 @@
 	{#if me}
 		<p class="col-span-12 muted whoami">
 			{#if me.open}
-				Open lab mode: no sign-in, you act as <span class="mono">owner</span>.
+				{t('settings.openLab1')} <span class="mono">{ROLE_LABEL.owner}</span>.
 			{:else}
-				Signed in as <span class="mono">{me.email ?? 'management token'}</span> ·
-				<span class="mono">{me.role}</span> of {me.orgName}
+				{t('settings.signedInAs')}
+				<span class="mono">{me.email ?? t('settings.mgmtToken')}</span> ·
+				<span class="mono">{ROLE_LABEL[me.role]}</span>
+				{t('settings.roleOf', { org: me.orgName })}
 			{/if}
 		</p>
 	{/if}
 
 	<!-- Organization -->
 	<section class="col-span-5 panel section">
-		<h2>Organization</h2>
+		<h2>{t('settings.org')}</h2>
 		{#if org}
 			{#if orgEditing}
 				<form
@@ -364,12 +364,16 @@
 				>
 					<input
 						class="input grow"
-						aria-label="Organization name"
+						aria-label={t('settings.orgName')}
 						bind:value={orgName}
 						maxlength="200"
 					/>
-					<button class="btn btn-primary" disabled={orgBusy || !cleanName(orgName)}>Save</button>
-					<button type="button" class="btn" onclick={() => (orgEditing = false)}>Cancel</button>
+					<button class="btn btn-primary" disabled={orgBusy || !cleanName(orgName)}
+						>{t('common.save')}</button
+					>
+					<button type="button" class="btn" onclick={() => (orgEditing = false)}
+						>{t('common.cancel')}</button
+					>
 				</form>
 			{:else}
 				<div class="row">
@@ -377,43 +381,45 @@
 					<button
 						class="btn"
 						disabled={!isAdmin}
-						title={isAdmin ? undefined : needs('admin', 'rename the organization')}
+						title={isAdmin ? undefined : needs('admin', 'renameOrg')}
 						onclick={() => {
 							orgName = org?.orgName ?? '';
 							orgEditing = true;
 							orgError = '';
-						}}>Rename</button
+						}}>{t('settings.rename')}</button
 					>
 				</div>
-				{#if !isAdmin}<p class="muted small">{needs('admin', 'rename the organization')}</p>{/if}
+				{#if !isAdmin}<p class="muted small">{needs('admin', 'renameOrg')}</p>{/if}
 			{/if}
-			{#if orgError}<p class="error small">{orgError}</p>{/if}
+			{#if orgError}<p class="error small" role="alert">{orgError}</p>{/if}
 		{:else}
-			<p class="muted">Loading…</p>
+			<p class="muted" role="status">{t('common.loading')}</p>
 		{/if}
 	</section>
 
 	<!-- Data -->
 	<section class="col-span-7 panel section">
-		<h2>Data</h2>
+		<h2>{t('settings.data')}</h2>
 		<div class="field region" id="data-region">
 			<small>
-				Data region of the selected site{#if region?.demo}<span class="demo mono">demo</span>{/if}
+				{t('settings.regionOfSite')}{#if region?.demo}<span class="demo mono"
+						>{t('settings.demo')}</span
+					>{/if}
 			</small>
 			{#if !regionLoaded}
-				<p class="muted">Loading…</p>
+				<p class="muted" role="status">{t('common.loading')}</p>
 			{:else if region === null}
-				<p class="muted">{REGION_UNAVAILABLE}</p>
+				<p class="muted">{t('region.unavailable')}</p>
 			{:else}
 				<select
 					class="input"
-					aria-label="Data region"
+					aria-label={t('settings.dataRegion')}
 					bind:value={regionChoice}
 					disabled={!region.editable || regionBusy}
 				>
 					{#each region.regions as r (r.id)}
 						<option value={r.id} disabled={!r.available && r.id !== region.region}>
-							{r.label} ({r.location}){r.available ? '' : ' — not available here'}
+							{r.label} ({r.location}){r.available ? '' : t('settings.notAvailableHere')}
 						</option>
 					{/each}
 				</select>
@@ -425,7 +431,7 @@
 					{#if regionConfirming}
 						<ConfirmLine
 							summary={changeSummary(region, regionChoice)}
-							confirmLabel="Change region"
+							confirmLabel={t('settings.changeRegion')}
 							onconfirm={saveRegion}
 							oncancel={() => {
 								regionConfirming = false;
@@ -434,20 +440,20 @@
 						/>
 					{:else}
 						<button class="btn" disabled={regionBusy} onclick={() => (regionConfirming = true)}
-							>Use {regionName(region, regionChoice)}…</button
+							>{t('settings.useRegion', { region: regionName(region, regionChoice) })}</button
 						>
 					{/if}
 				{/if}
-				{#if regionError}<p class="error small">{regionError}</p>{/if}
+				{#if regionError}<p class="error small" role="alert">{regionError}</p>{/if}
 				<p class="muted small">
-					New sites in this organization start in {regionName(region, region.orgDefault)}.
+					{t('settings.newSitesStart', { region: regionName(region, region.orgDefault) })}
 				</p>
 			{/if}
 		</div>
 		{#if org}
 			<p class="muted small">
-				Raw traffic samples are kept for <span class="mono">{org.retentionDays}</span> days; aggregated
-				counts for 2 years.
+				{t('settings.retention1')} <span class="mono">{org.retentionDays}</span>
+				{t('settings.retention2')}
 			</p>
 		{/if}
 	</section>
@@ -455,16 +461,21 @@
 	<!-- Members -->
 	<section class="col-span-12 panel section" aria-labelledby="settings-members">
 		<div class="head">
-			<h2 id="settings-members">Members</h2>
-			<span class="muted">
+			<h2 id="settings-members">{t('settings.members')}</h2>
+			<span class="muted" role="note" aria-label={t('settings.roles')}>
 				{#each ROLES as r (r)}<span class="role-hint"
-						><span class="mono">{r}</span>: {ROLE_HINT[r]}</span
+						><span class="mono">{ROLE_LABEL[r]}</span>: {ROLE_HINT[r]}</span
 					>{/each}
 			</span>
 		</div>
 		<div class="panel-inset">
 			<table class="data">
-				<thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead>
+				<thead
+					><tr
+						><th>{t('settings.name')}</th><th>{t('settings.email')}</th><th>{t('settings.role')}</th
+						><th><span class="sr-only">{t('settings.actions')}</span></th></tr
+					></thead
+				>
 				<tbody>
 					{#each members as m (m.id)}
 						{@const roleBlocks = Object.fromEntries(
@@ -473,13 +484,13 @@
 						{@const removeWhy = removeBlock(role, m, members)}
 						<tr>
 							<td
-								>{m.name}{#if m.you}<span class="you mono">you</span>{/if}</td
+								>{m.name}{#if m.you}<span class="you mono">{t('settings.you')}</span>{/if}</td
 							>
 							<td class="mono">{m.email}</td>
 							<td>
 								<select
 									class="input"
-									aria-label={`Role of ${m.email}`}
+									aria-label={t('settings.roleOfMember', { email: m.email })}
 									value={m.role}
 									disabled={ROLES.every((r) => r === m.role || roleBlocks[r])}
 									title={ROLES.filter((r) => r !== m.role)
@@ -488,7 +499,9 @@
 									onchange={(e) => setRole(m, e.currentTarget.value as Role)}
 								>
 									{#each ROLES as r (r)}
-										<option value={r} disabled={r !== m.role && !!roleBlocks[r]}>{r}</option>
+										<option value={r} disabled={r !== m.role && !!roleBlocks[r]}
+											>{ROLE_LABEL[r]}</option
+										>
 									{/each}
 								</select>
 							</td>
@@ -497,7 +510,11 @@
 									class="btn btn-danger"
 									disabled={!!removeWhy}
 									title={removeWhy ?? undefined}
-									onclick={() => (removing = m)}>{m.you ? 'Leave' : 'Remove'}</button
+									aria-label={m.you
+										? undefined
+										: t('settings.removeMemberAria', { email: m.email })}
+									onclick={() => (removing = m)}
+									>{m.you ? t('settings.leave') : t('settings.remove')}</button
 								>
 							</td>
 						</tr>
@@ -509,9 +526,12 @@
 			<div class="gap">
 				<ConfirmLine
 					summary={removing.you
-						? `Leave ${org?.orgName ?? 'this organization'} — you lose access immediately.`
-						: `Remove ${removing.email} — they lose access to every site of ${org?.orgName ?? 'this organization'} immediately.`}
-					confirmLabel={removing.you ? 'Leave' : 'Remove member'}
+						? t('settings.leaveSummary', { org: org?.orgName ?? t('settings.thisOrg') })
+						: t('settings.removeSummary', {
+								email: removing.email,
+								org: org?.orgName ?? t('settings.thisOrg')
+							})}
+					confirmLabel={removing.you ? t('settings.leave') : t('settings.removeMember')}
 					danger
 					onconfirm={removeMember}
 					oncancel={() => (removing = null)}
@@ -520,10 +540,10 @@
 		{/if}
 		{#if memberError}<p class="error small" role="alert">{memberError}</p>{/if}
 		{#if !isAdmin && me}
-			<p class="muted small gap">{needs('admin', 'invite, change roles or remove members')}</p>
+			<p class="muted small gap">{needs('admin', 'manageMembers')}</p>
 		{/if}
 
-		<h3>Invite</h3>
+		<h3>{t('settings.invite')}</h3>
 		<form
 			class="row"
 			onsubmit={(e) => {
@@ -535,27 +555,28 @@
 				class="input invite-email"
 				type="email"
 				placeholder="teammate@company.com"
-				aria-label="Email to invite"
+				aria-label={t('settings.inviteEmail')}
 				bind:value={inviteEmail}
 				disabled={!isAdmin}
 			/>
 			<select
 				class="input"
-				aria-label="Role for the invite"
+				aria-label={t('settings.inviteRole')}
 				bind:value={inviteRole}
 				disabled={!isAdmin}
 			>
-				{#each inviteRoles(role) as r (r)}<option value={r}>{r}</option>{/each}
-				{#if !isAdmin}<option value="member">member</option>{/if}
+				{#each inviteRoles(role) as r (r)}<option value={r}>{ROLE_LABEL[r]}</option>{/each}
+				{#if !isAdmin}<option value="member">{ROLE_LABEL.member}</option>{/if}
 			</select>
 			<button
 				class="btn btn-primary"
 				disabled={!isAdmin || inviteBusy}
-				title={isAdmin ? undefined : needs('admin', 'invite members')}>Send invite</button
+				title={isAdmin ? undefined : needs('admin', 'inviteMembers')}
+				>{t('settings.sendInvite')}</button
 			>
 		</form>
 		{#if inviteError}<p class="error small" role="alert">{inviteError}</p>{/if}
-		{#if inviteNote}<p class="muted small">{inviteNote}</p>{/if}
+		<p class="muted small" role="status">{inviteNote}</p>
 
 		{#if isAdmin}
 			{#if invites.length > 0}
@@ -563,31 +584,37 @@
 					<table class="data">
 						<thead
 							><tr
-								><th>Pending invite</th><th>Role</th><th>Invited by</th><th>Sent</th><th>Expires</th
-								><th></th></tr
+								><th>{t('settings.pendingInvite')}</th><th>{t('settings.role')}</th><th
+									>{t('settings.invitedBy')}</th
+								><th>{t('settings.sent')}</th><th>{t('settings.expires')}</th><th
+									><span class="sr-only">{t('settings.actions')}</span></th
+								></tr
 							></thead
 						>
 						<tbody>
 							{#each invites as i (i.id)}
 								<tr>
 									<td class="mono">{i.email}</td>
-									<td class="mono">{i.role}</td>
+									<td class="mono">{ROLE_LABEL[i.role]}</td>
 									<td class="mono">{i.invitedBy}</td>
 									<td class="mono">{timeAgo(i.sentAt)}</td>
 									<td class="mono" class:expired={i.status === 'expired'}
-										>{i.status === 'expired' ? 'expired' : expires(i.expiresAt)}</td
+										>{i.status === 'expired' ? t('settings.expired') : expires(i.expiresAt)}</td
 									>
 									<td class="actions-cell">
 										<button
 											class="btn"
 											disabled={i.role === 'owner' && !isOwner}
 											title={i.role === 'owner' && !isOwner
-												? needs('owner', 'resend an owner invite')
+												? needs('owner', 'resendOwner')
 												: undefined}
-											onclick={() => resend(i)}>Resend</button
+											aria-label={t('settings.resendFor', { email: i.email })}
+											onclick={() => resend(i)}>{t('settings.resend')}</button
 										>
-										<button class="btn btn-danger" onclick={() => (revokingInvite = i)}
-											>Revoke</button
+										<button
+											class="btn btn-danger"
+											aria-label={t('settings.revokeFor', { email: i.email })}
+											onclick={() => (revokingInvite = i)}>{t('settings.revoke')}</button
 										>
 									</td>
 								</tr>
@@ -596,13 +623,13 @@
 					</table>
 				</div>
 			{:else}
-				<p class="muted small gap">No pending invites.</p>
+				<p class="muted small gap">{t('settings.noInvites')}</p>
 			{/if}
 			{#if revokingInvite}
 				<div class="gap">
 					<ConfirmLine
-						summary={`Revoke the invite for ${revokingInvite.email} — the link in their email stops working.`}
-						confirmLabel="Revoke invite"
+						summary={t('settings.revokeInviteSummary', { email: revokingInvite.email })}
+						confirmLabel={t('settings.revokeInvite')}
 						danger
 						onconfirm={revokeInvite}
 						oncancel={() => (revokingInvite = null)}
@@ -614,11 +641,16 @@
 
 	<!-- Sites -->
 	<section class="col-span-12 panel section" aria-labelledby="settings-sites">
-		<h2 id="settings-sites">Sites</h2>
+		<h2 id="settings-sites">{t('settings.sites')}</h2>
 		<div class="panel-inset">
 			<table class="data">
 				<thead
-					><tr><th>Site</th><th>Domain</th><th>Region</th><th>Status</th><th>Id</th><th></th></tr
+					><tr
+						><th>{t('settings.site')}</th><th>{t('settings.domain')}</th><th
+							>{t('settings.region')}</th
+						><th>{t('settings.status')}</th><th>{t('settings.id')}</th><th
+							><span class="sr-only">{t('settings.actions')}</span></th
+						></tr
 					></thead
 				>
 				<tbody>
@@ -635,13 +667,15 @@
 									>
 										<input
 											class="input"
-											aria-label="Site name"
+											aria-label={t('settings.siteName')}
 											bind:value={siteName}
 											maxlength="200"
 										/>
-										<button class="btn btn-primary" disabled={!cleanName(siteName)}>Save</button>
+										<button class="btn btn-primary" disabled={!cleanName(siteName)}
+											>{t('common.save')}</button
+										>
 										<button type="button" class="btn" onclick={() => (renamingSite = null)}
-											>Cancel</button
+											>{t('common.cancel')}</button
 										>
 									</form>
 								{:else}
@@ -656,27 +690,27 @@
 								<button
 									class="btn"
 									disabled={!isAdmin}
-									title={isAdmin ? undefined : needs('admin', 'rename sites')}
+									title={isAdmin ? undefined : needs('admin', 'renameSites')}
 									onclick={() => {
 										renamingSite = s.id;
 										siteName = s.name;
 										siteError = '';
-									}}>Rename</button
+									}}>{t('settings.rename')}</button
 								>
 								<button
 									class="btn btn-danger"
 									disabled={!isOwner}
-									title={isOwner ? undefined : needs('owner', 'delete sites')}
+									title={isOwner ? undefined : needs('owner', 'deleteSites')}
 									onclick={() => {
 										deletingSite = s;
 										deleteTyped = '';
 										siteError = '';
-									}}>Delete…</button
+									}}>{t('settings.deleteEllipsis')}</button
 								>
 							</td>
 						</tr>
 					{:else}
-						<tr><td colspan="6" class="muted">No sites yet.</td></tr>
+						<tr><td colspan="6" class="muted">{t('settings.noSites')}</td></tr>
 					{/each}
 				</tbody>
 			</table>
@@ -684,63 +718,68 @@
 		{#if deletingSite}
 			<div class="panel-inset confirm-delete gap">
 				<p>
-					Deleting <span class="mono">{deletingSite.name}</span> removes its site keys (the SDK
-					stops getting decisions), policies, allowlist, alert rules and destinations, alert history
-					and saved views. Raw traffic samples age out within {org?.retentionDays ?? 30} days. This cannot
-					be undone. Type the site name to confirm.
+					{t('settings.deleting1')} <span class="mono">{deletingSite.name}</span>
+					{t('settings.deleting2', { days: org?.retentionDays ?? 30 })}
 				</p>
 				<div class="row">
 					<input
 						class="input mono"
 						placeholder={deletingSite.name}
-						aria-label="Type the site name to confirm"
+						aria-label={t('settings.typeToConfirm')}
 						bind:value={deleteTyped}
 					/>
 					<button
 						class="btn btn-danger"
 						disabled={!confirmMatches(deleteTyped, deletingSite.name) || deleteBusy}
-						onclick={deleteSite}>Delete site</button
+						onclick={deleteSite}>{t('settings.deleteSite')}</button
 					>
-					<button class="btn" onclick={() => (deletingSite = null)}>Cancel</button>
+					<button class="btn" onclick={() => (deletingSite = null)}>{t('common.cancel')}</button>
 				</div>
 			</div>
 		{/if}
 		{#if siteError}<p class="error small" role="alert">{siteError}</p>{/if}
 		{#if me && !isOwner}
 			<p class="muted small gap">
-				{isAdmin ? needs('owner', 'delete sites') : needs('admin', 'rename sites')}
+				{isAdmin ? needs('owner', 'deleteSites') : needs('admin', 'renameSites')}
 			</p>
 		{/if}
 	</section>
 
 	<!-- Management tokens -->
 	<section class="col-span-12 panel section" aria-labelledby="settings-tokens">
-		<h2 id="settings-tokens">Management API tokens</h2>
+		<h2 id="settings-tokens">{t('settings.tokens')}</h2>
 		{#if !isAdmin}
-			<p class="muted">{needs('admin', 'see and create management tokens')}</p>
+			<p class="muted">{needs('admin', 'tokens')}</p>
 		{:else}
 			<div class="panel-inset">
 				<table class="data">
 					<thead
 						><tr
-							><th>Name</th><th>Token</th><th>Created</th><th>Last used</th><th>Expires</th><th
-							></th></tr
+							><th>{t('settings.name')}</th><th>{t('settings.token')}</th><th
+								>{t('settings.created')}</th
+							><th>{t('settings.lastUsed')}</th><th>{t('settings.expires')}</th><th
+								><span class="sr-only">{t('settings.actions')}</span></th
+							></tr
 						></thead
 					>
 					<tbody>
-						{#each tokens as t (t.id)}
+						{#each tokens as tok (tok.id)}
 							<tr>
-								<td>{t.label}</td>
-								<td class="mono">{t.prefix}</td>
-								<td class="mono">{t.createdAt}</td>
-								<td class="mono">{t.lastUsed ?? 'never'}</td>
-								<td class="mono">{t.expiresAt ?? 'never'}</td>
+								<td>{tok.label}</td>
+								<td class="mono">{tok.prefix}</td>
+								<td class="mono">{tok.createdAt}</td>
+								<td class="mono">{tok.lastUsed ?? t('settings.never')}</td>
+								<td class="mono">{tok.expiresAt ?? t('settings.never')}</td>
 								<td class="actions-cell">
-									<button class="btn btn-danger" onclick={() => (revokingToken = t)}>Revoke</button>
+									<button
+										class="btn btn-danger"
+										aria-label={t('settings.revokeTokenAria', { label: tok.label })}
+										onclick={() => (revokingToken = tok)}>{t('settings.revoke')}</button
+									>
 								</td>
 							</tr>
 						{:else}
-							<tr><td colspan="6" class="muted">No tokens yet.</td></tr>
+							<tr><td colspan="6" class="muted">{t('settings.noTokens')}</td></tr>
 						{/each}
 					</tbody>
 				</table>
@@ -748,8 +787,8 @@
 			{#if revokingToken}
 				<div class="gap">
 					<ConfirmLine
-						summary={`Revoke the "${revokingToken.label}" token — anything still using it loses management-API access immediately.`}
-						confirmLabel="Revoke"
+						summary={t('settings.revokeTokenSummary', { label: revokingToken.label })}
+						confirmLabel={t('settings.revoke')}
 						danger
 						onconfirm={revokeToken}
 						oncancel={() => (revokingToken = null)}
@@ -765,35 +804,40 @@
 			>
 				<input
 					class="input grow"
-					placeholder="token name (e.g. terraform)"
-					aria-label="Token name"
+					placeholder={t('settings.tokenPlaceholder')}
+					aria-label={t('settings.tokenName')}
 					maxlength="200"
 					bind:value={tokenLabel}
 				/>
-				<select class="input" aria-label="Token expiry" bind:value={tokenExpiry}>
+				<select class="input" aria-label={t('settings.tokenExpiry')} bind:value={tokenExpiry}>
 					{#each EXPIRY_OPTIONS as o (o.label)}
 						<option value={o.days}
-							>{o.days === null ? 'Never expires' : `Expires in ${o.label}`}</option
+							>{o.days === null
+								? t('settings.neverExpires')
+								: t('settings.expiresIn', { label: o.label })}</option
 						>
 					{/each}
 				</select>
-				<button class="btn btn-primary" disabled={tokenBusy}>Create token</button>
+				<button class="btn btn-primary" disabled={tokenBusy}>{t('settings.createToken')}</button>
 			</form>
 			<p class="muted small">
-				Tokens act with admin rights in this organization{tokenExpiry === null
-					? ' and never expire.'
-					: `; this one would expire on ${expiryDate(tokenExpiry)}.`}
+				{tokenExpiry === null
+					? t('settings.tokenRightsNever')
+					: t('settings.tokenRights', { date: fmtDate(expiryDate(tokenExpiry) ?? '') })}
 			</p>
 			{#if tokenError}<p class="error small" role="alert">{tokenError}</p>{/if}
 			{#if minted}
 				<div class="panel-inset secret gap" role="status">
 					<p>
-						<strong>{minted.label}</strong> — copy the token now. It is shown once and cannot be recovered.
+						<strong>{minted.label}</strong>
+						{t('settings.copyNow')}
 					</p>
 					<div class="row">
 						<code class="mono grow secret-value">{minted.secret}</code>
-						<button class="btn" onclick={copySecret}>{copied ? 'Copied' : 'Copy'}</button>
-						<button class="btn" onclick={() => (minted = null)}>Done</button>
+						<button class="btn" aria-label={t('settings.copyToken')} onclick={copySecret}
+							>{copied ? t('common.copied') : t('common.copy')}</button
+						>
+						<button class="btn" onclick={() => (minted = null)}>{t('common.done')}</button>
 					</div>
 				</div>
 			{/if}
@@ -803,30 +847,35 @@
 	<!-- Audit log -->
 	<section class="col-span-12 panel section">
 		<div class="head">
-			<h2>Audit log</h2>
+			<h2 id="settings-audit">{t('settings.audit')}</h2>
 			{#if audit && isAdmin}
-				<div class="row tight">
+				<div class="row tight" role="group" aria-label={t('settings.auditPages')}>
 					<span class="muted mono">{pageLabel(audit)}</span>
 					<button
 						class="btn"
 						disabled={audit.offset === 0}
-						onclick={() => loadAudit(Math.max(0, (audit?.offset ?? 0) - AUDIT_PAGE))}>Newer</button
+						onclick={() => loadAudit(Math.max(0, (audit?.offset ?? 0) - AUDIT_PAGE))}
+						>{t('settings.newer')}</button
 					>
 					<button
 						class="btn"
 						disabled={audit.offset + audit.rows.length >= audit.total}
-						onclick={() => loadAudit((audit?.offset ?? 0) + AUDIT_PAGE)}>Older</button
+						onclick={() => loadAudit((audit?.offset ?? 0) + AUDIT_PAGE)}
+						>{t('settings.older')}</button
 					>
 				</div>
 			{/if}
 		</div>
 		{#if !isAdmin}
-			<p class="muted">{needs('admin', 'read the audit log')}</p>
+			<p class="muted">{needs('admin', 'readAudit')}</p>
 		{:else if audit && audit.rows.length > 0}
 			<div class="panel-inset">
 				<table class="data">
 					<thead
-						><tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Details</th></tr
+						><tr
+							><th>{t('settings.when')}</th><th>{t('settings.actor')}</th><th
+								>{t('settings.action')}</th
+							><th>{t('settings.target')}</th><th>{t('settings.details')}</th></tr
 						></thead
 					>
 					<tbody>
@@ -843,7 +892,7 @@
 				</table>
 			</div>
 		{:else}
-			<p class="muted">Nothing recorded yet.</p>
+			<p class="muted">{t('settings.nothingRecorded')}</p>
 		{/if}
 	</section>
 
@@ -854,11 +903,8 @@
 	<div class="col-span-12"><WhiteLabelPanel /></div>
 
 	<section class="col-span-12 panel section danger-zone">
-		<h2>Delete organization</h2>
-		<p class="muted">
-			Deleting a whole organization is not self-serve yet: it needs the data purge and export
-			tooling first. Delete individual sites above, or contact support to close the organization.
-		</p>
+		<h2>{t('settings.deleteOrg')}</h2>
+		<p class="muted">{t('settings.deleteOrgBody')}</p>
 	</section>
 </div>
 

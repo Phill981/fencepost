@@ -9,6 +9,7 @@
  * `demo: true`); on a real deployment a failed load is an honest
  * "unavailable" state and a failed save throws with the server's reason.
  */
+import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
@@ -57,21 +58,17 @@ export function regionName(view: SiteRegion, id: string): string {
 /** The plain explanation shown under the control. */
 export function explanation(view: SiteRegion): string {
 	const where = regionName(view, view.region);
-	if (view.editable) {
-		return (
-			`Events of ${view.siteName} will be stored and read only in ${where}. ` +
-			'You can change this until the site key is first used; after that it is fixed.'
-		);
-	}
-	return `Events of ${view.siteName} are stored and read only in ${where}.`;
+	if (view.editable) return t('region.willStore', { site: view.siteName, where });
+	return t('region.stored', { site: view.siteName, where });
 }
 
 /** The ConfirmLine summary before saving a change. */
 export function changeSummary(view: SiteRegion, target: string): string {
-	return (
-		`Store ${view.siteName}'s events in ${regionName(view, target)} instead of ` +
-		`${regionName(view, view.region)}. This becomes permanent once the site key is first used.`
-	);
+	return t('region.change', {
+		site: view.siteName,
+		target: regionName(view, target),
+		current: regionName(view, view.region)
+	});
 }
 
 /* Demo (standalone dashboard only) */
