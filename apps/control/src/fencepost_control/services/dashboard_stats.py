@@ -908,18 +908,38 @@ async def families_list(
         series = trends.setdefault(str(row["family"]), [0] * _FAMILY_TREND_POINTS)
         series[idx] = int(row["c"])
 
-    default_actions = policy_doc.get("default_actions", {})
-    out: list[dict] = []
+    # Spellings of one family that slug to the same id ("openai-gptbot" and
+    # "openai_gptbot") are merged: the dashboard keys rows by id.
+    merged: dict[str, dict] = {}
     for row in totals:
         family = str(row["family"])
-        count = int(row["c"])
-        verified_count = int(row["v"])
-        verified_pct = 0.0 if count == 0 else round(verified_count / count * 100, 1)
+        slug = "".join(ch_ if ch_.isalnum() else "_" for ch_ in family.lower())
+        first_seen = parse_ch_datetime(str(row["first_seen"]))
+        trend = trends.get(family, [0] * _FAMILY_TREND_POINTS)
+        acc = merged.get(slug)
+        if acc is None:
+            merged[slug] = {
+                "family": family, "c": int(row["c"]), "v": int(row["v"]),
+                "first_seen": first_seen, "trend": list(trend),
+            }
+            continue
+        acc["c"] += int(row["c"])
+        acc["v"] += int(row["v"])
+        acc["first_seen"] = min(acc["first_seen"], first_seen)
+        acc["trend"] = [a + b for a, b in zip(acc["trend"], trend, strict=True)]
+        if catalog.get(acc["family"].strip().lower()) is None:
+            acc["family"] = family
+
+    default_actions = policy_doc.get("default_actions", {})
+    out: list[dict] = []
+    for slug, acc in merged.items():
+        family = acc["family"]
+        count = acc["c"]
+        verified_pct = 0.0 if count == 0 else round(acc["v"] / count * 100, 1)
         verified = verified_pct >= 50
         purpose = _purpose(catalog, family)
         group = group_for_event(family, verified, HUMAN_SCORE_MAX, purpose)
         cat = catalog.get(family.strip().lower())
-        slug = "".join(ch_ if ch_.isalnum() else "_" for ch_ in family.lower())
         out.append(
             {
                 "id": f"fam_{slug}",
@@ -931,9 +951,9 @@ async def families_list(
                 "verifiedPct": verified_pct,
                 "docsUrl": (cat.doc_url if cat else None) or "",
                 "requests": count,
-                "trend": trends.get(family, [0] * _FAMILY_TREND_POINTS),
+                "trend": acc["trend"],
                 "action": default_actions.get(group, "allow"),
-                "firstSeen": _iso(parse_ch_datetime(str(row["first_seen"]))),
+                "firstSeen": _iso(acc["first_seen"]),
             }
         )
     return sorted(out, key=lambda f: -f["requests"])

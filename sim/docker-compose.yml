@@ -183,7 +183,9 @@ services:
       FENCEPOST_DATABASE_URL: postgresql+psycopg://fencepost:fencepost@postgres:5432/fencepost
       FENCEPOST_INTERNAL_TOKEN: dev-internal-token
       # Dashboard-compat API: no-auth lab mode + CORS for the static SPA.
-      FENCEPOST_OPEN_DASHBOARD: "1"
+      # FENCEPOST_OPEN_DASHBOARD=0 (make up-login) turns on the real sign-in
+      # flow; sign-in links then show up as a dev-only button (no email sent).
+      FENCEPOST_OPEN_DASHBOARD: ${FENCEPOST_OPEN_DASHBOARD:-1}
       FENCEPOST_CORS_ORIGINS: http://localhost:8080
       # Userinfo becomes basic auth; `fp` is the SQL user created by the
       # ClickHouse init script whose default database is `fencepost`, so the

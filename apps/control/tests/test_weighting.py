@@ -519,3 +519,16 @@ def test_no_unweighted_volume_aggregates_in_sql():
         if hits:
             found[str(path.relative_to(src))] = len(hits)
     assert found == DELIBERATE_ROW_COUNTS
+
+
+async def test_families_merges_spellings_with_the_same_id(catalog):
+    now = utcnow()
+    store = EventStore([
+        event(now - timedelta(hours=1), site_id=SITE, family="openai:gptbot", sample_rate=10),
+        event(now - timedelta(hours=2), site_id=SITE, family="openai_gptbot", sample_rate=1),
+    ])
+    ch = ClickHouse("http://ch:8123", client=httpx.AsyncClient(
+        transport=httpx.MockTransport(store)))
+    fams = await families_list(ch, SITE, catalog, {})
+    assert [(f["id"], f["requests"]) for f in fams] == [("fam_openai_gptbot", 11)]
+    assert sum(fams[0]["trend"]) == 11
