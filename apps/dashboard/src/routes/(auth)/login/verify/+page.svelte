@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { ApiError, auth, hasControlPlane } from '$lib/api/auth';
 	import { safeNext } from '$lib/auth/next';
+	import { t } from '$lib/i18n';
 
 	type Failure = 'expired' | 'used' | 'invalid' | 'unreachable';
 
@@ -31,31 +32,47 @@
 		} catch (err) {
 			mfaError =
 				err instanceof ApiError && err.status === 401
-					? 'This sign-in has expired. Request a new link.'
+					? t('auth.expiredSession')
 					: err instanceof ApiError && err.status === 429
-						? 'Too many attempts. Wait a few minutes and try again.'
-						: 'That code did not work. Check your authenticator app and try again.';
+						? t('auth.tooMany')
+						: t('auth.badCode');
 		} finally {
 			mfaBusy = false;
 		}
 	}
 
-	const COPY: Record<Failure, { title: string; body: string }> = {
+	const COPY: Record<Failure, { readonly title: string; readonly body: string }> = {
 		expired: {
-			title: 'This link has expired',
-			body: 'Sign-in links work for 15 minutes. Request a new one and use it right away.'
+			get title() {
+				return t('auth.expiredTitle');
+			},
+			get body() {
+				return t('auth.expiredBody');
+			}
 		},
 		used: {
-			title: 'This link was already used',
-			body: 'Each sign-in link works once. If you opened it before, you may already be signed in.'
+			get title() {
+				return t('auth.usedTitle');
+			},
+			get body() {
+				return t('auth.usedBody');
+			}
 		},
 		invalid: {
-			title: 'This link is not valid',
-			body: 'It may be incomplete: copy the whole link from the email, or request a new one.'
+			get title() {
+				return t('auth.invalidTitle');
+			},
+			get body() {
+				return t('auth.invalidBody');
+			}
 		},
 		unreachable: {
-			title: 'Could not reach Fencepost',
-			body: 'Check your connection, then try the link again.'
+			get title() {
+				return t('auth.unreachableTitle');
+			},
+			get body() {
+				return t('auth.unreachableBody');
+			}
 		}
 	};
 
@@ -92,16 +109,16 @@
 </script>
 
 <svelte:head>
-	<title>Signing in · Fencepost</title>
+	<title>{t('auth.signingInTitle')}</title>
 </svelte:head>
 
 <div class="panel auth-card" role={failure ? 'alert' : 'status'}>
 	{#if mfaNext !== null && !failure}
-		<h1>Two-factor authentication</h1>
-		<p class="lede">Enter the 6-digit code from your authenticator app, or a recovery code.</p>
+		<h1>{t('auth.twoFactor')}</h1>
+		<p class="lede">{t('auth.twoFactorLede')}</p>
 		<form onsubmit={submitCode}>
 			<label class="field">
-				<span>Code</span>
+				<span>{t('auth.code')}</span>
 				<input
 					class="input mono"
 					bind:value={code}
@@ -115,9 +132,9 @@
 			{#if mfaError}<p class="muted" role="alert">{mfaError}</p>{/if}
 			<div class="actions">
 				<button type="submit" class="btn btn-primary" disabled={mfaBusy}>
-					{mfaBusy ? 'Checking…' : 'Sign in'}
+					{mfaBusy ? t('auth.checking') : t('auth.signIn')}
 				</button>
-				<a class="btn" href="/login">Start over</a>
+				<a class="btn" href="/login">{t('auth.startOver')}</a>
 			</div>
 		</form>
 	{:else if failure}
@@ -126,17 +143,17 @@
 		{#if message && failure === 'invalid'}<p class="muted">{message}</p>{/if}
 		<div class="actions">
 			{#if failure === 'unreachable'}
-				<button type="button" class="btn btn-primary" onclick={redeem}>Try again</button>
+				<button type="button" class="btn btn-primary" onclick={redeem}>{t('auth.tryAgain')}</button>
 			{:else}
-				<a class="btn btn-primary" href="/login">Send a new link</a>
+				<a class="btn btn-primary" href="/login">{t('auth.newLink')}</a>
 			{/if}
 			{#if failure === 'used'}
-				<a class="btn" href="/overview">Open dashboard</a>
+				<a class="btn" href="/overview">{t('auth.openDash')}</a>
 			{/if}
 		</div>
 	{:else}
-		<h1>Signing you in…</h1>
-		<p class="lede">Checking your link.</p>
+		<h1>{t('auth.signingIn')}</h1>
+		<p class="lede">{t('auth.checkingLink')}</p>
 	{/if}
 </div>
 

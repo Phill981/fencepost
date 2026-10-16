@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { AuthConfig } from '$lib/api/auth';
+	import { t } from '$lib/i18n';
 
 	let {
 		email,
@@ -28,24 +29,20 @@
 </script>
 
 <div class="panel auth-card" role="status">
-	<h1>Check your inbox</h1>
+	<h1>{t('auth.checkInbox')}</h1>
 	<p class="lede">
-		We sent a sign-in link to <span class="mono">{email}</span>. It works once and expires in 15
-		minutes.
+		{t('auth.sentTo1')} <span class="mono">{email}</span>{t('auth.sentTo2')}
 	</p>
 	<div class="actions">
-		<button type="button" class="btn" onclick={onresend}>Send again</button>
-		<button type="button" class="btn" onclick={onreset}>Use a different email</button>
+		<button type="button" class="btn" onclick={onresend}>{t('auth.sendAgain')}</button>
+		<button type="button" class="btn" onclick={onreset}>{t('auth.differentEmail')}</button>
 	</div>
 
 	{#if showDev && localHref}
 		<div class="dev monitor">
-			<div class="dev-label mono">dev only · {config?.environment}</div>
-			<p>
-				This environment never sends email (the link is only logged by the control plane). Open it
-				directly:
-			</p>
-			<a class="btn btn-primary" href={localHref} data-testid="dev-link">Open sign-in link</a>
+			<div class="dev-label mono">{t('auth.devOnly', { env: config?.environment ?? '' })}</div>
+			<p>{t('auth.devNote')}</p>
+			<a class="btn btn-primary" href={localHref} data-testid="dev-link">{t('auth.openLink')}</a>
 		</div>
 	{/if}
 </div>

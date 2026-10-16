@@ -5,6 +5,7 @@
  * Auth endpoints are JSON POSTs with the session cookie (`credentials:
  * 'include'`).
  */
+import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import type { SdkStatus } from '../types';
 import { csrfHeaders, setCsrfToken } from './csrf';
@@ -117,17 +118,19 @@ export function parseDetail(status: number, body: unknown): ApiError {
 		const d = detail as { code?: unknown; message?: unknown };
 		return new ApiError(
 			status,
-			typeof d.message === 'string' ? d.message : `Request failed (${status})`,
+			typeof d.message === 'string'
+				? d.message
+				: t('auth.requestFailed', { status: String(status) }),
 			typeof d.code === 'string' ? d.code : null
 		);
 	}
 	if (Array.isArray(detail) && detail.length > 0) {
 		const first = detail[0] as { msg?: unknown; loc?: unknown };
 		const field = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1]) : '';
-		const msg = typeof first.msg === 'string' ? first.msg : 'Invalid input';
+		const msg = typeof first.msg === 'string' ? first.msg : t('auth.invalidInput');
 		return new ApiError(status, field ? `${field}: ${msg}` : msg, 'validation');
 	}
-	return new ApiError(status, `Request failed (${status})`);
+	return new ApiError(status, t('auth.requestFailed', { status: String(status) }));
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -145,7 +148,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 			body: body === undefined ? undefined : JSON.stringify(body)
 		});
 	} catch {
-		throw new ApiError(0, 'Could not reach Fencepost. Check your connection and try again.');
+		throw new ApiError(0, t('auth.unreachableRetry'));
 	}
 	if (!res.ok) {
 		let parsed: unknown = null;

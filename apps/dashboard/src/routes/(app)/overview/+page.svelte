@@ -92,8 +92,7 @@
 		{@const trends = tileTrends(series.current)}
 		{#if s.demo}
 			<p class="col-span-12 muted demo-note" role="status">
-				Example data: no analytics store is connected for this site's data region, so these numbers
-				are not your traffic.
+				{t('overview.exampleData')}
 			</p>
 		{/if}
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">

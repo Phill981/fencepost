@@ -2,6 +2,8 @@ import type { Translation } from '../types';
 
 export const en = {
 	'overview.title': 'Overview',
+	'overview.exampleData':
+		"Example data: no analytics store is connected for this site's data region, so these numbers are not your traffic.",
 	'overview.openTraffic': 'Open traffic',
 	'overview.requests': 'Requests',
 	'overview.automated': 'Automated',
@@ -62,6 +64,8 @@ export const en = {
 
 export const de: Translation<typeof en> = {
 	'overview.title': 'Übersicht',
+	'overview.exampleData':
+		'Beispieldaten: Für die Datenregion dieser Website ist kein Analytics-Speicher verbunden – diese Zahlen sind nicht Ihr Traffic.',
 	'overview.openTraffic': 'Traffic öffnen',
 	'overview.requests': 'Anfragen',
 	'overview.automated': 'Automatisiert',

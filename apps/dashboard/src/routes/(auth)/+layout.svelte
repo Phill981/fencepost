@@ -1,20 +1,25 @@
 <script lang="ts">
+	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import { t } from '$lib/i18n';
 
 	let { children } = $props();
 </script>
 
+<a class="skip-link" href="#main">{t('a11y.skipToContent')}</a>
+
 <header class="topnav">
 	<div class="wrap nav-inner">
-		<a class="wordmark mono" href="/">fencepost</a>
+		<a class="wordmark mono" href="/" aria-label={t('site.home')}>fencepost</a>
 		<div class="nav-end">
-			<a class="docs" href="/docs">Docs</a>
+			<a class="docs" href="/docs">{t('auth.docs')}</a>
+			<LanguageSwitch compact />
 			<ThemeToggle />
 		</div>
 	</div>
 </header>
 
-<main class="wrap auth-main">
+<main class="wrap auth-main" id="main" tabindex="-1">
 	{@render children()}
 </main>
 

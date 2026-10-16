@@ -4,6 +4,7 @@
 	import { ApiError, auth, hasControlPlane, type AuthConfig } from '$lib/api/auth';
 	import { safeNext } from '$lib/auth/next';
 	import CheckInbox from '$lib/components/auth/CheckInbox.svelte';
+	import { t } from '$lib/i18n';
 
 	const next = $derived(safeNext(page.url.searchParams.get('next')));
 
@@ -35,7 +36,7 @@
 			const res = await auth.requestLink(email.trim(), next);
 			sent = { email: email.trim(), devLink: res.dev_link ?? null };
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Something went wrong. Try again.';
+			error = err instanceof ApiError ? err.message : t('auth.genericError');
 		} finally {
 			busy = false;
 		}
@@ -43,7 +44,7 @@
 </script>
 
 <svelte:head>
-	<title>Sign in · Fencepost</title>
+	<title>{t('auth.signInTitle')}</title>
 </svelte:head>
 
 {#if sent}
@@ -56,26 +57,26 @@
 	/>
 {:else}
 	<div class="panel auth-card">
-		<h1>Sign in</h1>
-		<p class="lede">We'll email you a link. No password to remember.</p>
+		<h1>{t('auth.signIn')}</h1>
+		<p class="lede">{t('auth.signInLede')}</p>
 
 		{#if !hasControlPlane()}
 			<p class="note">
-				No control plane is configured (<span class="mono">PUBLIC_CONTROL_URL</span>), so the
-				dashboard runs on demo data. <a href="/overview">Open the demo</a>.
+				{t('auth.noControl1')}<span class="mono">PUBLIC_CONTROL_URL</span>{t('auth.noControl2')}
+				<a href="/overview">{t('auth.openDemo')}</a>.
 			</p>
 		{:else if config?.open_dashboard}
 			<p class="note">
-				This deployment runs in open lab mode: no sign-in needed.
-				<a href={next}>Open the dashboard</a>.
+				{t('auth.openLab')}
+				<a href={next}>{t('auth.openDashboard')}</a>.
 			</p>
 		{:else}
 			{#if unreachable}
-				<p class="error" role="alert">Could not reach Fencepost. Check your connection.</p>
+				<p class="error" role="alert">{t('auth.unreachable')}</p>
 			{/if}
 			<form onsubmit={submit}>
 				<label class="field">
-					Work email
+					{t('auth.workEmail')}
 					<input
 						class="input"
 						type="email"
@@ -83,25 +84,25 @@
 						autocomplete="email"
 						required
 						bind:value={email}
-						placeholder="you@company.com"
+						placeholder={t('auth.emailPlaceholder')}
 					/>
 				</label>
 				{#if error}<p class="error" role="alert">{error}</p>{/if}
 				<button class="btn btn-primary btn-block" type="submit" disabled={busy || !email.trim()}>
-					{busy ? 'Sending…' : 'Email me a sign-in link'}
+					{busy ? t('auth.sending') : t('auth.sendLink')}
 				</button>
 			</form>
 
 			{#if config?.github}
-				<div class="divider">or</div>
-				<a class="btn btn-block gh" href={auth.githubUrl(next)}>Continue with GitHub</a>
+				<div class="divider">{t('auth.or')}</div>
+				<a class="btn btn-block gh" href={auth.githubUrl(next)}>{t('auth.github')}</a>
 			{/if}
 		{/if}
 
 		<p class="switch">
-			New to Fencepost? <a
-				href={`/signup${next === '/overview' ? '' : `?next=${encodeURIComponent(next)}`}`}
-				>Create an account</a
+			{t('auth.newHere')}
+			<a href={`/signup${next === '/overview' ? '' : `?next=${encodeURIComponent(next)}`}`}
+				>{t('auth.createAccount')}</a
 			>
 		</p>
 	</div>

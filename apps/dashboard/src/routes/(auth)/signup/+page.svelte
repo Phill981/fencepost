@@ -3,6 +3,7 @@
 	import { ApiError, auth, hasControlPlane, type AuthConfig } from '$lib/api/auth';
 	import { safeNext } from '$lib/auth/next';
 	import CheckInbox from '$lib/components/auth/CheckInbox.svelte';
+	import { t } from '$lib/i18n';
 
 	// A new account starts in the onboarding wizard unless it was sent elsewhere.
 	const next = $derived(
@@ -42,7 +43,7 @@
 			});
 			sent = { email: email.trim(), devLink: res.dev_link ?? null };
 		} catch (err) {
-			error = err instanceof ApiError ? err.message : 'Something went wrong. Try again.';
+			error = err instanceof ApiError ? err.message : t('auth.genericError');
 		} finally {
 			busy = false;
 		}
@@ -50,7 +51,7 @@
 </script>
 
 <svelte:head>
-	<title>Create account · Fencepost</title>
+	<title>{t('auth.signupTitle')}</title>
 </svelte:head>
 
 {#if sent}
@@ -63,18 +64,20 @@
 	/>
 {:else}
 	<div class="panel auth-card">
-		<h1>Create your account</h1>
-		<p class="lede">14-day trial of the Growth plan. No card needed.</p>
+		<h1>{t('auth.createYours')}</h1>
+		<p class="lede">{t('auth.trial')}</p>
 
 		{#if !hasControlPlane()}
 			<p class="note">
-				No control plane is configured (<span class="mono">PUBLIC_CONTROL_URL</span>), so accounts
-				cannot be created here. <a href="/overview">Open the demo</a>.
+				{t('auth.noControl1')}<span class="mono">PUBLIC_CONTROL_URL</span>{t(
+					'auth.noControlSignup2'
+				)}
+				<a href="/overview">{t('auth.openDemo')}</a>.
 			</p>
 		{:else}
 			<form onsubmit={submit}>
 				<label class="field">
-					Work email
+					{t('auth.workEmail')}
 					<input
 						class="input"
 						type="email"
@@ -82,11 +85,11 @@
 						autocomplete="email"
 						required
 						bind:value={email}
-						placeholder="you@company.com"
+						placeholder={t('auth.emailPlaceholder')}
 					/>
 				</label>
 				<label class="field">
-					Your name
+					{t('auth.yourName')}
 					<input
 						class="input"
 						name="name"
@@ -97,7 +100,7 @@
 					/>
 				</label>
 				<label class="field">
-					Organisation
+					{t('auth.organisation')}
 					<input
 						class="input"
 						name="org"
@@ -111,23 +114,27 @@
 				<label class="terms">
 					<input type="checkbox" name="accept_terms" bind:checked={accept} required />
 					<span>
-						I agree to the <a href="/legal/terms" target="_blank" rel="noopener">terms of service</a
+						{t('auth.agree1')}
+						<a href="/legal/terms" target="_blank" rel="noopener"
+							>{t('auth.terms')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
 						>
-						and have read the
-						<a href="/legal/privacy" target="_blank" rel="noopener">privacy policy</a>.
+						{t('auth.agree2')}
+						<a href="/legal/privacy" target="_blank" rel="noopener"
+							>{t('auth.privacy')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
+						>{t('auth.agree3')}
 					</span>
 				</label>
 				{#if error}<p class="error" role="alert">{error}</p>{/if}
 				<button class="btn btn-primary btn-block" type="submit" disabled={busy || !ready}>
-					{busy ? 'Sending…' : 'Email me a confirmation link'}
+					{busy ? t('auth.sending') : t('auth.sendConfirm')}
 				</button>
 			</form>
 		{/if}
 
 		<p class="switch">
-			Already have an account? <a
-				href={`/login${next === '/onboarding' ? '' : `?next=${encodeURIComponent(next)}`}`}
-				>Sign in</a
+			{t('auth.haveAccount')}
+			<a href={`/login${next === '/onboarding' ? '' : `?next=${encodeURIComponent(next)}`}`}
+				>{t('auth.signIn')}</a
 			>
 		</p>
 	</div>
