@@ -23,6 +23,7 @@ import * as shell from './messages/shell';
 import * as site from './messages/site';
 import * as traffic from './messages/traffic';
 import * as visibility from './messages/visibility';
+import * as whitelabel from './messages/whitelabel';
 import * as wizard from './messages/wizard';
 
 export const NAMESPACES = {
@@ -45,6 +46,7 @@ export const NAMESPACES = {
 	site,
 	traffic,
 	visibility,
+	whitelabel,
 	wizard
 } as const;
 
@@ -69,6 +71,7 @@ export const catalogue = {
 		...site.en,
 		...traffic.en,
 		...visibility.en,
+		...whitelabel.en,
 		...wizard.en
 	},
 	de: {
@@ -91,6 +94,7 @@ export const catalogue = {
 		...site.de,
 		...traffic.de,
 		...visibility.de,
+		...whitelabel.de,
 		...wizard.de
 	}
 };

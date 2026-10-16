@@ -16,6 +16,7 @@
 		type FieldErrors
 	} from '$lib/api/whitelabel';
 	import BrandPreview from './BrandPreview.svelte';
+	import { t } from '$lib/i18n';
 
 	let loaded = $state<Branding | null>(null);
 	let loadError = $state('');
@@ -44,9 +45,7 @@
 					hideBadge: b.hideBadge
 				};
 			})
-			.catch(
-				() => (loadError = 'Could not load white-label settings. Owner or admin role required.')
-			);
+			.catch(() => (loadError = t('wl.loadFailed')));
 	});
 
 	const view = $derived(loaded ? brandingView(draft, loaded.plan, loaded.orgName) : null);
@@ -78,12 +77,12 @@
 				footerText: loaded.footerText,
 				hideBadge: loaded.hideBadge
 			};
-			message = 'Saved. New client reports use this branding.';
+			message = t('wl.saved');
 		} catch (err) {
 			if (err instanceof BrandingSaveError) {
 				serverErrors = err.errors;
 				saveError = err.message;
-			} else saveError = 'Could not save. Owner or admin role required.';
+			} else saveError = t('wl.saveFailed');
 		} finally {
 			saving = false;
 		}
@@ -92,15 +91,14 @@
 
 <section class="panel section" id="white-label">
 	<h2>
-		White-label
-		{#if loaded?.demo}<span class="demo mono">demo</span>{/if}
+		{t('wl.title')}
+		{#if loaded?.demo}<span class="demo mono">{t('wl.demo')}</span>{/if}
 	</h2>
 	{#if loaded === null || view === null}
-		<p class="muted">{loadError || 'Loading…'}</p>
+		<p class="muted" role="status">{loadError || t('common.loading')}</p>
 	{:else}
 		<p class="lead">
-			Brand the client reports you send from Portfolio → Client report. These reports are for your
-			customers and include exact request counts and top pages, unlike the anonymized public report.
+			{t('wl.lead')}
 		</p>
 		<div class="grid">
 			<form
@@ -111,7 +109,7 @@
 				}}
 			>
 				<label class="field">
-					<small>Display name</small>
+					<small>{t('wl.displayName')}</small>
 					<input
 						class="input"
 						maxlength={LIMITS.displayName}
@@ -119,11 +117,13 @@
 						value={draft.displayName ?? ''}
 						oninput={(e) => edit('displayName', e.currentTarget.value || null)}
 						aria-invalid={!!errors.displayName}
+						aria-describedby={errors.displayName ? 'wl-err-name' : undefined}
 					/>
-					{#if errors.displayName}<span class="err">{errors.displayName}</span>{/if}
+					{#if errors.displayName}<span class="err" id="wl-err-name">{errors.displayName}</span
+						>{/if}
 				</label>
 				<label class="field">
-					<small>Logo URL (https only)</small>
+					<small>{t('wl.logoUrl')}</small>
 					<input
 						class="input mono"
 						type="url"
@@ -132,16 +132,17 @@
 						value={draft.logoUrl ?? ''}
 						oninput={(e) => edit('logoUrl', e.currentTarget.value || null)}
 						aria-invalid={!!errors.logoUrl}
+						aria-describedby={errors.logoUrl ? 'wl-err-logo' : undefined}
 					/>
-					{#if errors.logoUrl}<span class="err">{errors.logoUrl}</span>{/if}
+					{#if errors.logoUrl}<span class="err" id="wl-err-logo">{errors.logoUrl}</span>{/if}
 				</label>
 				<div class="field">
-					<small id="accent-label">Accent colour</small>
+					<small id="accent-label">{t('wl.accent')}</small>
 					<div class="row">
 						<input
 							type="color"
 							class="swatch"
-							aria-label="Pick accent colour"
+							aria-label={t('wl.pickAccent')}
 							value={pickerValue}
 							oninput={(e) => edit('accentColor', e.currentTarget.value)}
 						/>
@@ -152,23 +153,32 @@
 							value={draft.accentColor ?? ''}
 							oninput={(e) => edit('accentColor', e.currentTarget.value || null)}
 							aria-invalid={!!errors.accentColor}
+							aria-describedby="wl-accent-note"
 						/>
 					</div>
 					{#if errors.accentColor}
-						<span class="err">{errors.accentColor}</span>
+						<span class="err" id="wl-accent-note">{errors.accentColor}</span>
 					{:else}
-						<span class="muted small mono" data-testid="contrast">
-							{view.contrast.onWhite}:1 on white · {view.contrast.onDark}:1 on dark
+						<span class="muted small mono" data-testid="contrast" id="wl-accent-note">
+							{t('wl.contrast', {
+								white: String(view.contrast.onWhite),
+								dark: String(view.contrast.onDark)
+							})}
 						</span>
 						{#each view.contrast.warnings as w (w)}<span class="warn small">{w}</span>{/each}
 					{/if}
 				</div>
 				<label class="field">
-					<small>Footer text ({(draft.footerText ?? '').length}/{LIMITS.footerText})</small>
+					<small
+						>{t('wl.footer', {
+							n: (draft.footerText ?? '').length,
+							max: LIMITS.footerText
+						})}</small
+					>
 					<input
 						class="input"
 						maxlength={LIMITS.footerText}
-						placeholder="Questions? hello@youragency.com"
+						placeholder={t('wl.footerPlaceholder')}
 						value={draft.footerText ?? ''}
 						oninput={(e) => edit('footerText', e.currentTarget.value || null)}
 						aria-invalid={!!errors.footerText}
@@ -182,13 +192,13 @@
 						disabled={!loaded.canHideBadge && !draft.hideBadge}
 						onchange={(e) => edit('hideBadge', e.currentTarget.checked)}
 					/>
-					Hide “Powered by Fencepost”
-					{#if !loaded.canHideBadge}<span class="muted small">(Scale plan)</span>{/if}
+					{t('wl.hideBadge')}
+					{#if !loaded.canHideBadge}<span class="muted small">{t('wl.scalePlan')}</span>{/if}
 				</label>
 				{#if errors.hideBadge}<span class="err">{errors.hideBadge}</span>{/if}
 				<div class="actions">
 					<button class="btn btn-primary" type="submit" disabled={saving || hasErrors}>
-						{saving ? 'Saving…' : 'Save branding'}
+						{saving ? t('common.saving') : t('wl.saveBranding')}
 					</button>
 					{#if message}<span class="ok small" role="status">{message}</span>{/if}
 					{#if saveError}<span class="err" role="alert">{saveError}</span>{/if}

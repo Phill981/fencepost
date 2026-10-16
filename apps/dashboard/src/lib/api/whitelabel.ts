@@ -15,6 +15,7 @@
  * The validators mirror apps/control services/whitelabel.py so the form can
  * flag problems before saving; the server stays the authority.
  */
+import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
@@ -119,17 +120,16 @@ export function contrastRatio(a: string, b: string): number {
 
 export function validateLogoUrl(value: string): string | null {
 	const v = value.trim();
-	if (v.length > LIMITS.logoUrl) return `At most ${LIMITS.logoUrl} characters`;
-	if (BAD_URL.test(v) || CONTROL.test(v)) return 'The URL contains characters that are not allowed';
+	if (v.length > LIMITS.logoUrl) return t('wl.atMost', { n: LIMITS.logoUrl });
+	if (BAD_URL.test(v) || CONTROL.test(v)) return t('wl.badChars');
 	let url: URL;
 	try {
 		url = new URL(v);
 	} catch {
-		return 'The logo must be an https:// URL';
+		return t('wl.https');
 	}
-	if (url.protocol !== 'https:') return 'The logo must be an https:// URL';
-	if (!url.hostname || url.username || url.password)
-		return 'The logo URL needs a host and no credentials';
+	if (url.protocol !== 'https:') return t('wl.https');
+	if (!url.hostname || url.username || url.password) return t('wl.host');
 	return null;
 }
 
@@ -138,8 +138,8 @@ export function validateBranding(b: BrandingInput, canHideBadge: boolean): Field
 	const errors: FieldErrors = {};
 	const line = (v: string | null, max: number) => {
 		if (!v || !v.trim()) return null;
-		if (CONTROL.test(v)) return 'Use a single line of plain text';
-		return v.trim().length > max ? `At most ${max} characters` : null;
+		if (CONTROL.test(v)) return t('wl.singleLine');
+		return v.trim().length > max ? t('wl.atMost', { n: max }) : null;
 	};
 	const dn = line(b.displayName, LIMITS.displayName);
 	if (dn) errors.displayName = dn;
@@ -151,15 +151,14 @@ export function validateBranding(b: BrandingInput, canHideBadge: boolean): Field
 	}
 	if (b.accentColor && b.accentColor.trim()) {
 		const hex = normalizeHex(b.accentColor);
-		if (!hex) errors.accentColor = 'Use a hex colour like #2563eb';
+		if (!hex) errors.accentColor = t('wl.hex');
 		else {
 			const ratio = contrastRatio(hex, '#ffffff');
 			if (ratio < MIN_CONTRAST)
-				errors.accentColor = `Too light on the report's white page (${ratio}:1); needs at least ${MIN_CONTRAST}:1`;
+				errors.accentColor = t('wl.tooLight', { ratio: String(ratio), min: String(MIN_CONTRAST) });
 		}
 	}
-	if (b.hideBadge && !canHideBadge)
-		errors.hideBadge = 'Removing the Fencepost badge requires the Scale plan';
+	if (b.hideBadge && !canHideBadge) errors.hideBadge = t('wl.badgeScale');
 	return errors;
 }
 
@@ -197,12 +196,7 @@ export function brandingView(input: BrandingInput, plan: string, orgName: string
 			onWhite,
 			onDark,
 			minimum: MIN_CONTRAST,
-			warnings:
-				onDark < MIN_CONTRAST
-					? [
-							`Low contrast on dark backgrounds (${onDark}:1). Fine for the printed report, but the colour may be hard to see in dark-mode previews.`
-						]
-					: []
+			warnings: onDark < MIN_CONTRAST ? [t('wl.lowDark', { ratio: String(onDark) })] : []
 		},
 		limits: { ...LIMITS }
 	};

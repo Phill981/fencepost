@@ -6,6 +6,7 @@
 	 * the button is disabled with an explanation.
 	 */
 	import { clientReportUrl, hasControlPlane, type ReportRange } from '$lib/api/whitelabel';
+	import { t } from '$lib/i18n';
 
 	interface SiteLike {
 		id: string;
@@ -27,6 +28,16 @@
 		excluded = on ? excluded.filter((x) => x !== id) : [...excluded, id];
 	}
 
+	let trigger: HTMLButtonElement | undefined = $state();
+
+	function onkeydown(e: KeyboardEvent) {
+		if (open && e.key === 'Escape') {
+			e.stopPropagation();
+			open = false;
+			trigger?.focus();
+		}
+	}
+
 	function launch() {
 		if (!url) return;
 		window.open(url, '_blank', 'noopener');
@@ -34,22 +45,22 @@
 	}
 </script>
 
-<div class="wrap">
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<div class="wrap" {onkeydown}>
 	<button
 		type="button"
 		class="btn"
 		aria-expanded={open}
 		aria-controls="client-report-menu"
 		disabled={!available || sites.length === 0}
-		title={available
-			? 'Branded, printable report for your clients'
-			: 'Client reports need a connected control plane'}
-		onclick={() => (open = !open)}>Client report</button
+		bind:this={trigger}
+		title={available ? t('cr.title') : t('cr.needsControl')}
+		onclick={() => (open = !open)}>{t('cr.button')}</button
 	>
 	{#if open}
-		<div class="menu panel" id="client-report-menu" role="dialog" aria-label="Client report">
+		<div class="menu panel" id="client-report-menu" role="dialog" aria-label={t('cr.button')}>
 			<fieldset>
-				<legend>Sites</legend>
+				<legend>{t('cr.sites')}</legend>
 				{#each sites as s (s.id)}
 					<label class="opt">
 						<input
@@ -62,7 +73,7 @@
 				{/each}
 			</fieldset>
 			<fieldset class="range">
-				<legend>Period</legend>
+				<legend>{t('cr.period')}</legend>
 				{#each ['7d', '30d'] as const as r (r)}
 					<label class="opt">
 						<input
@@ -71,15 +82,15 @@
 							checked={period === r}
 							onchange={() => (chosenRange = r)}
 						/>
-						{r === '7d' ? 'Last 7 days' : 'Last 30 days'}
+						{r === '7d' ? t('cr.last7') : t('cr.last30')}
 					</label>
 				{/each}
 			</fieldset>
 			<p class="note">
-				Includes exact counts and top pages. Branding: <a href="/settings#white-label">Settings</a>.
+				{t('cr.note1')} <a href="/settings#white-label">{t('cr.settings')}</a>.
 			</p>
 			<button type="button" class="btn btn-primary" disabled={!url} onclick={launch}>
-				Open report ({selected.length})
+				{t('cr.open', { n: selected.length })}
 			</button>
 		</div>
 	{/if}

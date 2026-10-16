@@ -7,6 +7,8 @@
 	 * only renders when its URL already passes the https-only rule.
 	 */
 	import { DEFAULT_ACCENT, normalizeHex, validateLogoUrl } from '$lib/api/whitelabel';
+	import { t } from '$lib/i18n';
+	import { fmtPct } from '$lib/utils/format';
 
 	let {
 		displayName,
@@ -33,22 +35,22 @@
 	];
 </script>
 
-<figure class="preview" style:--brand={accent} aria-label="Client report preview">
+<figure class="preview" style:--brand={accent} aria-label={t('wl.preview')}>
 	<header>
 		{#if logo}<img src={logo} alt="" referrerpolicy="no-referrer" />{/if}
 		<div>
 			<strong class="name">{displayName}</strong>
-			<small>Bot traffic report · Last 7 days</small>
+			<small>{t('wl.previewSub')}</small>
 		</div>
 	</header>
-	<p class="site">example.com <span class="sample">sample data</span></p>
-	<p class="headline"><b>46.2%</b> of requests were automated</p>
+	<p class="site">example.com <span class="sample">{t('wl.sample')}</span></p>
+	<p class="headline"><b>{fmtPct(46.2)}</b> {t('wl.previewHeadline')}</p>
 	<div class="bar" aria-hidden="true">
 		{#each SAMPLE as s (s.c)}<span style:width="{s.w}%" style:background={s.c}></span>{/each}
 	</div>
 	<footer>
 		<span class="footer-text">{footerText ?? ''}</span>
-		{#if showBadge}<span class="fp-badge" data-badge="fencepost">Powered by Fencepost</span>{/if}
+		{#if showBadge}<span class="fp-badge" data-badge="fencepost">{t('wl.poweredBy')}</span>{/if}
 	</footer>
 </figure>
 
