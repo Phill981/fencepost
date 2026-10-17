@@ -119,6 +119,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [x] Monitor→Enforce wizard with rule-based auto-suggested policies from observed routes (evidence lines, diff preview, keep-monitor default)
 - [x] Weekly "Your week in bots" digest email (deltas, top families, first-seen, one prioritised recommendation; weekday-gated, idempotent per ISO week, console-only)
 - [x] Marketing landing page at `/` plus /pricing and /crawlers (globe hero with hub-to-hub verdict signals, features, pricing, straight into the tool without login)
+  - [x] Rewritten for the grown product (2026-10-16): decision-stream hero, five-layer detection stack with a client-side "what would happen to this request" demo, product tour from real lab screenshots (light + dark, `static/tour`), one-line install per SDK + CLI + MCP, beyond-blocking features, trust & compliance, audiences, honest comparison table, extended FAQ; EN + DE
 - [x] Analytics overhaul: validated earthy palette, hover tooltips + legends + table views on every chart, period deltas, verified-share and HTTP/status/mode sections, per-route breakdowns, score distribution, SDK health, geo/ASN/JA4 metadata sections, URL-synced Traffic filters
 - [x] Docs site (`/docs`, ten pages from the READMEs, search, drift test against the READMEs)
 - [x] Status page (`/status`, real health polling, Unknown instead of fake green, no invented uptime)

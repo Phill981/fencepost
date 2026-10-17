@@ -52,6 +52,19 @@ Failed tests keep a trace and a screenshot in `test-results/`
 traces and server logs as the `e2e-report` artifact, only when the job fails.
 Delete `test-results/` and `playwright-report/` when done; they are gitignored.
 
+## Landing-page tour screenshots
+
+`support/tour-shots.mjs` takes the dashboard screenshots the landing page's
+product tour shows (`apps/dashboard/static/tour`): the sim lab's Demo Site at
+1440×900, light and dark, cropped per screen and written as WebP (`cwebp` on
+PATH). It needs the lab running and signs in as `dev@fencepost.dev` through
+the dev-only sign-in link, so mind the magic-link limit (5 per e-mail per
+15 minutes):
+
+```sh
+cd tests/e2e && node support/tour-shots.mjs            # http://localhost:8080 → static/tour
+```
+
 ## Conventions
 
 - Every test makes its own user and org (`uniqueEmail`), so tests run in

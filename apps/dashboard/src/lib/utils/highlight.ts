@@ -1,12 +1,12 @@
 /**
  * Minimal syntax highlighter for the install snippets.
  *
- * Deliberately tiny instead of a library: two languages, four token kinds,
+ * Deliberately tiny instead of a library: a few languages, four token kinds,
  * colours drawn from the design tokens (see .tok-* rules where it is used).
  * Output is HTML — input is escaped before any markup is added.
  */
 
-export type Lang = 'ts' | 'python';
+export type Lang = 'ts' | 'python' | 'go' | 'ruby' | 'php' | 'sh';
 
 const KEYWORDS: Record<Lang, string[]> = {
 	ts: [
@@ -21,8 +21,15 @@ const KEYWORDS: Record<Lang, string[]> = {
 		'function',
 		'new'
 	],
-	python: ['import', 'from', 'class', 'def', 'return', 'async', 'await', 'None', 'True', 'False']
+	python: ['import', 'from', 'class', 'def', 'return', 'async', 'await', 'None', 'True', 'False'],
+	go: ['package', 'import', 'func', 'return', 'defer', 'if', 'var', 'go'],
+	ruby: ['require', 'use', 'run', 'config', 'do', 'end', 'if', 'def'],
+	php: ['use', 'new', 'return', 'function', 'class', 'if', 'exit', 'require'],
+	sh: ['export', 'cd', 'curl']
 };
+
+/** Line-comment marker per language (`#` for shell-like, `//` for C-like). */
+const HASH_COMMENT: ReadonlySet<Lang> = new Set<Lang>(['python', 'ruby', 'sh']);
 
 function escapeHtml(s: string): string {
 	return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -30,7 +37,7 @@ function escapeHtml(s: string): string {
 
 /** Highlight `code`, returning HTML with <span class="tok-..."> wrappers. */
 export function highlight(code: string, lang: Lang): string {
-	const comment = lang === 'python' ? /#[^\n]*/y : /\/\/[^\n]*/y;
+	const comment = HASH_COMMENT.has(lang) ? /#[^\n]*/y : /\/\/[^\n]*/y;
 	const string = /(["'`])(?:\\.|(?!\1)[^\\\n])*\1/y;
 	const word = /[A-Za-z_$][\w$]*/y;
 	const keywords = new Set(KEYWORDS[lang]);

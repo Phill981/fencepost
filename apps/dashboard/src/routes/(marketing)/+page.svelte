@@ -1,37 +1,78 @@
 <script lang="ts">
 	import BotMarquee from '$lib/marketing/BotMarquee.svelte';
 	import CountUp from '$lib/marketing/CountUp.svelte';
-	import GlobeHero from '$lib/marketing/GlobeHero.svelte';
+	import DecisionStream from '$lib/marketing/DecisionStream.svelte';
+	import DetectionStack from '$lib/marketing/DetectionStack.svelte';
+	import IntegrationTabs from '$lib/marketing/IntegrationTabs.svelte';
 	import PolicyFlip from '$lib/marketing/PolicyFlip.svelte';
+	import ProductTour from '$lib/marketing/ProductTour.svelte';
 	import Reveal from '$lib/marketing/Reveal.svelte';
 	import VerdictFeed from '$lib/marketing/VerdictFeed.svelte';
 	import VerdictStrip from '$lib/marketing/VerdictStrip.svelte';
 	import { FAMILIES, RAW_TOOLS, SEARCH_ENGINES } from '$lib/marketing/bots-data';
 	import { faq, tiers } from '$lib/marketing/pricing';
+	import { COMPANY } from '$lib/legal/company';
 	import { t, type MessageKey } from '$lib/i18n';
 	import { highlight } from '$lib/utils/highlight';
 	import { motion, setMotionPaused } from '$lib/marketing/motion.svelte';
 
-	const SNIPPET = `import { fencepost } from "@fencepost/next";
-export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
+	// The one-line install, as the docs show it.
+	const SNIPPET = `import { fencepost } from "@fencepost/node/next";
+
+export default fencepost({
+  key: process.env.FENCEPOST_KEY,
+  mode: "monitor", // flip routes to enforce in the dashboard
+});`;
 
 	// Every number here is true of the product, never a usage or customer stat.
 	const STATS: { value: number; suffix: string; prefix?: string; label: MessageKey }[] = [
 		{ value: FAMILIES.length, suffix: '', label: 'home.stat.families' },
-		{ value: 5, suffix: '', label: 'home.stat.actions' },
+		{ value: 5, suffix: '', label: 'home.stat.layers' },
 		{ value: 15, suffix: ' ms', prefix: 'p99 < ', label: 'home.stat.p99' },
-		{ value: 25, suffix: ' ms', label: 'home.stat.timeout' }
+		{ value: 25, suffix: ' ms', label: 'home.stat.timeout' },
+		{ value: 6, suffix: '', label: 'home.stat.sdks' },
+		{ value: 30, suffix: ' d', label: 'home.stat.retention' }
 	];
 
-	const FEATURE_IDS = ['crawler', 'routes', 'search', 'failopen', 'monitor', 'eu'] as const;
-	const FEATURES = $derived(
-		FEATURE_IDS.map((id) => ({
-			id,
-			title: t(`home.f.${id}.title`),
-			body: t(`home.f.${id}.body`),
-			fact: t(`home.f.${id}.fact`, { n: SEARCH_ENGINES.length - 3 })
-		}))
-	);
+	const PROBLEMS = ['take', 'inflate', 'cost'] as const;
+
+	const BEYOND = ['analytics', 'visibility', 'llms', 'ppc', 'report', 'agency'] as const;
+	const BEYOND_HREF: Record<(typeof BEYOND)[number], string> = {
+		analytics: '/analytics-check',
+		visibility: '/visibility',
+		llms: '/docs/policies#robots-txt',
+		ppc: '/monetize',
+		report: '/docs/privacy#public-report',
+		agency: '/portfolio'
+	};
+
+	const TRUST = [
+		'region',
+		'stored',
+		'retention',
+		'docs',
+		'signin',
+		'hardening',
+		'failopen',
+		'company'
+	] as const;
+
+	const WHO = ['publishers', 'docs', 'shop', 'agencies'] as const;
+
+	const CMP_ROWS = [
+		'see',
+		'enforce',
+		'dns',
+		'route',
+		'monitor',
+		'search',
+		'failopen',
+		'region',
+		'ppc',
+		'depth',
+		'price'
+	] as const;
+	const CMP_COLS = ['robots', 'cdn', 'toll', 'fp'] as const;
 
 	/** Audience tagline per tier; names, prices, features and the highlight come from tiers(). */
 	const tierTag = (name: string) =>
@@ -39,11 +80,18 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 			? t(`home.tag.${name as 'Free' | 'Starter' | 'Growth' | 'Scale'}`)
 			: '';
 
-	// Two items from the shared FAQ; the honesty question lives only on home.
+	// Shared FAQ items (pricing.ts) plus the questions that belong on the home page.
 	const HOME_FAQ = $derived([
-		...faq().filter((f) => f.id === 'down' || f.id === 'proxy'),
+		{ id: 'google', q: t('home.faq.googleQ'), a: t('home.faq.googleA') },
+		...faq().filter((f) => f.id === 'down'),
+		{ id: 'stored', q: t('home.faq.storedQ'), a: t('home.faq.storedA') },
+		{ id: 'try', q: t('home.faq.tryQ'), a: t('home.faq.tryA') },
+		{ id: 'ppc', q: t('home.faq.ppcQ'), a: t('home.faq.ppcA') },
+		...faq().filter((f) => f.id === 'proxy' || f.id === 'latency'),
 		{ id: 'honest', q: t('home.honestQ'), a: t('home.honestA') }
 	]);
+
+	const companyLine = $derived(`${COMPANY.name} ${COMPANY.legalForm}`.replace(/\s+/g, ' ').trim());
 </script>
 
 <svelte:head>
@@ -55,15 +103,24 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	<!-- ============================== Hero ============================== -->
 	<section class="hero wrap">
 		<div class="hero-copy">
+			<p class="eyebrow mono">{t('home.eyebrow')}</p>
 			<h1>{t('home.h1a')} <span class="nowrap">{t('home.h1b')}</span></h1>
 			<p class="sub">{t('home.sub')}</p>
+			<ul class="problems">
+				{#each PROBLEMS as p (p)}
+					<li>
+						<strong>{t(`home.problem.${p}.title`)}</strong>
+						<span>{t(`home.problem.${p}.body`)}</span>
+					</li>
+				{/each}
+			</ul>
 			<div class="ctas">
 				<a class="btn btn-primary btn-lg" href="/overview">{t('home.openDashboard')}</a>
-				<a class="btn btn-lg" href="/pricing">{t('home.seePricing')}</a>
+				<a class="btn btn-lg" href="#detection">{t('home.seeDetection')}</a>
 			</div>
 		</div>
-		<div class="hero-globe">
-			<GlobeHero />
+		<div class="hero-visual">
+			<DecisionStream />
 			<button
 				type="button"
 				class="motion-btn"
@@ -93,6 +150,7 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	<!-- ========================== How it works ========================== -->
 	<section id="how" class="section wrap">
 		<h2>{t('home.how')}</h2>
+		<p class="lead">{t('home.howLead')}</p>
 
 		<Reveal>
 			<div class="step">
@@ -139,78 +197,31 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 
 	<VerdictStrip />
 
-	<!-- ============================ Features ============================ -->
-	<section class="section wrap">
-		<h2>{t('home.whatYouGet')}</h2>
-		<div class="features">
-			{#each FEATURES as f, i (f.title)}
-				<Reveal delay={(i % 3) * 70}>
-					<article class="panel feature">
-						<div class="vignette" aria-hidden="true">
-							{#if f.id === 'crawler'}
-								<span class="vchip"
-									><span class="vdot" style:background="var(--cat-2)"></span>GPTBot</span
-								>
-								<span class="vchip"
-									><span class="vdot" style:background="var(--cat-2)"></span>ClaudeBot</span
-								>
-								<span class="vchip"
-									><span class="vdot" style:background="var(--cat-1)"></span>curl</span
-								>
-							{:else if f.id === 'routes'}
-								<div class="vlines">
-									<span class="vline"
-										><span class="vpath">/blog/*</span><span class="varrow">&rarr;</span><span
-											class="v-block">{t('home.v.block')}</span
-										></span
-									>
-									<span class="vline"
-										><span class="vpath">/api/*</span><span class="varrow">&rarr;</span><span
-											class="v-allow">{t('home.v.allow')}</span
-										></span
-									>
-								</div>
-							{:else if f.id === 'search'}
-								<div class="vlines">
-									<span class="vline"
-										><span class="vname">Googlebot</span><span
-											><span class="v-allow">&check;</span> {t('home.v.rdns')}</span
-										></span
-									>
-									<span class="vline vfaded"
-										><span class="vname">spoofed-Googlebot</span><span
-											><span class="v-block">&cross;</span> 95.216.&hellip;</span
-										></span
-									>
-								</div>
-							{:else if f.id === 'failopen'}
-								<span class="vtimeline"
-									><span>0 ms</span><span class="vrule"></span><span>25 ms</span><span
-										class="v-allow">{t('home.v.toAllow')}</span
-									></span
-								>
-							{:else if f.id === 'monitor'}
-								<span class="vghost">{t('home.v.wouldHave')}</span>
-							{:else if f.id === 'eu'}
-								<div class="vlines">
-									<span class="vline"
-										><span
-											>203.0.113.87 <span class="varrow">&rarr;</span> 203.0.113.0<span
-												class="v-allow">/24</span
-											></span
-										></span
-									>
-									<span class="vafter">{t('home.v.after7')}</span>
-								</div>
-							{/if}
-						</div>
-						<h3>{f.title}</h3>
-						<p class="body">{f.body}</p>
-						<p class="fact mono">{f.fact}</p>
-					</article>
-				</Reveal>
-			{/each}
-		</div>
+	<!-- ========================= Detection stack ========================= -->
+	<section id="detection" class="section wrap-wide">
+		<h2>{t('home.detect.title')}</h2>
+		<p class="lead">{t('home.detect.lead')}</p>
+		<Reveal>
+			<div class="principles">
+				<div class="principle panel">
+					<h3>{t('home.detect.p1.title')}</h3>
+					<p>{t('home.detect.p1.body')}</p>
+				</div>
+				<div class="principle panel">
+					<h3>{t('home.detect.p2.title')}</h3>
+					<p>{t('home.detect.p2.body')}</p>
+				</div>
+				<div class="principle panel">
+					<h3>{t('home.detect.p3.title')}</h3>
+					<p>{t('home.detect.p3.body')}</p>
+				</div>
+			</div>
+		</Reveal>
+		<Reveal>
+			<h3 class="sub-h">{t('home.demo.title')}</h3>
+			<p class="lead small">{t('home.demo.lead')}</p>
+			<DetectionStack />
+		</Reveal>
 	</section>
 
 	<!-- ========================== Who shows up ========================== -->
@@ -257,9 +268,146 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		</Reveal>
 	</section>
 
+	<!-- =========================== Product tour =========================== -->
+	<section id="tour" class="section wrap-wide">
+		<h2>{t('home.tour.title')}</h2>
+		<p class="lead">{t('home.tour.lead')}</p>
+		<Reveal>
+			<ProductTour />
+		</Reveal>
+	</section>
+
+	<VerdictStrip />
+
+	<!-- ========================== Integrations ========================== -->
+	<section id="integrations" class="section wrap-wide">
+		<h2>{t('home.int.title')}</h2>
+		<p class="lead">{t('home.int.lead')}</p>
+		<Reveal>
+			<IntegrationTabs />
+		</Reveal>
+		<Reveal>
+			<div class="int-facts">
+				<div class="int-fact">
+					<h3>{t('home.int.f1.title')}</h3>
+					<p>{t('home.int.f1.body')}</p>
+				</div>
+				<div class="int-fact">
+					<h3>{t('home.int.f2.title')}</h3>
+					<p>{t('home.int.f2.body')}</p>
+				</div>
+				<div class="int-fact">
+					<h3>{t('home.int.f3.title')}</h3>
+					<p>{t('home.int.f3.body')}</p>
+				</div>
+			</div>
+		</Reveal>
+	</section>
+
+	<!-- ========================= Beyond blocking ========================= -->
+	<section id="beyond" class="section wrap">
+		<h2>{t('home.beyond.title')}</h2>
+		<p class="lead">{t('home.beyond.lead')}</p>
+		<div class="cards3">
+			{#each BEYOND as id, i (id)}
+				<Reveal delay={(i % 3) * 70}>
+					<article class="panel card">
+						<h3>
+							{t(`home.beyond.${id}.title`)}
+							{#if id === 'ppc'}<span class="badge badge-warn beta">{t('home.beta')}</span>{/if}
+						</h3>
+						<p class="body">{t(`home.beyond.${id}.body`)}</p>
+						<a class="card-link" href={BEYOND_HREF[id]}>{t(`home.beyond.${id}.link`)} &rarr;</a>
+					</article>
+				</Reveal>
+			{/each}
+		</div>
+	</section>
+
+	<!-- ======================== Trust & compliance ======================== -->
+	<section id="trust" class="band trust-band">
+		<div class="wrap">
+			<h2>{t('home.trust.title')}</h2>
+			<p class="lead">{t('home.trust.lead')}</p>
+			<div class="trust-grid">
+				{#each TRUST as id, i (id)}
+					<Reveal delay={(i % 4) * 60}>
+						<div class="trust-item">
+							<h3>{t(`home.trust.${id}.title`)}</h3>
+							<p>
+								{#if id === 'company'}
+									{t('home.trust.company.body', { company: companyLine })}
+								{:else}
+									{t(`home.trust.${id}.body`)}
+								{/if}
+							</p>
+						</div>
+					</Reveal>
+				{/each}
+			</div>
+			<nav class="trust-links" aria-label={t('home.trust.linksLabel')}>
+				<a href="/docs/trust">{t('home.trust.linkTrust')}</a>
+				<a href="/docs/privacy">{t('home.trust.linkPrivacy')}</a>
+				<a href="/legal/privacy">{t('home.trust.linkPolicy')}</a>
+				<a href="/legal/terms">{t('site.terms')}</a>
+				<a href="/legal/imprint">{t('site.imprint')}</a>
+			</nav>
+		</div>
+	</section>
+
+	<!-- =========================== Who it is for =========================== -->
+	<section id="who" class="section wrap">
+		<h2>{t('home.who.title')}</h2>
+		<p class="lead">{t('home.who.lead')}</p>
+		<div class="cards2">
+			{#each WHO as id, i (id)}
+				<Reveal delay={(i % 2) * 70}>
+					<article class="panel card who">
+						<h3>{t(`home.who.${id}.title`)}</h3>
+						<p class="body">{t(`home.who.${id}.body`)}</p>
+						<p class="metric">
+							<span class="muted">{t('home.who.metricLabel')}</span>
+							<span class="mono">{t(`home.who.${id}.metric`)}</span>
+						</p>
+					</article>
+				</Reveal>
+			{/each}
+		</div>
+	</section>
+
+	<!-- =========================== How it compares =========================== -->
+	<section id="compare" class="section wrap-wide">
+		<h2>{t('home.cmp.title')}</h2>
+		<p class="lead">{t('home.cmp.lead')}</p>
+		<div class="table-scroll" role="region" aria-label={t('home.cmp.title')} tabindex="0">
+			<table class="data cmp">
+				<thead>
+					<tr>
+						<th>{t('home.cmp.capability')}</th>
+						{#each CMP_COLS as col (col)}
+							<th class:fp={col === 'fp'}>{t(`home.cmp.col.${col}`)}</th>
+						{/each}
+					</tr>
+				</thead>
+				<tbody>
+					{#each CMP_ROWS as row (row)}
+						<tr>
+							<th scope="row">{t(`home.cmp.row.${row}.label`)}</th>
+							{#each CMP_COLS as col (col)}
+								<td class:fp={col === 'fp'}>{t(`home.cmp.row.${row}.${col}`)}</td>
+							{/each}
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
+		<p class="muted cmp-note">{t('home.cmp.note')}</p>
+	</section>
+
 	<!-- ========================= Pricing teaser ========================= -->
-	<section class="section wrap">
+	<section id="pricing" class="section wrap">
 		<h2>{t('home.pricing')}</h2>
+		<p class="lead">{t('home.pricingLead')}</p>
 		<div class="tiers">
 			{#each tiers() as tier, i (tier.name)}
 				<Reveal delay={i * 70}>
@@ -291,11 +439,11 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	</section>
 
 	<!-- =============================== FAQ =============================== -->
-	<section class="section wrap faq">
+	<section id="faq" class="section wrap faq">
 		<h2>{t('home.questions')}</h2>
 		<div class="faq-grid">
 			{#each HOME_FAQ as item, i (item.id)}
-				<Reveal delay={i * 70}>
+				<Reveal delay={(i % 2) * 70}>
 					<details class="faq-card">
 						<summary>
 							<span>{item.q}</span>
@@ -317,15 +465,106 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 			<div class="wrap cta-inner">
 				<h2>{t('home.ctaTitle')}</h2>
 				<p>{t('home.ctaBody')}</p>
-				<a class="btn btn-primary" href="/overview">{t('home.openDashboard')} &rarr;</a>
+				<div class="ctas center">
+					<a class="btn btn-primary" href="/overview">{t('home.openDashboard')} &rarr;</a>
+					<a class="btn" href="/docs/getting-started">{t('home.readDocs')}</a>
+				</div>
 			</div>
 		</Reveal>
 	</section>
 </main>
 
 <style>
-	.hero-globe {
+	/* The one display size this page earns, hero headline only. */
+	main {
+		--text-display: clamp(30px, 3.2vw, 44px);
+	}
+	.nowrap {
+		white-space: nowrap;
+	}
+	.wrap {
+		max-width: 1040px;
+		margin: 0 auto;
+		padding-left: var(--gutter);
+		padding-right: var(--gutter);
+	}
+	/* Diagrams, screenshots and tables get the wider measure. */
+	.wrap-wide {
+		max-width: 1240px;
+		margin: 0 auto;
+		padding-left: var(--gutter);
+		padding-right: var(--gutter);
+	}
+
+	/* ------------------------------ Hero ------------------------------ */
+	.hero {
+		display: grid;
+		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+		align-items: center;
+		gap: 36px;
+		padding-top: 56px;
+		padding-bottom: 32px;
+	}
+	.eyebrow {
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+		letter-spacing: 0.06em;
+		text-transform: uppercase;
+		margin: 0 0 12px;
+	}
+	.hero h1 {
+		font-size: var(--text-display);
+		line-height: 1.12;
+		font-weight: 650;
+		letter-spacing: -0.015em;
+		margin: 0 0 16px;
+	}
+	.sub {
+		font-size: var(--text-md);
+		color: var(--ink-2);
+		max-width: 48ch;
+		margin: 0 0 18px;
+	}
+	.problems {
+		list-style: none;
+		margin: 0 0 24px;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+		max-width: 52ch;
+	}
+	.problems li {
+		display: grid;
+		grid-template-columns: 11ch 1fr;
+		gap: 10px;
+		font-size: var(--text-sm);
+		color: var(--ink-2);
+		padding-left: 10px;
+		border-left: 2px solid var(--rule);
+	}
+	.problems strong {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.ctas {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+	}
+	.ctas.center {
+		justify-content: center;
+	}
+	.btn-lg {
+		height: 36px;
+		padding: 0 16px;
+		font-size: var(--text-md);
+		text-decoration: none;
+	}
+	.hero-visual {
 		position: relative;
+		min-width: 0;
+		padding-bottom: 30px;
 	}
 	.motion-btn {
 		position: absolute;
@@ -343,75 +582,11 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	.motion-btn:hover {
 		color: var(--ink);
 	}
-	.nowrap {
-		white-space: nowrap;
-	}
-	/* The one display size this page earns, hero headline only. */
-	main {
-		--text-display: clamp(34px, 6.5vw, 44px);
-	}
-
-	.wrap {
-		max-width: 1040px;
-		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
-	}
-
-	/* ------------------------------ Hero ------------------------------ */
-	.hero {
-		display: grid;
-		grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-		align-items: center;
-		gap: 32px;
-		padding-top: 56px;
-		padding-bottom: 32px;
-	}
-	.hero h1 {
-		font-size: var(--text-display);
-		line-height: 1.12;
-		font-weight: 650;
-		letter-spacing: -0.015em;
-		margin: 0 0 16px;
-	}
-	.sub {
-		font-size: var(--text-md);
-		color: var(--ink-2);
-		max-width: 44ch;
-		margin: 0 0 24px;
-	}
-	.ctas {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-	}
-	.btn-lg {
-		height: 36px;
-		padding: 0 16px;
-		font-size: var(--text-md);
-		text-decoration: none;
-	}
-	.hero-globe {
-		aspect-ratio: 1 / 1;
-		width: 100%;
-		max-width: 440px;
-		justify-self: end;
-	}
-	@media (max-width: 820px) {
-		.hero {
-			grid-template-columns: 1fr;
-			padding-top: 36px;
-		}
-		.hero-globe {
-			justify-self: center;
-			max-width: 340px;
-		}
-	}
 
 	/* ------------------------------ Stats ------------------------------ */
 	.stats {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 		gap: 16px;
 		padding-top: 8px;
 		padding-bottom: 40px;
@@ -442,12 +617,26 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		font-size: var(--text-xl);
 		font-weight: 600;
 		letter-spacing: -0.01em;
+		margin: 0 0 10px;
+	}
+	.lead {
+		font-size: var(--text-md);
+		color: var(--ink-2);
+		max-width: 70ch;
 		margin: 0 0 28px;
+	}
+	.lead.small {
+		font-size: var(--text-sm);
+		margin-bottom: 18px;
 	}
 	h3 {
 		font-size: var(--text-lg);
 		font-weight: 600;
 		margin: 0 0 8px;
+	}
+	.sub-h {
+		margin-top: 32px;
+		margin-bottom: 4px;
 	}
 
 	/* ------------------------- How it works rows ------------------------- */
@@ -458,7 +647,6 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		align-items: center;
 		padding: 28px 0;
 	}
-	.step + .step,
 	:global(.reveal + .reveal) .step {
 		border-top: 1px solid var(--rule);
 	}
@@ -509,30 +697,43 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	.code pre :global(.tok-keyword) {
 		font-weight: 600;
 	}
-	@media (max-width: 820px) {
-		.step {
-			grid-template-columns: 1fr;
-			gap: 16px;
-			padding: 24px 0;
-		}
-		.step.flip-order .step-copy {
-			order: 1;
-		}
-		.step.flip-order .step-visual {
-			order: 2;
-		}
-	}
 
-	/* ----------------------------- Features ----------------------------- */
-	.features {
+	/* ---------------------------- Detection ---------------------------- */
+	.principles {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 16px;
 	}
-	.features > :global(.reveal) {
+	.principle {
+		padding: 16px;
+	}
+	.principle h3 {
+		font-size: var(--text-md);
+		margin-bottom: 6px;
+	}
+	.principle p {
+		margin: 0;
+		font-size: var(--text-sm);
+		color: var(--ink-2);
+	}
+
+	/* ------------------------------ Cards ------------------------------ */
+	.cards3,
+	.cards2 {
+		display: grid;
+		gap: 16px;
+	}
+	.cards3 {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+	.cards2 {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.cards3 > :global(.reveal),
+	.cards2 > :global(.reveal) {
 		display: flex;
 	}
-	.feature {
+	.card {
 		padding: 16px;
 		width: 100%;
 		display: flex;
@@ -541,122 +742,73 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 			border-color 0.15s ease,
 			transform 0.15s ease;
 	}
-	.feature:hover {
+	.card:hover {
 		border-color: var(--accent);
 		transform: translateY(-2px);
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.feature,
-		.feature:hover {
-			transform: none;
-			transition: none;
-		}
-	}
-	/* Micro-vignettes: the product's own language in miniature, never icons. */
-	.vignette {
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		min-height: 40px;
-		padding: 6px 10px;
-		margin-bottom: 12px;
-		background: var(--bg-inset);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		font-family: var(--font-mono);
-		font-size: var(--text-xs);
-		color: var(--ink);
-		white-space: nowrap;
-		overflow: hidden;
-	}
-	.vchip {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		padding: 2px 6px;
-		background: var(--bg);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-	}
-	.vdot {
-		flex: none;
-		width: 5px;
-		height: 5px;
-		border-radius: 1px;
-	}
-	.vlines {
-		display: flex;
-		flex-direction: column;
-		gap: 3px;
-		min-width: 0;
-	}
-	.vline {
-		display: flex;
-		align-items: baseline;
-		gap: 8px;
-	}
-	.vpath {
-		min-width: 7ch;
-	}
-	.vname {
-		min-width: 17ch;
-	}
-	/* Receded by colour, not opacity: it must keep AA contrast. */
-	.vfaded,
-	.vfaded .vname {
-		color: var(--ink-2);
-	}
-	.varrow {
-		color: var(--ink-2);
-	}
-	.v-allow {
-		color: var(--accent);
-	}
-	.v-block {
-		color: var(--block);
-	}
-	.vtimeline {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		width: 100%;
-	}
-	.vrule {
-		flex: 1;
-		min-width: 20px;
-		height: 1px;
-		background: var(--rule);
-	}
-	.vghost {
-		padding: 4px 8px;
-		border: 1px dashed var(--ink-2);
-		border-radius: var(--radius);
-		color: var(--ink-2);
-	}
-	.vafter {
-		color: var(--ink-2);
-	}
-	.feature h3 {
+	.card h3 {
 		font-size: var(--text-md);
 		margin-bottom: 6px;
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		flex-wrap: wrap;
 	}
-	.feature .body {
+	.card .body {
 		font-size: var(--text-sm);
 		color: var(--ink-2);
 		margin: 0;
 		flex: 1;
 	}
-	.feature .fact {
-		font-size: var(--text-xs);
-		color: var(--ink-2);
+	.card-link {
+		margin-top: 14px;
+		padding-top: 10px;
+		border-top: 1px solid var(--rule);
+		font-size: var(--text-sm);
+		font-weight: 500;
+		color: var(--accent);
+		text-decoration: none;
+	}
+	.card-link:hover {
+		text-decoration: underline;
+	}
+	.beta {
+		height: 16px;
+		font-size: 11px;
+	}
+	.who .metric {
 		margin: 14px 0 0;
 		padding-top: 10px;
 		border-top: 1px solid var(--rule);
+		font-size: var(--text-xs);
+		display: flex;
+		flex-direction: column;
+		gap: 3px;
 	}
-	@media (max-width: 900px) {
-		.features {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
+	.who .metric .mono {
+		font-size: var(--text-xs);
+		color: var(--ink);
+	}
+
+	/* --------------------------- Integrations --------------------------- */
+	.int-facts {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 16px;
+		margin-top: 28px;
+	}
+	.int-fact {
+		border-left: 2px solid var(--rule);
+		padding-left: 12px;
+	}
+	.int-fact h3 {
+		font-size: var(--text-md);
+		margin-bottom: 4px;
+	}
+	.int-fact p {
+		margin: 0;
+		font-size: var(--text-sm);
+		color: var(--ink-2);
 	}
 
 	/* ------------------------- Full-width bands ------------------------- */
@@ -712,15 +864,93 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		margin: 0;
 		color: var(--ink-2);
 	}
-	.stat-line b {
-		font-weight: 600;
-		color: var(--ink);
-	}
 	.bots-cta .btn {
 		text-decoration: none;
 	}
 	.bots-caption {
 		margin-top: 14px;
+	}
+
+	/* ------------------------------ Trust ------------------------------ */
+	.trust-band {
+		padding: 56px 0;
+		scroll-margin-top: 64px;
+	}
+	.trust-band h2 {
+		font-size: var(--text-xl);
+		margin-bottom: 10px;
+	}
+	.trust-band .lead {
+		margin-bottom: 24px;
+	}
+	.trust-grid {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 20px 16px;
+	}
+	.trust-item h3 {
+		font-size: var(--text-sm);
+		font-weight: 600;
+		margin-bottom: 4px;
+	}
+	.trust-item p {
+		margin: 0;
+		font-size: var(--text-sm);
+		color: var(--ink-2);
+	}
+	.trust-links {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 16px;
+		margin-top: 28px;
+		padding-top: 16px;
+		border-top: 1px solid var(--rule);
+	}
+	.trust-links a {
+		font-size: var(--text-sm);
+	}
+
+	/* ----------------------------- Compare ----------------------------- */
+	.table-scroll {
+		overflow-x: auto;
+		border: 1px solid var(--rule);
+		border-radius: var(--radius);
+		background: var(--bg-inset);
+	}
+	.cmp th,
+	.cmp td {
+		white-space: normal;
+		vertical-align: top;
+		height: auto;
+		padding: 10px 12px;
+		font-size: var(--text-sm);
+	}
+	.cmp tbody th {
+		text-align: left;
+		font-weight: 600;
+		color: var(--ink);
+		background: none;
+		border-bottom: 1px solid var(--rule);
+		width: 20%;
+	}
+	.cmp td {
+		color: var(--ink-2);
+		width: 20%;
+	}
+	.cmp td.fp,
+	.cmp th.fp {
+		color: var(--ink);
+		background: var(--bg-panel);
+	}
+	.cmp thead th.fp {
+		color: var(--ink);
+		font-weight: 600;
+	}
+	.cmp tr:last-child th {
+		border-bottom: none;
+	}
+	.cmp-note {
+		margin-top: 12px;
 	}
 
 	/* --------------------------- Pricing teaser --------------------------- */
@@ -753,13 +983,6 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	.tier:hover {
 		border-color: var(--accent);
 		transform: translateY(-2px);
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.tier,
-		.tier:hover {
-			transform: none;
-			transition: none;
-		}
 	}
 	.tier.hot {
 		border-color: var(--accent);
@@ -840,11 +1063,6 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	.tiers-cta .btn {
 		text-decoration: none;
 	}
-	@media (max-width: 900px) {
-		.tiers {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
 
 	/* ------------------------------- FAQ ------------------------------- */
 	.faq-grid {
@@ -891,11 +1109,6 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 		transform: rotate(45deg);
 		color: var(--accent);
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.marker {
-			transition: none;
-		}
-	}
 	.faq-card p {
 		margin: 0;
 		padding: 0 14px 14px;
@@ -939,5 +1152,18 @@ export default fencepost({ key: process.env.FENCEPOST_KEY, mode: "monitor" });`;
 	}
 	.cta-inner .btn {
 		text-decoration: none;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.card,
+		.card:hover,
+		.tier,
+		.tier:hover {
+			transform: none;
+			transition: none;
+		}
+		.marker {
+			transition: none;
+		}
 	}
 </style>

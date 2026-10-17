@@ -186,7 +186,8 @@ guarantees:
   plan colours so text passes 4.5:1 in light mode (`tokens.css`).
 - Motion: a global `prefers-reduced-motion` rule, the canvas/timer
   animations check it in script, and the landing hero has a "Pause
-  animations" button for the globe, marquee and illustrations (WCAG 2.2.2).
+  animations" button for the decision stream, marquee and illustrations
+  (WCAG 2.2.2).
 
 Desktop only; phone layouts are out of scope.
 
