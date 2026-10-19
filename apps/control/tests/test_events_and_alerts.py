@@ -123,3 +123,44 @@ async def test_quiet_traffic_fires_nothing(client, app, site):
         await s.commit()
         fired = await evaluate_alerts(s, ConsoleEmailer(), RecordingNotifier(), now)
     assert fired == []
+
+
+async def test_events_live_rows_use_the_shared_client(app, client, site):
+    """The live branch must honour URL userinfo (basic auth) and the real columns."""
+    import httpx
+
+    from tests.chfake import EventStore, event
+
+    now = utcnow()
+    gpt = dict(
+        site_id=site["id"], request_id="r1", family="openai:gptbot", verified=1, score=90,
+        verdict="block", mode="enforce", route="/blog/x", status=403,
+        ip_prefix="20.171.206.0/24", ua_hash=42, latency_us=1500,
+    )
+    store = EventStore([
+        event(now - timedelta(minutes=5), **gpt),
+        event(now - timedelta(minutes=4), site_id=site["id"], request_id="r2", route="/pricing"),
+        event(now - timedelta(minutes=3), site_id="site_other", request_id="r3", verdict="block"),
+    ])
+    app.state.settings.clickhouse_url = "http://fp:secret@ch:8123/?database=fp"
+    app.state.clickhouse_client = httpx.AsyncClient(transport=httpx.MockTransport(store))
+    try:
+        resp = await client.get(f"/api/v1/sites/{site['id']}/events", params={"limit": 10})
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["demo"] is False
+        # newest first; the other site is excluded
+        assert [e["id"] for e in body["events"]] == ["r2", "r1"]
+        gpt = body["events"][1]
+        assert gpt["family"] == "openai:gptbot" and gpt["verified"] is True and gpt["score"] == 90
+        assert gpt["ip_prefix"] == "20.171.206.0/24" and gpt["ua_hash"] == "42"
+        assert gpt["latency_ms"] == 1.5 and gpt["status"] == 403 and gpt["mode"] == "enforce"
+        assert "ip" not in gpt and "ua" not in gpt
+        # the request carried basic auth, not the userinfo URL
+        assert store.queries and all(":secret@" not in q for q in store.queries)
+        params = {"family": "openai:gptbot", "verdict": "block"}
+        filtered = (await client.get(f"/api/v1/sites/{site['id']}/events", params=params)).json()
+        assert [e["id"] for e in filtered["events"]] == ["r1"]
+    finally:
+        app.state.settings.clickhouse_url = None
+        app.state.clickhouse_client = None

@@ -141,6 +141,23 @@ class EventStore:
         rows = [e for e in self.events if all(c(e) for c in conds)]
 
         group = [g.strip() for g in _split_top(m["group"], ",")] if m["group"] else []
+        if not group and all(re.fullmatch(r"\w+", expr) for expr, _ in items):
+            # A plain row scan (no aggregates): one output row per event.
+            out = []
+            for e in rows:
+                rec = {}
+                for expr, alias in items:
+                    val = e[expr]
+                    rec[alias] = _fmt_ts(val) if isinstance(val, datetime) else val
+                out.append(rec)
+            if m["order"]:
+                col, *desc = m["order"].split()
+                if col not in by_alias:
+                    raise Unsupported(sql)
+                out.sort(key=lambda r: r[col], reverse=bool(desc and desc[0] == "DESC"))
+            if m["limit"]:
+                out = out[: int(m["limit"])]
+            return out
         keyfns = [(g, self._key(by_alias.get(g, g))) for g in group]
         groups: dict[tuple, list[dict]] = {}
         for e in rows:
