@@ -97,7 +97,7 @@ export const gettingStarted: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: '`apps/testbed` in the repository is a small Next.js site with the middleware installed that shows every step live: whether the SDK is licensed, whether it reaches the decision API and the control plane, what each request got as a verdict and why, whether events arrive in the dashboard, and whether a monitor → enforce flip propagates. Point it at your deployment with `FENCEPOST_KEY`, `FENCEPOST_API` and `FENCEPOST_CONTROL_URL` (plus a management token for the event round-trip check), open the console at `/`, press the simulated-visitor buttons — human browser, GPTBot, spoofed GPTBot, `python-requests`, a 50-request burst, a honeypot hit — and watch the decisions table fill. `/troubleshoot` runs the checks one by one and names the fix for each failure.'
+					text: '`apps/testbed` in the repository is a small Next.js site with the middleware installed that shows every step live: whether the SDK is licensed, whether it reaches the decision API and the control plane, what each request got as a verdict and why, whether events arrive in the dashboard, and whether a monitor → enforce flip propagates. Point it at your deployment with `FENCEPOST_KEY`, `FENCEPOST_API` and `FENCEPOST_CONTROL_URL` (plus a management token for the event round-trip check), open the console at `/`, press the simulated-visitor buttons — human browser, GPTBot, spoofed GPTBot, `python-requests`, a 50-request burst, a honeypot hit — and watch the decisions table fill. `/troubleshoot` runs the checks one by one and names the fix for each failure. The hops behind it and a `curl` checklist are in [Connectivity & API](/docs/connectivity#verify).'
 				},
 				{
 					type: 'note',
@@ -116,16 +116,6 @@ export const gettingStarted: DocPage = {
 				{
 					type: 'p',
 					text: 'With several sites, the **Portfolio** page lists every site of your organisations on one screen: mode, requests, automated, blocked and verified shares (with their change against the previous window), trend, top family and alerts of the last 24 h. Click a row to open that site’s Overview. The same data is `GET /api/v1/portfolio`; see the [Management API](/docs/management-api#stats).'
-				}
-			]
-		},
-		{
-			heading: 'Testbed',
-			id: 'testbed',
-			blocks: [
-				{
-					type: 'p',
-					text: 'The testbed app (`apps/testbed`) is a sample app with the SDK built in, for walking the steps above against a real decision API. The hops behind it and a `curl` checklist are in [Connectivity & API](/docs/connectivity#verify).'
 				}
 			]
 		},

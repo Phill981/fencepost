@@ -178,7 +178,7 @@ const gettingStartedDe: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: '`apps/testbed` im Repository ist eine kleine Next.js-Website mit installierter Middleware, die jeden Schritt live zeigt: ob das SDK lizenziert ist, ob es die Decision-API und die Control-Plane erreicht, welche Entscheidung jede Anfrage bekommen hat und warum, ob Ereignisse im Dashboard ankommen und ob ein Wechsel von Überwachen zu Durchsetzen ankommt. Richten Sie es mit `FENCEPOST_KEY`, `FENCEPOST_API` und `FENCEPOST_CONTROL_URL` (plus einem Management-Token für die Ereignis-Rundreise) auf Ihre Installation, öffnen Sie die Konsole unter `/`, drücken Sie die Buttons für simulierte Besucher — Browser, GPTBot, gefälschter GPTBot, `python-requests`, ein Schub von 50 Anfragen, ein Honeypot-Treffer — und sehen Sie zu, wie sich die Entscheidungstabelle füllt. `/troubleshoot` führt die Prüfungen einzeln aus und nennt zu jedem Fehlschlag die Abhilfe.'
+					text: '`apps/testbed` im Repository ist eine kleine Next.js-Website mit installierter Middleware, die jeden Schritt live zeigt: ob das SDK lizenziert ist, ob es die Decision-API und die Control-Plane erreicht, welche Entscheidung jede Anfrage bekommen hat und warum, ob Ereignisse im Dashboard ankommen und ob ein Wechsel von Überwachen zu Durchsetzen ankommt. Richten Sie es mit `FENCEPOST_KEY`, `FENCEPOST_API` und `FENCEPOST_CONTROL_URL` (plus einem Management-Token für die Ereignis-Rundreise) auf Ihre Installation, öffnen Sie die Konsole unter `/`, drücken Sie die Buttons für simulierte Besucher — Browser, GPTBot, gefälschter GPTBot, `python-requests`, ein Schub von 50 Anfragen, ein Honeypot-Treffer — und sehen Sie zu, wie sich die Entscheidungstabelle füllt. `/troubleshoot` führt die Prüfungen einzeln aus und nennt zu jedem Fehlschlag die Abhilfe. Die Hops dahinter und eine Prüfliste mit `curl` finden Sie unter [Konnektivität & API](/docs/connectivity#verify).'
 				},
 				{
 					type: 'note',
@@ -197,16 +197,6 @@ const gettingStartedDe: DocPage = {
 				{
 					type: 'p',
 					text: 'Mit mehreren Websites listet die Seite **Portfolio** alle Websites Ihrer Organisationen auf einem Bildschirm: Modus, Anfragen, automatisierte, blockierte und verifizierte Anteile (mit der Änderung gegenüber dem vorigen Zeitraum), Trend, Top-Familie und Alarme der letzten 24 h. Ein Klick auf eine Zeile öffnet die Übersicht dieser Website. Dieselben Daten liefert `GET /api/v1/portfolio`; siehe [Management-API](/docs/management-api#stats).'
-				}
-			]
-		},
-		{
-			heading: 'Testbed',
-			id: 'testbed',
-			blocks: [
-				{
-					type: 'p',
-					text: 'Die Testbed-App (`apps/testbed`) ist eine Beispiel-App mit eingebautem SDK, mit der Sie die Schritte oben gegen eine echte Decision-API durchspielen. Die Hops dahinter und eine Prüfliste mit `curl` finden Sie unter [Konnektivität & API](/docs/connectivity#verify).'
 				}
 			]
 		},
