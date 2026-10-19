@@ -63,6 +63,10 @@ export const META_DE: Record<string, { title: string; lead: string }> = {
 		title: 'Vertrauen & Sicherheit',
 		lead: 'Wie Fencepost Ihre Daten schützt, was heute umgesetzt ist, was noch nicht, und wie Sie den AVV erhalten. Fencepost hat keinen SOC-2-Bericht und keine andere Zertifizierung.'
 	},
+	connectivity: {
+		title: 'Konnektivität & API',
+		lead: 'Wer mit wem spricht, die Decision-API auf dem Draht, was jeder Teil erreichen muss, die Timeouts und Caches dazwischen – und wie Sie erkennen, welcher Abschnitt gestört ist.'
+	},
 	'management-api': {
 		title: 'Management-API',
 		lead: 'Alles, was das Dashboard tut, läuft über die `/api/v1`-API der Control Plane – Websites, Schlüssel, Richtlinien, Zulassungslisten, Nutzung und Events –, skriptbar mit einem organisationsweiten Management-Token.'
@@ -179,6 +183,16 @@ const gettingStartedDe: DocPage = {
 				{
 					type: 'p',
 					text: 'Mit mehreren Websites listet die Seite **Portfolio** alle Websites Ihrer Organisationen auf einem Bildschirm: Modus, Anfragen, automatisierte, blockierte und verifizierte Anteile (mit der Änderung gegenüber dem vorigen Zeitraum), Trend, Top-Familie und Alarme der letzten 24 h. Ein Klick auf eine Zeile öffnet die Übersicht dieser Website. Dieselben Daten liefert `GET /api/v1/portfolio`; siehe [Management-API](/docs/management-api#stats).'
+				}
+			]
+		},
+		{
+			heading: 'Testbed',
+			id: 'testbed',
+			blocks: [
+				{
+					type: 'p',
+					text: 'Die Testbed-App (`apps/testbed`) ist eine Beispiel-App mit eingebautem SDK, mit der Sie die Schritte oben gegen eine echte Decision-API durchspielen. Die Hops dahinter und eine Prüfliste mit `curl` finden Sie unter [Konnektivität & API](/docs/connectivity#verify).'
 				}
 			]
 		},
