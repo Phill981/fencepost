@@ -6,3 +6,4 @@ FROM clickhouse/clickhouse-server:24.8-alpine
 COPY [0-9][0-9][0-9]_*.sql /schema/
 COPY init-schema.sh /docker-entrypoint-initdb.d/01-init-schema.sh
 COPY memory.xml /etc/clickhouse-server/config.d/memory.xml
+COPY backups.xml /etc/clickhouse-server/config.d/backups.xml

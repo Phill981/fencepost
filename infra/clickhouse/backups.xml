@@ -1,0 +1,18 @@
+<!-- A local backup disk so `BACKUP DATABASE fencepost TO Disk('backups', '<name>.zip')`
+     and `RESTORE DATABASE fencepost FROM Disk('backups', '<name>.zip')` work out of
+     the box (docs/deploy/coolify.md, Backups). The path lives inside the data
+     volume; copy the archives off the host afterwards. -->
+<clickhouse>
+    <storage_configuration>
+        <disks>
+            <backups>
+                <type>local</type>
+                <path>/var/lib/clickhouse/backups/</path>
+            </backups>
+        </disks>
+    </storage_configuration>
+    <backups>
+        <allowed_disk>backups</allowed_disk>
+        <allowed_path>/var/lib/clickhouse/backups/</allowed_path>
+    </backups>
+</clickhouse>

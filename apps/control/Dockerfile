@@ -6,9 +6,10 @@ FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim AS builder
 WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
 COPY apps/control/pyproject.toml apps/control/uv.lock ./
-RUN uv sync --frozen --no-install-project --no-dev
+# The otel extra keeps FENCEPOST_OTEL_ENDPOINT usable (dormant while unset).
+RUN uv sync --frozen --no-install-project --no-dev --extra otel
 COPY apps/control/ .
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev --extra otel
 
 FROM python:3.12-slim-bookworm
 WORKDIR /app
