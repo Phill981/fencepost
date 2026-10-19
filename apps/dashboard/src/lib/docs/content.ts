@@ -2,6 +2,7 @@
 import { slugify } from './inline';
 import { cli } from './pages/cli';
 import { cloudflareWorker } from './pages/cloudflare-worker';
+import { connectivity } from './pages/connectivity';
 import { detection } from './pages/detection';
 import { fastapi } from './pages/fastapi';
 import { gettingStarted } from './pages/getting-started';
@@ -29,6 +30,7 @@ export const PAGES: DocPage[] = [
 	policies,
 	privacy,
 	trust,
+	connectivity,
 	managementApi,
 	mcp,
 	cli

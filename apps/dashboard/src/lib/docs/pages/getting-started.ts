@@ -120,6 +120,16 @@ export const gettingStarted: DocPage = {
 			]
 		},
 		{
+			heading: 'Testbed',
+			id: 'testbed',
+			blocks: [
+				{
+					type: 'p',
+					text: 'The testbed app (`apps/testbed`) is a sample app with the SDK built in, for walking the steps above against a real decision API. The hops behind it and a `curl` checklist are in [Connectivity & API](/docs/connectivity#verify).'
+				}
+			]
+		},
+		{
 			heading: 'Next steps',
 			blocks: [
 				{
