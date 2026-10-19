@@ -1,0 +1,11 @@
+# Per-Dockerfile ignore (BuildKit) for apps/control/Dockerfile, repo-root context.
+*
+!apps/control
+!packages/bots/bots.json
+apps/control/.venv
+apps/control/.pytest_cache
+apps/control/.ruff_cache
+apps/control/**/__pycache__
+apps/control/tests
+apps/control/dev.db*
+apps/control/.env

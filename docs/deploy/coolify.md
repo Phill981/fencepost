@@ -1,0 +1,662 @@
+# Fencepost auf Coolify (Hetzner) betreiben
+
+Schritt-für-Schritt-Anleitung für die Produktionsinstallation von Fencepost
+als **eine** Coolify-Ressource vom Typ „Docker Compose“ aus diesem Repository.
+Die Compose-Datei ist [`deploy/coolify/docker-compose.yml`](../../deploy/coolify/docker-compose.yml);
+sie ist aus dem Sim-Lab (`sim/docker-compose.yml`) abgeleitet, aber ohne
+Simulator, ohne Dev-Secrets und ohne veröffentlichte Ports.
+
+```
+Browser ──https://app.<domain>──▶ dashboard (nginx, statische SPA)
+                                      │ /api/v1 (Cookie, CORS)
+                                      ▼
+                        https://control.<domain> ──▶ control (FastAPI) ──▶ postgres, redis (db 2), clickhouse
+                                                        ▲ /internal/v1 (Entitlements, Policies, Usage)
+Kunden-SDK ──https://api.<domain>──▶ decide (Go) ──Events──▶ redpanda ──▶ scorer ──▶ clickhouse
+                                        └── redis (db 0: Rate-Counter, Verhalten, fp:rep:* Reputation)
+```
+
+Alles außer den drei öffentlichen Hostnamen bleibt im internen Netz der
+Ressource (`expose`, keine `ports`). TLS macht Coolifys Proxy (Traefik mit
+Let's Encrypt), die Container sprechen untereinander HTTP.
+
+Was die Dienste untereinander sprechen (jeder Hop mit Adresse, Credential,
+Timeout und Cache), die Decide-API auf dem Draht, Cookies/CORS über Subdomains,
+Uhren, Health-Endpunkte und eine allgemeine Fehlertabelle stehen in der
+Docs-Seite **Connectivity & API** des Dashboards —
+`https://app.<domain>/docs/connectivity` (im Repo:
+`apps/dashboard/src/lib/docs/pages/connectivity.ts`). Diese Anleitung
+wiederholt das nicht; sie beschreibt, was an der Coolify-Installation hängt.
+
+## Inhalt
+
+1. [Voraussetzungen](#1-voraussetzungen)
+2. [Hostnamen und DNS](#2-hostnamen-und-dns)
+3. [Ressource aus dem Repository anlegen](#3-ressource-aus-dem-repository-anlegen)
+4. [Domains pro Service](#4-domains-pro-service)
+5. [Umgebungsvariablen](#5-umgebungsvariablen)
+6. [Erstes Deployment](#6-erstes-deployment)
+7. [Erste Schritte nach dem Start](#7-erste-schritte-nach-dem-start)
+8. [Erste Site, erster Key, SDK anbinden](#8-erste-site-erster-key-sdk-anbinden)
+9. [Verifizieren mit curl](#9-verifizieren-mit-curl)
+10. [Datenregion](#10-datenregion)
+11. [Leichtere Variante ohne Redpanda und Scorer](#11-leichtere-variante-ohne-redpanda-und-scorer)
+12. [Backups und Wiederherstellung](#12-backups-und-wiederherstellung)
+13. [Updates und Rollback](#13-updates-und-rollback)
+14. [Monitoring](#14-monitoring)
+15. [Vorgebaute Images aus GHCR](#15-vorgebaute-images-aus-ghcr)
+16. [Häufige Fehler](#16-häufige-fehler)
+17. [Checkliste](#17-checkliste)
+
+## 1. Voraussetzungen
+
+- **Hetzner Cloud Server**, Ubuntu 24.04, x86. Der volle Stack (Postgres,
+  Redis, ClickHouse, Redpanda, Scorer, Control, Decide, Dashboard) plus
+  Coolify selbst braucht etwa 5–6 GB RAM im Leerlauf:
+  - Minimum **CX32 / CPX31** (4 vCPU, 8 GB): funktioniert mit den Standard-Limits
+    (`CLICKHOUSE_MEMORY_LIMIT=3g`, `REDPANDA_MEMORY=1G`), aber ohne Luft.
+  - Empfohlen **CX42 / CPX41** (8 vCPU, 16 GB); dann `CLICKHOUSE_MEMORY_LIMIT=6g`.
+  - Ohne Redpanda/Scorer ([Abschnitt 11](#11-leichtere-variante-ohne-redpanda-und-scorer))
+    reicht die kleine Stufe gut.
+  - Disk: 80 GB; ClickHouse hält 30 Tage Rohdaten (gesampelt), Redpanda ein paar
+    Stunden Topic.
+- **Coolify** (v4) auf dem Server installiert
+  (`curl -fsSL https://cdn.coollabs.io/coolify/install.sh | bash`), Coolify-UI
+  per Hetzner-Firewall nur von der eigenen IP erreichbar (Port 8000), sonst nur
+  22, 80, 443 offen. Coolify selbst belegt auf dem Host die Ports 8000 (UI),
+  80/443 (Proxy) und 6001/6002 — Fencepost veröffentlicht **keine** Host-Ports,
+  es gibt also keinen Konflikt.
+- **Domain** mit DNS-Zugriff, siehe nächster Abschnitt.
+- Eine Uhr, die stimmt: Hetzner-Images laufen mit `systemd-timesyncd`, bitte
+  nicht abschalten (Magic-Links 15 min, Lizenz-JWTs 24 h, TOTP ±30 s, Stripe-
+  und Slack-Signaturen 5 min — alles hängt an der Systemzeit).
+- Lokal: `git`, `openssl` (für die Secrets), `curl`.
+
+## 2. Hostnamen und DNS
+
+Vier A-Records (plus AAAA, wenn der Server IPv6 hat) auf die Server-IP:
+
+| Host | Service | Wer ruft ihn auf |
+| --- | --- | --- |
+| `app.<domain>` | `dashboard` | Browser: Dashboard, Website, Docs, Status-Seite |
+| `control.<domain>` | `control` | Browser (`/api/v1`, `/auth`), Stripe-/Slack-Webhooks |
+| `api.<domain>` | `decide` | Kunden-SDKs (`/v1/license`, `/v1/decide`, `/v1/events`) |
+| `decide.<domain>` | `decide` | zweiter Name für dasselbe (Python-SDK-Default) |
+
+Warum genau so:
+
+- **Cookies.** Mit `FENCEPOST_ENVIRONMENT=production` heißen die Session-Cookies
+  `__Host-fp_session` / `__Host-fp_csrf`: `Secure`, `Path=/`, **ohne** `Domain`.
+  Sie gehören also exakt dem Host `control.<domain>` und werden nur über https
+  gesetzt. Das Dashboard auf `app.<domain>` schickt sie mit
+  `credentials: 'include'` mit, weil `SameSite=Lax`-Cookies bei Aufrufen innerhalb
+  derselben *Site* (gleiche registrierbare Domain `<domain>`) mitgehen. Dashboard
+  und Control-Plane müssen deshalb **Subdomains derselben Domain** sein; zwei
+  verschiedene Domains funktionieren nicht.
+- **CORS und CSRF.** Die Control-Plane erlaubt Cookie-Aufrufe nur von
+  `FENCEPOST_CORS_ORIGINS` (+ `FENCEPOST_DASHBOARD_URL`, `FENCEPOST_BASE_URL`); die
+  Compose-Datei setzt diese Werte aus den Domains, die du in Coolify einträgst.
+  Jede Abweichung (http statt https, Schrägstrich am Ende, anderer Host) ist ein
+  CORS- oder CSRF-Fehler.
+- **`api.` für die Entscheidungs-API.** Die SDKs (Node, Go, PHP, Ruby, Worker)
+  sprechen ohne Konfiguration `https://api.fencepost.dev` an, das Python-SDK
+  `https://decide.fencepost.dev`. Beide Namen zeigen auf `decide`, damit die
+  Defaults stimmen, wenn `<domain>` = `fencepost.dev` ist; andernfalls setzen
+  Kunden `FENCEPOST_API_URL` (siehe [Abschnitt 8](#8-erste-site-erster-key-sdk-anbinden)).
+  Die Control-Plane heißt deshalb `control.`, nicht `api.`.
+- Optional: die Apex-Domain `<domain>` zusätzlich auf `dashboard` legen (die
+  Marketing-Seiten sind Teil der SPA). Dann `FENCEPOST_CORS_ORIGINS` um
+  `https://<domain>` ergänzen und `FENCEPOST_SITE_URL=https://<domain>` setzen.
+
+## 3. Ressource aus dem Repository anlegen
+
+Das Repository ist privat. Zwei Wege, Coolify hineinzulassen
+([Coolify: CI/CD with Git Providers](https://coolify.io/docs/applications/ci-cd)):
+
+- **GitHub App (empfohlen):** Coolify → *Sources* → *+ Add* → *GitHub App*,
+  den Assistenten durchlaufen (App auf dem GitHub-Konto/der Organisation
+  installieren, nur das Fencepost-Repo freigeben). Vorteil: Webhooks für
+  Auto-Deploy bei Push werden automatisch eingerichtet.
+- **Deploy Key:** Coolify → *Keys & Tokens* → neuen SSH-Key erzeugen, den
+  Public Key als *Deploy key* (read-only) im GitHub-Repo eintragen. Webhooks
+  dann von Hand (Repo → Settings → Webhooks → Coolify-URL aus der Ressource).
+
+Dann die Ressource:
+
+1. *Projects* → Projekt anlegen (z. B. „Fencepost“) → Environment `production`
+   → **+ New** → *Private Repository (with GitHub App)* bzw. *(with Deploy Key)*.
+2. Repository `fencepost`, Branch `main`.
+3. **Build Pack: Docker Compose.**
+4. **Base Directory: `/deploy/coolify`** und **Docker Compose Location:
+   `/docker-compose.yml`**. Beides ist wichtig: Coolify startet Compose mit
+   `--project-directory <Base Directory>`; die Build-Kontexte in der
+   Compose-Datei (`../..` = Repo-Root) und alles andere sind relativ zu diesem
+   Verzeichnis gerechnet. Mit Base Directory `/` würden die Kontexte aus dem
+   Repository hinauszeigen.
+5. Speichern. Coolify liest die Compose-Datei, zeigt die Services und legt
+   für jede `${VAR}`-Referenz eine Umgebungsvariable an; `${VAR:?}` sind
+   Pflichtfelder, ohne die kein Deploy startet
+   ([Coolify: Docker Compose build pack](https://coolify.io/docs/applications/builds/docker-compose),
+   „Environment variables“).
+
+Einstellungen, die so bleiben wie sie sind: *Advanced → Docker compose →
+Connect to predefined network* **aus** (sonst teilt sich der Stack ein Netz mit
+Coolifys eigenem `redis`/`postgres`, und der Name `redis` ist nicht mehr
+eindeutig — die Lektion aus dem Madison-Deployment). *Build arguments* auf dem
+Default lassen: die beiden Build-Args des Dashboards stehen in der Compose-Datei.
+*Preserve repository during deployment* ist nicht nötig, weil nichts aus dem
+Repo per Bind-Mount in Container gelangt — alle Dateien (Schema, Init-Skripte,
+Bot-Katalog) sind in die Images gebacken.
+
+## 4. Domains pro Service
+
+Bei einer Compose-Ressource bekommt jeder Service seine Domain(s) einzeln.
+Coolify erzeugt die Proxy-Labels und das TLS-Zertifikat selbst; eigene
+Traefik-Labels braucht und schreibt man nur im „Raw“-Modus
+([Coolify: Docker Compose build pack, „Domains“](https://coolify.io/docs/applications/builds/docker-compose)).
+
+Ressource → **Domains** → *Add domain* → Service wählen, dann die URL **mit
+Container-Port**:
+
+| Service | Domain (so eintragen) |
+| --- | --- |
+| `dashboard` | `https://app.<domain>:80` |
+| `control` | `https://control.<domain>:8000` |
+| `decide` | `https://api.<domain>:8080,https://decide.<domain>:8080` |
+
+Immer `https://` — das `Secure`-Cookie und die CORS-Origins hängen am Schema.
+Der `:port` am Ende sagt dem Proxy, welchen Container-Port er anspricht;
+öffentlich bleibt es 443.
+
+Die Compose-Datei deklariert auf den drei Services die magischen Variablen
+`SERVICE_URL_CONTROL_8000`, `SERVICE_URL_DECIDE_8080` und
+`SERVICE_URL_DASHBOARD_80`. Coolify füllt sie aus der Domain-Konfiguration des
+jeweiligen Services (Service-Name groß, Port als Suffix; `-` und `.` werden zu
+`_`) und daraus speist sich alles Weitere: `FENCEPOST_BASE_URL`,
+`FENCEPOST_DASHBOARD_URL`, `FENCEPOST_CORS_ORIGINS` und die Build-Args des
+Dashboards. Nach dem Eintragen der Domains unter *Environment Variables*
+prüfen, dass die drei `SERVICE_URL_*` mit `https://…` und ohne Schrägstrich am
+Ende gefüllt sind. Falls deine Coolify-Version sie leer lässt: einfach von Hand
+eintragen, es sind gewöhnliche Variablen (bei `decide` die `api.`-URL).
+
+## 5. Umgebungsvariablen
+
+Ressource → *Environment Variables*. Secrets erzeugst du lokal:
+
+```sh
+openssl rand -hex 32     # einmal pro Secret ausführen
+```
+
+**Pflicht** (`${VAR:?}` in der Compose-Datei; ohne Wert startet kein Deploy):
+
+| Variable | Wert | Wofür |
+| --- | --- | --- |
+| `POSTGRES_PASSWORD` | `openssl rand -hex 32` | Postgres-User `fencepost`; steckt auch in `FENCEPOST_DATABASE_URL` |
+| `CLICKHOUSE_PASSWORD` | `openssl rand -hex 32` | ClickHouse-Admin `fencepost` **und** der Service-User `fp`, als den Control, Decide und Scorer verbinden |
+| `FENCEPOST_SECRET_KEY` | `openssl rand -hex 32` | signiert Sessions, Magic-Links, CSRF-Token; verschlüsselt TOTP-Secrets (Rotation = alle Authenticator-Apps ungültig) |
+| `FENCEPOST_INTERNAL_TOKEN` | `openssl rand -hex 32` | `X-Internal-Token` zwischen Decide und Control |
+| `FENCEPOST_JWT_SECRET` | `openssl rand -hex 32` | HS256-Secret der Lizenz-JWTs, die Decide an die SDKs ausgibt |
+| `SERVICE_URL_CONTROL_8000` | `https://control.<domain>` | von Coolify gefüllt (Abschnitt 4) |
+| `SERVICE_URL_DECIDE_8080` | `https://api.<domain>` | von Coolify gefüllt |
+| `SERVICE_URL_DASHBOARD_80` | `https://app.<domain>` | von Coolify gefüllt |
+
+Die Control-Plane und Decide **verweigern den Start**, wenn eines ihrer Secrets
+leer ist oder dem Dev-Default entspricht (`refusing to start … with the shipped
+dev value`), sobald `FENCEPOST_ENVIRONMENT` nicht `dev`/`test` ist — und die
+Compose-Datei setzt `production` fest.
+
+**Optional** (haben in der Compose-Datei einen leeren oder den Code-Default):
+
+| Variable | Wann setzen |
+| --- | --- |
+| `FENCEPOST_RESEND_API_KEY`, `FENCEPOST_EMAIL_FROM` | echte Sign-in-Mails über [Resend](https://resend.com): API-Key plus eine bei Resend verifizierte Absenderadresse (`Fencepost <login@<domain>>`). Ohne Key loggt der Console-Emailer (Abschnitt 7) |
+| `FENCEPOST_ALERT_FROM` | Absender für Alert-/Digest-Mails; versendet wird erst, wenn **beide** (Resend-Key + Alert-From) gesetzt sind |
+| `FENCEPOST_STRIPE_SECRET_KEY`, `FENCEPOST_STRIPE_WEBHOOK_SECRET`, `FENCEPOST_STRIPE_AUTOMATIC_TAX` | Live-Billing; die Schritte stehen in `apps/control/README.md` → „Going live with Stripe“. Webhook-URL: `https://control.<domain>/webhooks/stripe`. Ohne Key läuft FakeStripe, dessen Checkout-Seiten in `production` 404 liefern — niemand kauft versehentlich mit einer Testkarte |
+| `FENCEPOST_METRICS_TOKEN` | `openssl rand -hex 32`; `/metrics` auf `control.<domain>` ist sonst für jeden lesbar |
+| `FENCEPOST_CORS_ORIGINS` | nur wenn die SPA auch von einem zweiten Origin läuft (Apex-Domain): `https://app.<domain>,https://<domain>` |
+| `FENCEPOST_SITE_URL` | öffentliche Website für Impressum-/Datenschutz-Links in Mails, wenn nicht `app.<domain>` |
+| `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | Impressum im Mail-Footer (synchron zu `apps/dashboard/src/lib/legal/company.ts` halten) |
+| `FENCEPOST_GITHUB_CLIENT_ID`, `FENCEPOST_GITHUB_CLIENT_SECRET` | Login mit GitHub; OAuth-Callback `https://control.<domain>/auth/github/callback` |
+| `FENCEPOST_SLACK_SIGNING_SECRET` | interaktive Slack-Alert-Buttons |
+| `FENCEPOST_OTEL_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_ARG` | Tracing (Abschnitt 14) |
+| `EVENTS_SINK` | `kafka` (Default) oder `clickhouse` (Abschnitt 11) |
+| `REDIS_HOT_PATH_TIMEOUT` | Redis-Budget pro Entscheidung, Default `10ms` |
+| `CLICKHOUSE_MEMORY_LIMIT`, `REDPANDA_MEMORY`, `REDIS_MAXMEMORY` | Speicher-Limits (`3g` / `1G` / `256mb`) |
+| `DECIDE_LOG_LEVEL` | `debug` für Request-Logs von Decide |
+| `FENCEPOST_CLICKHOUSE_URL_US`, `CLICKHOUSE_URL_US`, `KAFKA_TOPIC_US`, `REPUTATION_REDIS_URL_US` | zweite Datenregion (Abschnitt 10) |
+
+Fest in der Compose-Datei (nicht in der UI): `FENCEPOST_ENVIRONMENT=production`,
+`FENCEPOST_AUTO_CREATE_DB=0` (nur Alembic ändert das Schema),
+`FENCEPOST_SEED_DEMO=0` (kein Demo-Org, kein `fp_test_dev`),
+`FENCEPOST_OPEN_DASHBOARD=0` (echter Login), `FENCEPOST_TRUSTED_PROXY_HOPS=1`
+(Coolifys Proxy ist der eine vertrauenswürdige Hop für `X-Forwarded-For`,
+sonst teilen sich alle Nutzer das Rate-Limit-Konto der Proxy-IP),
+`FENCEPOST_ENABLE_SCHEDULER=1` (Tages-/Stundenjobs: Trial-Ablauf, Spend-Caps,
+Alerts, Digest), `FEATURE_LOGGING=0`.
+
+Secrets gehören außerdem in den Passwort-Manager (Business-Continuity-Liste in
+`docs/security/business-continuity.md`): wer `FENCEPOST_SECRET_KEY` verliert,
+loggt alle aus; wer `FENCEPOST_JWT_SECRET` verliert, invalidiert alle Lizenzen
+(SDKs holen nach spätestens 24 h eine neue).
+
+## 6. Erstes Deployment
+
+**Deploy** klicken. Der erste Build dauert mehrere Minuten (Go, uv/Python,
+pnpm; alle fünf Images werden auf dem Server gebaut). Was in den Logs auftauchen
+muss:
+
+| Container | Zeile |
+| --- | --- |
+| `clickhouse` | `clickhouse-init: applying /schema/001_events.sql into fencepost` … `clickhouse-init: done` |
+| `control` | `[control] applying alembic migrations` → `INFO [alembic.runtime.migration] Running upgrade …` → `[control] seeding the bot catalog` → `Seeded 39 bot families; demo: {'skipped': True, 'reason': 'demo seed off'}` → `Uvicorn running on http://0.0.0.0:8000` |
+| `decide` | `{"msg":"decide listening","addr":":8080","control_url":true,"redis":true,"clickhouse":true}` und `data regions with an event sink … ["eu"]` |
+| `scorer` | alle 30 s eine Zeile `consumed= inserted= …` |
+
+**Migrationen laufen automatisch:** der Einstiegspunkt des Control-Images
+(`apps/control/docker-entrypoint.sh`) führt bei jedem Start `alembic upgrade
+head` aus, dann den idempotenten Katalog-Seed, dann uvicorn. Schlägt eine
+Migration fehl, bleibt der Container stehen (Healthcheck rot) — besser als eine
+halb migrierte Datenbank. Der Seed legt in `production` **nur den Bot-Katalog**
+an (aus dem eingebackenen `packages/bots/bots.json`), kein Demo-Org, keine
+Demo-Site, keinen Demo-Key; das Demo-Material gibt es nur in `dev`/`test` oder
+ausdrücklich mit `FENCEPOST_SEED_DEMO=1`.
+
+Alle Container müssen in Coolify „healthy“ werden (Postgres, Redis, ClickHouse,
+Redpanda, Scorer, Control über ihre Compose-Healthchecks; Decide und Dashboard
+über die `HEALTHCHECK` im Image). Decide wartet auf Control, Control auf
+Postgres/Redis/ClickHouse — ein roter Decide heißt meist „Control ist noch
+nicht hoch“.
+
+Schnelltest von außen:
+
+```sh
+curl -s https://control.<domain>/healthz     # {"ok":true,"service":"fencepost-control"}
+curl -s https://api.<domain>/healthz         # {"ok":true}
+curl -s https://app.<domain>/healthz         # {"ok":true,"service":"fencepost-dashboard"}
+curl -s https://control.<domain>/auth/config # {"open_dashboard":false,"github":false,"environment":"production","dev_links":false}
+curl -sI https://app.<domain>/ | grep -i -E 'strict-transport|x-frame|content-security'
+```
+
+## 7. Erste Schritte nach dem Start
+
+### Den ersten Account anlegen
+
+Es gibt keinen vorangelegten Nutzer. Ein Account entsteht durch Sign-up mit
+Magic-Link; **Passwörter gibt es nicht**. Zwei Wege:
+
+**Weg A — Resend (der normale Produktionsweg).** `FENCEPOST_RESEND_API_KEY` und
+`FENCEPOST_EMAIL_FROM` (verifizierte Domain bei Resend) setzen, redeployen,
+dann `https://app.<domain>/signup` ausfüllen. Der Link kommt per Mail, gilt 15
+Minuten und genau einmal; das Öffnen legt Nutzer, Organisation (14 Tage
+Growth-Trial) und die Owner-Rolle an und landet im Onboarding.
+
+**Weg B — ohne Resend: der Link steht im Log.** Ohne Resend-Key benutzt die
+Control-Plane den *Console-Emailer*: er versendet nichts, sondern schreibt jede
+Mail als Logzeile. Das gilt auch in `production` — nur den `dev_link` in der
+API-Antwort (und den „Link öffnen“-Button im Dashboard) gibt es ausschließlich
+in `dev`/`test`. Also:
+
+1. `https://app.<domain>/signup` ausfüllen und absenden (das Dashboard meldet
+   „Mail verschickt“).
+2. Coolify → Ressource → `control` → *Logs* (oder auf dem Server
+   `docker logs $(docker ps -q -f name=control) 2>&1 | grep -A8 'EMAIL (console'`).
+   Dort steht:
+
+   ```
+   INFO:fencepost.email:EMAIL (console, not sent) to=du@example.com subject='Sign in to Fencepost'
+   ...
+   https://app.<domain>/login/verify?token=eyJ...
+   ```
+
+3. Den Link im Browser öffnen. Fertig — Session-Cookie gesetzt, Onboarding
+   startet.
+
+Sicherheitshinweis zu Weg B: Wer die Container-Logs lesen kann, kann sich als
+jede Adresse anmelden. Für den allerersten Account ist das in Ordnung; bevor
+Teammitglieder eingeladen oder Kunden zugelassen werden, Resend konfigurieren.
+Rate-Limits greifen trotzdem (5 Links pro Adresse / 15 min, 30 Login-Schritte
+pro IP / 10 min).
+
+### Danach im Dashboard
+
+Das Onboarding (`/onboarding`) führt durch Organisation → Site → Key →
+Install-Snippet → „erstes Event empfangen“. Unter *Settings* außerdem: TOTP
+aktivieren (API-only, siehe `apps/control/README.md`), Team einladen, ein
+Management-Token für Skripte erzeugen.
+
+## 8. Erste Site, erster Key, SDK anbinden
+
+Über das Dashboard-Onboarding, oder skriptbar über die Management-API. Dafür
+zuerst in *Settings → Tokens* ein Management-Token erzeugen (`fpm_…`, wird nur
+einmal gezeigt) und dann:
+
+```sh
+export CONTROL=https://control.<domain>
+export MGMT=fpm_...                      # Management-Token
+
+# Organisation finden
+curl -s -H "Authorization: Bearer $MGMT" $CONTROL/api/v1/orgs
+# → [{"id":"org_…","name":"…","plan":"growth",…}]
+export ORG=org_...
+
+# Site anlegen (startet 7 Tage im Monitor-Modus; data_region: "eu" ist Default)
+curl -s -H "Authorization: Bearer $MGMT" -H 'Content-Type: application/json' \
+  -d '{"name":"Mein Blog","domains":["blog.example.com"]}' \
+  $CONTROL/api/v1/orgs/$ORG/sites
+# → {"id":"site_…", …}
+export SITE=site_...
+
+# Live-Key (Secret wird genau einmal gezeigt, danach nur noch der Prefix)
+curl -s -H "Authorization: Bearer $MGMT" -H 'Content-Type: application/json' \
+  -d '{"type":"live"}' $CONTROL/api/v1/sites/$SITE/keys
+# → {"id":"key_…","prefix":"fp_live_xxxx","secret":"fp_live_…", …}
+export KEY=fp_live_...
+
+# Erste Policy kompilieren. Bis eine Site eine kompilierte Policy hat,
+# antwortet /internal/v1/policies/{site} mit 404 und Decide nimmt seine
+# eingebaute Default-Policy (monitor als Default, /blog/* enforce mit
+# ai_training=block). Das Dashboard (Policies → Compile) oder:
+curl -s -H "Authorization: Bearer $MGMT" -H 'Content-Type: application/json' \
+  -d '{"default_mode":"monitor","default_actions":{"ai_training":"block","ai_search":"limit"},"routes":[]}' \
+  $CONTROL/api/v1/sites/$SITE/policy/compile
+# → {"id":"pol_…","version":1,…}; Decide übernimmt sie beim nächsten 60-s-Refresh
+```
+
+SDK anbinden — Beispiel Next.js (`middleware.ts`), Details in
+`packages/sdk-node/README.md`:
+
+```ts
+import fencepost from "@fencepost/next";
+
+export default fencepost({
+  key: process.env.FENCEPOST_KEY,       // der fp_live_… Key
+  mode: "monitor",
+  routes: ["/blog/:path*"],
+  onError: "allow",
+});
+export const config = { matcher: ["/((?!_next|static).*)"] };
+```
+
+Dazu in der Kunden-App `FENCEPOST_KEY=fp_live_…` und — falls `<domain>` nicht
+`fencepost.dev` ist — `FENCEPOST_API_URL=https://api.<domain>` (Python-SDK:
+`api_url="https://api.<domain>"`). Die SDKs holen sich über
+`GET /v1/license` ein 24-h-JWT und die Bot-Tabellen, scoren im Fast-Path lokal
+und fragen Decide nur für unklare Requests (25 ms Timeout, fail-open).
+
+## 9. Verifizieren mit curl
+
+```sh
+export API=https://api.<domain>
+
+# 1. Lizenz: Secret-Key → JWT (+ Version der Bot-Tabellen)
+JWT=$(curl -s -H "Authorization: Bearer $KEY" $API/v1/license | python3 -c 'import sys,json;print(json.load(sys.stdin)["jwt"])')
+echo "${JWT:0:20}..."
+
+# 2. Entscheidung: ein GPTBot von einer OpenAI-IP → verified, Policy-Verdict
+curl -s -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' $API/v1/decide -d '{
+  "site":"'$SITE'","rid":"r1","ip":"20.171.206.9","method":"GET","path":"/blog/x",
+  "ua":"GPTBot/1.2","hdr":[["accept","*/*"]],"ja4":"","tok":null}'
+# mit der Policy aus Abschnitt 8 (alles monitor):
+# → {"verdict":"block","score":90,"family":"openai:gptbot","verified":true,"ttl":60,
+#    "reason":"policy:default:ai_training","status":200,"mode":"monitor"}
+# ohne kompilierte Policy (Decide-Default, /blog/* enforce):
+# → {"verdict":"block","score":90,"family":"openai:gptbot","verified":true,"ttl":60,
+#    "reason":"policy:route:/blog/*:ai_training","status":403,"mode":"enforce"}
+
+# 3. Events: ein Batch im SDK-Format (ts in Epoch-Millisekunden) → 202
+curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' \
+  $API/v1/events -d '{"events":[{"rid":"r1","ts":'$(date +%s000)',"path":"/blog/x","method":"GET",
+  "ip":"20.171.206.9","ua":"GPTBot/1.2","family":"openai:gptbot","score":40,"verdict":"allow",
+  "mode":"monitor","source":"decide","sample_rate":1}]}'
+```
+
+`/v1/events` antwortet 202, sobald der Batch angenommen ist — ein Format-
+fehler in einer Zeile fällt erst beim ClickHouse-Insert auf (Scorer-Log bzw.
+`system.asynchronous_insert_log`), nicht in der HTTP-Antwort.
+
+Nach ein paar Sekunden (Redpanda → Scorer → ClickHouse) auf dem Server:
+
+```sh
+docker exec $(docker ps -q -f name=clickhouse) clickhouse-client \
+  --user fencepost --password "$CLICKHOUSE_PASSWORD" \
+  -q "SELECT verdict, family, count() FROM fencepost.events GROUP BY 1,2"
+```
+
+Derselbe Request über die Control-Plane, so wie das Dashboard ihn liest
+(`"monitor": true`, Route, Familie; eine Antwort mit `"demo": true` hieße, für
+die Region gibt es keinen Store):
+
+```sh
+curl -s -H "Authorization: Bearer $MGMT" "$CONTROL/api/v1/traffic?range=1h&site=$SITE"
+# → {"rows":[{"id":"r1","ts":"…","family":"GPTBot","route":"/blog/x","action":"allow","monitor":true,…}],…}
+```
+
+Im Dashboard erscheint er unter *Traffic*. Die Status-Seite
+`https://app.<domain>/status` pollt `/healthz` von Decide und Control aus dem
+Browser.
+
+## 10. Datenregion
+
+Jede Site hat eine Datenregion (`eu` Default, `us` opt-in; Org-Default unter
+*Settings*). Events, Crawl-Ledger und Reputation einer Site landen **nur** im
+Store ihrer Region; eine Region ohne Store verwirft die Zeilen (Decide loggt
+`events: no sink configured for data region, rows dropped`). Diese Installation
+hat zunächst nur `eu`; `us`-Sites bekämen keine Analytics.
+
+Zweite Region (nur sinnvoll, wenn der zweite Store wirklich in den USA steht —
+auf demselben Hetzner-Server ist es nur eine logische Trennung): in der
+Compose-Datei zwei Services nach dem Muster des Sim-Labs ergänzen
+(`clickhouse-us` wie `clickhouse` mit eigenem Volume, `scorer-us` wie `scorer`
+mit `REGION=us`, `CLICKHOUSE_URL=http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse-us:8123`,
+`REDIS_URL=redis://redis:6379/1`) und die Variablen setzen:
+`FENCEPOST_CLICKHOUSE_URL_US=http://fp:<pw>@clickhouse-us:8123`,
+`CLICKHOUSE_URL_US` (gleicher Wert), `KAFKA_TOPIC_US=fencepost.events.us`,
+`REPUTATION_REDIS_URL_US=redis://redis:6379/1`. Details: `services/decide/README.md`
+„Data residency“, `sim/README.md` „Data regions“.
+
+## 11. Leichtere Variante ohne Redpanda und Scorer
+
+Decide kann Events direkt in ClickHouse schreiben. Dafür `EVENTS_SINK=clickhouse`
+setzen und in der Compose-Datei die Services `redpanda` und `scorer` sowie den
+Eintrag `redpanda:` unter `depends_on` von `decide` löschen (das Volume
+`rp-data` kann weg). Spart etwa 1,5 GB RAM.
+
+Was wegfällt:
+
+- **Shared Reputation (Scoring-Layer 5).** Der Scorer baut aus allen Events die
+  `fp:rep:*`-Schlüssel (pro /24-/48-Präfix, ASN und JA4; 2 h Halbwertszeit).
+  Ohne ihn fehlt Decide dieses Signal: ein Präfix, das auf Site A auffällt,
+  erhöht den Score auf Site B nicht mehr.
+- **Pufferung.** Redpanda entkoppelt Decide von ClickHouse: ist ClickHouse
+  kurz weg, bleiben Events im Topic. Beim Direktpfad hält Decide nur einen
+  begrenzten Speicherpuffer und verwirft bei längeren Ausfällen (gezählt).
+- Die Scorer-Metriken (`fencepost_scorer_*`).
+
+Die Verdicts selbst, Policies, Dashboard-Statistiken und Alerts funktionieren
+unverändert. Der Wechsel ist jederzeit in beide Richtungen möglich
+(`EVENTS_SINK=both` spiegelt während einer Migration).
+
+## 12. Backups und Wiederherstellung
+
+Stand heute gibt es kein Backup, das Fencepost selbst anlegt
+(`docs/security/business-continuity.md`). Drei Ebenen, von grob nach fein:
+
+**1. Hetzner Backups/Snapshots des ganzen Servers** (Cloud Console → Server →
+Backups, täglich, 7 Stände, +20 % Serverpreis). Fängt alles, auch Coolify
+selbst. Restore = Server aus Snapshot neu erstellen; Zeitpunkt beliebig
+innerhalb der 7 Tage, Konsistenz der Datenbanken auf Crash-Niveau (Postgres
+und ClickHouse verkraften das).
+
+**2. Postgres-Dump täglich** (Nutzer, Orgs, Sites, Keys, Policies, Audit-Log —
+das, was nicht reproduzierbar ist). Auf dem Server als root, z. B. in
+`/etc/cron.daily/fencepost-pg`:
+
+```sh
+#!/bin/sh
+set -e
+PG=$(docker ps -q -f name=postgres -f label=com.docker.compose.project)   # der Fencepost-Postgres
+OUT=/var/backups/fencepost; mkdir -p "$OUT"
+docker exec "$PG" pg_dump -U fencepost -Fc fencepost > "$OUT/fencepost-$(date +%F).dump"
+find "$OUT" -name 'fencepost-*.dump' -mtime +30 -delete
+# zweiter Ort: Hetzner Storage Box (rclone/rsync über SSH) oder S3-kompatibles Bucket
+rclone copy "$OUT" storagebox:fencepost/pg --max-age 2d
+```
+
+Restore (in einen leeren Postgres; Control vorher stoppen):
+
+```sh
+docker exec -i "$PG" pg_restore -U fencepost -d fencepost --clean --if-exists < fencepost-2026-10-19.dump
+```
+
+Danach Control neu starten; `alembic upgrade head` läuft beim Start und ist
+auf dem gleichen Stand ein No-op.
+
+**3. ClickHouse** (30 Tage gesampelte Events, Crawl-Ledger, Features). Das
+Image bringt eine Backup-Disk mit (`infra/clickhouse/backups.xml`), also reicht
+ein SQL-Befehl — wöchentlich genügt, Events sind Best-Effort-Daten:
+
+```sh
+CH=$(docker ps -q -f name=clickhouse)
+docker exec "$CH" clickhouse-client --user fencepost --password "$CLICKHOUSE_PASSWORD" \
+  -q "BACKUP DATABASE fencepost TO Disk('backups', 'fencepost-$(date +%F).zip')"
+# Archiv liegt im Volume unter /var/lib/clickhouse/backups/; wegkopieren:
+docker cp "$CH":/var/lib/clickhouse/backups/fencepost-$(date +%F).zip /var/backups/fencepost/
+```
+
+Restore (Datenbank vorher leeren oder in eine neue Instanz):
+
+```sh
+docker cp fencepost-2026-10-19.zip "$CH":/var/lib/clickhouse/backups/
+docker exec "$CH" clickhouse-client --user fencepost --password "$CLICKHOUSE_PASSWORD" \
+  -q "RESTORE DATABASE fencepost FROM Disk('backups', 'fencepost-2026-10-19.zip') SETTINGS allow_non_empty_tables=true"
+```
+
+**Volumes direkt** (Alternative zu 2+3, z. B. vor einem riskanten Update):
+Stack stoppen, die Volumes `pg-data`, `ch-data` (Coolify stellt der Volume-
+Name die Ressourcen-UUID voran, `docker volume ls`) mit
+`docker run --rm -v <volume>:/v -v /var/backups:/b alpine tar czf /b/<volume>.tgz -C /v .`
+sichern, Stack starten. Redpanda (`rp-data`) und Redis brauchen kein Backup.
+
+**Restore-Test**: einmal pro Quartal den Postgres-Dump in einen Wegwerf-
+Container (`docker run --rm -e POSTGRES_PASSWORD=x postgres:16-alpine`) spielen
+und `SELECT count(*) FROM sites` prüfen; das Datum ins Business-Continuity-
+Dokument.
+
+## 13. Updates und Rollback
+
+- **Deploy:** Push auf `main` → Coolify baut und startet neu (bei GitHub-App-
+  Webhook automatisch, sonst *Deploy* klicken). `docker compose up -d` ersetzt
+  nur Container, deren Image oder Konfiguration sich geändert hat. Der
+  Wechsel dauert Sekunden; währenddessen antworten Control und Decide kurz
+  nicht — die SDKs laufen mit gecachter Lizenz weiter und sind fail-open,
+  Kundenseiten merken nichts.
+- **Migrationen** laufen beim Start des neuen Control-Containers (Abschnitt 6).
+  Bei einer Migration, die lange läuft, bleibt der alte Container bis zum
+  Healthcheck-Erfolg des neuen nicht stehen (Compose, kein Blue/Green) — für
+  große Tabellen also ein Wartungsfenster einplanen.
+- **Rollback:** Coolify → Ressource → *Deployments* → älteres Deployment →
+  *Redeploy* (baut den damaligen Commit), oder `git revert` + Push. Das
+  Schema bleibt auf dem neueren Stand; nur wenn die alte Version damit nicht
+  umgehen kann, von Hand zurück:
+  `docker exec $(docker ps -q -f name=control) python -m alembic downgrade -1`
+  (vorher den Postgres-Dump aus Abschnitt 12 ziehen; nicht jede Migration ist
+  verlustfrei rückwärts).
+- **Dashboard-Image** muss neu gebaut werden, wenn sich eine der drei
+  öffentlichen URLs ändert (sie sind eingebacken) — ein Redeploy reicht.
+- **Bot-Katalog** (`packages/bots/bots.json`, täglicher Updater): ein neuer
+  Stand wird mit dem nächsten Deploy in die Images von Control und Decide
+  gebacken; Decide lädt die Tabellen beim Start, Control ergänzt neue
+  Familien beim Seed.
+
+## 14. Monitoring
+
+- **Healthchecks:** `https://control.<domain>/healthz`, `https://api.<domain>/healthz`,
+  `https://app.<domain>/healthz`. Von außen mit einem Uptime-Dienst (z. B.
+  UptimeRobot, Better Stack) alle 1–5 min abfragen; die Status-Seite
+  `https://app.<domain>/status` zeigt dasselbe für Kunden.
+- **Coolify-Benachrichtigungen:** *Settings → Notifications* (E-Mail,
+  Telegram, Discord, Slack) für fehlgeschlagene Deployments und
+  unhealthy Container einschalten.
+- **Metriken:** `GET https://control.<domain>/metrics` (Prometheus-Format;
+  mit `FENCEPOST_METRICS_TOKEN` als `Authorization: Bearer …`): Entscheidungen
+  und Blocks pro Site, Sites, Events der letzten Stunde, Uptime. Der Scorer
+  exponiert `:9100/metrics` nur intern — ein Prometheus im selben Stack kann
+  `scorer:9100` und `control:8000` scrapen. Grafana Cloud/Prometheus sind
+  nicht Teil dieses Stacks.
+- **Logs:** Coolify zeigt sie pro Container; auf dem Host liegen sie als
+  `json-file` mit Rotation (3 × 10 MB pro Container, `x-logging` in der
+  Compose-Datei). Decide loggt JSON (`LOG_LEVEL=debug` für jeden Request).
+- **Tracing (optional):** einen `jaeger`-Service wie im Sim-Lab ergänzen
+  (`jaegertracing/all-in-one:1.60`, `COLLECTOR_OTLP_ENABLED=true`, UI-Port
+  16686 **nicht** veröffentlichen, sondern per SSH-Tunnel ansehen) und
+  `FENCEPOST_OTEL_ENDPOINT=http://jaeger:4318` sowie
+  `OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318` setzen. Das Control-Image
+  enthält das `otel`-Extra; Decide sampelt standardmäßig 1 % der Requests
+  (`OTEL_TRACES_SAMPLER_ARG`).
+- **Speicher im Blick behalten:** `docker stats` auf dem Server; ClickHouse
+  und Redpanda sind die beiden großen Posten.
+
+## 15. Vorgebaute Images aus GHCR
+
+Statt auf dem Server zu bauen, baut [`.github/workflows/images.yml`](../../.github/workflows/images.yml)
+bei jedem Git-Tag `v*` fünf Images und pusht sie nach
+`ghcr.io/<github-owner>/fencepost-{control,decide,scorer,clickhouse,dashboard}:<tag>`
+(und `:latest`). Vorher in GitHub unter *Settings → Secrets and variables →
+Actions → Variables* `PUBLIC_CONTROL_URL=https://control.<domain>` und
+`PUBLIC_DECIDE_URL=https://api.<domain>` anlegen — das Dashboard-Image ist eine
+statische SPA mit eingebackenen URLs und damit deployment-spezifisch.
+
+Verwenden: in der Compose-Datei bei jedem Service den `build:`-Block durch die
+`image:`-Zeile aus dem Kommentar darüber ersetzen und in Coolify die Variablen
+`GHCR_OWNER` (GitHub-Owner, klein geschrieben) und `IMAGE_TAG` (z. B. `v1.0.0`)
+setzen. Sind die Packages privat, in Coolify unter *Servers → Docker Registries*
+die GHCR-Anmeldung (GitHub-PAT mit `read:packages`) hinterlegen. Vorteil: Deploys
+dauern Sekunden statt Minuten und der Server braucht keinen Build-RAM; der
+Build-Pfad aus dem Repo bleibt daneben jederzeit nutzbar.
+
+## 16. Häufige Fehler
+
+Die allgemeine Fehlertabelle (welcher Hop ist kaputt: Lizenz-Codes 401/402/503,
+`"reason":"error:…"`, `"demo": true`, Uhren, Cookies über Subdomains) steht auf
+`https://app.<domain>/docs/connectivity`. Hier nur, was an Coolify und dieser
+Compose-Datei hängt:
+
+| Symptom | Ursache / Lösung |
+| --- | --- |
+| Browser-Konsole: *CORS … No 'Access-Control-Allow-Origin'*; Dashboard zeigt die eingebauten Demo-Daten | `FENCEPOST_CORS_ORIGINS` (aus `SERVICE_URL_DASHBOARD_80`) passt nicht exakt zum Origin der Seite: `http` vs. `https`, Schrägstrich am Ende, Apex-Domain nicht eingetragen, oder das Dashboard-Image wurde mit einer falschen `PUBLIC_CONTROL_URL` gebaut (dann Redeploy). `curl -s https://control.<domain>/auth/config` muss von jedem Origin aus gehen; `curl -sI -H 'Origin: https://app.<domain>' https://control.<domain>/auth/config` muss `access-control-allow-origin` zurückgeben |
+| Login „klappt“, aber jede Seite wirft zurück auf `/login`; kein Cookie im Browser | Die Cookies heißen `__Host-…` und sind `Secure`: Browser speichern sie nur über https. Die Domain in Coolify mit `https://` eingetragen? Zertifikat gültig (`curl -vI https://control.<domain>`)? App und Control auf **derselben** registrierbaren Domain (`SameSite=Lax`)? |
+| `403 {"code":"csrf"}` bei POST/PUT/DELETE aus dem Dashboard | Der `Origin`-Header ist nicht in `FENCEPOST_CORS_ORIGINS` + `FENCEPOST_DASHBOARD_URL` + `FENCEPOST_BASE_URL` — gleiche Ursache wie CORS. Oder die Uhr des Servers geht so falsch, dass die Session als abgelaufen gilt |
+| Magic-Link „abgelaufen“ sofort nach dem Anfordern; `/v1/license` liefert ein JWT, das das SDK sofort als `invalid` meldet; Stripe-Webhooks `400 signature` | Clock Skew. `timedatectl` auf dem Server: `System clock synchronized: yes` muss da stehen; sonst `systemctl restart systemd-timesyncd` |
+| `429 Too many requests` für alle Nutzer gleichzeitig | `FENCEPOST_TRUSTED_PROXY_HOPS` steht nicht auf `1` (dann zählen alle als die Proxy-IP) — in der Compose-Datei gesetzt; bei einem zweiten Proxy davor (Cloudflare) auf `2` |
+| `control` startet nicht: `refusing to start in environment 'production' with the shipped dev value for: FENCEPOST_SECRET_KEY` (Decide: `refusing to start with the shipped dev secrets`) | Secret leer oder Dev-Default. Variable in Coolify füllen, Redeploy |
+| `control` stoppt mit `alembic … DuplicateTable` oder `Can't locate revision` | Tabellen wurden außerhalb von Alembic angelegt (z. B. `FENCEPOST_AUTO_CREATE_DB=1` irgendwann aktiv) bzw. die Datenbank stammt von einem neueren Stand. Dump prüfen, `alembic stamp`/Restore gemäß Abschnitt 12 |
+| `decide` loggt `license: upstream_error` / `/v1/license` → 502 | Control nicht erreichbar oder `FENCEPOST_INTERNAL_TOKEN` ≠ `INTERNAL_TOKEN` (beide zeigen in der Compose-Datei auf dieselbe Variable — bei Handänderungen prüfen) |
+| Events kommen nicht in ClickHouse an, Dashboard-Traffic bleibt leer | `scorer`-Log: `consumed=0` → Redpanda-Topic leer → Decide-Log `events: no sink configured for data region` (Site in Region ohne Store, Abschnitt 10) oder `EVENTS_SINK` steht auf `clickhouse`, aber `CLICKHOUSE_URL` ist falsch. `clickhouse-init` muss `creating service user fp` gezeigt haben; Passwort = `CLICKHOUSE_PASSWORD` |
+| ClickHouse wird immer wieder neu gestartet, `docker inspect … OOMKilled: true`; `dmesg` zeigt `Out of memory: Killed process … clickhouse` | Zu wenig RAM für das Limit: `CLICKHOUSE_MEMORY_LIMIT` senken (nie unter `2g`) oder Server vergrößern. Die Lab-Notizen (`sim/docker-compose.yml`, `sim/clickhouse/memory.xml`) beschreiben denselben Effekt. ClickHouse 24.8 rechnet `max_server_memory_usage_to_ram_ratio` (0,75) gegen das Container-Limit |
+| Healthcheck von `clickhouse` bleibt rot, Log: `Authentication failed` | `CLICKHOUSE_PASSWORD` nach dem ersten Start geändert: der Admin-User wird vom Image nur beim ersten Start angelegt. Entweder den alten Wert zurück oder Volume `ch-data` neu (Daten weg) — der `fp`-User folgt dagegen bei jedem Start |
+| `Bind for 0.0.0.0:8000 failed: port is already allocated` o. ä. | Jemand hat `ports:` in die Compose-Datei geschrieben: Coolify selbst belegt 8000/80/443 auf dem Host. Fencepost braucht keine Host-Ports — Domains pro Service (Abschnitt 4) reichen |
+| Container heißen anders als erwartet, `docker ps -f name=control` findet nichts | Coolify hängt die Ressourcen-UUID an (`control-abc123…`); `docker ps` ohne Filter |
+| `not a directory: unknown` beim Start | Ein Bind-Mount auf eine Datei, die es im Build-Verzeichnis nicht gibt. Die ausgelieferte Compose-Datei hat keine Bind-Mounts; bei eigenen Ergänzungen *Preserve repository during deployment* einschalten |
+| Nach dem Deploy sind alle Nutzer ausgeloggt | `FENCEPOST_SECRET_KEY` wurde geändert (signiert die Session-Cookies; TOTP-Secrets sind damit ebenfalls unbrauchbar) |
+| Dashboard zeigt „Demo“/Mock-Daten, obwohl Events da sind | `FENCEPOST_CLICKHOUSE_URL` falsch oder ClickHouse down: die Stats-Endpunkte liefern dann deterministische Demo-Daten statt 500 (`"demo": true` in der Antwort) |
+| `/v1/decide` liefert `"mode":"enforce"` und 403 auf `/blog/*`, obwohl die Site im Monitor-Modus angelegt wurde | Die Site hat noch keine kompilierte Policy; Decide nimmt seine eingebaute Default-Policy. Erste Policy kompilieren (Abschnitt 8) |
+
+## 17. Checkliste
+
+- [ ] Server: Firewall (22/80/443, Coolify-UI nur eigene IP), `timedatectl` synchron
+- [ ] DNS: `app.`, `control.`, `api.`, `decide.` → Server-IP; Zertifikate ausgestellt
+- [ ] Ressource: Build Pack Docker Compose, Base Directory `/deploy/coolify`, Compose Location `/docker-compose.yml`, *Connect to predefined network* aus
+- [ ] Domains pro Service mit `https://` und Container-Port; `SERVICE_URL_*` gefüllt
+- [ ] Fünf Secrets mit `openssl rand -hex 32`, im Passwort-Manager gesichert
+- [ ] `FENCEPOST_METRICS_TOKEN` gesetzt
+- [ ] Erstes Deploy grün: alle Container healthy, `clickhouse-init: done`, Alembic-Upgrade gelaufen, `Seeded … demo: {'skipped': True …}`
+- [ ] `/healthz` ×3 und `/auth/config` (`"environment":"production","dev_links":false`) von außen
+- [ ] Erster Account (Resend oder Link aus dem Log), TOTP aktiviert
+- [ ] Resend-Key + verifizierte Absenderdomain, bevor Dritte eingeladen werden
+- [ ] Site + Live-Key angelegt, SDK zeigt im Dashboard das erste Event
+- [ ] `/v1/license` → JWT, `/v1/decide` → Verdict, Zeile in `fencepost.events`
+- [ ] Stripe live (Produkte, Portal, Webhook, Keys) — oder bewusst noch FakeStripe
+- [ ] Impressum-Variablen gesetzt; Legal-Texte der Website veröffentlicht
+- [ ] Backups: Hetzner-Backups an, Postgres-Dump-Cron mit zweitem Speicherort, ClickHouse-Backup wöchentlich, Restore-Test terminiert
+- [ ] Uptime-Monitor auf die drei `/healthz`, Coolify-Notifications an
+- [ ] `docs/security/business-continuity.md` und `gap-analysis.md` auf den neuen Stand bringen (Backups, TLS, Secrets)

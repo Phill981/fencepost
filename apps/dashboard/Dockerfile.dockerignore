@@ -1,0 +1,15 @@
+# Per-Dockerfile ignore (BuildKit) for apps/dashboard/Dockerfile with repo-root context.
+.git
+node_modules
+**/node_modules
+**/.svelte-kit
+apps/dashboard/build
+apps/dashboard/test-results
+apps/control
+services
+infra
+docs
+deploy
+sim
+tests
+*.pdf
