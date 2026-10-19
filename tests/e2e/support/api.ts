@@ -89,11 +89,16 @@ export class Api {
 		return this.send('GET', '/auth/me');
 	}
 
-	/** Sign up (user + org with the growth trial), signed in afterwards. */
-	async signUp(tag: string, opts: { org?: string; email?: string } = {}) {
+	/**
+	 * Sign up (user + org with the growth trial), signed in afterwards. The
+	 * first-login tour is marked as seen unless `tour: true`, so specs that are
+	 * not about it find the screens without the overlay (tour.spec.ts opts in).
+	 */
+	async signUp(tag: string, opts: { org?: string; email?: string; tour?: boolean } = {}) {
 		const email = opts.email ?? uniqueEmail(tag);
 		const org = opts.org ?? uniqueName(`${tag} org`);
 		await this.verify(await this.signupLink(email, org));
+		if (!opts.tour) await this.send('POST', '/auth/tour', { state: 'dismissed' });
 		const me = await this.me();
 		return { email, org, orgId: me.orgs[0].id, userId: me.id };
 	}
@@ -115,7 +120,7 @@ export class Api {
 	}
 
 	/** A signed-up user with one site and key: the shape every app screen needs. */
-	async account(tag: string, opts: { org?: string; email?: string } = {}) {
+	async account(tag: string, opts: { org?: string; email?: string; tour?: boolean } = {}) {
 		const user = await this.signUp(tag, opts);
 		const domain = `${tag.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${randomBytes(3).toString('hex')}.example.com`;
 		const site = await this.createSite(user.orgId, domain);

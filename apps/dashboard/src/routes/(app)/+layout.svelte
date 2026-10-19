@@ -62,16 +62,17 @@
 	});
 
 	/* First-login tour ($lib/tour): once the guard has decided, and again after
-	   every navigation (a Checkout return defers it to the next page). The
-	   current URL is read from the window so the effect does not re-run on
-	   replaceState. */
-	let navCount = $state(0);
-	afterNavigate(() => navCount++);
+	   every navigation. The URL is the one navigated to, taken before the page
+	   mounts: Billing drops its `?status=` with replaceState at once, and that
+	   Checkout return defers the tour to the next page. */
+	let navUrl = $state(page.url.pathname + page.url.search);
+	afterNavigate((nav) => {
+		if (nav.to) navUrl = nav.to.url.pathname + nav.to.url.search;
+	});
 	$effect(() => {
 		if (!ready || tour.active) return;
-		void navCount;
 		void session.me;
-		autoStart(location.pathname + location.search);
+		autoStart(navUrl);
 	});
 
 	async function replayTour() {
@@ -254,7 +255,7 @@
 					aria-current={isActive('/settings') ? 'page' : undefined}>{t('nav.settings')}</a
 				>
 			</li>
-			<li class="help" role="none">
+			<li class="help">
 				<div class="help-row" role="group" aria-label={t('nav.help')}>
 					<a href="/docs" target="_blank" rel="noopener"
 						>{t('nav.docs')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a

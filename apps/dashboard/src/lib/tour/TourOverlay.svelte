@@ -173,8 +173,9 @@
 		travel(measure());
 		visible = true;
 		announce = t('tour.announce', { n: tour.index + 1, total, title: t(s.title) });
+		// Navigation hands focus to the document; the card takes it back.
 		await tick();
-		// Navigation hands focus to the document; the card keeps it.
+		if (my !== token) return;
 		if (cardEl && !cardEl.contains(document.activeElement)) nextBtn?.focus({ preventScroll: true });
 	}
 
@@ -282,7 +283,7 @@
 		data-placement={placement}
 		style:top="{card.top}px"
 		style:left="{card.left}px"
-		style:visibility={visible ? 'visible' : 'hidden'}
+		class:placed={visible}
 		bind:this={cardEl}
 		use:focusTrap={{ initial: '[data-tour-next]' }}
 		{onkeydown}
@@ -341,10 +342,20 @@
 		stroke: var(--accent);
 		stroke-width: 2;
 	}
+	/* Measured and placed before it is shown; opacity (not visibility) so the
+	   buttons are focusable from the first frame. */
 	.tour-card {
 		position: fixed;
 		z-index: 81;
 		width: 320px;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.tour-card.placed {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	.tour-card {
 		padding: 14px 16px 12px;
 		background: var(--bg);
 		border: 1px solid var(--rule);
