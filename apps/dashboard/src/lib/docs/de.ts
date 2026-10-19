@@ -170,7 +170,7 @@ const gettingStartedDe: DocPage = {
 		},
 		{
 			heading: 'Installation mit dem Testbed prüfen',
-			id: 'verify-your-install-with-the-testbed',
+			id: 'testbed',
 			blocks: [
 				{
 					type: 'p',

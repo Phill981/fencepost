@@ -93,7 +93,7 @@ export const gettingStarted: DocPage = {
 		},
 		{
 			heading: 'Verify your install with the testbed',
-			id: 'verify-your-install-with-the-testbed',
+			id: 'testbed',
 			blocks: [
 				{
 					type: 'p',

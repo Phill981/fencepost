@@ -216,7 +216,7 @@ export const nextjs: DocPage = {
 				},
 				{
 					type: 'p',
-					text: '`onDecision(decision, context)` runs after every `handle()`, bypassed routes, no-key no-ops and the kill switch included, with `context` = `{ path, method, ip, ua, latencyMs, decideLatencyMs? }`. It is not awaited and anything it throws is swallowed. The [install testbed](/docs/getting-started#verify-your-install-with-the-testbed) is built on these two.'
+					text: '`onDecision(decision, context)` runs after every `handle()`, bypassed routes, no-key no-ops and the kill switch included, with `context` = `{ path, method, ip, ua, latencyMs, decideLatencyMs? }`. It is not awaited and anything it throws is swallowed. The [install testbed](/docs/getting-started#testbed) is built on these two.'
 				}
 			]
 		},
