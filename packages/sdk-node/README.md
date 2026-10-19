@@ -200,6 +200,9 @@ through. It is the emergency switch: wire it to an env var, for example
    (and on disk via `cachePath`). A 402 turns the SDK into a **no-op**
    (fail-open, warned once per hour). If the API is unreachable, the cached
    jwt+tables keep working until jwt expiry (24 h), then the SDK no-ops.
+   While no license has been obtained at all (the API was down when the
+   process started and nothing is cached), the fetch is retried every 30 s
+   instead, so a start-up race never costs 6 h of filtering.
 
 ## HTTP/2 fingerprint
 

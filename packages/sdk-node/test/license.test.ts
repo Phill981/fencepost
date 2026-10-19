@@ -121,3 +121,58 @@ describe("license", () => {
     ).toBe("Bearer sk_secret");
   });
 });
+
+describe("license bootstrap retry", () => {
+  it("retries soon while no license was ever obtained, then settles into the normal interval", async () => {
+    let calls = 0;
+    const flaky = (async () => {
+      calls += 1;
+      if (calls < 3) throw new TypeError("fetch failed");
+      return new Response(JSON.stringify({ jwt: makeJwt(), tables: null }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    const lm = new LicenseManager({
+      key: "sk",
+      apiUrl: "https://api.test",
+      fetchImpl: flaky,
+      refreshIntervalMs: 60_000,
+      bootstrapRetryMs: 15,
+    });
+    await lm.start();
+    expect(lm.getJwt()).toBeNull();
+    expect(lm.status().state).toBe("unreachable");
+    await new Promise((r) => setTimeout(r, 80));
+    expect(calls).toBe(3);
+    expect(lm.getJwt()).not.toBeNull();
+    expect(lm.status().state).toBe("ok");
+    await new Promise((r) => setTimeout(r, 40));
+    expect(calls).toBe(3); // no more bootstrap retries once licensed
+    lm.stop();
+  });
+
+  it("does not retry after stop() or on a 402", async () => {
+    let calls = 0;
+    const failing = (async () => {
+      calls += 1;
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+    const lm = new LicenseManager({ key: "sk", apiUrl: "https://api.test", fetchImpl: failing, bootstrapRetryMs: 10 });
+    await lm.start();
+    lm.stop();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(calls).toBe(1);
+
+    let paid = 0;
+    const payment = (async () => {
+      paid += 1;
+      return new Response("", { status: 402 });
+    }) as unknown as typeof fetch;
+    const lm2 = new LicenseManager({ key: "sk", apiUrl: "https://api.test", fetchImpl: payment, bootstrapRetryMs: 10, warn: () => {} });
+    await lm2.start();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(paid).toBe(1);
+    lm2.stop();
+  });
+});

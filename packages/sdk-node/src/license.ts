@@ -1,6 +1,12 @@
 import type { LicenseState, PolicySnapshot, Tables } from "./types.js";
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+/**
+ * While there is no license at all (boot fetch failed, nothing on disk), a
+ * 6 h wait would leave the SDK a no-op for 6 h after a start-up race with
+ * the API; retry sooner until the first license arrives.
+ */
+const BOOTSTRAP_RETRY_MS = 30 * 1000;
 const JWT_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000;
 const WARN_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -18,6 +24,8 @@ export interface LicenseManagerOptions {
   fetchImpl?: typeof fetch;
   cachePath?: string;
   refreshIntervalMs?: number;
+  /** Retry interval while no license has been obtained yet (default 30 s). */
+  bootstrapRetryMs?: number;
   now?: () => number;
   warn?: (msg: string) => void;
 }
@@ -87,6 +95,8 @@ export class LicenseManager {
   private paymentRequired = false;
   private lastWarnAt = -Infinity;
   private timer: ReturnType<typeof setInterval> | undefined;
+  private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private stopped = false;
   private initPromise: Promise<void> | null = null;
   private lastAttemptAt: number | null = null;
   private lastError: string | null = null;
@@ -164,6 +174,20 @@ export class LicenseManager {
       // Unreachable or malformed: keep whatever we have; try disk as a last resort.
       this.noteError(errorMessage(err));
       if (!this.state) await this.loadFromDisk();
+      if (!this.state) this.scheduleBootstrapRetry();
+    }
+  }
+
+  private scheduleBootstrapRetry(): void {
+    if (this.stopped || this.retryTimer !== undefined) return;
+    try {
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = undefined;
+        if (!this.stopped && !this.state && !this.paymentRequired) void this.refresh();
+      }, this.opts.bootstrapRetryMs ?? BOOTSTRAP_RETRY_MS);
+      (this.retryTimer as unknown as { unref?: () => void }).unref?.();
+    } catch {
+      this.retryTimer = undefined;
     }
   }
 
@@ -239,8 +263,11 @@ export class LicenseManager {
   }
 
   stop(): void {
+    this.stopped = true;
     if (this.timer !== undefined) clearInterval(this.timer);
     this.timer = undefined;
+    if (this.retryTimer !== undefined) clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
   }
 
   private now(): number {
