@@ -96,7 +96,7 @@
 				{t('overview.exampleData')}
 			</p>
 		{/if}
-		<div class="col-span-12 sm:col-span-6 md:col-span-3">
+		<div class="col-span-12 sm:col-span-6 md:col-span-3" data-tour="overview-tiles">
 			<StatTile
 				label={t('overview.requests')}
 				value={fmtNum(s.requests)}
@@ -105,7 +105,7 @@
 				trend={trends.requests}
 			/>
 		</div>
-		<div class="col-span-12 sm:col-span-6 md:col-span-3">
+		<div class="col-span-12 sm:col-span-6 md:col-span-3" data-tour="overview-tiles">
 			<StatTile
 				label={t('overview.automated')}
 				value={fmtPct(s.automatedPct)}
@@ -115,7 +115,7 @@
 				trend={trends.automatedPct}
 			/>
 		</div>
-		<div class="col-span-12 sm:col-span-6 md:col-span-3">
+		<div class="col-span-12 sm:col-span-6 md:col-span-3" data-tour="overview-tiles">
 			<StatTile
 				label={t('overview.blocked')}
 				value={fmtNum(s.blocked)}
@@ -124,7 +124,7 @@
 				trend={trends.blocked}
 			/>
 		</div>
-		<div class="col-span-12 sm:col-span-6 md:col-span-3">
+		<div class="col-span-12 sm:col-span-6 md:col-span-3" data-tour="overview-tiles">
 			<StatTile
 				label={t('overview.unverified')}
 				value={fmtNum(sumUnverified(series.current))}
@@ -137,7 +137,7 @@
 	{/await}
 
 	<!-- classification over time -->
-	<section class="col-span-12 panel section">
+	<section class="col-span-12 panel section" data-tour="overview-chart">
 		{#await seriesP}
 			<p class="muted" role="status">{t('common.loading')}</p>
 		{:then series}

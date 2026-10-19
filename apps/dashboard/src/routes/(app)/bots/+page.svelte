@@ -40,67 +40,69 @@
 		<p class="notice panel" role="status">{notice}</p>
 	{/if}
 
-	<RecommendationsPanel />
+	<div data-tour="bots">
+		<RecommendationsPanel />
 
-	{#if families.length === 0}
-		<EmptyState title={t('bots.empty')} body={t('bots.emptyBody')} />
-	{:else}
-		<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
-			<table class="data">
-				<thead>
-					<tr>
-						<th>{t('bots.colFamily')}</th>
-						<th>{t('bots.colOperator')}</th>
-						<th>{t('bots.colPurpose')}</th>
-						<th>{t('bots.colVerified')}</th>
-						<th class="num">{t('bots.colRequests')}</th>
-						<th>{t('bots.colTrend')}</th>
-						<th>{t('bots.colAction')}</th>
-						<th>{t('bots.colDocs')}</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each families as f (f.id)}
+		{#if families.length === 0}
+			<EmptyState title={t('bots.empty')} body={t('bots.emptyBody')} />
+		{:else}
+			<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
+				<table class="data">
+					<thead>
 						<tr>
-							<td class="mono">{f.name}</td>
-							<td>{f.operator}</td>
-							<td>{PURPOSE_LABELS[f.purpose]}</td>
-							<td>
-								{#if f.verified}
-									<span class="badge badge-allow">{t('bots.verified')}</span>
-								{:else}
-									<span class="badge badge-warn">{t('bots.unverified')}</span>
-								{/if}
-							</td>
-							<td class="num">{fmtNum(f.requests)}</td>
-							<td><Sparkline data={f.trend} /></td>
-							<td>
-								<select
-									class="input mono action-{f.action}"
-									aria-label={t('bots.actionFor', { name: f.name })}
-									value={f.action}
-									onchange={(e) => setAction(f, e.currentTarget.value as Action)}
-								>
-									{#each ACTIONS as a (a)}
-										<option value={a}>{ACTION_LABELS[a]}</option>
-									{/each}
-								</select>
-							</td>
-							<td>
-								<a
-									href={f.docsUrl}
-									target="_blank"
-									rel="noreferrer"
-									aria-label={t('bots.operatorDocsFor', { name: f.name })}
-									>{t('bots.operatorDocs')}</a
-								>
-							</td>
+							<th>{t('bots.colFamily')}</th>
+							<th>{t('bots.colOperator')}</th>
+							<th>{t('bots.colPurpose')}</th>
+							<th>{t('bots.colVerified')}</th>
+							<th class="num">{t('bots.colRequests')}</th>
+							<th>{t('bots.colTrend')}</th>
+							<th>{t('bots.colAction')}</th>
+							<th>{t('bots.colDocs')}</th>
 						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-	{/if}
+					</thead>
+					<tbody>
+						{#each families as f (f.id)}
+							<tr>
+								<td class="mono">{f.name}</td>
+								<td>{f.operator}</td>
+								<td>{PURPOSE_LABELS[f.purpose]}</td>
+								<td>
+									{#if f.verified}
+										<span class="badge badge-allow">{t('bots.verified')}</span>
+									{:else}
+										<span class="badge badge-warn">{t('bots.unverified')}</span>
+									{/if}
+								</td>
+								<td class="num">{fmtNum(f.requests)}</td>
+								<td><Sparkline data={f.trend} /></td>
+								<td>
+									<select
+										class="input mono action-{f.action}"
+										aria-label={t('bots.actionFor', { name: f.name })}
+										value={f.action}
+										onchange={(e) => setAction(f, e.currentTarget.value as Action)}
+									>
+										{#each ACTIONS as a (a)}
+											<option value={a}>{ACTION_LABELS[a]}</option>
+										{/each}
+									</select>
+								</td>
+								<td>
+									<a
+										href={f.docsUrl}
+										target="_blank"
+										rel="noreferrer"
+										aria-label={t('bots.operatorDocsFor', { name: f.name })}
+										>{t('bots.operatorDocs')}</a
+									>
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+		{/if}
+	</div>
 </div>
 
 <style>

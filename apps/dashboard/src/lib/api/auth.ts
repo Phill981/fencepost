@@ -51,6 +51,8 @@ export interface Me {
 	mfa_enabled?: boolean;
 	/** The session's CSRF token (sent back on every mutating call). */
 	csrf_token?: string | null;
+	/** When the dashboard tour was finished or dismissed; null = not yet ($lib/tour). */
+	tour_completed_at?: string | null;
 }
 
 export interface LinkSent {
@@ -207,6 +209,9 @@ export const auth = {
 		await call<void>('POST', '/auth/logout');
 		setCsrfToken(null);
 	},
+	/** The first-login tour ended; either way it is not shown again. */
+	tour: (state: 'done' | 'dismissed') =>
+		call<{ state: string; tour_completed_at: string }>('POST', '/auth/tour', { state }),
 	githubUrl: (next: string) => `${controlBase()}/auth/github?next=${encodeURIComponent(next)}`
 };
 

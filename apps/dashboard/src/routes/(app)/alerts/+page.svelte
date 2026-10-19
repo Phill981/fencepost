@@ -262,7 +262,7 @@
 		<p class="col-span-12 muted">{editWhy} {t('alerts.readOnly')}</p>
 	{/if}
 
-	<section class="col-span-12 panel section" aria-labelledby="alerts-rules">
+	<section class="col-span-12 panel section" aria-labelledby="alerts-rules" data-tour="alert-rules">
 		<h2 id="alerts-rules">{t('alerts.rules')}</h2>
 		<div class="panel-inset">
 			<table class="data">
