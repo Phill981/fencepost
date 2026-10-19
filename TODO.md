@@ -33,6 +33,8 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [x] Dependency scanning in CI: pip-audit (all Python projects), `pnpm audit --prod` (high+), govulncheck (Go bumped to 1.26 + fixed modules)
   - [ ] `bundle audit` / `composer audit` for the Ruby and PHP SDKs, container image scan
   - [ ] External penetration test (cannot be done in code)
+- [x] Install testbed (`apps/testbed`): a Next.js site with the middleware installed that shows every step live — status lights (license, tables, decide, control, events, policy, last error) with a fix per red light, the last 50 decisions via the SDK's new `onDecision` hook, simulated visitors (browser, declared/spoofed GPTBot, ClaudeBot, Googlebot, raw tools, headless-ish, 50-burst, honeypot, asset-starved, paying crawler), `/troubleshoot` with license / decide health + clock skew / decide call / control health / CORS / policy / event round-trip checks; `testbed` service in the sim lab on :8090 (apps/testbed/README.md)
+  - [ ] A trusted-proxy option in the SDKs (today the leftmost `X-Forwarded-For` is trusted, which is what lets the testbed spoof addresses and what lets a client behind an appending proxy spoof its own)
 - [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab
   - [x] Marketing + dashboard against a real control plane (`tests/e2e`, no Docker): sign-up/onboarding, sign-in states, logout, CSRF, MFA, fake Checkout/portal/dunning, Settings, Alerts, open lab mode; CI job `e2e`
   - [ ] Sim lab (decide + ClickHouse + real SDK traffic) in the browser suite

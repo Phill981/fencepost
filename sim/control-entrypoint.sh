@@ -11,7 +11,7 @@ echo "[simlab] applying alembic migrations"
 # fail with DuplicateTable, so newer migrations never ran).
 python -m alembic upgrade head
 
-echo "[simlab] seeding bot catalog + demo org/site/key (fp_test_dev); idempotent"
+echo "[simlab] seeding bot catalog + demo org/site/key (fp_test_dev) + testbed mgmt token; idempotent"
 python -m fencepost_control.seed
 
 echo "[simlab] starting uvicorn on :8000"

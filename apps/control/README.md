@@ -82,6 +82,7 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_STRIPE_AUTOMATIC_TAX` | `false` | live only: let Stripe Tax compute VAT in Checkout |
 | `FENCEPOST_CLICKHOUSE_URL` | unset | ClickHouse HTTP URL (e.g. `http://fencepost:fencepost@clickhouse:8123/?database=fencepost`); unset → events + dashboard stats return demo data |
 | `FENCEPOST_CLICKHOUSE_URL_EU` / `FENCEPOST_CLICKHOUSE_URL_US` | unset | Per-data-region ClickHouse. `_EU` overrides `FENCEPOST_CLICKHOUSE_URL` (which is the eu store); `_US` enables the us region. Each site is read only from its own region's store (`Site.data_region`); a region without a store serves demo data, never another region's. Multi-site views (portfolio, benchmarks, client reports) query each region for its own sites and merge in Python. See `services/regions.py` for when a site's region may change |
+| `FENCEPOST_SEED_MGMT_TOKEN` | empty | dev/test only: `python -m fencepost_control.seed` also creates a management token for the demo org with this secret (`fpm_…`, 20+ chars, hashed at rest, never expires), for the sim lab's install testbed |
 | `FENCEPOST_OPEN_DASHBOARD` | `false` | `1` → the dashboard-compat API needs no session and resolves to the first active site (lab mode) |
 | `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed) |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |

@@ -71,10 +71,29 @@ verified (IP inside range), spoofed (GPTBot UA from a Hetzner-style
 | dashboard | http://localhost:8080 | static SvelteKit SPA behind nginx |
 | control | http://localhost:8000 | FastAPI; `/docs` for OpenAPI |
 | decide | http://localhost:8100 | Go decision API (container :8080) |
+| testbed | http://localhost:8090 | install testbed (`apps/testbed`): the real Node SDK as Next.js middleware against decide + control with the Demo Site key; console, simulated visitors, `/troubleshoot` |
 | jaeger | http://localhost:16686 | trace UI |
 | scorer | http://localhost:9100 | `/healthz`, `/metrics` |
 | redpanda | localhost:19092 | Kafka API for `rpk` from the host |
 | postgres / redis / clickhouse / clickhouse-us | not published | reach via `docker compose exec` |
+
+## Install testbed
+
+`testbed` is a Next.js site running `@fencepost/node/next` for real against
+the lab (key `fp_test_dev`, `FENCEPOST_API=http://decide:8080`,
+`FENCEPOST_CONTROL_URL=http://control:8000`). Open http://localhost:8090:
+the status lights say whether the SDK is licensed and reaches decide and
+control, the table shows the last 50 decisions, and the buttons send
+realistic visitors (browser, GPTBot from the OpenAI fixture range, spoofed
+GPTBot, python-requests, a 50-request burst, a honeypot hit, …) from the
+server to itself. `/troubleshoot` runs the checklist, including an event
+round trip through decide, Redpanda, the scorer, ClickHouse and the control
+plane's traffic API; that needs a management token, which the control plane
+seeds from `FENCEPOST_SEED_MGMT_TOKEN` (`SIM_MGMT_TOKEN`, default
+`fpm_simlab_testbed_token_0000000000000000`; dev/test environments only).
+Flip `/blog/*` between monitor and enforce in the dashboard and press the
+GPTBot button again to watch the 403 appear and disappear. Details and the
+"what each light means" table: `apps/testbed/README.md`.
 
 ## Poking it by hand
 

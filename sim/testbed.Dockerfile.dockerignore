@@ -1,0 +1,13 @@
+# Per-Dockerfile ignore (BuildKit) for sim/testbed.Dockerfile with repo-root context.
+.git
+node_modules
+**/node_modules
+**/.next
+**/dist
+apps/dashboard
+services
+infra
+docs
+sim/simulator
+tests
+*.pdf

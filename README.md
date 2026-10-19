@@ -21,6 +21,7 @@ customer decides per bot family whether to **allow**, **rate-limit**, **serve-ca
 | [`packages/sdk-node`](packages/sdk-node/) | `@fencepost/node` + `@fencepost/next` middleware SDK | TypeScript |
 | [`packages/sdk-python`](packages/sdk-python/) | `fencepost` ASGI middleware SDK (FastAPI, Starlette, Django ASGI) | Python |
 | [`packages/bots`](packages/bots/) | Versioned AI crawler family list (~40 operators) + daily updater | JSON + Python |
+| [`apps/testbed`](apps/testbed/) | Install testbed: a Next.js site with the middleware installed that shows every step of a decision live (status lights, last 50 decisions, simulated visitors, troubleshooting checklist) | Next.js + TypeScript |
 | [`tests/e2e`](tests/e2e/) | Playwright browser tests: dashboard + marketing against a real control plane (SQLite, FakeStripe, no Docker) | Playwright + TypeScript |
 | [`infra`](infra/) | Local dev stack: Postgres, Redis, ClickHouse, Redpanda | Docker Compose |
 | [`docs`](docs/) | Build plan, architecture decision records | — |

@@ -200,6 +200,10 @@ services:
       # Traces (needs the control image built with the otel extra; harmless
       # when it is not — setup logs a warning and the app boots regardless).
       FENCEPOST_OTEL_ENDPOINT: http://jaeger:4318
+      # A deterministic management token for the Demo Org, so the testbed's
+      # /troubleshoot checks can read the policy and the traffic API. Only
+      # honoured in dev/test environments.
+      FENCEPOST_SEED_MGMT_TOKEN: ${SIM_MGMT_TOKEN:-fpm_simlab_testbed_token_0000000000000000}
     command: ["/bin/sh", "/sim/control-entrypoint.sh"]
     volumes:
       - ./control-entrypoint.sh:/sim/control-entrypoint.sh:ro
@@ -293,6 +297,32 @@ services:
     networks: [simlab]
     depends_on:
       control:
+        condition: service_started
+
+  testbed:
+    # The install testbed (apps/testbed): a Next.js site with the real
+    # Node SDK as middleware, pointed at the lab's decide and control plane
+    # with the Demo Site key. Console: http://localhost:8090
+    build:
+      context: .. # repo root so the pnpm workspace resolves
+      dockerfile: sim/testbed.Dockerfile
+    environment:
+      FENCEPOST_KEY: fp_test_dev
+      FENCEPOST_API: http://decide:8080
+      FENCEPOST_CONTROL_URL: http://control:8000
+      # The management token the control plane seeds (see the control
+      # service); the /troubleshoot policy and event round-trip checks use it.
+      FENCEPOST_MGMT_TOKEN: ${SIM_MGMT_TOKEN:-fpm_simlab_testbed_token_0000000000000000}
+      FENCEPOST_MODE: monitor
+      # The dashboard's browser origin, for the CORS check.
+      FENCEPOST_DASHBOARD_ORIGIN: http://localhost:8080
+    ports:
+      - "8090:8090"
+    networks: [simlab]
+    depends_on:
+      control:
+        condition: service_healthy
+      decide:
         condition: service_started
 
   simulator:

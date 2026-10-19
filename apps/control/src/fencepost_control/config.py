@@ -145,6 +145,12 @@ class Settings(BaseSettings):
         urls = {"eu": self.clickhouse_url_eu or self.clickhouse_url, "us": self.clickhouse_url_us}
         return {region: url for region, url in urls.items() if url}
 
+    # Sim lab only: `python -m fencepost_control.seed` also creates this
+    # management token for the demo org (hashed like any other), so the
+    # install testbed can read the policy and the traffic API without a
+    # browser session. Ignored outside dev/test environments.
+    seed_mgmt_token: str = ""
+
     # Dashboard-compat API (/api/v1 as the SvelteKit dashboard calls it)
     open_dashboard: bool = False  # 1 → no auth; resolve to the first active site (lab mode)
     cors_origins: str = "http://localhost:5173,http://localhost:8080"

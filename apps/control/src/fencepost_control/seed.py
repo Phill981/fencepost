@@ -15,7 +15,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker, utcnow
-from fencepost_control.models import ApiKey, BotFamily, Membership, Org, Policy, Site, User
+from fencepost_control.models import (
+    ApiKey,
+    BotFamily,
+    Membership,
+    MgmtToken,
+    Org,
+    Policy,
+    Site,
+    User,
+)
 from fencepost_control.services.policy_compiler import compile_policy
 from fencepost_control.services.security import sha256_hex
 
@@ -261,6 +270,27 @@ async def seed_demo(session: AsyncSession) -> dict:
     return {"org": org.id, "user": user.id, "site": site.id, "key": DEMO_KEY_SECRET}
 
 
+async def seed_mgmt_token(session: AsyncSession, secret: str) -> dict:
+    """A management token for the demo org with a known secret (lab only; idempotent).
+
+    Looks the token up by hash, so re-running the seed never creates a second
+    one; the token never expires, like the demo key it sits next to.
+    """
+    if not secret.startswith("fpm_") or len(secret) < 20:
+        return {"skipped": True, "reason": "secret must look like fpm_<16+ chars>"}
+    if await session.scalar(select(MgmtToken).where(MgmtToken.hash == sha256_hex(secret))):
+        return {"skipped": True, "reason": "token already exists"}
+    org = await session.scalar(select(Org).where(Org.name == "Demo Org"))
+    if org is None:
+        return {"skipped": True, "reason": "no demo org"}
+    token = MgmtToken(
+        org_id=org.id, name="testbed (seeded)", prefix=secret[:12], hash=sha256_hex(secret)
+    )
+    session.add(token)
+    await session.flush()
+    return {"org": org.id, "token": token.id}
+
+
 async def main() -> None:
     settings = get_settings()
     engine = make_engine(settings.database_url)
@@ -275,9 +305,16 @@ async def main() -> None:
     async with sessionmaker() as session:
         families = await seed_bot_families(session)
         demo = await seed_demo(session)
+        # getattr: tests stub the settings with a bare namespace.
+        wanted = getattr(settings, "seed_mgmt_token", "")
+        token = (
+            await seed_mgmt_token(session, wanted)
+            if wanted and getattr(settings, "environment", "dev") in ("dev", "test")
+            else None
+        )
         await session.commit()
     await engine.dispose()
-    print(f"Seeded {families} bot families; demo: {demo}")
+    print(f"Seeded {families} bot families; demo: {demo}; mgmt token: {token}")
 
 
 if __name__ == "__main__":
