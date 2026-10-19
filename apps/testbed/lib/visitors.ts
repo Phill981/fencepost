@@ -124,6 +124,17 @@ export function humanSession(ip: string, path = "/blog/hello-world"): SimRequest
   ].map((r) => withIp(r, ip));
 }
 
+/**
+ * The SDK caches verdicts per ip+ua for decide's ttl (60 s), so a client that
+ * keeps one User-Agent reaches the decision API once a minute and the rate
+ * and behaviour layers accumulate across minutes, not within one burst. The
+ * repeated-request profiles vary a build number in the UA so every request
+ * is decided; a real scraper rotating UAs gets the same treatment.
+ */
+export function varyUa(ua: string, n: number): string {
+  return `${ua} build/${n}`;
+}
+
 function withIp(r: SimRequest, ip: string): SimRequest {
   return { ...r, headers: { ...r.headers, "x-forwarded-for": ip } };
 }
@@ -227,11 +238,12 @@ export const PROFILES: VisitorProfile[] = [
     id: "burst",
     label: "Burst of 50",
     blurb: "Fifty catalog requests from one address, as fast as the server takes them.",
-    expect: "the per-IP rate layer: +10 from 30/min, +20 from 120/min; a limit verdict (429 in enforce) once the policy's rate action applies.",
+    expect:
+      "the per-IP rate layer: +10 from 30/min, +20 from 120/min; a limit verdict (429 in enforce) once the policy's rate action applies. The UA carries a build number per request so the SDK's per-ip+ua verdict cache does not absorb the burst.",
     ip: IPS.burst,
     group: "behaviour",
     requests: Array.from({ length: 50 }, (_, i) =>
-      withIp(navigate(CHROME_UA, `/catalog?page=${(i % 6) + 1}`), IPS.burst)
+      withIp(navigate(varyUa(CHROME_UA, i + 1), `/catalog?page=${(i % 6) + 1}`), IPS.burst)
     ),
   },
   {
@@ -239,22 +251,23 @@ export const PROFILES: VisitorProfile[] = [
     label: "Honeypot hit",
     blurb: "/wp-login.php, then an ordinary page from the same address.",
     expect:
-      "+40 on the honeypot request (the decision API's embedded default list; this site serves an explanation page there), then +20 on the next request from the same address for an hour.",
+      "+40 on the honeypot request (the decision API's embedded default list; this site serves an explanation page there), then +20 on the next request from the same address for an hour. The second request carries a different UA build number so it is decided, not served from the SDK's verdict cache.",
     ip: IPS.honeypot,
     group: "behaviour",
-    requests: [navigate(CHROME_UA, "/wp-login.php"), navigate(CHROME_UA, "/blog/second-post")].map((r) =>
-      withIp(r, IPS.honeypot)
-    ),
+    requests: [
+      navigate(varyUa(CHROME_UA, 1), "/wp-login.php"),
+      navigate(varyUa(CHROME_UA, 2), "/blog/second-post"),
+    ].map((r) => withIp(r, IPS.honeypot)),
   },
   {
     id: "asset-starved",
     label: "Asset-starved crawl",
     blurb: "Twelve product pages with a browser UA, never an asset.",
-    expect: "+15 once ten or more HTML requests arrived with almost no asset fetches (10-minute window per address).",
+    expect: "+15 once ten or more HTML requests arrived with almost no asset fetches (10-minute window per address). UA build number varied per request, see the burst.",
     ip: IPS.assetStarved,
     group: "behaviour",
     requests: Array.from({ length: 12 }, (_, i) =>
-      withIp(navigate(CHROME_UA, `/products/${i + 1}`), IPS.assetStarved)
+      withIp(navigate(varyUa(CHROME_UA, i + 1), `/products/${i + 1}`), IPS.assetStarved)
     ),
   },
   {

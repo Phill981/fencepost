@@ -140,6 +140,14 @@ front of your real site forwards the right client address.
 The round trip sends 20 requests because plain allows are sampled 1-in-10 by
 the SDK; two of them are always kept.
 
+**The verdict cache.** The SDK caches each verdict per ip+ua for the
+decision API's `ttl` (60 s), so a client that keeps one User-Agent reaches
+the decision API once a minute (`source: cache` in the table) and the rate
+and behaviour layers accumulate across minutes. The burst, honeypot and
+asset-starved profiles therefore vary a build number in the UA per request
+so that every request is decided; a real scraper rotating UAs is treated
+the same way.
+
 ## Development
 
 ```sh

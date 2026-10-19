@@ -95,10 +95,16 @@ describe("simulated visitors", () => {
     const burst = findProfile("burst")!;
     expect(burst.requests).toHaveLength(50);
     expect(new Set(burst.requests.map((r) => r.headers["x-forwarded-for"])).size).toBe(1);
+    // Every request must reach the decision API: distinct ip+ua cache keys.
+    expect(new Set(burst.requests.map((r) => r.headers["user-agent"])).size).toBe(50);
+    expect(burst.requests.every((r) => r.headers["user-agent"]!.startsWith(CHROME_UA))).toBe(true);
+    const honeypot = findProfile("honeypot")!;
+    expect(honeypot.requests[0]!.headers["user-agent"]).not.toBe(honeypot.requests[1]!.headers["user-agent"]);
     const starved = findProfile("asset-starved")!;
     expect(starved.requests).toHaveLength(12);
     expect(starved.requests.every((r) => r.path.startsWith("/products/"))).toBe(true);
     expect(starved.requests.some((r) => r.path.startsWith("/assets/"))).toBe(false);
+    expect(new Set(starved.requests.map((r) => r.headers["user-agent"])).size).toBe(12);
   });
 
   it("the honeypot profile hits /wp-login.php first, then a normal page from the same address", () => {
