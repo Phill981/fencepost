@@ -459,7 +459,11 @@
 	</section>
 
 	<!-- Members -->
-	<section class="col-span-12 panel section" aria-labelledby="settings-members">
+	<section
+		class="col-span-12 panel section"
+		aria-labelledby="settings-members"
+		data-tour="settings-members"
+	>
 		<div class="head">
 			<h2 id="settings-members">{t('settings.members')}</h2>
 			<span class="muted" role="note" aria-label={t('settings.roles')}>

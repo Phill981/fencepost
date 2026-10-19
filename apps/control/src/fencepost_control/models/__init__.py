@@ -87,6 +87,9 @@ class User(Base):
     totp_enabled_at: Mapped[datetime | None] = mapped_column(DateTime())
     # Last accepted 30-second step: a code is never accepted twice.
     totp_last_step: Mapped[int | None] = mapped_column(Integer())
+    # The dashboard's first-login tour was finished or dismissed (POST /auth/tour);
+    # null = the dashboard shows it on the next sign-in.
+    tour_completed_at: Mapped[datetime | None] = mapped_column(DateTime())
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
 

@@ -10,9 +10,12 @@
 	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { flags } from '$lib/flags.svelte';
+	import TourOverlay from '$lib/tour/TourOverlay.svelte';
+	import { autoStart, startTour, tour } from '$lib/tour/tour.svelte';
 	import { i18n, LOCALE_NAME, LOCALES, setLocale, t, type MessageKey } from '$lib/i18n';
 	import { focusables } from '$lib/a11y/focusTrap';
 	import { tick } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
 	import type { Site } from '$lib/types';
 	import { refreshData, ui } from '$lib/ui.svelte';
 
@@ -57,6 +60,26 @@
 			ready = true;
 		})();
 	});
+
+	/* First-login tour ($lib/tour): once the guard has decided, and again after
+	   every navigation. The URL is the one navigated to, taken before the page
+	   mounts: Billing drops its `?status=` with replaceState at once, and that
+	   Checkout return defers the tour to the next page. */
+	let navUrl = $state(page.url.pathname + page.url.search);
+	afterNavigate((nav) => {
+		if (nav.to) navUrl = nav.to.url.pathname + nav.to.url.search;
+	});
+	$effect(() => {
+		if (!ready || tour.active) return;
+		void session.me;
+		autoStart(navUrl);
+	});
+
+	async function replayTour() {
+		closeMenu();
+		await tick();
+		startTour({ replay: true });
+	}
 
 	let menuOpen = $state(false);
 	let menuButton: HTMLButtonElement | undefined = $state();
@@ -128,7 +151,7 @@
 			target instanceof HTMLTextAreaElement ||
 			target instanceof HTMLSelectElement ||
 			target.isContentEditable;
-		if (typing) return;
+		if (typing || tour.active) return;
 
 		if (e.key === '/') {
 			const search = document.querySelector<HTMLInputElement>('[data-search]');
@@ -192,7 +215,7 @@
 
 <div class="shell">
 	<nav class="rail" aria-label={t('nav.primary')}>
-		<div class="site-switcher">
+		<div class="site-switcher" data-tour="site-switcher">
 			<span class="mark" aria-hidden="true"></span>
 			<select
 				class="input"
@@ -232,6 +255,14 @@
 					aria-current={isActive('/settings') ? 'page' : undefined}>{t('nav.settings')}</a
 				>
 			</li>
+			<li class="help">
+				<div class="help-row" role="group" aria-label={t('nav.help')}>
+					<a href="/docs" target="_blank" rel="noopener"
+						>{t('nav.docs')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
+					>
+					<button type="button" onclick={replayTour}>{t('tour.replay')}</button>
+				</div>
+			</li>
 		</ul>
 
 		<div class="org-menu">
@@ -264,6 +295,7 @@
 					<a role="menuitem" href="/settings" onclick={() => (menuOpen = false)}
 						>{t('menu.settings')}</a
 					>
+					<button type="button" role="menuitem" onclick={replayTour}>{t('tour.replay')}</button>
 					<div class="menu-lang" role="group" aria-label={t('menu.language')}>
 						<span class="menu-lang-label" aria-hidden="true">{t('menu.language')}</span>
 						<span class="lang-pair">
@@ -302,6 +334,7 @@
 
 <!-- One shared instance; opened from flag menus/pickers via flagUi. -->
 <NewFlagModal />
+<TourOverlay />
 
 <style>
 	.shell {
@@ -384,6 +417,29 @@
 		margin-top: 16px;
 		border-top: 1px solid var(--rule);
 		padding-top: 8px;
+	}
+	.help-row {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		padding: 6px 8px;
+		font-size: var(--text-xs);
+	}
+	.help-row a,
+	.help-row button {
+		color: var(--ink-2);
+		background: none;
+		border: none;
+		padding: 0;
+		font: inherit;
+		font-size: var(--text-xs);
+		cursor: pointer;
+		text-decoration: none;
+	}
+	.help-row a:hover,
+	.help-row button:hover {
+		color: var(--ink);
+		text-decoration: underline;
 	}
 	.org-menu {
 		position: relative;

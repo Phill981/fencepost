@@ -476,7 +476,7 @@
 	{#if !loading && rows.length === 0 && !hasFilters}
 		<EmptyState title={t('traffic.noTraffic')} body={t('traffic.noTrafficBody')} />
 	{:else}
-		<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion>
+		<div class="panel-inset" style="overflow-x: auto;" use:scrollRegion data-tour="traffic-table">
 			<table class="data">
 				<caption class="sr-only">{t('traffic.title')}</caption>
 				<thead>

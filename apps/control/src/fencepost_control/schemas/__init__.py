@@ -46,6 +46,12 @@ class MeOut(BaseModel):
     mfa_enabled: bool = False
     # The session's CSRF token, for a dashboard on another origin (middleware.py).
     csrf_token: str | None = None
+    # When the dashboard tour was finished or dismissed; null = show it.
+    tour_completed_at: str | None = None
+
+
+class TourRequest(BaseModel):
+    state: Literal["done", "dismissed"]
 
 
 class MfaCode(BaseModel):

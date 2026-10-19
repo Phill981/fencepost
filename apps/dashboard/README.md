@@ -44,6 +44,7 @@ Other scripts (run with `pnpm --filter dashboard <script>`):
 | `/alerts`         | Alerts   | rule CRUD for every kind (system alerts paused, not deleted) · email/Slack destinations with test sends · filtered, paged history                                                       |
 | `/billing`        | Billing  | plan card, monthly usage meter, spend cap, invoices (Stripe portal), trial countdown                                                                                                    |
 | `/settings`       | Settings | org name · members, roles, invites · sites (rename, typed-confirm delete) · data region · mgmt tokens (expiry, secret once) · audit log                                                 |
+| any app route     | Tour     | first-login tour overlay (`src/lib/tour`, see "First-login tour"); "Replay tour" in the user menu and the rail's help row                                                               |
 | `/invite/<token>` | Invite   | accept an org invite as the signed-in invited user; signed out → `/login?next=…`                                                                                                        |
 
 ## Sign-in and onboarding
@@ -107,6 +108,33 @@ active", the invoice and a link back to Overview.
 Emails are never sent in dev: when the control plane runs with
 `FENCEPOST_ENVIRONMENT=dev`/`test`, the check-your-inbox screen shows a dashed
 "dev only" button that opens the link directly.
+
+### First-login tour
+
+`src/lib/tour/` walks a new user through the dashboard once: ten coach-mark
+cards (site switcher, stat tiles, classification chart, Traffic, Policies'
+monitor → enforce switch, Bots, Alerts, Billing, Settings, and a closing card
+linking to Install and the docs), each a spotlight cut out of a scrim (SVG
+mask) with the card placed next to it. The tour navigates between pages
+itself, waits for a step's target (`data-tour="…"` attributes on the pages;
+the data lands asynchronously) and skips a step whose target never appears;
+the step is kept in `sessionStorage`, so a reload resumes the same card.
+
+- Trigger: once per account, in session mode only (never open lab or mock
+  mode): the `(app)` layout starts it when `/auth/me` reports
+  `tour_completed_at: null`, after every navigation, except on a Checkout or
+  portal return (`/billing?status=…`), where the banner is read first and the
+  tour starts on the next page. Finishing (Done) or dismissing (Esc, "Skip
+  tour") posts `POST /auth/tour {state}`; `localStorage['fencepost.tour.done']`
+  only caches that per user in case the call fails. "Replay tour" (user menu
+  and the rail's help row) runs it again without recording anything.
+- Keyboard: Tab stays inside the card, Enter or → next, ← back, Esc ends;
+  focus returns to the opener. Every step is announced in a live region.
+  Travel between spotlights is a short `requestAnimationFrame` tween; with
+  `prefers-reduced-motion` it jumps.
+- Texts: `src/lib/i18n/messages/tour.ts` (en + de); the step list is
+  `src/lib/tour/steps.ts`, the placement maths `geometry.ts` (unit-tested in
+  `tour.test.ts`), the auto-start rules `persist.ts`.
 
 ## Legal pages
 

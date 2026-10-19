@@ -231,6 +231,40 @@ test.describe('keyboard and open states', () => {
 		await expect(opener).toBeFocused();
 	});
 
+	test('tour: first login opens it, axe passes on a spotlight step and the closing card, Escape restores focus', async ({
+		page
+	}) => {
+		await prepare(page, 'dark', 'en');
+		await new Api(page.request).account('a11y-tour', { tour: true });
+		await page.goto('/overview');
+		const dialog = page.getByRole('dialog', { name: 'Dashboard tour' });
+		await expect(dialog).toBeVisible();
+		await expect(dialog.getByRole('button', { name: 'Next' })).toBeFocused();
+		await expectNoViolations(page);
+		// Tab stays inside the card.
+		await page.keyboard.press('Tab');
+		await expect(dialog.locator(':focus')).toHaveCount(1);
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+
+		// Replayed from the user menu: every step to the closing card, then
+		// Escape ends it and focus goes back to the menu button.
+		const button = page.getByRole('button', { name: 'Account menu' });
+		await button.click();
+		await page.getByRole('menuitem', { name: 'Replay tour' }).click();
+		await expect(dialog).toBeVisible();
+		await expect(dialog).toContainText('Step 1 of 10');
+		for (let i = 0; i < 9; i++) {
+			await dialog.getByRole('button', { name: 'Next' }).click();
+			await expect(dialog).toContainText(`Step ${i + 2} of 10`);
+		}
+		await expect(dialog).toHaveAttribute('data-step', 'done');
+		await expectNoViolations(page);
+		await page.keyboard.press('Escape');
+		await expect(dialog).toBeHidden();
+		await expect(button).toBeFocused();
+	});
+
 	test('policy tabs work with the arrow keys', async ({ page }) => {
 		await prepare(page, 'light', 'en');
 		await new Api(page.request).account('a11y-tabs');

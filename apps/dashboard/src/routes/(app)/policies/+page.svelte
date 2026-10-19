@@ -139,7 +139,11 @@
 			}}
 		/>
 		{#if draft}
-			<label class="mode-toggle" class:monitor={draft.default_mode === 'monitor'}>
+			<label
+				class="mode-toggle"
+				class:monitor={draft.default_mode === 'monitor'}
+				data-tour="policy-mode"
+			>
 				<span class="mono">{modeLabel(draft.default_mode)}</span>
 				<input
 					type="checkbox"

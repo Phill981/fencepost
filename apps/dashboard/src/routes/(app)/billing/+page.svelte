@@ -200,7 +200,7 @@
 			<p class="col-span-12 muted owner-note">{billing.manageReason}</p>
 		{/if}
 
-		<section class="col-span-4 panel section">
+		<section class="col-span-4 panel section" data-tour="billing-plan">
 			<h2>{t('billing.plan')}</h2>
 			<p class="plan mono">{billing.plan}</p>
 			<p class="muted">
