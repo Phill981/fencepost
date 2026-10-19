@@ -20,6 +20,14 @@ Alles außer den drei öffentlichen Hostnamen bleibt im internen Netz der
 Ressource (`expose`, keine `ports`). TLS macht Coolifys Proxy (Traefik mit
 Let's Encrypt), die Container sprechen untereinander HTTP.
 
+Was die Dienste untereinander sprechen (jeder Hop mit Adresse, Credential,
+Timeout und Cache), die Decide-API auf dem Draht, Cookies/CORS über Subdomains,
+Uhren, Health-Endpunkte und eine allgemeine Fehlertabelle stehen in der
+Docs-Seite **Connectivity & API** des Dashboards —
+`https://app.<domain>/docs/connectivity` (im Repo:
+`apps/dashboard/src/lib/docs/pages/connectivity.ts`). Diese Anleitung
+wiederholt das nicht; sie beschreibt, was an der Coolify-Installation hängt.
+
 ## Inhalt
 
 1. [Voraussetzungen](#1-voraussetzungen)
@@ -343,6 +351,15 @@ curl -s -H "Authorization: Bearer $MGMT" -H 'Content-Type: application/json' \
   -d '{"type":"live"}' $CONTROL/api/v1/sites/$SITE/keys
 # → {"id":"key_…","prefix":"fp_live_xxxx","secret":"fp_live_…", …}
 export KEY=fp_live_...
+
+# Erste Policy kompilieren. Bis eine Site eine kompilierte Policy hat,
+# antwortet /internal/v1/policies/{site} mit 404 und Decide nimmt seine
+# eingebaute Default-Policy (monitor als Default, /blog/* enforce mit
+# ai_training=block). Das Dashboard (Policies → Compile) oder:
+curl -s -H "Authorization: Bearer $MGMT" -H 'Content-Type: application/json' \
+  -d '{"default_mode":"monitor","default_actions":{"ai_training":"block","ai_search":"limit"},"routes":[]}' \
+  $CONTROL/api/v1/sites/$SITE/policy/compile
+# → {"id":"pol_…","version":1,…}; Decide übernimmt sie beim nächsten 60-s-Refresh
 ```
 
 SDK anbinden — Beispiel Next.js (`middleware.ts`), Details in
@@ -379,14 +396,23 @@ echo "${JWT:0:20}..."
 curl -s -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' $API/v1/decide -d '{
   "site":"'$SITE'","rid":"r1","ip":"20.171.206.9","method":"GET","path":"/blog/x",
   "ua":"GPTBot/1.2","hdr":[["accept","*/*"]],"ja4":"","tok":null}'
-# → {"verdict":"allow","score":…,"family":"openai:gptbot","verified":true,"mode":"monitor",…}
+# mit der Policy aus Abschnitt 8 (alles monitor):
+# → {"verdict":"block","score":90,"family":"openai:gptbot","verified":true,"ttl":60,
+#    "reason":"policy:default:ai_training","status":200,"mode":"monitor"}
+# ohne kompilierte Policy (Decide-Default, /blog/* enforce):
+# → {"verdict":"block","score":90,"family":"openai:gptbot","verified":true,"ttl":60,
+#    "reason":"policy:route:/blog/*:ai_training","status":403,"mode":"enforce"}
 
-# 3. Events: ein Batch wie vom SDK → 202
+# 3. Events: ein Batch im SDK-Format (ts in Epoch-Millisekunden) → 202
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $JWT" -H 'Content-Type: application/json' \
-  $API/v1/events -d '[{"ts":"'$(date -u +%Y-%m-%dT%H:%M:%SZ)'","site_id":"'$SITE'","request_id":"r1","route":"/blog/x",
-  "method":"GET","status":200,"family":"openai:gptbot","verified":1,"score":40,"verdict":"allow","mode":"monitor",
-  "ip":"20.171.206.9","asn":8075,"country":"US","ua":"GPTBot/1.2","ja4":""}]'
+  $API/v1/events -d '{"events":[{"rid":"r1","ts":'$(date +%s000)',"path":"/blog/x","method":"GET",
+  "ip":"20.171.206.9","ua":"GPTBot/1.2","family":"openai:gptbot","score":40,"verdict":"allow",
+  "mode":"monitor","source":"decide","sample_rate":1}]}'
 ```
+
+`/v1/events` antwortet 202, sobald der Batch angenommen ist — ein Format-
+fehler in einer Zeile fällt erst beim ClickHouse-Insert auf (Scorer-Log bzw.
+`system.asynchronous_insert_log`), nicht in der HTTP-Antwort.
 
 Nach ein paar Sekunden (Redpanda → Scorer → ClickHouse) auf dem Server:
 
@@ -396,7 +422,16 @@ docker exec $(docker ps -q -f name=clickhouse) clickhouse-client \
   -q "SELECT verdict, family, count() FROM fencepost.events GROUP BY 1,2"
 ```
 
-Im Dashboard erscheint derselbe Request unter *Traffic*. Die Status-Seite
+Derselbe Request über die Control-Plane, so wie das Dashboard ihn liest
+(`"monitor": true`, Route, Familie; eine Antwort mit `"demo": true` hieße, für
+die Region gibt es keinen Store):
+
+```sh
+curl -s -H "Authorization: Bearer $MGMT" "$CONTROL/api/v1/traffic?range=1h&site=$SITE"
+# → {"rows":[{"id":"r1","ts":"…","family":"GPTBot","route":"/blog/x","action":"allow","monitor":true,…}],…}
+```
+
+Im Dashboard erscheint er unter *Traffic*. Die Status-Seite
 `https://app.<domain>/status` pollt `/healthz` von Decide und Control aus dem
 Browser.
 
@@ -581,6 +616,11 @@ Build-Pfad aus dem Repo bleibt daneben jederzeit nutzbar.
 
 ## 16. Häufige Fehler
 
+Die allgemeine Fehlertabelle (welcher Hop ist kaputt: Lizenz-Codes 401/402/503,
+`"reason":"error:…"`, `"demo": true`, Uhren, Cookies über Subdomains) steht auf
+`https://app.<domain>/docs/connectivity`. Hier nur, was an Coolify und dieser
+Compose-Datei hängt:
+
 | Symptom | Ursache / Lösung |
 | --- | --- |
 | Browser-Konsole: *CORS … No 'Access-Control-Allow-Origin'*; Dashboard zeigt die eingebauten Demo-Daten | `FENCEPOST_CORS_ORIGINS` (aus `SERVICE_URL_DASHBOARD_80`) passt nicht exakt zum Origin der Seite: `http` vs. `https`, Schrägstrich am Ende, Apex-Domain nicht eingetragen, oder das Dashboard-Image wurde mit einer falschen `PUBLIC_CONTROL_URL` gebaut (dann Redeploy). `curl -s https://control.<domain>/auth/config` muss von jedem Origin aus gehen; `curl -sI -H 'Origin: https://app.<domain>' https://control.<domain>/auth/config` muss `access-control-allow-origin` zurückgeben |
@@ -591,7 +631,6 @@ Build-Pfad aus dem Repo bleibt daneben jederzeit nutzbar.
 | `control` startet nicht: `refusing to start in environment 'production' with the shipped dev value for: FENCEPOST_SECRET_KEY` (Decide: `refusing to start with the shipped dev secrets`) | Secret leer oder Dev-Default. Variable in Coolify füllen, Redeploy |
 | `control` stoppt mit `alembic … DuplicateTable` oder `Can't locate revision` | Tabellen wurden außerhalb von Alembic angelegt (z. B. `FENCEPOST_AUTO_CREATE_DB=1` irgendwann aktiv) bzw. die Datenbank stammt von einem neueren Stand. Dump prüfen, `alembic stamp`/Restore gemäß Abschnitt 12 |
 | `decide` loggt `license: upstream_error` / `/v1/license` → 502 | Control nicht erreichbar oder `FENCEPOST_INTERNAL_TOKEN` ≠ `INTERNAL_TOKEN` (beide zeigen in der Compose-Datei auf dieselbe Variable — bei Handänderungen prüfen) |
-| `/v1/license` → 401 | Key unbekannt (Secret vollständig kopiert? `fp_live_…`), 402 → Site/Org gesperrt (Billing) |
 | Events kommen nicht in ClickHouse an, Dashboard-Traffic bleibt leer | `scorer`-Log: `consumed=0` → Redpanda-Topic leer → Decide-Log `events: no sink configured for data region` (Site in Region ohne Store, Abschnitt 10) oder `EVENTS_SINK` steht auf `clickhouse`, aber `CLICKHOUSE_URL` ist falsch. `clickhouse-init` muss `creating service user fp` gezeigt haben; Passwort = `CLICKHOUSE_PASSWORD` |
 | ClickHouse wird immer wieder neu gestartet, `docker inspect … OOMKilled: true`; `dmesg` zeigt `Out of memory: Killed process … clickhouse` | Zu wenig RAM für das Limit: `CLICKHOUSE_MEMORY_LIMIT` senken (nie unter `2g`) oder Server vergrößern. Die Lab-Notizen (`sim/docker-compose.yml`, `sim/clickhouse/memory.xml`) beschreiben denselben Effekt. ClickHouse 24.8 rechnet `max_server_memory_usage_to_ram_ratio` (0,75) gegen das Container-Limit |
 | Healthcheck von `clickhouse` bleibt rot, Log: `Authentication failed` | `CLICKHOUSE_PASSWORD` nach dem ersten Start geändert: der Admin-User wird vom Image nur beim ersten Start angelegt. Entweder den alten Wert zurück oder Volume `ch-data` neu (Daten weg) — der `fp`-User folgt dagegen bei jedem Start |
@@ -600,6 +639,7 @@ Build-Pfad aus dem Repo bleibt daneben jederzeit nutzbar.
 | `not a directory: unknown` beim Start | Ein Bind-Mount auf eine Datei, die es im Build-Verzeichnis nicht gibt. Die ausgelieferte Compose-Datei hat keine Bind-Mounts; bei eigenen Ergänzungen *Preserve repository during deployment* einschalten |
 | Nach dem Deploy sind alle Nutzer ausgeloggt | `FENCEPOST_SECRET_KEY` wurde geändert (signiert die Session-Cookies; TOTP-Secrets sind damit ebenfalls unbrauchbar) |
 | Dashboard zeigt „Demo“/Mock-Daten, obwohl Events da sind | `FENCEPOST_CLICKHOUSE_URL` falsch oder ClickHouse down: die Stats-Endpunkte liefern dann deterministische Demo-Daten statt 500 (`"demo": true` in der Antwort) |
+| `/v1/decide` liefert `"mode":"enforce"` und 403 auf `/blog/*`, obwohl die Site im Monitor-Modus angelegt wurde | Die Site hat noch keine kompilierte Policy; Decide nimmt seine eingebaute Default-Policy. Erste Policy kompilieren (Abschnitt 8) |
 
 ## 17. Checkliste
 
