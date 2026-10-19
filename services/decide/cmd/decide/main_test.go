@@ -1,6 +1,9 @@
 package main
 
 import (
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
@@ -56,5 +59,31 @@ func TestHotPathRedisOptions(t *testing.T) {
 	hotPathRedis(o)
 	if o.ReadTimeout != time.Second || o.MaxRetries != -1 {
 		t.Errorf("URL values overridden: read %v retries %d", o.ReadTimeout, o.MaxRetries)
+	}
+}
+
+func TestHealthcheck(t *testing.T) {
+	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`{"ok":true}`))
+	}))
+	defer ok.Close()
+	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer down.Close()
+	_, okPort, _ := net.SplitHostPort(ok.Listener.Addr().String())
+	_, downPort, _ := net.SplitHostPort(down.Listener.Addr().String())
+
+	cases := map[string]int{
+		":" + okPort:          0, // wildcard ADDR is probed on loopback
+		"127.0.0.1:" + okPort: 0,
+		":" + downPort:        1,
+		"127.0.0.1:1":         1, // nothing listening
+		"not-an-address":      1,
+	}
+	for addr, want := range cases {
+		if got := healthcheck(addr); got != want {
+			t.Errorf("healthcheck(%q) = %d, want %d", addr, got, want)
+		}
 	}
 }

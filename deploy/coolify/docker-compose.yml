@@ -1,0 +1,322 @@
+# Fencepost — PRODUCTION stack for one Coolify "Docker Compose" resource.
+#
+#   dashboard (nginx, SPA)  ──/api/v1──▶ control (FastAPI) ──▶ postgres · redis · clickhouse
+#   customer SDKs ──/v1/*──▶ decide (Go)  ──events──▶ redpanda ──▶ scorer ──▶ clickhouse + redis fp:rep:*
+#
+# Guide: docs/deploy/coolify.md (German). Derived from sim/docker-compose.yml.
+#
+# Paths are relative to this file's directory: Coolify runs
+# `docker compose --project-directory <base dir> -f <compose location>`, so
+# set the resource's Base Directory to /deploy/coolify and the Docker Compose
+# Location to /docker-compose.yml. Locally the same resolution applies:
+#   docker compose -f deploy/coolify/docker-compose.yml --env-file <env> config
+#
+# Secrets are `${VAR:?}`: Coolify marks them required in its UI and refuses to
+# deploy while one is empty; nothing has a dev default. Public URLs are the
+# `SERVICE_URL_<service>_<port>` values Coolify derives from the domain you
+# assign to each service (Domains → Add domain → service control / decide /
+# dashboard). Locally they are ordinary variables in the env file.
+#
+# Prebuilt images (GHCR, .github/workflows/images.yml): replace a `build:`
+# block with the `image:` line in its comment; IMAGE_TAG is the git tag.
+name: fencepost
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fencepost
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: fencepost
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fencepost -d fencepost"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  redis:
+    # Rate counters, behaviour/JA4 state, metering (db 0), the shared
+    # reputation keys the scorer writes (db 0) and the control plane's login
+    # and API rate limits (db 2). Everything carries a TTL, so no persistence:
+    # a restart only forgets a few minutes of counters.
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-256mb}
+      - --maxmemory-policy
+      - allkeys-lru
+    expose:
+      - "6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  clickhouse:
+    # infra/clickhouse/Dockerfile: stock 24.8 + the repo schema (applied on
+    # every boot, idempotent), the `fp` service user both services connect as,
+    # and a memory cap relative to the container limit below.
+    build:
+      context: ../../infra/clickhouse
+    # prebuilt: image: ghcr.io/${GHCR_OWNER}/fencepost-clickhouse:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_USER: fencepost
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+      CLICKHOUSE_DB: fencepost
+      # Lets the init script CREATE USER fp (default database fencepost).
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS: "1"
+    volumes:
+      - ch-data:/var/lib/clickhouse
+    expose:
+      - "8123"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    deploy:
+      resources:
+        limits:
+          memory: ${CLICKHOUSE_MEMORY_LIMIT:-3g}
+    healthcheck:
+      # Healthy only once the events schema exists in the fencepost database.
+      test:
+        [
+          "CMD-SHELL",
+          "clickhouse-client --user fencepost --password \"$$CLICKHOUSE_PASSWORD\" -q 'SELECT count(), any(referer_host), any(sample_rate) FROM fencepost.events' >/dev/null",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    logging: *logging
+
+  redpanda:
+    # Event stream between decide and the scorer. Single node, 1 GB.
+    # Lighter alternative without redpanda + scorer: see EVENTS_SINK on decide.
+    image: redpandadata/redpanda:v24.2.7
+    restart: unless-stopped
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=${REDPANDA_MEMORY:-1G}
+      - --reserve-memory=0M
+      - --kafka-addr=internal://0.0.0.0:9092
+      - --advertise-kafka-addr=internal://redpanda:9092
+    volumes:
+      - rp-data:/var/lib/redpanda/data
+    expose:
+      - "9092"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 15s
+    logging: *logging
+
+  scorer:
+    build:
+      context: ../../services/scorer
+    # prebuilt: image: ghcr.io/${GHCR_OWNER}/fencepost-scorer:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_TOPIC: fencepost.events
+      CLICKHOUSE_URL: http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse:8123
+      REDIS_URL: redis://redis:6379/0
+      METRICS_PORT: "9100"
+    expose:
+      - "9100"
+    depends_on:
+      redpanda:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9100/healthz', timeout=3)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging: *logging
+
+  control:
+    build:
+      context: ../..
+      dockerfile: apps/control/Dockerfile
+    # prebuilt: image: ghcr.io/${GHCR_OWNER}/fencepost-control:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      # Coolify: public URL of this service (Domains → control). Used by the
+      # control plane itself (links, CSRF origins) and baked into the SPA.
+      SERVICE_URL_CONTROL_8000:
+      FENCEPOST_ENVIRONMENT: production
+      FENCEPOST_BASE_URL: ${SERVICE_URL_CONTROL_8000:?}
+      FENCEPOST_DASHBOARD_URL: ${SERVICE_URL_DASHBOARD_80:?}
+      # Browser origins allowed to call /api/v1 with cookies. Add the apex
+      # domain here (comma-separated) if the website is served from it too.
+      FENCEPOST_CORS_ORIGINS: ${FENCEPOST_CORS_ORIGINS:-${SERVICE_URL_DASHBOARD_80}}
+      FENCEPOST_SITE_URL: ${FENCEPOST_SITE_URL:-}
+      FENCEPOST_DATABASE_URL: postgresql+psycopg://fencepost:${POSTGRES_PASSWORD:?}@postgres:5432/fencepost
+      FENCEPOST_AUTO_CREATE_DB: "0"
+      FENCEPOST_SEED_DEMO: "0"
+      FENCEPOST_SECRET_KEY: ${FENCEPOST_SECRET_KEY:?}
+      FENCEPOST_INTERNAL_TOKEN: ${FENCEPOST_INTERNAL_TOKEN:?}
+      FENCEPOST_OPEN_DASHBOARD: "0"
+      FENCEPOST_CLICKHOUSE_URL: http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse:8123
+      # Optional second data region (its own ClickHouse; see the guide).
+      FENCEPOST_CLICKHOUSE_URL_US: ${FENCEPOST_CLICKHOUSE_URL_US:-}
+      FENCEPOST_REDIS_URL: redis://redis:6379/2
+      # Coolify's proxy is the one hop that appends to X-Forwarded-For.
+      FENCEPOST_TRUSTED_PROXY_HOPS: "1"
+      # Daily/hourly jobs (trial expiry, spend caps, alerts, digest): one
+      # replica runs them.
+      FENCEPOST_ENABLE_SCHEDULER: "1"
+      # Email. Empty = console emailer (sign-in links only in the logs).
+      FENCEPOST_RESEND_API_KEY: ${FENCEPOST_RESEND_API_KEY:-}
+      FENCEPOST_EMAIL_FROM: ${FENCEPOST_EMAIL_FROM:-Fencepost <login@fencepost.dev>}
+      FENCEPOST_ALERT_FROM: ${FENCEPOST_ALERT_FROM:-}
+      # Stripe. Empty = FakeStripe (its hosted pages answer 404 in production).
+      FENCEPOST_STRIPE_SECRET_KEY: ${FENCEPOST_STRIPE_SECRET_KEY:-}
+      FENCEPOST_STRIPE_WEBHOOK_SECRET: ${FENCEPOST_STRIPE_WEBHOOK_SECRET:-}
+      FENCEPOST_STRIPE_AUTOMATIC_TAX: ${FENCEPOST_STRIPE_AUTOMATIC_TAX:-0}
+      # Optional integrations.
+      FENCEPOST_GITHUB_CLIENT_ID: ${FENCEPOST_GITHUB_CLIENT_ID:-}
+      FENCEPOST_GITHUB_CLIENT_SECRET: ${FENCEPOST_GITHUB_CLIENT_SECRET:-}
+      FENCEPOST_SLACK_SIGNING_SECRET: ${FENCEPOST_SLACK_SIGNING_SECRET:-}
+      # /metrics is public on the control domain: a token keeps it private.
+      FENCEPOST_METRICS_TOKEN: ${FENCEPOST_METRICS_TOKEN:-}
+      FENCEPOST_OTEL_ENDPOINT: ${FENCEPOST_OTEL_ENDPOINT:-}
+      # Impressum in every email footer (keep in sync with the website).
+      FENCEPOST_COMPANY_NAME: ${FENCEPOST_COMPANY_NAME:-[Firmenname]}
+      FENCEPOST_COMPANY_LEGAL_FORM: ${FENCEPOST_COMPANY_LEGAL_FORM:-[Rechtsform, z. B. GmbH]}
+      FENCEPOST_COMPANY_ADDRESS: ${FENCEPOST_COMPANY_ADDRESS:-[Straße Hausnummer], [PLZ] [Ort], Österreich}
+      FENCEPOST_COMPANY_REGISTER: ${FENCEPOST_COMPANY_REGISTER:-[Firmenbuchnummer], [Firmenbuchgericht]}
+      FENCEPOST_COMPANY_VAT_ID: ${FENCEPOST_COMPANY_VAT_ID:-[UID-Nummer]}
+      FENCEPOST_COMPANY_EMAIL: ${FENCEPOST_COMPANY_EMAIL:-[Kontakt-E-Mail]}
+    expose:
+      - "8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    logging: *logging
+
+  decide:
+    build:
+      context: ../..
+      dockerfile: services/decide/Dockerfile
+    # prebuilt: image: ghcr.io/${GHCR_OWNER}/fencepost-decide:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      # Coolify: public URL of the decision API (Domains → decide). SDKs call
+      # it; give it api.<domain> (the SDK default host) and decide.<domain>.
+      SERVICE_URL_DECIDE_8080:
+      ADDR: ":8080"
+      FENCEPOST_ENVIRONMENT: production
+      FENCEPOST_JWT_SECRET: ${FENCEPOST_JWT_SECRET:?}
+      CONTROL_URL: http://control:8000
+      INTERNAL_TOKEN: ${FENCEPOST_INTERNAL_TOKEN:?}
+      # kafka: events via redpanda → scorer (shared reputation, layer 5).
+      # clickhouse: direct inserts, no reputation layer; then delete the
+      # redpanda and scorer services and their two depends_on entries below.
+      EVENTS_SINK: ${EVENTS_SINK:-kafka}
+      KAFKA_BROKERS: redpanda:9092
+      KAFKA_TOPIC: fencepost.events
+      CLICKHOUSE_URL: http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse:8123
+      REDIS_URL: redis://redis:6379/0
+      REDIS_HOT_PATH_TIMEOUT: ${REDIS_HOT_PATH_TIMEOUT:-10ms}
+      # Optional second data region (own topic/ClickHouse/Redis db; guide).
+      KAFKA_TOPIC_US: ${KAFKA_TOPIC_US:-}
+      CLICKHOUSE_URL_US: ${CLICKHOUSE_URL_US:-}
+      REPUTATION_REDIS_URL_US: ${REPUTATION_REDIS_URL_US:-}
+      LOG_LEVEL: ${DECIDE_LOG_LEVEL:-info}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-0.01}
+      FEATURE_LOGGING: "0"
+    expose:
+      - "8080"
+    depends_on:
+      control:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      redpanda:
+        condition: service_healthy
+    # Healthcheck: in the image (`/decide healthcheck`; distroless has no shell).
+    logging: *logging
+
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: apps/dashboard/Dockerfile
+      args:
+        # Baked into the static build: the browser-facing https origins.
+        PUBLIC_CONTROL_URL: ${SERVICE_URL_CONTROL_8000:?}
+        PUBLIC_DECIDE_URL: ${SERVICE_URL_DECIDE_8080:?}
+    # prebuilt: image: ghcr.io/${GHCR_OWNER}/fencepost-dashboard:${IMAGE_TAG}
+    restart: unless-stopped
+    environment:
+      # Coolify: public URL of the dashboard + website (Domains → dashboard).
+      SERVICE_URL_DASHBOARD_80:
+    expose:
+      - "80"
+    depends_on:
+      control:
+        condition: service_started
+    # Healthcheck: in the image (wget /healthz).
+    logging: *logging
+
+volumes:
+  pg-data:
+  ch-data:
+  rp-data:

@@ -1,0 +1,44 @@
+# syntax=docker/dockerfile:1
+# Fencepost dashboard — production image: the adapter-static SvelteKit SPA
+# (product screens + marketing site + docs) behind nginx.
+#
+# Build context MUST be the repo root so the pnpm workspace resolves:
+#   docker build -f apps/dashboard/Dockerfile \
+#     --build-arg PUBLIC_CONTROL_URL=https://control.example.com \
+#     --build-arg PUBLIC_DECIDE_URL=https://api.example.com .
+# apps/dashboard/Dockerfile.dockerignore trims the context (BuildKit).
+#
+# $env/dynamic/public values are baked in at BUILD time (adapter-static), so
+# both URLs are build args, must be the browser-facing https origins, and the
+# build refuses to run without them (an SPA built without PUBLIC_CONTROL_URL
+# silently serves its mock data).
+
+FROM node:22-alpine AS build
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /repo
+
+# Workspace manifests first for layer caching.
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY apps/dashboard/package.json apps/dashboard/package.json
+COPY packages/sdk-node/package.json packages/sdk-node/package.json
+RUN pnpm install --frozen-lockfile --filter dashboard...
+
+COPY apps/dashboard apps/dashboard
+# bots-data.ts imports the operator registry from the workspace root.
+COPY packages/bots/bots.json packages/bots/bots.json
+RUN pnpm install --frozen-lockfile --filter dashboard...
+
+ARG PUBLIC_CONTROL_URL
+ARG PUBLIC_DECIDE_URL
+ENV PUBLIC_CONTROL_URL=${PUBLIC_CONTROL_URL} PUBLIC_DECIDE_URL=${PUBLIC_DECIDE_URL}
+RUN test -n "$PUBLIC_CONTROL_URL" || { echo "PUBLIC_CONTROL_URL build arg is required" >&2; exit 1; }
+RUN test -n "$PUBLIC_DECIDE_URL" || { echo "PUBLIC_DECIDE_URL build arg is required" >&2; exit 1; }
+RUN pnpm --filter dashboard build
+
+FROM nginx:1.27-alpine
+COPY --from=build /repo/apps/dashboard/build /usr/share/nginx/html
+COPY apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80
+HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=5 \
+    CMD wget -q -O /dev/null http://127.0.0.1/healthz || exit 1

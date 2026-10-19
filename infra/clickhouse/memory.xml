@@ -1,0 +1,10 @@
+<!-- Production memory cap. ClickHouse sizes itself to all RAM it can see; on
+     a shared host that is how it gets OOM-killed next to Postgres, Redpanda
+     and the services. 24.8 is cgroup-aware, so with a container memory limit
+     (deploy/coolify/docker-compose.yml sets one) the ratio applies to that
+     limit, not to the whole machine. -->
+<clickhouse>
+    <max_server_memory_usage_to_ram_ratio>0.75</max_server_memory_usage_to_ram_ratio>
+    <mark_cache_size>268435456</mark_cache_size>
+    <uncompressed_cache_size>0</uncompressed_cache_size>
+</clickhouse>

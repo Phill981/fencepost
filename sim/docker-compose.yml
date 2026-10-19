@@ -52,7 +52,7 @@ services:
       - ch-data:/var/lib/clickhouse
       # Every NNN_*.sql migration; init-schema.sh applies them in order.
       - ../infra/clickhouse:/schema:ro
-      - ./clickhouse/init-schema.sh:/docker-entrypoint-initdb.d/01-init-schema.sh:ro
+      - ../infra/clickhouse/init-schema.sh:/docker-entrypoint-initdb.d/01-init-schema.sh:ro
       - ./clickhouse/memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
     ulimits:
       nofile:
@@ -86,7 +86,7 @@ services:
     volumes:
       - ch-us-data:/var/lib/clickhouse
       - ../infra/clickhouse:/schema:ro
-      - ./clickhouse/init-schema.sh:/docker-entrypoint-initdb.d/01-init-schema.sh:ro
+      - ../infra/clickhouse/init-schema.sh:/docker-entrypoint-initdb.d/01-init-schema.sh:ro
       - ./clickhouse/memory.xml:/etc/clickhouse-server/config.d/memory.xml:ro
     ulimits:
       nofile:
@@ -178,7 +178,8 @@ services:
 
   control:
     build:
-      context: ../apps/control
+      context: .. # repo root: the image bakes in packages/bots/bots.json
+      dockerfile: apps/control/Dockerfile
     environment:
       FENCEPOST_DATABASE_URL: postgresql+psycopg://fencepost:fencepost@postgres:5432/fencepost
       FENCEPOST_INTERNAL_TOKEN: dev-internal-token
@@ -226,7 +227,8 @@ services:
 
   decide:
     build:
-      context: ../services/decide
+      context: .. # repo root: the image bakes in packages/bots/bots.json
+      dockerfile: services/decide/Dockerfile
     environment:
       CONTROL_URL: http://control:8000
       INTERNAL_TOKEN: dev-internal-token

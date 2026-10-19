@@ -1,0 +1,6 @@
+# Per-Dockerfile ignore (BuildKit) for services/decide/Dockerfile, repo-root context.
+*
+!services/decide
+!packages/bots/bots.json
+services/decide/bin
+services/decide/*.md

@@ -1,5 +1,7 @@
 #!/bin/bash
-# Fencepost sim lab — ClickHouse init (runs inside /docker-entrypoint-initdb.d).
+# Fencepost ClickHouse init (runs inside /docker-entrypoint-initdb.d). Shared by
+# the sim lab (bind-mounted, sim/docker-compose.yml) and the production image
+# (infra/clickhouse/Dockerfile).
 #
 # The stock entrypoint applies *.sql files with the default database, not
 # $CLICKHOUSE_DB, so we apply the repo schema ourselves with an explicit
@@ -12,12 +14,17 @@
 # plane posts bare SELECTs, so the default database must be the one holding
 # the table.
 #
+# The fp password is CLICKHOUSE_FP_PASSWORD, else CLICKHOUSE_PASSWORD (one
+# secret for both users in production), else the lab's "fencepost".
+#
 # Everything is idempotent; CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS=1 re-runs it
-# safely on every container start. To migrate a running lab without a
-# restart: `make -C sim migrate` (or run this script via docker exec).
+# safely on every container start (a changed password is applied then). To
+# migrate a running lab without a restart: `make -C sim migrate` (or run this
+# script via docker exec).
 set -e
 
 DB="${CLICKHOUSE_DB:-fencepost}"
+FP_PASSWORD="${CLICKHOUSE_FP_PASSWORD:-${CLICKHOUSE_PASSWORD:-fencepost}}"
 
 ch() {
     clickhouse-client --host 127.0.0.1 \
@@ -26,17 +33,18 @@ ch() {
         "$@"
 }
 
-echo "simlab-init: ensuring database ${DB}"
+echo "clickhouse-init: ensuring database ${DB}"
 ch -q "CREATE DATABASE IF NOT EXISTS \`${DB}\`"
 
 shopt -s nullglob
 for f in /schema/[0-9][0-9][0-9]_*.sql; do
-    echo "simlab-init: applying ${f} into ${DB}"
+    echo "clickhouse-init: applying ${f} into ${DB}"
     ch --database "${DB}" --multiquery < "${f}"
 done
 
-echo "simlab-init: creating service user fp (default database ${DB})"
-ch -q "CREATE USER IF NOT EXISTS fp IDENTIFIED WITH plaintext_password BY 'fencepost' DEFAULT DATABASE \`${DB}\`"
+echo "clickhouse-init: creating service user fp (default database ${DB})"
+ch -q "CREATE USER IF NOT EXISTS fp IDENTIFIED WITH sha256_password BY '${FP_PASSWORD}' DEFAULT DATABASE \`${DB}\`"
+ch -q "ALTER USER fp IDENTIFIED WITH sha256_password BY '${FP_PASSWORD}' DEFAULT DATABASE \`${DB}\`"
 ch -q "GRANT SELECT, INSERT, CREATE, ALTER ON \`${DB}\`.* TO fp"
 
-echo "simlab-init: done"
+echo "clickhouse-init: done"
