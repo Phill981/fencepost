@@ -34,6 +34,7 @@ import {
 	NODE_PAYCRAWL,
 	ROUTE_PATTERNS
 } from './pages/nextjs';
+import { DECIDE_ROUND_TRIP } from './pages/connectivity';
 import { CHALLENGE_JSON } from './pages/policies';
 import {
 	PHP_CONFIG,
@@ -72,7 +73,7 @@ describe('docs content module', () => {
 		const navSlugs = NAV.flatMap((g) => g.items.map((i) => i.slug));
 		for (const slug of navSlugs) expect(getPage(slug), slug).toBeDefined();
 		expect(new Set(navSlugs)).toEqual(new Set(PAGES.map((p) => p.slug)));
-		expect(navSlugs).toHaveLength(14);
+		expect(navSlugs).toHaveLength(15);
 	});
 
 	it('slugs and section anchors are unique and url-safe', () => {
@@ -273,6 +274,53 @@ describe('docs stay verbatim with the READMEs', () => {
 		expect(CLI_USAGE).toBe(codeUnder(cliMd, 'Usage'));
 		expect(CLI_OPTIONS).toEqual(tableUnder(cliMd, 'Usage'));
 		expect(CHALLENGE_JSON).toBe(codeUnder(decide, 'Client challenge (opt-in)'));
+	});
+
+	it('the connectivity page: verbatim round trip, every hop and symptom, grounded sources', () => {
+		expect(DECIDE_ROUND_TRIP).toBe(codeUnder(decide, 'Run', 1));
+		const page = getPage('connectivity')!;
+		for (const src of page.sources) expect(() => repo(src), src).not.toThrow();
+		const text = JSON.stringify(page);
+		for (const route of ['/v1/decide', '/v1/license', '/v1/tables', '/v1/events', '/healthz']) {
+			expect(text).toContain(route);
+		}
+		for (const hop of ['/internal/v1', 'X-Internal-Token', 'X-Fencepost-Key', '/api/v1', '/auth']) {
+			expect(text).toContain(hop);
+		}
+		// Facts lifted from the code, re-checked here so the page cannot drift silently.
+		const apiGo = repo('services/decide/internal/api/api.go');
+		expect(apiGo).toContain('const decideTTLSeconds = 60');
+		expect(apiGo).toContain('64<<10');
+		expect(apiGo).toContain('4<<20');
+		expect(apiGo).toContain('X-Fencepost-Tables-Requested');
+		expect(repo('services/decide/internal/license/license.go')).toContain('TTL = 24 * time.Hour');
+		expect(repo('packages/sdk-node/src/core.ts')).toContain('DECIDE_TIMEOUT_MS = 25');
+		expect(repo('apps/control/src/fencepost_control/middleware.py')).toContain('"code": "csrf"');
+		const diagram = page.sections[0].blocks.find((b) => b.type === 'diagram');
+		expect(diagram?.type === 'diagram' && diagram.alt.length > 20).toBe(true);
+		const trouble = page.sections.find((s) => sectionId(s) === 'troubleshooting')!;
+		const symptoms = (trouble.blocks[0] as { rows: string[][] }).rows.map((r) => r[0]);
+		for (const needle of [
+			'SDK does nothing',
+			'demo data',
+			'Login link',
+			'csrf',
+			'401 after a deploy',
+			'CORS',
+			'subdomains',
+			'429',
+			'Events missing',
+			'Monitor vs enforce',
+			'Clock skew',
+			'HTTP/2 fingerprint',
+			'Redis',
+			'ClickHouse OOM'
+		]) {
+			expect(
+				symptoms.some((s) => s.includes(needle)),
+				needle
+			).toBe(true);
+		}
 	});
 
 	it('the privacy page lists exactly the ClickHouse events columns', () => {

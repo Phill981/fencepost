@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import CodeBlock from './CodeBlock.svelte';
+	import ConnectivityDiagram from './diagrams/ConnectivityDiagram.svelte';
 	import Inline from './Inline.svelte';
 	import type { Block } from './types';
 
@@ -41,6 +42,15 @@
 		</div>
 	{:else if block.type === 'note'}
 		<aside class="note" class:warn={block.tone === 'warn'}><Inline text={block.text} /></aside>
+	{:else if block.type === 'diagram'}
+		<figure class="diagram panel">
+			{#if block.id === 'connectivity'}
+				<ConnectivityDiagram alt={block.alt} />
+			{/if}
+			{#if block.caption}
+				<figcaption><Inline text={block.caption} /></figcaption>
+			{/if}
+		</figure>
 	{/if}
 {/each}
 
@@ -107,5 +117,21 @@
 	}
 	.note.warn {
 		border-left-color: var(--warn);
+	}
+	.diagram {
+		margin: 12px 0 16px;
+		padding: 12px 12px 8px;
+		background: var(--bg-inset);
+	}
+	.diagram :global(svg) {
+		display: block;
+		width: 100%;
+		height: auto;
+	}
+	figcaption {
+		margin-top: 8px;
+		font-size: var(--text-sm);
+		line-height: 1.5;
+		color: var(--ink-2);
 	}
 </style>

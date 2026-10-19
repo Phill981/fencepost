@@ -159,7 +159,7 @@ started** (`src/lib/docs/de.ts`, same anchors as English). The reference
 pages keep their English body, marked `lang="en"` and introduced by a
 "Nur auf Englisch" note: Next.js, FastAPI / ASGI, Go, Ruby, PHP, Cloudflare
 Worker, How detection works, Policies, Privacy & data, Trust & security,
-Management API, MCP server, Log analyzer CLI.
+Connectivity & API, Management API, MCP server, Log analyzer CLI.
 
 ## Accessibility
 
