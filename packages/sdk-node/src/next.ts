@@ -10,7 +10,7 @@
  *   export const config = { matcher: ["/((?!_next|static).*)"] };
  */
 import { createFencepost } from "./core.js";
-import type { Decision, FencepostConfig } from "./types.js";
+import type { FencepostConfig, FencepostStatus } from "./types.js";
 
 /** Structural subset of NextRequest that the wrapper needs. */
 export interface NextRequestLike {
@@ -30,19 +30,21 @@ export type NextMiddlewareLike = (
   request: NextRequestLike
 ) => Promise<Response | undefined>;
 
-export interface NextFencepostConfig extends FencepostConfig {
-  /**
-   * Optional hook invoked with every decision (e.g. for logging). Errors
-   * thrown here are swallowed.
-   */
-  onDecision?: (decision: Decision) => void;
+/** Same options as the core API; `onDecision` sees every decision with its request facts. */
+export type NextFencepostConfig = FencepostConfig;
+
+/** The middleware function, plus the instance's status and shutdown. */
+export interface NextFencepostMiddleware extends NextMiddlewareLike {
+  /** A snapshot of license, decide, event and decision counters. Never throws. */
+  status(): FencepostStatus;
+  close(): void;
 }
 
 /** Create a Next.js middleware function enforcing Fencepost verdicts. */
-export function fencepost(config: NextFencepostConfig): NextMiddlewareLike {
+export function fencepost(config: NextFencepostConfig): NextFencepostMiddleware {
   const fp = createFencepost(config);
 
-  return async function fencepostMiddleware(
+  const middleware: NextMiddlewareLike = async function fencepostMiddleware(
     request: NextRequestLike
   ): Promise<Response | undefined> {
     try {
@@ -61,14 +63,6 @@ export function fencepost(config: NextFencepostConfig): NextMiddlewareLike {
         path,
         headers: request.headers,
       });
-
-      if (config.onDecision) {
-        try {
-          config.onDecision(decision);
-        } catch {
-          /* customer hook errors never break the request */
-        }
-      }
 
       if (decision.plan.kind === "respond") {
         return new Response(decision.plan.body ?? "", {
@@ -92,4 +86,8 @@ export function fencepost(config: NextFencepostConfig): NextMiddlewareLike {
       return undefined; // fail-open: never break the customer's request path
     }
   };
+  return Object.assign(middleware, {
+    status: () => fp.status(),
+    close: () => fp.close(),
+  });
 }

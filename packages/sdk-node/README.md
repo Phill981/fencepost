@@ -97,6 +97,44 @@ fp.close();
 | `tarpitMs` | `2000` | Tarpit delay, capped at 5000 ms. |
 | `maxCacheEntries` | `10000` | Bound of the per-`ip+ua` verdict LRU cache. |
 | `exposeTrafficClass` | `false` | Bot-free analytics: put a coarse `human` / `automated` flag on pass decisions (`decision.trafficClass`, `x-fencepost-traffic` header). See [Bot-free analytics](#bot-free-analytics-opt-in). |
+| `onDecision` | — | `(decision, context) => void`, called after every decision (bypassed, no-op and kill-switch ones too) with the request facts it was made from. See [Status and the decision hook](#status-and-the-decision-hook). |
+
+### Status and the decision hook
+
+`fp.status()` (also on the Next.js middleware function) returns a snapshot
+of what the SDK knows, for a status page or a log line; it never throws:
+
+| field | content |
+| --- | --- |
+| `version`, `mode`, `apiUrl`, `site` | the package version and the configured values (`mode` is the configured default; each decision carries its own effective mode) |
+| `license.state` | `off` (kill switch) · `no-key` · `loading` (boot fetch in flight) · `ok` · `payment-required` (402: the SDK is a no-op) · `rejected` (401 or another 4xx: wrong key) · `unreachable` (no answer yet, or the cached license expired while the API was down) · `expired` |
+| `license.claims` | `site`, `plan`, `region`, `tables` from the license JWT — only these, never the token itself |
+| `license.fetchedAt`, `expiresAt`, `lastAttemptAt`, `lastError` | epoch ms and the last failure message (`fetch failed: ECONNREFUSED …`, `license fetch failed: 401`) |
+| `tablesVersion`, `policySnapshot` | the operator tables in use and whether the license carried a policy snapshot (fast-path verdicts need one) |
+| `decide` | `url`, `calls`, `errors` (non-2xx, malformed, network), `timeouts` (the 25 ms deadline), `lastLatencyMs`, `lastOkAt`, `lastError`, `lastErrorAt` |
+| `events` | `queued`, `recorded` (after sampling), `sent` (accepted with 2xx), `batches`, `failed`, `dropped` (no license at flush time), `lastFlushAt`, `lastError` |
+| `decisions` | counters by `source` (`fastpath`, `cache`, `api`, `error`, `noop`, `bypass`, `off`) |
+| `lastError` | the most recent problem of any kind: `{ at, where: "license" \| "decide" \| "events", message }` |
+
+`onDecision(decision, context)` runs after every `handle()` — including
+bypassed routes, no-key no-ops and the kill switch — with `context` =
+`{ path, method, ip, ua, latencyMs, decideLatencyMs? }`. It is not awaited and
+anything it throws is swallowed, so it can never slow down or break a
+request. A challenge page shows up as `decision.reason === "challenge"` with
+`plan.status` 200; a pay-per-crawl demand as `plan.status` 402.
+
+```ts
+const fp = createFencepost({
+  key: process.env.FENCEPOST_KEY,
+  onDecision: (d, c) =>
+    console.log(`${c.method} ${c.path} ${c.ua ?? "-"} -> ${d.verdict} (${d.source}, ${c.latencyMs} ms)`),
+});
+setInterval(() => console.log(fp.status().license.state), 60_000);
+```
+
+The install testbed (`apps/testbed` in the repository) is a Next.js site
+built on exactly these two: a live status panel, the last 50 decisions and
+one-click simulated visitors, to check an installation end to end.
 
 ### Mode precedence and the kill switch
 

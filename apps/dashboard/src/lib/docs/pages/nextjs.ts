@@ -80,6 +80,11 @@ export const NODE_CONFIG = {
 			'`exposeTrafficClass`',
 			'`false`',
 			'Bot-free analytics: put a coarse `human` / `automated` flag on pass decisions (`decision.trafficClass`, `x-fencepost-traffic` header). See [Bot-free analytics](#bot-free-analytics-opt-in).'
+		],
+		[
+			'`onDecision`',
+			'—',
+			'`(decision, context) => void`, called after every decision (bypassed, no-op and kill-switch ones too) with the request facts it was made from. See [Status and the decision hook](#status-and-the-decision-hook).'
 		]
 	]
 };
@@ -200,6 +205,19 @@ export const nextjs: DocPage = {
 			blocks: [
 				{ type: 'p', text: '`handle()` resolves (never rejects) with:' },
 				{ type: 'table', ...NODE_DECISION }
+			]
+		},
+		{
+			heading: 'Status and the decision hook',
+			blocks: [
+				{
+					type: 'p',
+					text: '`fp.status()` (also on the Next.js middleware function) returns a snapshot of what the SDK knows, for a status page or a log line, and never throws: `license.state` (`off`, `no-key`, `loading`, `ok`, `payment-required`, `rejected`, `unreachable`, `expired`) with the safe JWT claims and the last error, `tablesVersion`, `policySnapshot`, the `decide` counters (`calls`, `errors`, `timeouts`, `lastLatencyMs`, `lastError`), the `events` counters (`queued`, `recorded`, `sent`, `batches`, `failed`, `dropped`), `decisions` by source and `lastError`.'
+				},
+				{
+					type: 'p',
+					text: '`onDecision(decision, context)` runs after every `handle()`, bypassed routes, no-key no-ops and the kill switch included, with `context` = `{ path, method, ip, ua, latencyMs, decideLatencyMs? }`. It is not awaited and anything it throws is swallowed. The [install testbed](/docs/getting-started#verify-your-install-with-the-testbed) is built on these two.'
+				}
 			]
 		},
 		{

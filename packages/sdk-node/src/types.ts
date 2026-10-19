@@ -213,6 +213,84 @@ export type HeadersInput =
   | Record<string, string | string[] | undefined>
   | Array<[string, string]>;
 
+/** Request facts handed to `onDecision` next to the decision. */
+export interface DecisionContext {
+  path: string;
+  method: string;
+  /** Client IP as extracted (socket, else leftmost x-forwarded-for); null before extraction (bypass, no key, off). */
+  ip: string | null;
+  ua: string | null;
+  /** Wall time `handle()` took in ms, tarpit delay included. */
+  latencyMs: number;
+  /** Round trip of the decide call in ms, only when one was made. */
+  decideLatencyMs?: number;
+}
+
+/** Where the license stands; see `Fencepost.status()`. */
+export type LicenseState =
+  | "off"
+  | "no-key"
+  | "loading"
+  | "ok"
+  | "payment-required"
+  /** The API refused the key (401 or another 4xx that is not 402). */
+  | "rejected"
+  | "unreachable"
+  | "expired";
+
+/** A snapshot of the SDK's internal state for status pages and diagnostics. */
+export interface FencepostStatus {
+  /** Package version. */
+  version: string;
+  /** Configured mode (the decision API's mode wins per decision). */
+  mode: Mode;
+  apiUrl: string;
+  site: string | null;
+  license: {
+    state: LicenseState;
+    /** Claims of the license JWT that are safe to show: site, plan, region, tables. */
+    claims: Record<string, string> | null;
+    fetchedAt: number | null;
+    expiresAt: number | null;
+    lastAttemptAt: number | null;
+    lastError: string | null;
+  };
+  /** Version of the operator tables in use, if any. */
+  tablesVersion: string | null;
+  /** Whether the license carried a policy snapshot (fast-path verdicts need one). */
+  policySnapshot: boolean;
+  decide: {
+    url: string;
+    calls: number;
+    /** Non-2xx answers, malformed bodies and network errors. */
+    errors: number;
+    /** Calls aborted at the 25 ms deadline (a subset of `errors`). */
+    timeouts: number;
+    lastLatencyMs: number | null;
+    lastOkAt: number | null;
+    lastError: string | null;
+    lastErrorAt: number | null;
+  };
+  events: {
+    queued: number;
+    /** Rows queued since start (after sampling). */
+    recorded: number;
+    /** Rows accepted by the API (2xx). */
+    sent: number;
+    batches: number;
+    /** Batches the API refused or that failed on the network. */
+    failed: number;
+    /** Rows dropped because there was no license at flush time. */
+    dropped: number;
+    lastFlushAt: number | null;
+    lastError: string | null;
+  };
+  /** Decisions since start, by source. */
+  decisions: Record<DecisionSource, number>;
+  /** The most recent problem of any kind, for a one-line status display. */
+  lastError: { at: number; where: "license" | "decide" | "events"; message: string } | null;
+}
+
 export interface FencepostConfig {
   /** Fencepost secret key (sk_...). Missing key => SDK is a warn-once no-op. */
   key: string | undefined;
@@ -247,6 +325,12 @@ export interface FencepostConfig {
   exposeTrafficClass?: boolean;
   /** HTTP/2 fingerprint sources (proxy header, node:http2 capture). */
   h2?: H2Options;
+  /**
+   * Called after every decision (bypassed, no-op and kill-switch ones too)
+   * with the decision and the request facts it was made from, for logging
+   * and status pages. Never awaited; errors thrown here are swallowed.
+   */
+  onDecision?: (decision: Decision, context: DecisionContext) => void;
   /** Test hook: custom fetch implementation. */
   fetchImpl?: typeof fetch;
   /** Test hook: event flush interval (default 5000 ms). */
@@ -259,5 +343,7 @@ export interface FencepostConfig {
 
 export interface Fencepost {
   handle(request: IncomingRequestLike): Promise<Decision>;
+  /** A snapshot of license, decide, event and decision counters. Never throws. */
+  status(): FencepostStatus;
   close(): void;
 }

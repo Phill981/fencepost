@@ -7,18 +7,21 @@ import { extract, resolvePath, resolveQuery } from "./extract.js";
 import { applyTrafficClass } from "./analytics.js";
 import { fastPath } from "./fastpath.js";
 import { EventReporter } from "./events.js";
-import { LicenseManager } from "./license.js";
+import { errorMessage, LicenseManager } from "./license.js";
+import { SDK_VERSION } from "./version.js";
 import { isChargeResponse, safeDecideBody, safeDecideHeaders } from "./paycrawl.js";
 import { matchesRoute } from "./routes.js";
 import { VerdictCache, verdictCacheKey } from "./verdictCache.js";
 import type {
   DecideResponse,
   Decision,
+  DecisionContext,
   DecisionSource,
   EnforcementPlan,
   Features,
   Fencepost,
   FencepostConfig,
+  FencepostStatus,
   DecisionMode,
   IncomingRequestLike,
   Mode,
@@ -123,6 +126,21 @@ interface VerdictInfo {
   charged?: boolean;
 }
 
+/** Decide-call counters for `status()`. */
+interface DecideStats {
+  calls: number;
+  errors: number;
+  timeouts: number;
+  lastLatencyMs: number | null;
+  lastOkAt: number | null;
+  lastError: string | null;
+  lastErrorAt: number | null;
+}
+
+function emptyDecisionCounters(): Record<DecisionSource, number> {
+  return { fastpath: 0, cache: 0, api: 0, error: 0, noop: 0, bypass: 0, off: 0 };
+}
+
 /** Ordered header pairs as a lowercase lookup. */
 function headerRecord(hdr: Array<[string, string]>): Record<string, string> {
   const out: Record<string, string> = {};
@@ -145,8 +163,23 @@ class FencepostCore implements Fencepost {
   private readonly site: string | undefined;
   private readonly h2: FencepostConfig["h2"];
   private readonly exposeTrafficClass: boolean;
+  private readonly onDecision: FencepostConfig["onDecision"];
+  private readonly hasKey: boolean;
   private warnedNoKey = false;
   private closed = false;
+  private readonly decideStats: DecideStats = {
+    calls: 0,
+    errors: 0,
+    timeouts: 0,
+    lastLatencyMs: null,
+    lastOkAt: null,
+    lastError: null,
+    lastErrorAt: null,
+  };
+  private readonly decisionCounters = emptyDecisionCounters();
+  // Set by decide() for the request in flight; read once by handle(). The
+  // request path is sequential per call, so a field is enough.
+  private lastDecideLatencyMs: number | undefined;
 
   constructor(config: FencepostConfig) {
     this.apiUrl = (config.apiUrl ?? envApiUrl() ?? DEFAULT_API_URL).replace(/\/+$/, "");
@@ -165,11 +198,14 @@ class FencepostCore implements Fencepost {
     this.site = config.site;
     this.h2 = config.h2;
     this.exposeTrafficClass = config.exposeTrafficClass === true;
+    this.onDecision = typeof config.onDecision === "function" ? config.onDecision : undefined;
+    const key = typeof config.key === "string" && config.key.length > 0 ? config.key : null;
+    this.hasKey = key !== null;
 
     // "off" starts nothing: no license fetch, no event reporter.
-    if (!this.off && typeof config.key === "string" && config.key.length > 0) {
+    if (!this.off && key !== null) {
       this.license = new LicenseManager({
-        key: config.key,
+        key,
         apiUrl: this.apiUrl,
         fetchImpl: this.fetchImpl,
         cachePath: config.cachePath,
@@ -193,13 +229,114 @@ class FencepostCore implements Fencepost {
    * reporting; every failure path resolves to an allow decision (fail-open).
    */
   async handle(request: IncomingRequestLike): Promise<Decision> {
+    const started = Date.now();
+    this.lastDecideLatencyMs = undefined;
+    let decision: Decision;
     // Kill switch: no processing, no network, no events, no headers.
-    if (this.off) return offDecision();
-    try {
-      return await this.handleInner(request);
-    } catch {
-      return this.passDecision(generateRequestId(), "error", this.mode);
+    if (this.off) decision = offDecision();
+    else {
+      try {
+        decision = await this.handleInner(request);
+      } catch {
+        decision = this.passDecision(generateRequestId(), "error", this.mode);
+      }
     }
+    this.decisionCounters[decision.source] += 1;
+    if (this.onDecision) {
+      try {
+        this.onDecision(decision, this.context(request, started));
+      } catch {
+        /* customer hook errors never break the request */
+      }
+    }
+    return decision;
+  }
+
+  /** Never throws. */
+  status(): FencepostStatus {
+    const license = this.license?.status();
+    const events = this.reporter?.status();
+    const d = this.decideStats;
+    const licenseState = this.off ? "off" : !this.hasKey ? "no-key" : (license?.state ?? "loading");
+    const candidates: FencepostStatus["lastError"][] = [
+      license?.lastError && license.lastErrorAt !== null
+        ? { at: license.lastErrorAt, where: "license", message: license.lastError }
+        : null,
+      d.lastError && d.lastErrorAt !== null
+        ? { at: d.lastErrorAt, where: "decide", message: d.lastError }
+        : null,
+      events?.lastError && events.lastErrorAt !== null
+        ? { at: events.lastErrorAt, where: "events", message: events.lastError }
+        : null,
+    ];
+    let lastError: FencepostStatus["lastError"] = null;
+    for (const c of candidates) if (c && (!lastError || c.at > lastError.at)) lastError = c;
+    return {
+      version: SDK_VERSION,
+      mode: this.off ? "off" : this.mode,
+      apiUrl: this.apiUrl,
+      site: this.site ?? null,
+      license: {
+        state: licenseState,
+        claims: license?.claims ?? null,
+        fetchedAt: license?.fetchedAt ?? null,
+        expiresAt: license?.expiresAt ?? null,
+        lastAttemptAt: license?.lastAttemptAt ?? null,
+        lastError: license?.lastError ?? null,
+      },
+      tablesVersion: this.license?.getTables()?.version ?? null,
+      policySnapshot: this.license?.getPolicy() != null,
+      decide: {
+        url: `${this.apiUrl}/v1/decide`,
+        calls: d.calls,
+        errors: d.errors,
+        timeouts: d.timeouts,
+        lastLatencyMs: d.lastLatencyMs,
+        lastOkAt: d.lastOkAt,
+        lastError: d.lastError,
+        lastErrorAt: d.lastErrorAt,
+      },
+      events: {
+        queued: events?.queued ?? 0,
+        recorded: events?.recorded ?? 0,
+        sent: events?.sent ?? 0,
+        batches: events?.batches ?? 0,
+        failed: events?.failed ?? 0,
+        dropped: events?.dropped ?? 0,
+        lastFlushAt: events?.lastFlushAt ?? null,
+        lastError: events?.lastError ?? null,
+      },
+      decisions: { ...this.decisionCounters },
+      lastError,
+    };
+  }
+
+  private context(request: IncomingRequestLike, started: number): DecisionContext {
+    let path = "/";
+    let method = "GET";
+    let ip: string | null = null;
+    let ua: string | null = null;
+    try {
+      path = resolvePath(request);
+      method = (request.method ?? "GET").toUpperCase();
+      // Bypass, no-op and off decisions never extracted anything; the hook
+      // still gets the two facts needed to tell requests apart.
+      const f = extract(request);
+      ip = f.ip;
+      ua = f.ua;
+    } catch {
+      /* best effort */
+    }
+    return {
+      path,
+      method,
+      ip,
+      ua,
+      latencyMs: Math.max(0, Date.now() - started),
+      ...(this.lastDecideLatencyMs !== undefined
+        ? { decideLatencyMs: this.lastDecideLatencyMs }
+        : {}),
+    };
   }
 
   close(): void {
@@ -350,9 +487,25 @@ class FencepostCore implements Fencepost {
     requestId: string,
     jwt: string
   ): Promise<DecideResponse | null> {
+    const stats = this.decideStats;
+    const started = Date.now();
+    stats.calls += 1;
+    const fail = (message: string, timeout = false): null => {
+      stats.errors += 1;
+      if (timeout) stats.timeouts += 1;
+      stats.lastError = message;
+      stats.lastErrorAt = Date.now();
+      stats.lastLatencyMs = Date.now() - started;
+      this.lastDecideLatencyMs = stats.lastLatencyMs;
+      return null;
+    };
     try {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), DECIDE_TIMEOUT_MS);
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, DECIDE_TIMEOUT_MS);
       (timer as unknown as { unref?: () => void }).unref?.();
       try {
         const res = await this.fetchImpl(`${this.apiUrl}/v1/decide`, {
@@ -376,15 +529,23 @@ class FencepostCore implements Fencepost {
             h2: features.h2 ?? undefined,
           }),
         });
-        if (!res.ok) return null;
+        if (!res.ok) return fail(`decide returned HTTP ${res.status}`);
         const body = (await res.json()) as DecideResponse;
-        if (!body || !isVerdict(body.verdict)) return null;
+        if (!body || !isVerdict(body.verdict)) return fail("decide returned no verdict");
+        stats.lastLatencyMs = Date.now() - started;
+        stats.lastOkAt = Date.now();
+        this.lastDecideLatencyMs = stats.lastLatencyMs;
         return body;
+      } catch (err) {
+        return fail(
+          timedOut ? `decide timed out after ${DECIDE_TIMEOUT_MS} ms` : errorMessage(err),
+          timedOut
+        );
       } finally {
         clearTimeout(timer);
       }
     } catch {
-      return null; // timeout or network error -> fail-open
+      return null; // never throws: fail-open
     }
   }
 
@@ -598,6 +759,46 @@ export function createFencepost(config: FencepostConfig): Fencepost {
           enforced: false,
           source: "error",
           plan: { kind: "pass", headers: {} },
+        };
+      },
+      status(): FencepostStatus {
+        return {
+          version: SDK_VERSION,
+          mode: "monitor",
+          apiUrl: DEFAULT_API_URL,
+          site: null,
+          license: {
+            state: "no-key",
+            claims: null,
+            fetchedAt: null,
+            expiresAt: null,
+            lastAttemptAt: null,
+            lastError: "construction failed",
+          },
+          tablesVersion: null,
+          policySnapshot: false,
+          decide: {
+            url: `${DEFAULT_API_URL}/v1/decide`,
+            calls: 0,
+            errors: 0,
+            timeouts: 0,
+            lastLatencyMs: null,
+            lastOkAt: null,
+            lastError: null,
+            lastErrorAt: null,
+          },
+          events: {
+            queued: 0,
+            recorded: 0,
+            sent: 0,
+            batches: 0,
+            failed: 0,
+            dropped: 0,
+            lastFlushAt: null,
+            lastError: null,
+          },
+          decisions: emptyDecisionCounters(),
+          lastError: null,
         };
       },
       close(): void {

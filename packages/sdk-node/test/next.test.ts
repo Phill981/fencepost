@@ -153,3 +153,22 @@ describe("next wrapper", () => {
     expect(seen).toBe("allow");
   });
 });
+
+describe("next wrapper status", () => {
+  it("exposes status() and close() and hands onDecision the request facts", async () => {
+    const api = makeApi({ decide: { verdict: "allow", ttl: 0 } });
+    const seen: string[] = [];
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      fetchImpl: api.fetch,
+      onDecision: (d, c) => seen.push(`${d.source} ${c.path} ${c.ua}`),
+    });
+    await middleware(nextRequest({ path: "/blog/a", ip: "1.2.3.4", ua: "Mozilla/5.0 Safari/605.1" }));
+    expect(seen).toEqual(["api /blog/a Mozilla/5.0 Safari/605.1"]);
+    const s = middleware.status();
+    expect(s.license.state).toBe("ok");
+    expect(s.decide.calls).toBe(1);
+    middleware.close();
+  });
+});

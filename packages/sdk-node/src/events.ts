@@ -1,3 +1,4 @@
+import { errorMessage } from "./license.js";
 import type { DecisionSource, Mode, Verdict } from "./types.js";
 
 export interface FencepostEvent {
@@ -31,6 +32,19 @@ export interface FencepostEvent {
   sample_rate?: number;
 }
 
+/** Counters for `Fencepost.status()`; see FencepostStatus.events. */
+export interface EventReporterStatus {
+  queued: number;
+  recorded: number;
+  sent: number;
+  batches: number;
+  failed: number;
+  dropped: number;
+  lastFlushAt: number | null;
+  lastError: string | null;
+  lastErrorAt: number | null;
+}
+
 export interface EventReporterOptions {
   apiUrl: string;
   getJwt: () => string | null;
@@ -52,6 +66,14 @@ export class EventReporter {
   private allowCounter = 0;
   private timer: ReturnType<typeof setInterval> | undefined;
   private closed = false;
+  private recorded = 0;
+  private sent = 0;
+  private batches = 0;
+  private failed = 0;
+  private dropped = 0;
+  private lastFlushAt: number | null = null;
+  private lastError: string | null = null;
+  private lastErrorAt: number | null = null;
 
   constructor(private readonly opts: EventReporterOptions) {
     try {
@@ -74,6 +96,7 @@ export class EventReporter {
         sampleRate = n;
       }
       this.queue.push({ ...event, sample_rate: sampleRate });
+      this.recorded += 1;
       if (this.queue.length >= (this.opts.maxBatch ?? 50)) this.flush();
     } catch {
       /* never throws */
@@ -87,8 +110,13 @@ export class EventReporter {
       const batch = this.queue;
       this.queue = [];
       const jwt = this.opts.getJwt();
-      if (!jwt) return; // no license: drop silently
+      if (!jwt) {
+        this.dropped += batch.length; // no license: drop silently
+        return;
+      }
       const f = this.opts.fetchImpl ?? fetch;
+      this.batches += 1;
+      this.lastFlushAt = Date.now();
       void Promise.resolve(
         f(`${this.opts.apiUrl}/v1/events`, {
           method: "POST",
@@ -99,12 +127,32 @@ export class EventReporter {
           body: JSON.stringify({ events: batch }),
           keepalive: true,
         })
-      ).catch(() => {
-        /* best effort */
-      });
+      )
+        .then((res) => {
+          if (res.ok) this.sent += batch.length;
+          else this.noteFailure(`events batch rejected: HTTP ${res.status}`);
+        })
+        .catch((err: unknown) => {
+          this.noteFailure(`events batch failed: ${errorMessage(err)}`);
+        });
     } catch {
       /* never throws */
     }
+  }
+
+  /** Never throws. */
+  status(): EventReporterStatus {
+    return {
+      queued: this.queue.length,
+      recorded: this.recorded,
+      sent: this.sent,
+      batches: this.batches,
+      failed: this.failed,
+      dropped: this.dropped,
+      lastFlushAt: this.lastFlushAt,
+      lastError: this.lastError,
+      lastErrorAt: this.lastErrorAt,
+    };
   }
 
   close(): void {
@@ -115,5 +163,11 @@ export class EventReporter {
     } catch {
       /* never throws */
     }
+  }
+
+  private noteFailure(message: string): void {
+    this.failed += 1;
+    this.lastError = message;
+    this.lastErrorAt = Date.now();
   }
 }

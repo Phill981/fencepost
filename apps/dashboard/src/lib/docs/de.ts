@@ -169,6 +169,20 @@ const gettingStartedDe: DocPage = {
 			]
 		},
 		{
+			heading: 'Installation mit dem Testbed prüfen',
+			id: 'verify-your-install-with-the-testbed',
+			blocks: [
+				{
+					type: 'p',
+					text: '`apps/testbed` im Repository ist eine kleine Next.js-Website mit installierter Middleware, die jeden Schritt live zeigt: ob das SDK lizenziert ist, ob es die Decision-API und die Control-Plane erreicht, welche Entscheidung jede Anfrage bekommen hat und warum, ob Ereignisse im Dashboard ankommen und ob ein Wechsel von Überwachen zu Durchsetzen ankommt. Richten Sie es mit `FENCEPOST_KEY`, `FENCEPOST_API` und `FENCEPOST_CONTROL_URL` (plus einem Management-Token für die Ereignis-Rundreise) auf Ihre Installation, öffnen Sie die Konsole unter `/`, drücken Sie die Buttons für simulierte Besucher — Browser, GPTBot, gefälschter GPTBot, `python-requests`, ein Schub von 50 Anfragen, ein Honeypot-Treffer — und sehen Sie zu, wie sich die Entscheidungstabelle füllt. `/troubleshoot` führt die Prüfungen einzeln aus und nennt zu jedem Fehlschlag die Abhilfe.'
+				},
+				{
+					type: 'note',
+					text: 'Im Simulationslabor läuft das Testbed als Dienst `testbed` unter http://localhost:8090 gegen die Demo Site. Seine simulierten Besucher setzen `X-Forwarded-For`, dem das SDK vertraut, wenn die Plattform keine Socket-Adresse liefert: Ein „verifizierter GPTBot“ aus dem Fixture-Bereich des Labors ist für SDK und Decision-API echt, sagt aber nichts über Ihre Proxy-Kette aus. Die README des Testbeds enthält die vollständige Tabelle „Was jede Lampe bedeutet“.'
+				}
+			]
+		},
+		{
 			heading: 'Portfolio & Wechsel der Website',
 			id: 'sites',
 			blocks: [

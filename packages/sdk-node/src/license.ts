@@ -1,10 +1,10 @@
-import type { PolicySnapshot, Tables } from "./types.js";
+import type { LicenseState, PolicySnapshot, Tables } from "./types.js";
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 const JWT_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000;
 const WARN_INTERVAL_MS = 60 * 60 * 1000;
 
-interface LicenseState {
+interface CachedLicense {
   jwt: string;
   tables: Tables | null;
   policy: PolicySnapshot | null;
@@ -22,17 +22,57 @@ export interface LicenseManagerOptions {
   warn?: (msg: string) => void;
 }
 
-function decodeJwtExpiry(jwt: string): number | null {
+function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
   try {
     const payload = jwt.split(".")[1];
     if (!payload) return null;
     const json = JSON.parse(
       atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-    ) as { exp?: unknown };
-    return typeof json.exp === "number" ? json.exp * 1000 : null;
+    ) as unknown;
+    return json && typeof json === "object" ? (json as Record<string, unknown>) : null;
   } catch {
     return null;
   }
+}
+
+function decodeJwtExpiry(jwt: string): number | null {
+  const exp = decodeJwtPayload(jwt)?.exp;
+  return typeof exp === "number" ? exp * 1000 : null;
+}
+
+/** The claims a status page may show. Never the signature or anything else. */
+const SHOWN_CLAIMS = ["site", "plan", "region", "tables"] as const;
+
+function shownClaims(jwt: string): Record<string, string> | null {
+  const payload = decodeJwtPayload(jwt);
+  if (!payload) return null;
+  const out: Record<string, string> = {};
+  for (const name of SHOWN_CLAIMS) {
+    const v = payload[name];
+    if (typeof v === "string") out[name] = v;
+  }
+  return out;
+}
+
+/** What the SDK knows about its license, for `Fencepost.status()`. */
+export interface LicenseStatus {
+  state: LicenseState;
+  claims: Record<string, string> | null;
+  fetchedAt: number | null;
+  expiresAt: number | null;
+  lastAttemptAt: number | null;
+  lastError: string | null;
+  lastErrorAt: number | null;
+}
+
+export function errorMessage(err: unknown): string {
+  if (err instanceof Error) {
+    // Node's fetch wraps the socket error in a TypeError("fetch failed").
+    const cause = (err as { cause?: unknown }).cause;
+    const inner = cause instanceof Error ? `: ${cause.message}` : "";
+    return `${err.message}${inner}`;
+  }
+  return String(err);
 }
 
 /**
@@ -43,11 +83,15 @@ function decodeJwtExpiry(jwt: string): number | null {
  *   fallback when the jwt has no exp claim), then no-op.
  */
 export class LicenseManager {
-  private state: LicenseState | null = null;
+  private state: CachedLicense | null = null;
   private paymentRequired = false;
   private lastWarnAt = -Infinity;
   private timer: ReturnType<typeof setInterval> | undefined;
   private initPromise: Promise<void> | null = null;
+  private lastAttemptAt: number | null = null;
+  private lastError: string | null = null;
+  private lastErrorAt: number | null = null;
+  private lastHttpStatus: number | null = null;
 
   constructor(private readonly opts: LicenseManagerOptions) {}
 
@@ -71,14 +115,18 @@ export class LicenseManager {
   }
 
   async refresh(): Promise<void> {
+    this.lastAttemptAt = this.now();
+    this.lastHttpStatus = null;
     try {
       const f = this.opts.fetchImpl ?? fetch;
       const res = await f(`${this.opts.apiUrl}/v1/license`, {
         method: "GET",
         headers: { authorization: `Bearer ${this.opts.key}` },
       });
+      this.lastHttpStatus = res.status;
       if (res.status === 402) {
         this.paymentRequired = true;
+        this.noteError("license fetch returned 402 (payment required)");
         this.warnThrottled(
           "license check returned 402 (payment required); SDK is now a no-op (fail-open)"
         );
@@ -94,6 +142,7 @@ export class LicenseManager {
         throw new Error("license response missing jwt");
       }
       this.paymentRequired = false;
+      this.lastError = null;
 
       let tables: Tables | null = null;
       if (typeof body.tables === "string") {
@@ -111,10 +160,38 @@ export class LicenseManager {
         jwtExpiresAt: decodeJwtExpiry(body.jwt) ?? now + JWT_FALLBACK_TTL_MS,
       };
       void this.persist();
-    } catch {
+    } catch (err) {
       // Unreachable or malformed: keep whatever we have; try disk as a last resort.
+      this.noteError(errorMessage(err));
       if (!this.state) await this.loadFromDisk();
     }
+  }
+
+  /** Never throws; `state` is what `getJwt()` would act on right now. */
+  status(): LicenseStatus {
+    const base = {
+      claims: this.state ? shownClaims(this.state.jwt) : null,
+      fetchedAt: this.state?.fetchedAt ?? null,
+      expiresAt: this.state?.jwtExpiresAt ?? null,
+      lastAttemptAt: this.lastAttemptAt,
+      lastError: this.lastError,
+      lastErrorAt: this.lastErrorAt,
+    };
+    let state: LicenseState;
+    if (this.paymentRequired) state = "payment-required";
+    else if (!this.state) {
+      if (this.lastAttemptAt === null || this.lastError === null) state = "loading";
+      else if (this.lastHttpStatus !== null && this.lastHttpStatus >= 400 && this.lastHttpStatus < 500) {
+        state = "rejected";
+      } else state = "unreachable";
+    } else if (this.now() >= this.state.jwtExpiresAt) state = "expired";
+    else state = "ok";
+    return { state, ...base };
+  }
+
+  private noteError(message: string): void {
+    this.lastError = message;
+    this.lastErrorAt = this.now();
   }
 
   private async fetchTables(
@@ -196,7 +273,7 @@ export class LicenseManager {
     try {
       const fs = await import("node:fs/promises");
       const raw = await fs.readFile(this.opts.cachePath, "utf8");
-      const parsed = JSON.parse(raw) as LicenseState;
+      const parsed = JSON.parse(raw) as CachedLicense;
       if (
         parsed &&
         typeof parsed.jwt === "string" &&

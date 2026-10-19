@@ -92,6 +92,20 @@ export const gettingStarted: DocPage = {
 			]
 		},
 		{
+			heading: 'Verify your install with the testbed',
+			id: 'verify-your-install-with-the-testbed',
+			blocks: [
+				{
+					type: 'p',
+					text: '`apps/testbed` in the repository is a small Next.js site with the middleware installed that shows every step live: whether the SDK is licensed, whether it reaches the decision API and the control plane, what each request got as a verdict and why, whether events arrive in the dashboard, and whether a monitor → enforce flip propagates. Point it at your deployment with `FENCEPOST_KEY`, `FENCEPOST_API` and `FENCEPOST_CONTROL_URL` (plus a management token for the event round-trip check), open the console at `/`, press the simulated-visitor buttons — human browser, GPTBot, spoofed GPTBot, `python-requests`, a 50-request burst, a honeypot hit — and watch the decisions table fill. `/troubleshoot` runs the checks one by one and names the fix for each failure.'
+				},
+				{
+					type: 'note',
+					text: 'In the sim lab the testbed runs as the `testbed` service at http://localhost:8090 against the Demo Site. Its simulated visitors set `X-Forwarded-For`, which the SDK trusts when the platform gives it no socket address, so a “verified GPTBot” from the lab’s fixture range is real for the SDK and the decision API, but says nothing about your proxy chain. The testbed’s README has the full “what each light means” table.'
+				}
+			]
+		},
+		{
 			heading: 'Portfolio & site switching',
 			id: 'sites',
 			blocks: [

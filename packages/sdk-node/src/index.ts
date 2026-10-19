@@ -12,6 +12,7 @@ export {
 } from "./analytics.js";
 export type { SnippetOptions } from "./analytics.js";
 export { DEFAULT_H2_HEADER, captureNativeH2 } from "./h2.js";
+export { SDK_VERSION } from "./version.js";
 export {
   DECIDE_HEADER_NAME_RE,
   MAX_DECIDE_BODY_BYTES,
@@ -21,6 +22,7 @@ export {
 } from "./paycrawl.js";
 export type {
   Decision,
+  DecisionContext,
   DecisionMode,
   DecisionSource,
   EnforcementPlan,
@@ -28,8 +30,10 @@ export type {
   Fencepost,
   H2Options,
   FencepostConfig,
+  FencepostStatus,
   HeadersInput,
   IncomingRequestLike,
+  LicenseState,
   Mode,
   OnError,
   PolicySnapshot,
