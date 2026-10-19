@@ -29,6 +29,7 @@ const PUBLIC_ROUTES = [
 	'/docs/getting-started',
 	'/docs/nextjs',
 	'/docs/policies',
+	'/docs/connectivity',
 	'/legal/imprint',
 	'/legal/terms',
 	'/legal/privacy',
