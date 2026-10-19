@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -37,6 +38,13 @@ func env(key, def string) string {
 }
 
 func main() {
+	// `decide healthcheck` probes a running instance and exits 0/1: the image
+	// is distroless (no shell, no curl), so this is what a container
+	// HEALTHCHECK runs.
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck(env("ADDR", ":8080")))
+	}
+
 	logLevel := slog.LevelInfo
 	if env("LOG_LEVEL", "") == "debug" {
 		logLevel = slog.LevelDebug
@@ -277,6 +285,28 @@ const (
 var devEnvironments = map[string]bool{"dev": true, "test": true}
 
 // insecureDefaults names the secrets still at their shipped dev value (or empty).
+// healthcheck GETs /healthz of the instance listening on addr (a wildcard host
+// is probed on loopback) and returns the process exit code: 0 healthy, 1 not.
+func healthcheck(addr string) int {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 1
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+	if err != nil {
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return 1
+	}
+	return 0
+}
+
 func insecureDefaults(jwtSecret, internalToken string) []string {
 	var out []string
 	if jwtSecret == "" || jwtSecret == devJWTSecret {

@@ -62,6 +62,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [x] CI: GitHub Actions (lint + test per component)
 - [x] Design tokens as a single CSS file (off-white / charcoal / sage accent)
 - [ ] Hetzner + Fly.io accounts and app skeletons (manual — requires account signup)
+- [x] Production deployment on Coolify (Hetzner): one Docker Compose resource (`deploy/coolify/`), production Dockerfiles for all services (bot catalog baked in, Alembic + catalog-only seed on start, decide healthcheck, ClickHouse image with schema + backup disk, dashboard nginx), GHCR images on tags, German step-by-step guide `docs/deploy/coolify.md`
 - [ ] Domain registration + trademark search (manual)
 - [ ] npm org `@fencepost`, PyPI names reserved (manual)
 - [x] OpenTelemetry wiring (control plane, scorer and decide; opt-in; Jaeger in the sim lab). Grafana Cloud export when hosting exists

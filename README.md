@@ -23,7 +23,8 @@ customer decides per bot family whether to **allow**, **rate-limit**, **serve-ca
 | [`packages/bots`](packages/bots/) | Versioned AI crawler family list (~40 operators) + daily updater | JSON + Python |
 | [`apps/testbed`](apps/testbed/) | Install testbed: a Next.js site with the middleware installed that shows every step of a decision live (status lights, last 50 decisions, simulated visitors, troubleshooting checklist) | Next.js + TypeScript |
 | [`tests/e2e`](tests/e2e/) | Playwright browser tests: dashboard + marketing against a real control plane (SQLite, FakeStripe, no Docker) | Playwright + TypeScript |
-| [`infra`](infra/) | Local dev stack: Postgres, Redis, ClickHouse, Redpanda | Docker Compose |
+| [`infra`](infra/) | Local dev stack: Postgres, Redis, ClickHouse, Redpanda; the production ClickHouse image | Docker Compose |
+| [`deploy/coolify`](deploy/coolify/) | Production stack for Coolify on Hetzner — guide: [docs/deploy/coolify.md](docs/deploy/coolify.md) (German) | Docker Compose |
 | [`docs`](docs/) | Build plan, architecture decision records | — |
 
 ## Architecture (three planes)
@@ -60,6 +61,15 @@ pnpm install && pnpm --filter dashboard dev
 # End-to-end browser tests (starts its own control planes + dashboard)
 pnpm --filter e2e browsers && pnpm --filter e2e e2e
 ```
+
+## Production
+
+One Coolify "Docker Compose" resource on a Hetzner server runs the whole stack
+(`deploy/coolify/docker-compose.yml`): Postgres, Redis, ClickHouse, Redpanda,
+scorer, control plane, decision API and the dashboard behind Coolify's Traefik.
+The step-by-step guide — hostnames, secrets, first account, first site and key,
+backups, updates, monitoring — is [docs/deploy/coolify.md](docs/deploy/coolify.md).
+Version tags build the images for GHCR (`.github/workflows/images.yml`).
 
 ## Principles
 

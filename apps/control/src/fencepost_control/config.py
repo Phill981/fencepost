@@ -148,7 +148,8 @@ class Settings(BaseSettings):
     # Sim lab only: `python -m fencepost_control.seed` also creates this
     # management token for the demo org (hashed like any other), so the
     # install testbed can read the policy and the traffic API without a
-    # browser session. Ignored outside dev/test environments.
+    # browser session. Only ever seeded together with the demo org (dev/test
+    # by default, `--demo` explicitly).
     seed_mgmt_token: str = ""
 
     # Dashboard-compat API (/api/v1 as the SvelteKit dashboard calls it)

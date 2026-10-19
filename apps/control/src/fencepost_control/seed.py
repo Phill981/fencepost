@@ -1,19 +1,26 @@
-"""Dev seed: bot family catalog + demo org/user/site/key/policy.
+"""Seed: bot family catalog, plus the demo org/user/site/key/policy in dev.
 
-Run with:  uv run python -m fencepost_control.seed
+Run with:  uv run python -m fencepost_control.seed [--demo | --no-demo]
+
+The catalog part is idempotent and safe on every start of a production
+container. The demo part creates the public key ``fp_test_dev``, so it runs
+only in the dev/test environments unless ``--demo`` asks for it explicitly;
+``--no-demo`` turns it off anywhere.
 """
 
+import argparse
 import asyncio
 import json
 import logging
 import os
+import sys
 from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.config import get_settings
+from fencepost_control.config import DEV_ENVIRONMENTS, Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker, utcnow
 from fencepost_control.models import (
     ApiKey,
@@ -291,8 +298,42 @@ async def seed_mgmt_token(session: AsyncSession, secret: str) -> dict:
     return {"org": org.id, "token": token.id}
 
 
-async def main() -> None:
+def demo_wanted(settings: Settings, flag: bool | None) -> bool:
+    """Whether to create the demo org/site/key: explicit flag, else dev/test only."""
+    if flag is not None:
+        return flag
+    return settings.environment in DEV_ENVIRONMENTS
+
+
+def parse_args(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python -m fencepost_control.seed", description=__doc__)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--demo",
+        dest="demo",
+        action="store_true",
+        default=None,
+        help="also create the demo org/site and the key fp_test_dev (default in dev/test)",
+    )
+    group.add_argument(
+        "--no-demo",
+        dest="demo",
+        action="store_false",
+        help="seed only the bot catalog (default outside dev/test)",
+    )
+    return parser.parse_args(argv)
+
+
+async def main(argv: list[str] = ()) -> None:
+    """Seed with the given CLI arguments (none = the environment decides)."""
+    args = parse_args(list(argv))
     settings = get_settings()
+    with_demo = demo_wanted(settings, args.demo)
+    if with_demo and settings.environment not in DEV_ENVIRONMENTS:
+        log.warning(
+            "seeding the demo org and the public key fp_test_dev in environment %r",
+            settings.environment,
+        )
     engine = make_engine(settings.database_url)
     # Same rule as app startup: only create tables when the deployment asks
     # for it (SQLite dev). Where Alembic owns the schema, a create_all here
@@ -304,18 +345,18 @@ async def main() -> None:
     sessionmaker = make_sessionmaker(engine)
     async with sessionmaker() as session:
         families = await seed_bot_families(session)
-        demo = await seed_demo(session)
-        # getattr: tests stub the settings with a bare namespace.
-        wanted = getattr(settings, "seed_mgmt_token", "")
-        token = (
-            await seed_mgmt_token(session, wanted)
-            if wanted and getattr(settings, "environment", "dev") in ("dev", "test")
-            else None
-        )
+        if with_demo:
+            demo = await seed_demo(session)
+            # getattr: tests stub the settings with a bare namespace.
+            wanted = getattr(settings, "seed_mgmt_token", "")
+            token = await seed_mgmt_token(session, wanted) if wanted else None
+        else:
+            demo = {"skipped": True, "reason": "demo seed off"}
+            token = None
         await session.commit()
     await engine.dispose()
     print(f"Seeded {families} bot families; demo: {demo}; mgmt token: {token}")
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    asyncio.run(main(sys.argv[1:]))

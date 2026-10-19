@@ -258,7 +258,7 @@ make clean                       # also removes the locally built images
 ## Troubleshooting
 
 - **ClickHouse init**: the schema is applied by
-  `clickhouse/init-schema.sh` (mounted into `/docker-entrypoint-initdb.d/`),
+  `infra/clickhouse/init-schema.sh` (mounted into `/docker-entrypoint-initdb.d/`),
   which runs every `infra/clickhouse/NNN_*.sql` migration in order (all
   idempotent; `002_referer.sql` adds `referer_host` + `sample_rate`,
   `003_hourly_weighted.sql` makes the `events_hourly` rollup sum
@@ -268,7 +268,7 @@ make clean                       # also removes the locally built images
   existing lab volume picks up new columns on restart; `make migrate` applies
   them to a running lab. The clickhouse healthcheck only goes green once
   `fencepost.events` exists with the 002 columns; check
-  `docker compose logs clickhouse | grep simlab-init` if it stays unhealthy.
+  `docker compose logs clickhouse | grep clickhouse-init` if it stays unhealthy.
 - **Seed**: the control container runs alembic + `python -m
   fencepost_control.seed` on every start (idempotent). It creates the demo
   org/site and the API key `fp_test_dev`. If `/v1/license` returns 401, check

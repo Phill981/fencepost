@@ -132,13 +132,31 @@ async def test_seed_main_never_creates_tables_when_alembic_owns_the_schema(monke
     monkeypatch.setattr(seed, "seed_demo", no_demo)
 
     monkeypatch.setattr(
-        seed, "get_settings", lambda: SimpleNamespace(database_url="x", auto_create_db=False)
+        seed,
+        "get_settings",
+        lambda: SimpleNamespace(database_url="x", auto_create_db=False, environment="dev"),
     )
     await seed.main()
     assert calls == [], "seed must not create tables when auto_create_db is off"
 
     monkeypatch.setattr(
-        seed, "get_settings", lambda: SimpleNamespace(database_url="x", auto_create_db=True)
+        seed,
+        "get_settings",
+        lambda: SimpleNamespace(database_url="x", auto_create_db=True, environment="dev"),
     )
     await seed.main()
     assert len(calls) == 1, "SQLite dev still gets its tables"
+
+
+def test_demo_seed_only_in_dev_or_test_unless_asked():
+    from fencepost_control.config import Settings
+    from fencepost_control.seed import demo_wanted, parse_args
+
+    assert demo_wanted(Settings(environment="dev"), None)
+    assert demo_wanted(Settings(environment="test"), None)
+    assert not demo_wanted(Settings(environment="production"), None)
+    assert not demo_wanted(Settings(environment="staging"), None)
+    # The flags win over the environment in both directions.
+    assert demo_wanted(Settings(environment="production"), parse_args(["--demo"]).demo)
+    assert not demo_wanted(Settings(environment="dev"), parse_args(["--no-demo"]).demo)
+    assert parse_args([]).demo is None
