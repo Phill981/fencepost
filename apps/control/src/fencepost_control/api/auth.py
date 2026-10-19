@@ -26,9 +26,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.api.billing import has_live_subscription
 from fencepost_control.api.deps import Actor, get_actor, get_db
 from fencepost_control.config import Settings
+from fencepost_control.db import utcnow
 from fencepost_control.emails.messages import magic_link_email
 from fencepost_control.models import Membership, Org, Site, User
-from fencepost_control.schemas import MagicLinkRequest, MeOut, SignupRequest, VerifyRequest
+from fencepost_control.schemas import (
+    MagicLinkRequest,
+    MeOut,
+    SignupRequest,
+    TourRequest,
+    VerifyRequest,
+)
 from fencepost_control.services import accounts, sessions
 from fencepost_control.services.ratelimit import client_ip, enforce
 from fencepost_control.services.security import (
@@ -448,4 +455,24 @@ async def me(
         ],
         mfa_enabled=actor.user.totp_enabled_at is not None,
         csrf_token=csrf_token_for(request.app.state.settings.secret_key, _session_secret(request)),
+        tour_completed_at=_iso(actor.user.tour_completed_at),
     )
+
+
+def _iso(value) -> str | None:
+    return value.isoformat() + "Z" if value else None
+
+
+@router.post("/tour")
+async def tour(
+    body: TourRequest, actor: Actor = Depends(get_actor), db: AsyncSession = Depends(get_db)
+):
+    """The dashboard tour ended: finished or dismissed both mean "do not show it again".
+
+    The dashboard's "Replay tour" runs client-side, so nothing resets this.
+    """
+    user = _users_only(actor)
+    user.tour_completed_at = utcnow()
+    await db.commit()
+    log.info("tour %s for %s", body.state, user.email)
+    return {"state": body.state, "tour_completed_at": _iso(user.tour_completed_at)}
