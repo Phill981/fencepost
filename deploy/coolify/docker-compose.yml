@@ -266,7 +266,7 @@ services:
       INTERNAL_TOKEN: ${FENCEPOST_INTERNAL_TOKEN:?}
       # kafka: events via redpanda → scorer (shared reputation, layer 5).
       # clickhouse: direct inserts, no reputation layer; then delete the
-      # redpanda and scorer services and their two depends_on entries below.
+      # redpanda and scorer services and the redpanda depends_on entry below.
       EVENTS_SINK: ${EVENTS_SINK:-kafka}
       KAFKA_BROKERS: redpanda:9092
       KAFKA_TOPIC: fencepost.events

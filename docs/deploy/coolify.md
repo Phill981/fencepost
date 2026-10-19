@@ -457,9 +457,9 @@ mit `REGION=us`, `CLICKHOUSE_URL=http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse-u
 ## 11. Leichtere Variante ohne Redpanda und Scorer
 
 Decide kann Events direkt in ClickHouse schreiben. Dafür `EVENTS_SINK=clickhouse`
-setzen und in der Compose-Datei die Services `redpanda` und `scorer` sowie die
-beiden Einträge `redpanda:` / (bei `scorer` nichts) unter `depends_on` von
-`decide` löschen. Spart etwa 1,5 GB RAM und ein Volume.
+setzen und in der Compose-Datei die Services `redpanda` und `scorer` sowie den
+Eintrag `redpanda:` unter `depends_on` von `decide` löschen (das Volume
+`rp-data` kann weg). Spart etwa 1,5 GB RAM.
 
 Was wegfällt:
 
