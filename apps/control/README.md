@@ -129,8 +129,11 @@ Auth (`/auth/*`, JSON POSTs): `GET /auth/config`, `POST /auth/magic-link
 {email, next?}`, `POST /auth/signup {email, name, org_name, accept_terms, next?, plan?}`,
 `POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
 (+callback), `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/sessions`,
-`DELETE /auth/sessions/{id}`, `GET /auth/csrf`, `GET /auth/me`, and the TOTP
-endpoints under `/auth/mfa` (below).
+`DELETE /auth/sessions/{id}`, `GET /auth/csrf`, `GET /auth/me`,
+`POST /auth/tour {state: done|dismissed}` (the dashboard's first-login tour
+ended; sets `users.tour_completed_at`, which `/auth/me` returns as
+`tour_completed_at` so the tour runs once per account; sessions only, a
+management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
 
 - Sign-in links point at the dashboard's `/login/verify?token=…`, which redeems
   them with `POST /auth/verify` (sets the cookie, returns `{ok, next, created}`).
