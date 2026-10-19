@@ -108,9 +108,9 @@
 
 	<!-- dashboard → control (session cookie + CSRF, CORS) -->
 	<path d="M 652 74 V 158" class="edge browser" />
-	<text x="659" y="100" class="label left">/api/v1 · /auth</text>
-	<text x="659" y="114" class="label left">cookie + X-CSRF-Token</text>
-	<text x="659" y="128" class="label left">CORS origin</text>
+	<text x="645" y="100" class="label right">/api/v1 · /auth</text>
+	<text x="645" y="114" class="label right">cookie + X-CSRF-Token</text>
+	<text x="645" y="128" class="label right">CORS origin</text>
 
 	<!-- decide → control internal API -->
 	<path d="M 422 200 H 518" class="edge" />
@@ -119,15 +119,15 @@
 
 	<!-- decide → Redis (rate, behaviour, reputation reads) -->
 	<path d="M 200 240 L 84 328" class="edge" />
-	<text x="112" y="286" class="label">10 ms budget</text>
+	<text x="92" y="286" class="label">10 ms budget</text>
 
 	<!-- decide → Kafka (events, EVENTS_SINK=kafka) -->
 	<path d="M 258 240 L 214 328" class="edge" />
-	<text x="258" y="290" class="label">events</text>
+	<text x="276" y="290" class="label">events</text>
 
 	<!-- decide → ClickHouse (events, EVENTS_SINK=clickhouse; ledger) -->
 	<path d="M 360 240 L 460 328" class="edge" />
-	<text x="430" y="286" class="label">events · ledger</text>
+	<text x="472" y="286" class="label">events · ledger</text>
 
 	<!-- Kafka → scorer → ClickHouse, scorer → Redis reputation -->
 	<path d="M 258 359 H 286" class="edge" />
@@ -141,10 +141,10 @@
 	<path d="M 680 242 V 328" class="edge" />
 
 	<!-- legend -->
-	<path d="M 560 418 H 600" class="edge nohead" />
-	<text x="606" y="422" class="label left">server-to-server, carries a secret</text>
-	<path d="M 560 438 H 600" class="edge browser nohead" />
-	<text x="606" y="442" class="label left">from a browser</text>
+	<path d="M 470 418 H 510" class="edge nohead" />
+	<text x="516" y="422" class="label left">server-to-server, carries a secret</text>
+	<path d="M 470 438 H 510" class="edge browser nohead" />
+	<text x="516" y="442" class="label left">from a browser</text>
 </svg>
 
 <style>
@@ -192,5 +192,8 @@
 	}
 	.label.left {
 		text-anchor: start;
+	}
+	.label.right {
+		text-anchor: end;
 	}
 </style>
