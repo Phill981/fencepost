@@ -62,6 +62,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [x] Local dev infra: docker-compose with Postgres 16, Redis 7, ClickHouse, Redpanda
 - [x] CI: GitHub Actions (lint + test per component)
 - [x] Design tokens as a single CSS file (off-white / charcoal / sage accent)
+- [x] Visual redesign v2 of the whole web app (marketing, auth/onboarding, docs, dashboard) on the same palette: layered surfaces, Inter-only labels, icon sidebar + top bar, pill controls, motion (`apps/dashboard/DESIGN.md`). Left open: the landing-page tour screenshots (`static/tour`) still show the v1 dashboard until `tests/e2e/support/tour-shots.mjs` is re-run against the sim lab
 - [ ] Hetzner + Fly.io accounts and app skeletons (manual — requires account signup)
 - [x] Production deployment on Coolify (Hetzner): one Docker Compose resource (`deploy/coolify/`), production Dockerfiles for all services (bot catalog baked in, Alembic + catalog-only seed on start, decide healthcheck, ClickHouse image with schema + backup disk, dashboard nginx), GHCR images on tags, German step-by-step guide `docs/deploy/coolify.md`
 - [ ] Domain registration + trademark search (manual)
