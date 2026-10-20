@@ -36,11 +36,13 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--gutter);
-		padding: 8px 12px;
+		padding: 10px 12px 10px 14px;
 		font-size: var(--text-sm);
+		border-left: 3px solid var(--accent);
+		animation: fade-up var(--dur) var(--ease) both;
 	}
 	.confirm.danger {
-		border-color: var(--block);
+		border-left-color: var(--block);
 	}
 	.actions {
 		display: flex;

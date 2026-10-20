@@ -40,7 +40,7 @@
 
 	{#if showDev && localHref}
 		<div class="dev monitor">
-			<div class="dev-label mono">{t('auth.devOnly', { env: config?.environment ?? '' })}</div>
+			<div class="dev-label">{t('auth.devOnly', { env: config?.environment ?? '' })}</div>
 			<p>{t('auth.devNote')}</p>
 			<a class="btn btn-primary" href={localHref} data-testid="dev-link">{t('auth.openLink')}</a>
 		</div>
@@ -65,9 +65,8 @@
 	}
 	.dev-label {
 		font-size: var(--text-xs);
+		font-weight: 600;
 		color: var(--warn);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
 	}
 	.dev .btn {
 		text-decoration: none;

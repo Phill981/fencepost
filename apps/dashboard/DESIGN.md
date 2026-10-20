@@ -34,16 +34,16 @@ surfaces and soft light, not from borders.
 Inter Variable for everything that is language; JetBrains Mono only for code,
 keys, IDs and data values (numbers in tables, routes, ASNs, family names).
 
-| token            | size | use                                        |
-| ---------------- | ---- | ------------------------------------------ |
-| `--text-display` | 64px | marketing hero only, 600, `-0.03em`        |
-| `--text-3xl`     | 40px | marketing h2, 600, `-0.025em`              |
-| `--text-2xl`     | 28px | page titles, stat values, 600, `-0.02em`   |
-| `--text-xl`      | 22px | section/panel titles, 600, `-0.015em`      |
-| `--text-lg`      | 18px | marketing body / lead, 400                 |
-| `--text-md`      | 15px | app body                                   |
-| `--text-sm`      | 13px | secondary, table cells, controls           |
-| `--text-xs`      | 12px | captions, badges                           |
+| token            | size | use                                      |
+| ---------------- | ---- | ---------------------------------------- |
+| `--text-display` | 64px | marketing hero only, 600, `-0.03em`      |
+| `--text-3xl`     | 40px | marketing h2, 600, `-0.025em`            |
+| `--text-2xl`     | 28px | page titles, stat values, 600, `-0.02em` |
+| `--text-xl`      | 22px | section/panel titles, 600, `-0.015em`    |
+| `--text-lg`      | 18px | marketing body / lead, 400               |
+| `--text-md`      | 15px | app body                                 |
+| `--text-sm`      | 13px | secondary, table cells, controls         |
+| `--text-xs`      | 12px | captions, badges                         |
 
 Mixed case everywhere. One weight pair: 600 for headings and emphasis, 500 for
 controls and labels, 400 for body. Numbers use `font-variant-numeric:

@@ -19,51 +19,88 @@
 		trend?: number[];
 	} = $props();
 
-	const deltaColor = $derived.by(() => {
-		if (delta === undefined || delta === 0) return 'var(--ink-2)';
-		const up = delta > 0;
-		return up === deltaGood ? 'var(--accent)' : 'var(--warn)';
+	const tone = $derived.by(() => {
+		if (delta === undefined || delta === 0) return 'flat';
+		return delta > 0 === deltaGood ? 'good' : 'bad';
 	});
 </script>
 
 <div class="tile panel">
 	<div class="label">{label}</div>
 	<div class="row">
-		<div class="value mono">{value}</div>
+		<div class="value">{value}</div>
 		{#if trend && trend.length > 1}
-			<Sparkline data={trend} width={72} height={22} />
+			<div class="spark"><Sparkline data={trend} width={88} height={28} /></div>
 		{/if}
 	</div>
 	{#if delta !== undefined}
-		<div class="delta mono" style:color={deltaColor}>
-			{delta >= 0 ? '+' : ''}{fmtDec(delta, 1)}% {deltaLabel ?? t('common.vsPrev')}
+		<div class="delta-row">
+			<span class="delta {tone}">
+				{#if delta > 0}<span aria-hidden="true">↑</span>{:else if delta < 0}<span aria-hidden="true"
+						>↓</span
+					>{/if}
+				{delta >= 0 ? '+' : ''}{fmtDec(delta, 1)}%
+			</span>
+			<span class="vs">{deltaLabel ?? t('common.vsPrev')}</span>
 		</div>
 	{/if}
 </div>
 
 <style>
 	.tile {
-		padding: 12px 16px;
+		padding: 18px 20px 16px;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
 	}
 	.label {
-		font-size: var(--text-xs);
+		font-size: var(--text-sm);
+		font-weight: 500;
 		color: var(--ink-2);
-		margin-bottom: 4px;
 	}
 	.row {
 		display: flex;
-		align-items: baseline;
+		align-items: flex-end;
 		justify-content: space-between;
-		gap: 8px;
+		gap: 12px;
 	}
 	.value {
-		font-size: var(--text-xl);
-		font-weight: 500;
-		line-height: 1.2;
+		font-size: 32px;
+		font-weight: 600;
+		letter-spacing: -0.03em;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
 		color: var(--ink);
 	}
-	.delta {
+	.spark {
+		color: var(--accent);
+		opacity: 0.9;
+	}
+	.delta-row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		font-size: var(--text-xs);
-		margin-top: 4px;
+		color: var(--ink-2);
+	}
+	.delta {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		height: 20px;
+		padding: 0 7px;
+		border-radius: var(--radius-pill);
+		font-weight: 600;
+		font-variant-numeric: tabular-nums;
+		background: var(--ink-soft);
+		color: var(--ink-2);
+	}
+	.delta.good {
+		background: var(--accent-soft);
+		color: var(--accent);
+	}
+	.delta.bad {
+		background: var(--warn-soft);
+		color: var(--warn);
 	}
 </style>

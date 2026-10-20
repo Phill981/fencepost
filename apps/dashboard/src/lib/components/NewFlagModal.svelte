@@ -83,7 +83,7 @@
 		</div>
 		<div class="actions">
 			<button type="button" class="btn" onclick={cancel}>{t('common.cancel')}</button>
-			<button type="button" class="btn primary" disabled={!name.trim()} onclick={create}>
+			<button type="button" class="btn btn-primary" disabled={!name.trim()} onclick={create}>
 				{t('newFlag.create')}
 			</button>
 		</div>
@@ -95,27 +95,37 @@
 		position: fixed;
 		inset: 0;
 		z-index: 70;
-		background: rgba(0, 0, 0, 0.35);
+		background: var(--scrim);
+		backdrop-filter: blur(4px);
+		-webkit-backdrop-filter: blur(4px);
 		border: none;
 		padding: 0;
 		margin: 0;
 		cursor: default;
+		animation: fade-in var(--dur) var(--ease) both;
 	}
 	.modal {
 		position: fixed;
 		z-index: 71;
 		top: 50%;
 		left: 50%;
-		transform: translate(-50%, -50%);
-		width: min(380px, calc(100vw - 32px));
-		padding: 20px;
-		background: var(--bg);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		box-shadow: 0 16px 48px rgba(0, 0, 0, 0.25);
+		translate: -50% -50%;
+		width: min(400px, calc(100vw - 32px));
+		padding: 24px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-xl);
+		box-shadow:
+			inset 0 1px 0 var(--highlight),
+			var(--shadow-lg);
 		display: flex;
 		flex-direction: column;
-		gap: 12px;
+		gap: 14px;
+		animation: pop-in var(--dur) var(--ease) both;
+	}
+	.modal h2 {
+		font-size: var(--text-lg);
+		letter-spacing: -0.015em;
 	}
 	.hint {
 		font-size: var(--text-xs);
@@ -127,27 +137,26 @@
 		gap: 8px;
 	}
 	.swatch {
-		width: 22px;
-		height: 22px;
+		width: 26px;
+		height: 26px;
 		border-radius: 50%;
 		border: 2px solid transparent;
 		background: var(--flag);
 		cursor: pointer;
+		transition:
+			transform var(--dur-fast) var(--ease),
+			box-shadow var(--dur-fast) var(--ease);
+	}
+	.swatch:hover {
+		transform: scale(1.08);
 	}
 	.swatch.active {
-		border-color: var(--ink);
+		border-color: var(--surface);
+		box-shadow: 0 0 0 2px var(--ink);
 	}
 	.actions {
 		display: flex;
 		justify-content: flex-end;
 		gap: 8px;
-	}
-	.btn.primary {
-		background: var(--accent);
-		border-color: var(--accent);
-		color: var(--on-accent);
-	}
-	.btn.primary:disabled {
-		opacity: 0.5;
 	}
 </style>

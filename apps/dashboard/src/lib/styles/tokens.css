@@ -1,11 +1,14 @@
 /*
- * Fencepost design tokens — the single source of truth.
- * "A well-set technical report, not a security operations centre."
+ * Fencepost design tokens — the single source of truth (see DESIGN.md).
  *
- * Tailwind is used for layout only; every color, type size, radius and
- * density value in the app resolves through these custom properties.
+ * Tailwind is used for layout only; every color, type size, radius, shadow
+ * and density value in the app resolves through these custom properties.
  *
- * Dark mode is the same token set with inverted values (see the bottom of
+ * The hues are validated for contrast and colour-vision deficiency and never
+ * change; tints, alpha variants, shadows and glows are derived from them with
+ * color-mix so a hue change here would flow through everything.
+ *
+ * Dark mode is the same token set with its own values (see the bottom of
  * this file). Pages never branch on the theme: anything written against
  * these tokens follows light / dark / system automatically.
  */
@@ -14,15 +17,20 @@
 
 	/* Surfaces */
 	--bg: #f6f4ef; /* page background */
-	--bg-panel: #edeae2; /* cards, table headers, code blocks */
+	--bg-panel: #edeae2; /* wells, code blocks, table header tint, tracks */
 	--bg-inset: #ffffff; /* inputs, active rows */
+	--surface: #ffffff; /* cards, popovers, drawers (lifted off the page) */
+	--surface-2: #faf9f6; /* cream tint between page and surface: hover rows, zebra */
 
 	/* Ink */
 	--ink: #2b2b2b; /* primary text */
 	--ink-2: #5a5a57; /* secondary text, axis labels */
 
 	/* Lines */
-	--rule: #d9d5cc; /* borders, dividers, chart grid lines */
+	--rule: #d9d5cc; /* chart grid lines, dividers where a visible line is wanted */
+	--border: rgba(43, 43, 43, 0.09); /* card and control borders (--ink at 9%) */
+	--border-strong: rgba(43, 43, 43, 0.18); /* hovered controls */
+	--highlight: transparent; /* dark mode: 1px inner top highlight on cards */
 
 	/* State */
 	/* accent and warn are a step darker than the plan's #6b7f6a / #a66a2c so
@@ -30,21 +38,41 @@
 	   every light surface: accent/panel 4.60, on-accent/accent 5.54,
 	   warn/panel 4.73. Chart series keep the original hues (--cat-2/4). */
 	--accent: #5c6d5b; /* THE accent: active nav, primary buttons, allow */
+	--accent-hover: #4f5f4e; /* primary button hover (accent shade) */
 	--warn: #8f5b26; /* limit / cache / tarpit */
 	--block: #8a3b3b; /* block only, sparingly */
 	--on-accent: #ffffff; /* text/icons sitting on an --accent fill */
-	--scrim: rgba(43, 43, 43, 0.12); /* drawer overlay (--ink at 12%) */
+	--scrim: rgba(43, 43, 43, 0.28); /* drawer/modal overlay (--ink at 28%, blurred) */
+
+	/* Soft tints: badge fills, active nav pill, callouts, focus rings */
+	--accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+	--accent-ring: color-mix(in srgb, var(--accent) 28%, transparent);
+	--warn-soft: color-mix(in srgb, var(--warn) 12%, transparent);
+	--block-soft: color-mix(in srgb, var(--block) 12%, transparent);
+	--ink-soft: color-mix(in srgb, var(--ink) 6%, transparent);
+
+	/* Glows behind hero / auth / CTA areas (radial, see .glow-bg in app.css) */
+	--glow-accent: color-mix(in srgb, var(--accent) 22%, transparent);
+	--glow-warm: color-mix(in srgb, #a66a2c 14%, transparent);
+
+	/* Depth: two-stop ink-tinted shadows */
+	--shadow-sm: 0 1px 2px rgba(43, 43, 43, 0.04), 0 2px 8px rgba(43, 43, 43, 0.05);
+	--shadow-md: 0 4px 12px rgba(43, 43, 43, 0.07), 0 12px 32px rgba(43, 43, 43, 0.08);
+	--shadow-lg: 0 12px 40px rgba(43, 43, 43, 0.14), 0 32px 80px rgba(43, 43, 43, 0.12);
 
 	/* Type */
 	--font-ui: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
 	--font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
 
-	/* Scale: exactly 12 / 13 / 15 / 20 / 28 */
+	/* Scale: 12 / 13 / 15 / 18 / 22 / 28 / 40 / display */
 	--text-xs: 12px;
 	--text-sm: 13px;
 	--text-md: 15px;
-	--text-lg: 20px;
-	--text-xl: 28px;
+	--text-lg: 18px;
+	--text-xl: 22px;
+	--text-2xl: 28px;
+	--text-3xl: 40px;
+	--text-display: clamp(48px, 4.6vw, 64px);
 
 	/* Categorical chart series — validated palette (CVD-safe adjacency in this
 	   fixed order on --bg-panel; see docs). Color follows the entity, never the
@@ -62,20 +90,31 @@
 	--cat-5: #6e4a62;
 
 	/* Shape & density */
-	--radius: 4px; /* everywhere; no pills */
-	--row-h: 32px; /* table row height */
+	--radius-sm: 6px; /* kbd, swatches, small chips */
+	--radius: 10px; /* controls, insets */
+	--radius-lg: 14px; /* cards */
+	--radius-xl: 20px; /* hero window, CTA band, modals */
+	--radius-pill: 999px; /* badges, chips, toggles, segmented controls */
+	--row-h: 40px; /* table row height */
+	--control-h: 34px; /* buttons */
+	--input-h: 36px; /* inputs, selects */
 	--gutter: 16px;
 	--grid: 8px;
-	--rail-w: 200px;
-	--header-h: 72px;
+	--rail-w: 240px;
+	--header-h: 56px; /* app top bar */
+
+	/* Motion */
+	--ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--dur-fast: 150ms;
+	--dur: 220ms;
 }
 
 /* ------------------------------------------------------------------ */
 /* Dark — "inverted set: #1E1E1C bg, #ECE9E1 ink. Same tokens, swapped." */
 /*                                                                      */
-/* Hierarchy mirrors light: --bg-panel is one step lifted off the page   */
-/* (lighter), --bg-inset is one step sunk below it (darker) — inputs,    */
-/* hovered/active rows and badges read as recessed wells.                */
+/* Hierarchy mirrors light: --surface/--bg-panel is one step lifted off  */
+/* the page (lighter), --bg-inset is one step sunk below it (darker) —   */
+/* inputs, hovered/active rows and badges read as recessed wells.        */
 /* Contrast (WCAG): ink/bg 13.76, ink/panel 12.17, ink-2/panel 5.94,     */
 /* ink-2/bg 6.72, accent/bg 6.25, warn/panel 5.48, block/panel 4.93,     */
 /* on-accent/accent 6.25.                                                */
@@ -88,6 +127,8 @@
 /* to match the muted brand (user decision), and the lightness steps     */
 /* alternate outside the nominal dark band — that alternation is what    */
 /* separates the muted hues; legend + tooltip + table give relief.       */
+/* Shadows are near-invisible on a dark page, so depth comes from the    */
+/* lifted surface and a 1px inner highlight instead.                     */
 /* Defined twice: OS preference (unless the user forced light) and the   */
 /* explicit data-theme="dark" choice from the toggle.                    */
 /* ------------------------------------------------------------------ */
@@ -97,14 +138,25 @@
 		--bg: #1e1e1c;
 		--bg-panel: #282826;
 		--bg-inset: #161614;
+		--surface: #282826;
+		--surface-2: #2e2e2b;
 		--ink: #ece9e1;
 		--ink-2: #a8a49b;
 		--rule: #3a3936;
+		--border: rgba(236, 233, 225, 0.1);
+		--border-strong: rgba(236, 233, 225, 0.2);
+		--highlight: rgba(236, 233, 225, 0.06);
 		--accent: #8fa48d;
+		--accent-hover: #9db19b;
 		--warn: #d09050;
 		--block: #d57d74;
 		--on-accent: #1e1e1c;
-		--scrim: rgba(0, 0, 0, 0.45);
+		--scrim: rgba(0, 0, 0, 0.5);
+		--glow-accent: color-mix(in srgb, var(--accent) 14%, transparent);
+		--glow-warm: color-mix(in srgb, #b47638 9%, transparent);
+		--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.2);
+		--shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.3);
+		--shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.45), 0 32px 80px rgba(0, 0, 0, 0.4);
 		--cat-1: #c7bda8;
 		--cat-2: #6d896b;
 		--cat-3: #8baed6;
@@ -118,14 +170,25 @@
 	--bg: #1e1e1c;
 	--bg-panel: #282826;
 	--bg-inset: #161614;
+	--surface: #282826;
+	--surface-2: #2e2e2b;
 	--ink: #ece9e1;
 	--ink-2: #a8a49b;
 	--rule: #3a3936;
+	--border: rgba(236, 233, 225, 0.1);
+	--border-strong: rgba(236, 233, 225, 0.2);
+	--highlight: rgba(236, 233, 225, 0.06);
 	--accent: #8fa48d;
+	--accent-hover: #9db19b;
 	--warn: #d09050;
 	--block: #d57d74;
 	--on-accent: #1e1e1c;
-	--scrim: rgba(0, 0, 0, 0.45);
+	--scrim: rgba(0, 0, 0, 0.5);
+	--glow-accent: color-mix(in srgb, var(--accent) 14%, transparent);
+	--glow-warm: color-mix(in srgb, #b47638 9%, transparent);
+	--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.25), 0 2px 8px rgba(0, 0, 0, 0.2);
+	--shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3), 0 12px 32px rgba(0, 0, 0, 0.3);
+	--shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.45), 0 32px 80px rgba(0, 0, 0, 0.4);
 	--cat-1: #c7bda8;
 	--cat-2: #6d896b;
 	--cat-3: #8baed6;
