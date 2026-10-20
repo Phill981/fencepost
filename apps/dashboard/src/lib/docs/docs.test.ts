@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { NAV, PAGES, buildNav, getPage, prevNext, sectionId } from './content';
 import { parseInline, slugify } from './inline';
 import { codeUnder, sectionLines, splitRow, tableUnder } from './markdown';
+import { WEBHOOK_PAYLOAD } from './pages/alert-webhooks';
 import { CLI_INSTALL, CLI_OPTIONS, CLI_USAGE } from './pages/cli';
 import {
 	WORKER_BEHAVIOUR,
@@ -73,7 +74,7 @@ describe('docs content module', () => {
 		const navSlugs = NAV.flatMap((g) => g.items.map((i) => i.slug));
 		for (const slug of navSlugs) expect(getPage(slug), slug).toBeDefined();
 		expect(new Set(navSlugs)).toEqual(new Set(PAGES.map((p) => p.slug)));
-		expect(navSlugs).toHaveLength(15);
+		expect(navSlugs).toHaveLength(16);
 	});
 
 	it('slugs and section anchors are unique and url-safe', () => {
@@ -439,6 +440,38 @@ describe('docs stay verbatim with the READMEs', () => {
 			// The "not yet" caveats were retired when Go and the Worker caught up.
 			expect(JSON.stringify(getPage(slug))).not.toContain('Not yet');
 		}
+	});
+
+	it('the alert webhooks page matches the control plane it documents', () => {
+		const page = getPage('alert-webhooks')!;
+		for (const src of page.sources) expect(() => repo(src), src).not.toThrow();
+		const py = repo('apps/control/src/fencepost_control/services/webhooks.py');
+		const schema = /^SCHEMA = "(.+)"$/m.exec(py)?.[1];
+		expect(JSON.parse(WEBHOOK_PAYLOAD).schema).toBe(schema);
+		const text = JSON.stringify(page);
+		for (const header of [
+			'X-Fencepost-Event',
+			'X-Fencepost-Delivery',
+			'X-Fencepost-Timestamp',
+			'X-Fencepost-Signature'
+		]) {
+			expect(py).toContain(`"${header}"`);
+			expect(text).toContain(header);
+		}
+		expect(py).toContain('RETRY_DELAYS: tuple[float, ...] = (2.0, 10.0)');
+		expect(py).toContain('LOG_KEEP = 50');
+		expect(py).toContain('ROTATE_GRACE = timedelta(hours=24)');
+		expect(py).toContain('SIGNATURE_TOLERANCE = 5 * 60');
+		expect(py).toContain('USER_AGENT = "Fencepost-Webhooks/1"');
+		expect(Object.keys(JSON.parse(WEBHOOK_PAYLOAD).alert)).toEqual([
+			'kind',
+			'title',
+			'summary',
+			'fired_at',
+			'site',
+			'dashboard_url',
+			'data'
+		]);
 	});
 
 	it('the trust page points at the security docs and DPA that exist in the repo', () => {

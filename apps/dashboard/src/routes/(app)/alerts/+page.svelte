@@ -4,19 +4,30 @@
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import {
 		EVENT_PAGE,
+		OWNER,
 		addableKinds,
 		alertsApi,
 		deliveredLabel,
+		deliveryOutcome,
 		destinationError,
 		destinationName,
 		parseThreshold,
+		testLabel,
 		type KindSpec,
 		type TestResult
 	} from '$lib/api/alerts';
 	import { errorText, hasControlPlane } from '$lib/api/request';
 	import { atLeast, needs, teamApi } from '$lib/api/team';
-	import type { AlertDestination, AlertEvent, AlertKind, AlertRule, Role } from '$lib/types';
-	import { timeAgo } from '$lib/utils/format';
+	import type {
+		AlertDestination,
+		AlertEvent,
+		AlertKind,
+		AlertRule,
+		DestinationKind,
+		Role,
+		WebhookDelivery
+	} from '$lib/types';
+	import { fmtDateTime, timeAgo } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
 
@@ -65,7 +76,7 @@
 		editing = null;
 		formKind = creatable[0]?.kind ?? 'spike';
 		formThreshold = '';
-		formDests = destinations.filter((d) => d.enabled).map((d) => d.id);
+		formDests = [OWNER, ...destinations.filter((d) => d.enabled).map((d) => d.id)];
 		formEnabled = true;
 		formError = '';
 		drawerOpen = true;
@@ -86,19 +97,24 @@
 		formError = parsed.error ?? '';
 		if (formError) return;
 		const system = spec?.system ?? false;
+		const dests = system ? formDests : formDests.filter((id) => id !== OWNER);
+		if (system && dests.length === 0) {
+			formError = t('alerts.pickOne');
+			return;
+		}
 		formBusy = true;
 		try {
 			if (editing) {
 				await alertsApi.updateRule(editing.id, {
 					...(spec?.threshold ? { threshold: parsed.value } : {}),
-					...(system ? {} : { destinations: formDests }),
+					destinations: dests,
 					enabled: formEnabled
 				});
 			} else {
 				await alertsApi.createRule({
 					kind: formKind,
 					threshold: parsed.value,
-					destinations: system ? [] : formDests,
+					destinations: dests,
 					enabled: formEnabled
 				});
 			}
@@ -136,18 +152,19 @@
 	}
 
 	function deliversTo(rule: AlertRule): string {
-		if (rule.system) return t('alerts.owner');
-		const names = rule.destinations
-			.map((id) => destinations.find((d) => d.id === id))
-			.filter((d): d is AlertDestination => !!d)
-			.map((d) => (d.enabled ? destinationName(d) : t('alerts.off', { name: destinationName(d) })));
+		const names = rule.destinations.flatMap((id) => {
+			if (id === OWNER) return rule.system ? [t('alerts.owner')] : [];
+			const d = destinations.find((x) => x.id === id);
+			if (!d) return [];
+			return [d.enabled ? destinationName(d) : t('alerts.off', { name: destinationName(d) })];
+		});
 		if (rule.apiDestinations) names.push(t('alerts.viaApi', { n: rule.apiDestinations }));
 		return names.length ? names.join(', ') : t('alerts.nowhere');
 	}
 
 	/* --- Destinations --------------------------------------------------------- */
 
-	let destKind: 'email' | 'slack' = $state('email');
+	let destKind: DestinationKind = $state('email');
 	let destTarget = $state('');
 	let destLabel = $state('');
 	let destError = $state('');
@@ -161,7 +178,13 @@
 		if (destError) return;
 		destBusy = true;
 		try {
-			await alertsApi.createDestination(destKind, destTarget, destLabel.trim() || null);
+			const created = await alertsApi.createDestination(
+				destKind,
+				destTarget,
+				destLabel.trim() || null
+			);
+			if (created.secret)
+				secretShown = { name: destinationName(created), secret: created.secret, until: null };
 			destTarget = '';
 			destLabel = '';
 			await loadRules();
@@ -207,10 +230,63 @@
 		} finally {
 			testing = null;
 		}
+		if (logOpen === d.id) await loadLog(d.id);
 	}
 
-	const testLabel = (d: AlertDestination) =>
-		d.kind === 'slack' ? t('alerts.testSlack') : t('alerts.testConsole');
+	/* --- Webhooks: secret shown once, rotation, delivery log ------------------ */
+
+	let secretShown = $state<{ name: string; secret: string; until: string | null } | null>(null);
+	let copied = $state(false);
+	let rotating = $state<AlertDestination | null>(null);
+	let logOpen: string | null = $state(null);
+	let logs: Record<string, WebhookDelivery[]> = $state({});
+	let logError = $state('');
+
+	async function rotateSecret() {
+		const d = rotating;
+		rotating = null;
+		if (!d) return;
+		destError = '';
+		try {
+			const r = await alertsApi.rotateSecret(d.id);
+			copied = false;
+			secretShown = { name: destinationName(d), secret: r.secret, until: r.previousValidUntil };
+			await loadRules();
+		} catch (e) {
+			destError = errorText(e, t('alerts.rotateFailed'));
+		}
+	}
+
+	async function copySecret() {
+		if (!secretShown) return;
+		try {
+			await navigator.clipboard.writeText(secretShown.secret);
+			copied = true;
+		} catch {
+			copied = false;
+		}
+	}
+
+	async function loadLog(id: string) {
+		logError = '';
+		try {
+			logs = { ...logs, [id]: await alertsApi.deliveries(id) };
+		} catch (e) {
+			logError = errorText(e, t('alerts.logFailed'));
+		}
+	}
+
+	async function toggleLog(d: AlertDestination) {
+		if (logOpen === d.id) {
+			logOpen = null;
+			return;
+		}
+		logOpen = d.id;
+		await loadLog(d.id);
+	}
+
+	const kindName = (kind: DestinationKind) =>
+		kind === 'slack' ? 'Slack' : kind === 'webhook' ? 'Webhook' : t('alerts.email');
 
 	/* --- Events ----------------------------------------------------------------- */
 
@@ -351,7 +427,7 @@
 				<tbody>
 					{#each destinations as d (d.id)}
 						<tr class:off={!d.enabled}>
-							<td class="mono">{d.kind === 'slack' ? 'Slack' : t('alerts.email')}</td>
+							<td class="mono">{kindName(d.kind)}</td>
 							<td class="mono wrap-cell break">{d.target}</td>
 							<td>{d.label ?? '—'}</td>
 							<td class="num">{d.rules}</td>
@@ -371,8 +447,23 @@
 									disabled={!canEdit || testing === d.id}
 									title={canEdit ? undefined : editWhy}
 									onclick={() => sendTest(d)}
-									>{testing === d.id ? t('alerts.sending') : testLabel(d)}</button
+									>{testing === d.id ? t('alerts.sending') : testLabel(d.kind)}</button
 								>
+								{#if d.kind === 'webhook'}
+									<button
+										class="btn"
+										aria-expanded={logOpen === d.id}
+										aria-controls={`log-${d.id}`}
+										onclick={() => toggleLog(d)}
+										>{logOpen === d.id ? t('alerts.hideLog') : t('alerts.showLog')}</button
+									>
+									<button
+										class="btn"
+										disabled={!canEdit}
+										title={canEdit ? undefined : editWhy}
+										onclick={() => (rotating = d)}>{t('alerts.rotate')}</button
+									>
+								{/if}
 								<button
 									class="btn btn-danger"
 									disabled={!canEdit}
@@ -393,12 +484,85 @@
 								>
 							</tr>
 						{/if}
+						{#if logOpen === d.id}
+							<tr class="log-row">
+								<td colspan="6" id={`log-${d.id}`}>
+									<p class="small strong">{t('alerts.logTitle', { name: destinationName(d) })}</p>
+									{#if logError}
+										<p class="error small" role="alert">{logError}</p>
+									{:else if !logs[d.id]?.length}
+										<p class="muted small">{t('alerts.logEmpty')}</p>
+									{:else}
+										<table
+											class="data log"
+											aria-label={t('alerts.logTitle', { name: destinationName(d) })}
+										>
+											<thead
+												><tr
+													><th>{t('alerts.when')}</th><th>{t('alerts.log.event')}</th><th
+														>{t('alerts.log.attempt')}</th
+													><th>{t('alerts.log.result')}</th><th>{t('alerts.log.duration')}</th></tr
+												></thead
+											>
+											<tbody>
+												{#each logs[d.id] as e (e.id)}
+													<tr class:failed={!e.ok}>
+														<td class="mono" title={fmtDateTime(e.at)}>{timeAgo(e.at)}</td>
+														<td class="mono">{e.eventType}</td>
+														<td class="num">{e.attempt}</td>
+														<td class="mono" title={e.error ?? undefined}>{deliveryOutcome(e)}</td>
+														<td class="num">{t('alerts.log.ms', { n: e.durationMs })}</td>
+													</tr>
+												{/each}
+											</tbody>
+										</table>
+									{/if}
+								</td>
+							</tr>
+						{/if}
 					{:else}
 						<tr><td colspan="6" class="muted">{t('alerts.noDests')}</td></tr>
 					{/each}
 				</tbody>
 			</table>
 		</div>
+		{#if rotating}
+			<div class="gap">
+				<ConfirmLine
+					summary={t('alerts.rotateSummary', { name: destinationName(rotating) })}
+					confirmLabel={t('alerts.rotate')}
+					onconfirm={rotateSecret}
+					oncancel={() => (rotating = null)}
+				/>
+			</div>
+		{/if}
+		{#if secretShown}
+			<div class="secret panel-inset gap" role="region" aria-labelledby="secret-title">
+				<p class="small strong" id="secret-title">
+					{t('alerts.secretTitle', { name: secretShown.name })}
+				</p>
+				<div class="row">
+					<code class="mono grow break" data-testid="webhook-secret">{secretShown.secret}</code>
+					<button type="button" class="btn" onclick={copySecret}
+						>{copied ? t('alerts.copied') : t('alerts.copy')}</button
+					>
+					<button
+						type="button"
+						class="btn"
+						onclick={() => {
+							secretShown = null;
+							copied = false;
+						}}>{t('alerts.done')}</button
+					>
+				</div>
+				<p class="muted small">{t('alerts.secretOnce')}</p>
+				{#if secretShown.until}
+					<p class="muted small">
+						{t('alerts.secretPrevious', { until: fmtDateTime(secretShown.until) })}
+					</p>
+				{/if}
+			</div>
+		{/if}
 		{#if removingDest}
 			<div class="gap">
 				<ConfirmLine
@@ -429,13 +593,16 @@
 			>
 				<option value="email">{t('alerts.email')}</option>
 				<option value="slack">{t('alerts.slack')}</option>
+				<option value="webhook">{t('alerts.webhook')}</option>
 			</select>
 			<input
 				class="input grow mono"
 				aria-label={t('alerts.destTarget')}
 				placeholder={destKind === 'email'
 					? 'oncall@company.com'
-					: 'https://hooks.slack.com/services/T…/B…/…'}
+					: destKind === 'webhook'
+						? 'https://hooks.example.com/fencepost'
+						: 'https://hooks.slack.com/services/T…/B…/…'}
 				bind:value={destTarget}
 				disabled={!canEdit}
 			/>
@@ -455,6 +622,8 @@
 				{t('alerts.demo')}
 			{:else if destKind === 'email'}
 				{t('alerts.emailOff')}
+			{:else if destKind === 'webhook'}
+				{t('alerts.webhookNote')}
 			{:else}
 				{t('alerts.slackSecret')}
 			{/if}
@@ -574,19 +743,24 @@
 			{:else}
 				<p class="muted small">{t('alerts.noAdjustable')}</p>
 			{/if}
-			{#if !formSpec.system}
-				<fieldset class="field">
-					<legend class="legend-small">{t('alerts.deliverTo')}</legend>
-					{#each destinations as d (d.id)}
-						<label class="check">
-							<input type="checkbox" value={d.id} bind:group={formDests} />
-							{destinationName(d)}{d.enabled ? '' : t('alerts.offSuffix')}
-						</label>
-					{:else}
-						<span class="muted small">{t('alerts.noDestsYet')}</span>
-					{/each}
-				</fieldset>
-			{/if}
+			<fieldset class="field">
+				<legend class="legend-small">{t('alerts.deliverTo')}</legend>
+				{#if formSpec.system}
+					<label class="check">
+						<input type="checkbox" value={OWNER} bind:group={formDests} />
+						{t('alerts.owner')}
+					</label>
+				{/if}
+				{#each destinations as d (d.id)}
+					<label class="check">
+						<input type="checkbox" value={d.id} bind:group={formDests} />
+						{destinationName(d)}{d.enabled ? '' : t('alerts.offSuffix')}
+					</label>
+				{:else}
+					{#if !formSpec.system}<span class="muted small">{t('alerts.noDestsYet')}</span>{/if}
+				{/each}
+				{#if formSpec.system}<span class="muted small">{t('alerts.systemPickHint')}</span>{/if}
+			</fieldset>
 		{/if}
 		<label class="check">
 			<input type="checkbox" class="switch" bind:checked={formEnabled} />
@@ -694,6 +868,27 @@
 		font-size: var(--text-xs);
 	}
 	.error {
+		color: var(--block);
+	}
+	.strong {
+		font-weight: 600;
+	}
+	.secret {
+		padding: 10px 12px;
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	tr.log-row td {
+		height: auto;
+		padding: 8px 12px 12px;
+		white-space: normal;
+	}
+	table.log td,
+	table.log th {
+		height: auto;
+	}
+	table.log tr.failed td {
 		color: var(--block);
 	}
 </style>

@@ -46,7 +46,7 @@ export const en = {
 	'alerts.deleteSummary': 'Delete "{label}" — it stops firing and its alert history is removed.',
 	'alerts.deleteRule': 'Delete rule',
 	'alerts.systemNote':
-		'System alerts run as their own scans and always email the organization owner; pause them here. The other rules are checked by the daily job and go to the destinations you pick.',
+		'System alerts run as their own scans; by default they email the organization owner, and under Edit you can send them to Slack, webhooks or other addresses as well, or pause them. The other rules are checked by the daily job and go to the destinations you pick.',
 	'alerts.destinations': 'Destinations',
 	'alerts.kind': 'Kind',
 	'alerts.target': 'Target',
@@ -55,7 +55,7 @@ export const en = {
 	'alerts.sending': 'Sending…',
 	'alerts.remove': 'Remove',
 	'alerts.testSent': 'Test sent: {text}',
-	'alerts.noDests': 'No destinations yet — add an email or Slack webhook.',
+	'alerts.noDests': 'No destinations yet — add an email address, a Slack webhook or a webhook.',
 	'alerts.removeSummary': {
 		one: 'Remove {name} — {count} rule stops delivering there.',
 		other: 'Remove {name} — {count} rules stop delivering there.'
@@ -92,7 +92,7 @@ export const en = {
 	'alerts.schedule.weekly': 'weekly',
 	'alerts.schedule.hourly': 'checked hourly (needs ClickHouse)',
 	'alerts.delivery.picked': 'the destinations you pick',
-	'alerts.delivery.owner': 'email to the organization owner',
+	'alerts.delivery.owner': 'the organization owner by email and/or the destinations you pick',
 	'alerts.th.multiplier': 'Multiplier',
 	'alerts.th.perHour': 'Requests per hour',
 	'alerts.th.perHourUnit': 'req/h',
@@ -164,7 +164,45 @@ export const en = {
 	'alerts.offSuffix': ' (off)',
 	'alerts.noDestsYet': 'No destinations yet — add one on the Alerts screen first.',
 	'alerts.enabled': 'Enabled',
-	'alerts.save': 'Save'
+	'alerts.save': 'Save',
+	'alerts.webhook': 'Webhook (signed JSON)',
+	'alerts.webhookPaste': 'Paste the HTTPS URL of your endpoint.',
+	'alerts.webhookHttps': 'Webhook URLs start with https://.',
+	'alerts.webhookCredentials':
+		'Leave the user name and password out of the URL; Fencepost signs every request instead.',
+	'alerts.testWebhook': 'Send test (signed POST)',
+	'alerts.testNoteWebhook': 'Your endpoint accepted the signed test event.',
+	'alerts.webhookNote':
+		'A webhook gets one signed JSON POST per alert (schema fencepost.alert.v1, see the docs page "Alert webhooks"). Only public HTTPS addresses are allowed and redirects are not followed; "Send test" posts a signed test event.',
+	'alerts.secretTitle': 'Signing secret for {name}',
+	'alerts.secretOnce':
+		'Copy it now: it is shown only this once. Your endpoint checks the X-Fencepost-Signature header with it.',
+	'alerts.secretPrevious': 'The previous secret keeps signing until {until}.',
+	'alerts.copy': 'Copy',
+	'alerts.copied': 'Copied',
+	'alerts.done': 'Done',
+	'alerts.rotate': 'Rotate secret',
+	'alerts.rotateSummary':
+		'Create a new signing secret for {name}? The current one keeps signing for 24 hours.',
+	'alerts.rotateFailed': 'Could not rotate the secret.',
+	'alerts.showLog': 'Delivery log',
+	'alerts.hideLog': 'Hide log',
+	'alerts.logTitle': 'Delivery log of {name}',
+	'alerts.logEmpty': 'No deliveries yet — send a test.',
+	'alerts.logFailed': 'The delivery log could not be loaded.',
+	'alerts.log.event': 'Event',
+	'alerts.log.attempt': 'Attempt',
+	'alerts.log.result': 'Result',
+	'alerts.log.duration': 'Time',
+	'alerts.log.ok': 'delivered',
+	'alerts.log.timeout': 'timed out',
+	'alerts.log.blocked': 'blocked: not a public address',
+	'alerts.log.redirect': 'HTTP {status} (redirect not followed)',
+	'alerts.log.failed': 'failed',
+	'alerts.log.ms': '{n} ms',
+	'alerts.pickOne': 'Pick at least one destination, or pause the alert instead.',
+	'alerts.systemPickHint':
+		"Email to the owner follows the owner's notification settings; Slack and webhooks go to the whole organization."
 };
 
 export const de: Translation<typeof en> = {
@@ -211,7 +249,7 @@ export const de: Translation<typeof en> = {
 		'„{label}“ löschen – die Regel löst nicht mehr aus und ihr Alarmverlauf wird entfernt.',
 	'alerts.deleteRule': 'Regel löschen',
 	'alerts.systemNote':
-		'Systemalarme laufen als eigene Scans und gehen immer per E-Mail an den Inhaber der Organisation; pausieren können Sie sie hier. Die übrigen Regeln prüft der tägliche Job, sie gehen an die Ziele, die Sie wählen.',
+		'Systemalarme laufen als eigene Scans; standardmäßig gehen sie per E-Mail an den Inhaber der Organisation, unter „Bearbeiten“ können Sie sie zusätzlich an Slack, Webhooks oder andere Adressen senden oder pausieren. Die übrigen Regeln prüft der tägliche Job, sie gehen an die Ziele, die Sie wählen.',
 	'alerts.destinations': 'Ziele',
 	'alerts.kind': 'Art',
 	'alerts.target': 'Ziel',
@@ -221,7 +259,7 @@ export const de: Translation<typeof en> = {
 	'alerts.remove': 'Entfernen',
 	'alerts.testSent': 'Test gesendet: {text}',
 	'alerts.noDests':
-		'Noch keine Ziele – fügen Sie eine E-Mail-Adresse oder einen Slack-Webhook hinzu.',
+		'Noch keine Ziele – fügen Sie eine E-Mail-Adresse, einen Slack-Webhook oder einen Webhook hinzu.',
 	'alerts.removeSummary': {
 		one: '{name} entfernen – {count} Regel stellt dorthin nicht mehr zu.',
 		other: '{name} entfernen – {count} Regeln stellen dorthin nicht mehr zu.'
@@ -260,7 +298,8 @@ export const de: Translation<typeof en> = {
 	'alerts.schedule.weekly': 'wöchentlich',
 	'alerts.schedule.hourly': 'stündlich geprüft (braucht ClickHouse)',
 	'alerts.delivery.picked': 'die Ziele, die Sie wählen',
-	'alerts.delivery.owner': 'E-Mail an den Inhaber der Organisation',
+	'alerts.delivery.owner':
+		'den Inhaber der Organisation per E-Mail und/oder die Ziele, die Sie wählen',
 	'alerts.th.multiplier': 'Multiplikator',
 	'alerts.th.perHour': 'Anfragen pro Stunde',
 	'alerts.th.perHourUnit': 'Anfr./h',
@@ -335,5 +374,43 @@ export const de: Translation<typeof en> = {
 	'alerts.offSuffix': ' (aus)',
 	'alerts.noDestsYet': 'Noch keine Ziele – fügen Sie zuerst auf der Alarm-Seite eines hinzu.',
 	'alerts.enabled': 'Aktiviert',
-	'alerts.save': 'Speichern'
+	'alerts.save': 'Speichern',
+	'alerts.webhook': 'Webhook (signiertes JSON)',
+	'alerts.webhookPaste': 'Fügen Sie die HTTPS-URL Ihres Endpunkts ein.',
+	'alerts.webhookHttps': 'Webhook-URLs beginnen mit https://.',
+	'alerts.webhookCredentials':
+		'Lassen Sie Benutzername und Passwort aus der URL weg; Fencepost signiert stattdessen jede Anfrage.',
+	'alerts.testWebhook': 'Test senden (signierter POST)',
+	'alerts.testNoteWebhook': 'Ihr Endpunkt hat das signierte Test-Event angenommen.',
+	'alerts.webhookNote':
+		'Ein Webhook erhält je Alarm einen signierten JSON-POST (Schema fencepost.alert.v1, siehe die Docs-Seite „Alarm-Webhooks“). Erlaubt sind nur öffentliche HTTPS-Adressen, Weiterleitungen werden nicht verfolgt; „Test senden“ schickt ein signiertes Test-Event.',
+	'alerts.secretTitle': 'Signaturschlüssel für {name}',
+	'alerts.secretOnce':
+		'Kopieren Sie ihn jetzt: Er wird nur dieses eine Mal angezeigt. Ihr Endpunkt prüft damit den Header X-Fencepost-Signature.',
+	'alerts.secretPrevious': 'Der bisherige Schlüssel signiert noch bis {until} mit.',
+	'alerts.copy': 'Kopieren',
+	'alerts.copied': 'Kopiert',
+	'alerts.done': 'Fertig',
+	'alerts.rotate': 'Schlüssel erneuern',
+	'alerts.rotateSummary':
+		'Einen neuen Signaturschlüssel für {name} erzeugen? Der aktuelle signiert noch 24 Stunden lang mit.',
+	'alerts.rotateFailed': 'Der Schlüssel konnte nicht erneuert werden.',
+	'alerts.showLog': 'Zustellprotokoll',
+	'alerts.hideLog': 'Protokoll ausblenden',
+	'alerts.logTitle': 'Zustellprotokoll von {name}',
+	'alerts.logEmpty': 'Noch keine Zustellungen – senden Sie einen Test.',
+	'alerts.logFailed': 'Das Zustellprotokoll konnte nicht geladen werden.',
+	'alerts.log.event': 'Event',
+	'alerts.log.attempt': 'Versuch',
+	'alerts.log.result': 'Ergebnis',
+	'alerts.log.duration': 'Dauer',
+	'alerts.log.ok': 'zugestellt',
+	'alerts.log.timeout': 'Zeitüberschreitung',
+	'alerts.log.blocked': 'blockiert: keine öffentliche Adresse',
+	'alerts.log.redirect': 'HTTP {status} (Weiterleitung nicht gefolgt)',
+	'alerts.log.failed': 'fehlgeschlagen',
+	'alerts.log.ms': '{n} ms',
+	'alerts.pickOne': 'Wählen Sie mindestens ein Ziel – oder pausieren Sie den Alarm stattdessen.',
+	'alerts.systemPickHint':
+		'E-Mails an den Inhaber folgen dessen Benachrichtigungseinstellungen; Slack und Webhooks gehen an die ganze Organisation.'
 };

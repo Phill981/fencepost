@@ -156,7 +156,16 @@ export const en = {
 	'apierr.slack_not_webhook':
 		'That is not an incoming-webhook URL (it should contain /services/…).',
 	'apierr.url_too_long': 'That URL is too long.',
-	'apierr.unknown_destination_kind': "Unknown destination kind '{kind}' (use email or slack).",
+	'apierr.unknown_destination_kind':
+		"Unknown destination kind '{kind}' (use email, slack or webhook).",
+	'apierr.system_needs_destination': '{label} needs at least one destination; pause it to stop it.',
+	'apierr.webhook_https': 'Webhook URLs must start with https://.',
+	'apierr.webhook_credentials':
+		'Webhook URLs must not contain a user name or password; Fencepost signs every request instead.',
+	'apierr.webhook_private':
+		'{host} is not a public address; webhooks only go to the public internet.',
+	'apierr.webhook_invalid': 'That is not a valid webhook URL.',
+	'apierr.webhook_no_secret': 'Only webhook destinations have a signing secret.',
 	'apierr.before_iso': 'before must be an ISO timestamp',
 	'apierr.view_name_empty': 'name must not be empty',
 	'apierr.view_name_long': 'name is limited to {max} characters',
@@ -406,7 +415,17 @@ export const de: Translation<typeof en> = {
 	'apierr.slack_not_webhook':
 		'Das ist keine Incoming-Webhook-URL (sie sollte /services/… enthalten).',
 	'apierr.url_too_long': 'Diese URL ist zu lang.',
-	'apierr.unknown_destination_kind': 'Unbekannte Zielart „{kind}“ (möglich: email oder slack).',
+	'apierr.unknown_destination_kind':
+		'Unbekannte Zielart „{kind}“ (möglich: email, slack oder webhook).',
+	'apierr.system_needs_destination':
+		'{label} braucht mindestens ein Ziel; pausieren Sie den Alarm, um ihn zu stoppen.',
+	'apierr.webhook_https': 'Webhook-URLs müssen mit https:// beginnen.',
+	'apierr.webhook_credentials':
+		'Webhook-URLs dürfen keinen Benutzernamen und kein Passwort enthalten; Fencepost signiert stattdessen jede Anfrage.',
+	'apierr.webhook_private':
+		'{host} ist keine öffentliche Adresse; Webhooks gehen nur ins öffentliche Internet.',
+	'apierr.webhook_invalid': 'Das ist keine gültige Webhook-URL.',
+	'apierr.webhook_no_secret': 'Nur Webhook-Ziele haben einen Signaturschlüssel.',
 	'apierr.before_iso': 'before muss ein ISO-Zeitstempel sein.',
 	'apierr.view_name_empty': 'Der Name darf nicht leer sein.',
 	'apierr.view_name_long': 'Der Name ist auf {max} Zeichen begrenzt.',

@@ -4,15 +4,20 @@ const envMock = vi.hoisted(() => ({ PUBLIC_CONTROL_URL: '' as string | undefined
 vi.mock('$env/dynamic/public', () => ({ env: envMock }));
 
 import {
+	OWNER,
 	addableKinds,
 	alertsApi,
 	deliveredLabel,
+	deliveryOutcome,
 	destinationError,
+	destinationName,
 	eventsQuery,
 	parseThreshold,
 	resetDemo,
+	testLabel,
 	type ThresholdSpec
 } from './alerts';
+import type { WebhookDelivery } from '../types';
 import { selectSite } from './site';
 
 const MULT: ThresholdSpec = {
@@ -56,6 +61,54 @@ describe('destination validation', () => {
 		expect(destinationError('slack', 'http://hooks.slack.com/services/T/B/x')).toMatch(/https/);
 		expect(destinationError('slack', 'https://hooks.slack.com/api/chat')).toMatch(/services/);
 		expect(destinationError('slack', 'https://hooks.slack.com/services/T0/B0/abc')).toBeNull();
+	});
+});
+
+describe('webhook destinations', () => {
+	it('catches obvious URL mistakes; the server judges the address', () => {
+		expect(destinationError('webhook', '')).toMatch(/HTTPS URL/);
+		expect(destinationError('webhook', 'not a url')).toMatch(/not a URL/);
+		expect(destinationError('webhook', 'http://hooks.example.com/x')).toMatch(/https:/);
+		expect(destinationError('webhook', 'https://u:p@hooks.example.com/x')).toMatch(/password/);
+		expect(destinationError('webhook', 'https://hooks.example.com/fencepost')).toBeNull();
+	});
+
+	it('names, labels and log outcomes', () => {
+		const d = {
+			id: 'dst_w',
+			kind: 'webhook' as const,
+			target: 'hooks.example.com/in?…',
+			label: null,
+			enabled: true,
+			createdAt: null,
+			rules: 0
+		};
+		expect(destinationName(d)).toBe('Webhook hooks.example.com/in?…');
+		expect(destinationName({ ...d, label: 'Ops' })).toBe('Webhook Ops');
+		expect(deliveredLabel('webhook:hooks.example.com/in')).toBe('Webhook hooks.example.com/in');
+		expect(testLabel('webhook')).toBe('Send test (signed POST)');
+		const base: WebhookDelivery = {
+			id: 'whd_1',
+			at: '2026-10-20T10:00:00Z',
+			eventId: 'evt_1',
+			eventType: 'alert.fired',
+			kind: 'spike',
+			attempt: 1,
+			ok: true,
+			statusCode: 204,
+			error: null,
+			durationMs: 31
+		};
+		expect(deliveryOutcome(base)).toBe('HTTP 204');
+		expect(deliveryOutcome({ ...base, ok: false, statusCode: 302, error: 'HTTP 302' })).toBe(
+			'HTTP 302 (redirect not followed)'
+		);
+		expect(deliveryOutcome({ ...base, ok: false, statusCode: null, error: 'timeout' })).toBe(
+			'timed out'
+		);
+		expect(
+			deliveryOutcome({ ...base, ok: false, statusCode: null, error: 'blocked: private' })
+		).toBe('blocked: not a public address');
 	});
 });
 
@@ -108,6 +161,38 @@ describe('demo store', () => {
 		);
 	});
 
+	it('webhooks: secret once, rotation, delivery log after a test', async () => {
+		const hook = await alertsApi.createDestination(
+			'webhook',
+			'https://hooks.example.com/in?token=abc',
+			null
+		);
+		expect(hook.secret).toMatch(/^whsec_/);
+		expect(hook.target).toBe('hooks.example.com/in?…');
+		expect((await alertsApi.destinations()).find((d) => d.id === hook.id)?.secret).toBeUndefined();
+		const rotated = await alertsApi.rotateSecret(hook.id);
+		expect(rotated.secret).not.toBe(hook.secret);
+		expect(rotated.previousValidUntil).toBeTruthy();
+		await expect(alertsApi.rotateSecret('dst_email')).rejects.toThrow(/signing secret/);
+		expect(await alertsApi.deliveries(hook.id)).toEqual([]);
+		await alertsApi.testDestination(hook.id);
+		const log = await alertsApi.deliveries(hook.id);
+		expect(log.map((e) => [e.eventType, e.ok])).toEqual([['alert.test', true]]);
+	});
+
+	it('system rules go to the owner and/or destinations, never nowhere', async () => {
+		const rule = (await alertsApi.rules()).find((r) => r.id === 'sys_anomaly')!;
+		expect(rule.destinations).toEqual([OWNER]);
+		const moved = await alertsApi.updateRule(rule.id, { destinations: ['dst_slack'] });
+		expect(moved.destinations).toEqual(['dst_slack']);
+		await expect(alertsApi.updateRule(rule.id, { destinations: [] })).rejects.toThrow(
+			/at least one destination/
+		);
+		await expect(alertsApi.updateRule('al_spike', { destinations: [OWNER] })).rejects.toThrow(
+			/Unknown destination/
+		);
+	});
+
 	it('filters events', async () => {
 		expect((await alertsApi.events({ kind: 'spike' })).map((e) => e.id)).toEqual(['ev_2']);
 		expect((await alertsApi.events({ limit: 2 })).length).toBe(2);
@@ -133,6 +218,20 @@ describe('control plane', () => {
 		await expect(alertsApi.testDestination('dst_1')).rejects.toThrow('Delivery failed: 404');
 		expect((fetchFn.mock.calls[0] as unknown[])[0]).toBe(
 			'http://cp.test/api/v1/alerts/destinations/dst_1/test?site=site_1'
+		);
+	});
+
+	it('rotates and reads the delivery log on the site', async () => {
+		const fetchFn = vi.fn(async () => new Response('{"secret":"whsec_x"}'));
+		vi.stubGlobal('fetch', fetchFn);
+		await alertsApi.rotateSecret('dst_w');
+		expect((fetchFn.mock.calls[0] as unknown[])[0]).toBe(
+			'http://cp.test/api/v1/alerts/destinations/dst_w/rotate-secret?site=site_1'
+		);
+		fetchFn.mockImplementation(async () => new Response('[]'));
+		await alertsApi.deliveries('dst_w');
+		expect((fetchFn.mock.calls[1] as unknown[])[0]).toBe(
+			'http://cp.test/api/v1/alerts/destinations/dst_w/deliveries?site=site_1'
 		);
 	});
 
