@@ -24,6 +24,11 @@ TRANSACTIONAL = frozenset(
         "test_email",
         # A material change to the terms or the privacy policy (services/broadcast.py).
         "legal_update",
+        # Settings → Email address (services/email_change.py). English only for
+        # now: TODO(i18n) render in the recipient's locale once that lands.
+        "email_change_verify",
+        "email_change_notice",
+        "email_change_taken",
     }
 )
 #: Sent on a schedule or a trigger; these carry the manage-notifications link.
@@ -118,7 +123,7 @@ def render_email(name: str, settings: Settings, **context: Any) -> RenderedEmail
         "imprint_url": f"{site}/legal/imprint",
         "privacy_url": f"{site}/legal/privacy",
         "notification": name in NOTIFICATION,
-        "manage_url": f"{dash}/alerts",
+        "manage_url": f"{dash}/settings#notifications",
         "preheader": "",
         **context,
     }

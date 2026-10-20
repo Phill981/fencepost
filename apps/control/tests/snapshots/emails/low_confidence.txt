@@ -24,7 +24,7 @@ You can review or clear it any time on the dashboard's Blocked screen.
 
 --
 You receive this because you own example.com on Fencepost and the site enforces its policy.
-Manage notifications: http://localhost:5173/alerts
+Manage notifications: http://localhost:5173/settings#notifications
 
 [Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
 [Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]

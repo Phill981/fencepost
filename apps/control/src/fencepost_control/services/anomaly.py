@@ -651,7 +651,7 @@ async def scan_anomalies(
         rule = await _system_rule(session, site.id, ANOMALY_KIND)
         mail = compose_email(site, fresh, hour_start, settings.dashboard_url, settings)
         try:
-            await emailer.send(owner, mail.subject, mail.text, html=mail.html)
+            await emailer.send(owner, mail.subject, mail.text, html=mail.html, kind="anomaly")
             delivered = [f"email:{owner}"]
         except Exception:  # notification failures never take the job down
             log.exception("anomaly email failed for %s", site.id)

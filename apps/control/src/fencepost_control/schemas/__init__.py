@@ -75,6 +75,8 @@ class ProfileUpdate(BaseModel):
     marketing_opt_in: bool | None = None
     # Notification emails (alerts, digests): false = unsubscribed.
     notification_emails: bool | None = None
+    # IANA zone name ("Europe/Vienna"); "" clears it (= follow the browser).
+    timezone: str | None = Field(default=None, max_length=64)
 
 
 class UnsubscribeRequest(BaseModel):
@@ -109,6 +111,10 @@ class MeOut(BaseModel):
     csrf_token: str | None = None
     # When the dashboard tour was finished or dismissed; null = show it.
     tour_completed_at: str | None = None
+    # IANA zone for dates in the dashboard; null = the browser's zone.
+    timezone: str | None = None
+    # An email change waiting for its link: {"email", "expires_at"}.
+    pending_email: dict[str, str | None] | None = None
 
 
 class TourRequest(BaseModel):

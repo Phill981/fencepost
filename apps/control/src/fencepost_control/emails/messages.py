@@ -97,6 +97,46 @@ def magic_link_email(
     )
 
 
+def email_change_verify_email(
+    settings: Settings, old_email: str, new_email: str, link: str, minutes: int
+) -> RenderedEmail:
+    """To the NEW address: confirm it (services/email_change.py)."""
+    return render_email(
+        "email_change_verify",
+        settings,
+        old_email=old_email,
+        new_email=new_email,
+        link=link,
+        minutes=minutes,
+        preheader=f"Confirm {new_email} within {minutes} minutes.",
+    )
+
+
+def email_change_notice_email(
+    settings: Settings, old_email: str, new_email: str, changed_at: datetime
+) -> RenderedEmail:
+    """To the OLD address once the change is done."""
+    return render_email(
+        "email_change_notice",
+        settings,
+        old_email=old_email,
+        new_email=new_email,
+        changed_at=_datetime(changed_at),
+        preheader=f"Your account now signs in with {new_email}.",
+    )
+
+
+def email_change_taken_email(settings: Settings, new_email: str) -> RenderedEmail:
+    """To the requested address when it already has an account (nothing changes)."""
+    return render_email(
+        "email_change_taken",
+        settings,
+        new_email=new_email,
+        sign_in_url=f"{settings.dashboard_url.rstrip('/')}/login",
+        preheader="Nothing was changed.",
+    )
+
+
 def setup_check_email(settings: Settings, email: str, sender: str, stream: str, sent_at: datetime):
     """The setup check sent by ``fencepost-control emails send-test``."""
     return render_email(

@@ -127,6 +127,24 @@ EXPECTED: dict[str, tuple[str, list[str]]] = {
         "Payment received: €79.00 for Example GmbH",
         ["payment problem is resolved"],
     ),
+    "email_change_verify": (
+        "Confirm your new Fencepost email address",
+        [
+            "ada@example.com",
+            "ada@new.example.com",
+            "15 minutes",
+            "works once",
+            "email-change?token=SAMPLE-TOKEN",
+        ],
+    ),
+    "email_change_notice": (
+        "Your Fencepost email address was changed",
+        ["ada@example.com", "ada@new.example.com", "2026-10-12 09:00 UTC", "did not make"],
+    ),
+    "email_change_taken": (
+        "Email change to this address was not possible",
+        ["ada@new.example.com", "nothing was", "http://localhost:5173/login"],
+    ),
 }
 
 VOID = {"meta", "br", "img", "hr", "input", "link", "col", "area", "base", "source", "wbr"}

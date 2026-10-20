@@ -14,7 +14,7 @@ Open Bots: http://localhost:5173/bots
 
 --
 You receive this because this address is a destination of the "New bot family in the catalog" alert rule on example.com.
-Manage notifications: http://localhost:5173/alerts
+Manage notifications: http://localhost:5173/settings#notifications
 
 [Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
 [Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]

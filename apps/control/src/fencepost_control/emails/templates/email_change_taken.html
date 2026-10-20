@@ -1,0 +1,8 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button with context %}
+{% block content %}
+{{ heading("This address already has a Fencepost account") }}
+{% call p() %}Someone signed in to another Fencepost account asked to move it to <strong>{{ new_email }}</strong>. This address already belongs to an account, so nothing was changed and no account was merged.{% endcall %}
+{% call p() %}If that was you, sign in with {{ new_email }} instead, or delete one of the two accounts in Settings first. If it was not you, ignore this email.{% endcall %}
+{{ button(sign_in_url, "Sign in", tone="ghost") }}
+{% endblock %}

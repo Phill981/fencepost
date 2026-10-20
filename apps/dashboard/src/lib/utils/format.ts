@@ -5,6 +5,18 @@ import { t } from '$lib/i18n/translate';
 
 const cache = new Map<string, Intl.NumberFormat>();
 
+/* The account's time zone (Settings → Language and region); undefined = the
+   browser's. Set by the app shell from /auth/me and by Settings on a change. */
+let displayZone: string | undefined;
+
+export function setDisplayTimeZone(zone: string | null | undefined): void {
+	displayZone = zone || undefined;
+}
+
+function zoned(opts: Intl.DateTimeFormatOptions): Intl.DateTimeFormatOptions {
+	return displayZone && !opts.timeZone ? { timeZone: displayZone, ...opts } : opts;
+}
+
 function nf(opts: Intl.NumberFormatOptions = {}): Intl.NumberFormat {
 	const tag = intlTag();
 	const key = tag + JSON.stringify(opts);
@@ -76,24 +88,27 @@ export function shortDate(iso: string): string {
 /** A calendar date: 16 Oct 2026 · 16. Okt. 2026. */
 export function fmtDate(iso: string | Date, opts: Intl.DateTimeFormatOptions = {}): string {
 	const d = typeof iso === 'string' ? new Date(iso) : iso;
-	return d.toLocaleDateString(intlTag(), {
-		day: 'numeric',
-		month: 'short',
-		year: 'numeric',
-		...opts
-	});
+	return d.toLocaleDateString(
+		intlTag(),
+		zoned({
+			day: 'numeric',
+			month: 'short',
+			year: 'numeric',
+			...opts
+		})
+	);
 }
 
 /** Date and time: 16 Oct 2026, 14:05 · 16.10.2026, 14:05. */
 export function fmtDateTime(iso: string | Date, opts?: Intl.DateTimeFormatOptions): string {
 	const d = typeof iso === 'string' ? new Date(iso) : iso;
-	return d.toLocaleString(intlTag(), opts ?? { dateStyle: 'medium', timeStyle: 'short' });
+	return d.toLocaleString(intlTag(), zoned(opts ?? { dateStyle: 'medium', timeStyle: 'short' }));
 }
 
 /** Clock time, 24h: 14:05:09. */
 export function fmtClock(iso: string | Date): string {
 	const d = typeof iso === 'string' ? new Date(iso) : iso;
-	return d.toLocaleTimeString(intlTag(), { hour12: false });
+	return d.toLocaleTimeString(intlTag(), zoned({ hour12: false }));
 }
 
 /** Country name for an ISO 3166 code in the UI language ("DE" → Germany / Deutschland). */

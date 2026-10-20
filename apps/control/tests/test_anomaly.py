@@ -329,6 +329,7 @@ async def test_scan_bundles_one_email_and_records_events(app):
     assert len(emailer.sent) == 1
     msg = emailer.sent[0]
     assert msg["to"] == "lab-owner@example.com"
+    assert msg["kind"] == "anomaly"  # what notification preferences filter on
     assert msg["subject"] == "[Fencepost] 2 traffic anomalies on Demo Site"
     assert "GPTBot traffic 1,240/h vs a usual 85/h (14× normal) on /docs/*" in msg["body"]
     assert "https://app.example.com/traffic?family=openai%3Agptbot" in msg["body"]

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, auth } from '$lib/api/auth';
 	import { t } from '$lib/i18n';
@@ -12,8 +12,18 @@
 	let busy = $state(false);
 	let error = $state('');
 
+	/* Signed in: offer the per-kind settings instead of (or after) all-off. */
+	let signedIn = $state(false);
+
 	onMount(() => {
-		if (token) replaceState('/unsubscribe', {});
+		auth
+			.hasSession()
+			.then((s) => (signedIn = s))
+			.catch(() => {});
+	});
+	// Not in onMount: on a full page load the router is not ready there yet.
+	afterNavigate(() => {
+		if (page.url.searchParams.has('token')) replaceState('/unsubscribe', {});
 	});
 
 	async function confirm() {
@@ -40,14 +50,35 @@
 	{#if view === 'done'}
 		<h1>{t('unsub.done')}</h1>
 		<p class="lede">{t('unsub.doneBody')}</p>
+		{#if signedIn}
+			<a class="btn" href="/settings#notifications">{t('unsub.manage')}</a>
+		{/if}
 	{:else if view === 'invalid'}
 		<h1>{t('unsub.invalid')}</h1>
+		{#if signedIn}
+			<a class="btn" href="/settings#notifications">{t('unsub.manage')}</a>
+		{/if}
 	{:else}
 		<h1>{t('unsub.title')}</h1>
 		<p class="lede">{t('unsub.lede')}</p>
 		{#if error}<p class="error" role="alert">{error}</p>{/if}
-		<button type="button" class="btn btn-primary" disabled={busy} onclick={confirm}
-			>{t('unsub.confirm')}</button
-		>
+		<div class="actions">
+			<button type="button" class="btn btn-primary" disabled={busy} onclick={confirm}
+				>{t('unsub.confirm')}</button
+			>
+			{#if signedIn}
+				<a class="btn" href="/settings#notifications">{t('unsub.manage')}</a>
+			{/if}
+		</div>
 	{/if}
 </div>
+
+<style>
+	.actions {
+		display: flex;
+		gap: 8px;
+	}
+	a.btn {
+		text-decoration: none;
+	}
+</style>

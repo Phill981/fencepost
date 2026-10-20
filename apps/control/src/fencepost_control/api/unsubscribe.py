@@ -7,7 +7,8 @@ there without cookies; a person who opens the URL is sent to the dashboard's
 ``/unsubscribe`` page, which POSTs the same token. The token is the signed
 address; it does not expire, so an old email's link keeps working.
 Transactional mail (sign-in links, invites, billing) never carries it.
-Settings → Profile turns notifications back on.
+One-click means ALL notifications; Settings → Notifications turns them back
+on and switches single kinds (services/notify_prefs.py).
 """
 
 from urllib.parse import quote
@@ -20,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from fencepost_control.api.deps import get_db
 from fencepost_control.config import Settings
 from fencepost_control.models import EmailSuppression
+from fencepost_control.services import notify_prefs
 from fencepost_control.services.security import unsubscribe_serializer
 
 router = APIRouter(prefix="/email", tags=["email"])
@@ -35,9 +37,11 @@ def unsubscribe_url(settings: Settings, email: str) -> str:
 
 
 def suppression_check(sessionmaker: async_sessionmaker):
-    async def is_suppressed(email: str) -> bool:
+    """NotificationEmailer's check: all notifications off, or this kind off."""
+
+    async def is_suppressed(email: str, kind: str | None = None) -> bool:
         async with sessionmaker() as db:
-            return await db.get(EmailSuppression, email.strip().lower()) is not None
+            return not await notify_prefs.allowed(db, email, kind)
 
     return is_suppressed
 

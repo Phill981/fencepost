@@ -1,0 +1,14 @@
+{% extends "_layout.txt" %}
+{% block subject %}Email change to this address was not possible{% endblock %}
+{% block content %}
+This address already has a Fencepost account
+
+Someone signed in to another Fencepost account asked to move it to
+{{ new_email }}. This address already belongs to an account, so nothing was
+changed and no account was merged.
+
+If that was you, sign in with {{ new_email }} instead, or delete one of the
+two accounts in Settings first. If it was not you, ignore this email.
+
+{{ sign_in_url }}
+{% endblock %}

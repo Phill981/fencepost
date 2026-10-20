@@ -14,9 +14,13 @@ are refused). Every destructive call is two-step:
 * ``POST /api/v1/orgs/{id}/delete {confirm?}`` — every site's analytics, the
   Stripe subscription (cancelled), the org and all its rows incl. its audit
   log; the receipt is logged on ``fencepost.dataops``.
-* ``POST /api/v1/account/delete {confirm?, delete_owned_orgs?, code?}`` — the
-  caller's own user; ``code`` (TOTP or recovery code) is required when MFA is
-  on. Orgs the caller alone owns block it unless ``delete_owned_orgs``.
+* ``POST /api/v1/account/delete {confirm?, confirm_email?, delete_owned_orgs?,
+  code?}`` — the caller's own user; the confirm step also needs the typed
+  email address and, with MFA on, ``code`` (TOTP or recovery code). Refused
+  (409 ``last_owner``) while the caller is the only owner of an org with other
+  members — ownership moves first; orgs only the caller belongs to are
+  deleted with the account once ``delete_owned_orgs`` acknowledges it (409
+  ``owned_orgs`` otherwise). ``GET /auth/account/deletion`` previews both.
 * ``GET /api/v1/orgs/{id}/export?format=json|zip&analytics=0|1`` — all of the
   org's Postgres records (secret hashes left out) and optionally daily
   per-family/verdict counts per site. Audit: ``org.exported``.
@@ -31,6 +35,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from fencepost_control.api.account import deletion_plan
 from fencepost_control.api.auth import clear_auth_cookies
 from fencepost_control.api.dashboard import _clickhouses
 from fencepost_control.api.deps import Actor, get_actor, get_db, get_site_checked, require_org
@@ -56,6 +61,8 @@ class AccountDeleteRequest(BaseModel):
     confirm: str | None = Field(default=None, max_length=1000)
     delete_owned_orgs: bool = False
     code: str | None = Field(default=None, max_length=32)
+    # The typed confirmation: the account's own email address (confirm step).
+    confirm_email: str | None = Field(default=None, max_length=320)
 
 
 def _human(actor: Actor) -> User:
@@ -138,6 +145,17 @@ async def delete_org(
         raise _http(exc) from exc
 
 
+def _org_refusal(code: str, message: str, orgs: list[dict]) -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail={
+            "code": code,
+            "message": message,
+            "orgs": [{"id": o["id"], "name": o["name"], "members": o["members"]} for o in orgs],
+        },
+    )
+
+
 @router.post("/account/delete")
 async def delete_account(
     body: AccountDeleteRequest,
@@ -146,20 +164,38 @@ async def delete_account(
     db: AsyncSession = Depends(get_db),
 ):
     user = _human(actor)
-    owned = await dataops.sole_owner_orgs(db, user)
-    if owned and not body.delete_owned_orgs:
-        raise _http(
-            DataOpsError(
-                "You are the only owner of: "
-                + ", ".join(f"{o.name} ({o.id})" for o in owned)
-                + ". Transfer ownership, or delete those organisations too (delete_owned_orgs)."
-            )
+    plan = await deletion_plan(db, user)
+    if plan["blocking"]:
+        names = ", ".join(f"{o['name']} ({o['id']})" for o in plan["blocking"])
+        raise _org_refusal(
+            "last_owner",
+            f"You are the only owner of: {names}, which other people belong to. "
+            "Make one of them an owner first.",
+            plan["blocking"],
+        )
+    solo = plan["deleted_with_account"]
+    if solo and not body.delete_owned_orgs:
+        names = ", ".join(f"{o['name']} ({o['id']})" for o in solo)
+        raise _org_refusal(
+            "owned_orgs",
+            f"Deleting your account also deletes {names}, which only you belong to. "
+            "Confirm that too (delete_owned_orgs).",
+            solo,
         )
     action = f"delete_user:{int(body.delete_owned_orgs)}"
     if not body.confirm:
-        summary = {"orgs_deleted_with_account": [o.id for o in owned]}
+        summary = {"orgs_deleted_with_account": [o["id"] for o in solo]}
         return _preview(request, action, user.id, user, summary)
     _confirmed(request, body.confirm, action, user.id, user)
+    if (body.confirm_email or "").strip().lower() != user.email:
+        raise HTTPException(
+            status_code=400,
+            detail={
+                "code": "confirm_email",
+                "message": "Type your email address to confirm.",
+                "field": "confirm_email",
+            },
+        )
     if user.totp_enabled_at is not None:
         settings = request.app.state.settings
         if not body.code or not await check_second_factor(db, settings, user, body.code):
@@ -171,7 +207,7 @@ async def delete_account(
             request.app.state.stripe,
             user,
             user.email,
-            delete_owned_orgs=body.delete_owned_orgs,
+            delete_owned_orgs=bool(solo),
         )
     except DataOpsError as exc:
         raise _http(exc) from exc

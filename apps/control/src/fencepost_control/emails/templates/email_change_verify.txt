@@ -1,0 +1,14 @@
+{% extends "_layout.txt" %}
+{% block subject %}Confirm your new Fencepost email address{% endblock %}
+{% block content %}
+Confirm your new email address
+
+Someone signed in to Fencepost as {{ old_email }} asked to use {{ new_email }}
+for that account from now on. Open this link to confirm the change. It is
+valid for {{ minutes }} minutes and works once:
+
+{{ link }}
+
+Until you open it, nothing changes: sign-in links keep going to
+{{ old_email }}. If you did not ask for this, ignore this email.
+{% endblock %}

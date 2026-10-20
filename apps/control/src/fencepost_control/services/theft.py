@@ -371,7 +371,9 @@ async def scan_content_theft(
         rule = await _system_rule(session, site.id, THEFT_KIND)
         mail = compose_email(site, findings, catalog, settings.dashboard_url, settings)
         try:
-            await emailer.send(owner, mail.subject, mail.text, html=mail.html)
+            await emailer.send(
+                owner, mail.subject, mail.text, html=mail.html, kind="content_theft"
+            )
             delivered = [f"email:{owner}"]
         except Exception:  # notification failures never take the job down
             log.exception("content-theft email failed for %s", site.id)

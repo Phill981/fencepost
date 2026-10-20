@@ -52,7 +52,7 @@ Other scripts (run with `pnpm --filter dashboard <script>`):
 | `/alerts`         | Alerts   | rule CRUD for every kind (system alerts paused, not deleted) · email/Slack destinations with test sends · filtered, paged history                                                                                                                                                                                                                                |
 | `/monetize`       | Monetize | pay-per-crawl (beta, Growth+): pricing, ledger by family · monthly statements per crawler operator (`src/lib/api/statements.ts`): billable = Web Bot Auth signed + verified + charged, informational 15 % commission, not-billable counts, receipts paged 100 at a time, CSV (every receipt) and PDF links straight to the control plane in the current language |
 | `/billing`        | Billing  | plan card, monthly usage meter, spend cap, invoices (Stripe portal), trial countdown                                                                                                                                                                                                                                                                             |
-| `/settings`       | Settings | org name · members, roles, invites · sites (rename, typed-confirm delete) · data region · mgmt tokens (expiry, secret once) · audit log                                                                                                                                                                                                                          |
+| `/settings`       | Settings | left section nav · your account: profile, email address, 2FA, sessions, notifications, language and region, your data · organization: company, name + data region, members, sites, mgmt tokens, audit log, sharing                                                                                                                                               |
 | any app route     | Tour     | first-login tour overlay (`src/lib/tour`, see "First-login tour"); "Replay tour" in the user menu and the rail's help row                                                                                                                                                                                                                                        |
 | `/invite/<token>` | Invite   | accept an org invite as the signed-in invited user; signed out → `/login?next=…`                                                                                                                                                                                                                                                                                 |
 
@@ -84,7 +84,9 @@ it), the "check your inbox" state (resend with a 30 s cooldown, "wrong email?
 change it", the dev-only link button only when `/auth/config` says
 `dev_links`), the link landing `/login/verify` (expired / used / invalid
 states, the two-factor code step, also `/login/verify?mfa=1` after GitHub)
-and `/unsubscribe` (notification emails). Field checks mirror the control
+`/unsubscribe` (notification emails; signed in, it links to Settings →
+Notifications) and `/email-change?token=` (confirms a new address, works
+signed out). Field checks mirror the control
 plane (`src/lib/signup/validate.ts`: email normalisation incl. IDN,
 throwaway domains, names, website); the server's `{code, field, message}`
 errors land on the matching field.
@@ -103,10 +105,47 @@ product (not even the rail) until `/auth/me` answers: no control plane →
 step 2 open → `/signup/company`, no site yet → `/onboarding`. There is no
 mock or open mode. Sign out is in the user menu at the bottom of the rail.
 
-Settings has a Profile section (names, role, newsletter with its timestamp,
-notification emails), Company (validated like step 2) and Two-factor
-authentication (QR + manual key, verify, recovery codes shown once with copy
-and download, new codes, turn off).
+### Settings: the account area
+
+`/settings` is one page with a sticky left nav (`SettingsNav.svelte`,
+anchors, the section in view marked `aria-current="location"`) in two groups.
+Sections live in `src/lib/components/settings/`; confirmations are toasts
+(`$lib/toast.svelte.ts`, one polite live region), errors stay inline next to
+the field; forms show "Unsaved changes" with Discard/Save.
+
+Your account (`src/lib/api/account.ts`, apps/control `api/account.py`):
+
+- **Profile** — initials avatar (`$lib/account/initials.ts`, also the top
+  bar), first/last name, job role, "how did you hear about us"; the email is
+  shown read-only. The first save stores the browser's time zone.
+- **Email address** — request a change: a 15-minute link goes to the new
+  address; until it is opened the pending address is shown with "Cancel
+  change". `/email-change` confirms (also signed out) and the old address is
+  told.
+- **Two-factor authentication** — QR + manual key, verify, recovery codes
+  shown once with copy and download, new codes, turn off (`#two-factor`).
+- **Sessions** — device from the User-Agent family
+  (`$lib/account/device.ts`), the /24 or /48 network, signed in / last active,
+  this session marked; sign out one, or all others.
+- **Notifications** — the all-notifications switch (what the one-click
+  unsubscribe turns off), one switch per kind in four groups (alert rules,
+  scans, reports, billing reminder), the always-sent mail listed, the
+  newsletter with its timestamp.
+- **Language and region** — "Language (emails and app)" switches the UI at
+  once and is stored on the account where the control plane supports `PATCH
+/auth/me {locale}` (older ones: this browser only); the time zone (IANA,
+  grouped, with offsets, `$lib/account/timezones.ts`) is stored on the account
+  and used by `fmtDate`/`fmtDateTime`/`fmtClock` (`setDisplayTimeZone`; chart
+  buckets stay UTC).
+- **Your data** — JSON download of the account's data; "Delete my account":
+  refused while you are the only owner of an org with other members (pick a
+  member and "Make owner" right there), orgs only you belong to are listed and
+  need a tick, then the typed email (and a 2FA code with MFA on); afterwards
+  `/login?deleted=1`.
+
+Organization: Company (validated like step 2; members see it read-only),
+name and data region, members, sites, management tokens, audit log, public
+report, benchmarks and white label.
 
 The wizard (site with data region → API key shown once → install
 snippets → "first event" poll of `/sdk/status`, with "skip for now" → plan)

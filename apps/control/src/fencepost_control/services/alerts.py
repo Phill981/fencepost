@@ -208,7 +208,7 @@ async def deliver_one(
             payload,
             fired_at,
         )
-        await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html)
+        await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html, kind=kind)
         return True
     if dest.get("type") == "slack" and dest.get("url"):
         await deliver_slack(
