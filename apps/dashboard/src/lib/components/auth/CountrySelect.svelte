@@ -114,7 +114,12 @@
 		value={open ? query : display}
 		onfocus={show}
 		onclick={() => (open ? null : show())}
-		onblur={() => setTimeout(() => (open = false), 120)}
+		onblur={() =>
+			setTimeout(() => {
+				// A blur that focus came straight back from (or a click into the
+				// list) must not close it under the cursor.
+				if (document.activeElement !== input) open = false;
+			}, 120)}
 		{oninput}
 		{onkeydown}
 	/>
@@ -127,7 +132,15 @@
 			stroke-linecap="round"
 		/></svg
 	>
-	<ul bind:this={list} id={listId} role="listbox" aria-label={t('reg.country')} hidden={!open}>
+	<!-- Pressing on the list (its scrollbar included) keeps focus in the input. -->
+	<ul
+		bind:this={list}
+		id={listId}
+		role="listbox"
+		aria-label={t('reg.country')}
+		hidden={!open}
+		onmousedown={(e) => e.preventDefault()}
+	>
 		{#each matches as o, i (o.code)}
 			<li
 				id="{id}-opt-{o.code}"
