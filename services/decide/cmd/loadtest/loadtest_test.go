@@ -16,7 +16,7 @@ const botsJSON = "../../../../packages/bots/bots.json"
 // signature, bots from their ranges verify, browsers stay unknown.
 func TestMixAgainstInProcess(t *testing.T) {
 	ctx := context.Background()
-	p, err := startInProcess(ctx, botsJSON, "", 10*time.Millisecond)
+	p, err := startInProcess(ctx, botsJSON, "", 10*time.Millisecond, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

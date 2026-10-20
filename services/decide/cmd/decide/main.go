@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -24,6 +25,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/model"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/redisx"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/telemetry"
@@ -101,6 +103,7 @@ func main() {
 			os.Exit(1)
 		}
 		rdb = redis.NewClient(hotPathRedis(opts))
+		withBreaker(rdb, "redis")
 		if err := rdb.Ping(ctx).Err(); err != nil {
 			slog.Warn("redis: unreachable, using in-memory counters", "err", err)
 			rdb = nil
@@ -194,8 +197,27 @@ func main() {
 }
 
 // hotPathRedis applies the request-path client timeouts
-// (ratelimit.HotPathOptions).
-func hotPathRedis(o *redis.Options) *redis.Options { return ratelimit.HotPathOptions(o) }
+// (redisx.HotPathOptions).
+func hotPathRedis(o *redis.Options) *redis.Options { return redisx.HotPathOptions(o) }
+
+// withBreaker adds the fail-fast breaker (redisx.Breaker) to a hot-path
+// client. REDIS_BREAKER_FAILURES sets how many consecutive network failures
+// open it (default 50); 0 or a negative value switches it off.
+func withBreaker(c *redis.Client, name string) {
+	n := redisx.DefaultFailures
+	if v := env("REDIS_BREAKER_FAILURES", ""); v != "" {
+		parsed, err := strconv.Atoi(v)
+		if err != nil {
+			slog.Warn("bad REDIS_BREAKER_FAILURES, using default", "value", v, "default", n)
+		} else {
+			n = parsed
+		}
+	}
+	if n <= 0 {
+		return
+	}
+	c.AddHook(redisx.NewBreaker(name, n, redisx.DefaultCooldown))
+}
 
 // storeTimeout reads REDIS_HOT_PATH_TIMEOUT (a Go duration, e.g. "10ms"):
 // the Redis budget of one decision. Unset, invalid or non-positive → the
@@ -238,6 +260,7 @@ func regionalReputation(ctx context.Context, rdb *redis.Client) map[string]*repu
 			continue
 		}
 		c := redis.NewClient(hotPathRedis(opts))
+		withBreaker(c, "reputation:"+region)
 		if err := c.Ping(ctx).Err(); err != nil {
 			// Still wired: lookups fail open and recover when Redis returns.
 			slog.Warn("reputation: Redis unreachable for region", "region", region, "err", err)

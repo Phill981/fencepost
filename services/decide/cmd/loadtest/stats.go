@@ -42,7 +42,9 @@ type Result struct {
 	FailOpen    float64            `json:"decide_fail_open_pct"`
 	PerClass    map[string]float64 `json:"p99_ms_by_class"`
 	Verdicts    map[string]int     `json:"verdicts"`
-	Timeline    []Bucket           `json:"timeline,omitempty"`
+	// BreakerTrips is how often the Redis breaker opened during the step.
+	BreakerTrips int64    `json:"breaker_trips"`
+	Timeline     []Bucket `json:"timeline,omitempty"`
 }
 
 // Bucket is one timeline window.

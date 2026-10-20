@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -24,6 +25,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/redisx"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/wba"
@@ -33,9 +35,14 @@ import (
 // loopback port, so the load includes the real HTTP stack, JSON and the
 // network round trip to Redis, but no control plane.
 type inProcess struct {
-	URL     string
-	JWT     string
-	Signer  *signer
+	URL    string
+	JWT    string
+	Signer *signer
+	// RedisRTT is "p50 / p99" of sequential PINGs before the run: the
+	// round trip every Redis call pays on this machine.
+	RedisRTT string
+	// Breaker is the fail-fast hook on the Redis client (nil: none).
+	Breaker *redisx.Breaker
 	cleanup []func()
 }
 
@@ -48,7 +55,7 @@ func (p *inProcess) Close() {
 // startInProcess builds the server. redisURL "" means the in-memory stores
 // (a decide without REDIS_URL); otherwise every Redis-backed store and the
 // reputation layer use that Redis through the production client options.
-func startInProcess(ctx context.Context, botsPath, redisURL string, storeTimeout time.Duration) (*inProcess, error) {
+func startInProcess(ctx context.Context, botsPath, redisURL string, storeTimeout time.Duration, breaker int) (*inProcess, error) {
 	p := &inProcess{}
 
 	// A local Web Bot Auth key directory, trusted for ChatGPT-User (the only
@@ -108,11 +115,16 @@ func startInProcess(ctx context.Context, botsPath, redisURL string, storeTimeout
 		if err != nil {
 			return nil, err
 		}
-		rdb := redis.NewClient(ratelimit.HotPathOptions(opts))
+		rdb := redis.NewClient(redisx.HotPathOptions(opts))
 		if err := rdb.Ping(ctx).Err(); err != nil {
 			return nil, fmt.Errorf("redis %s: %w", redisURL, err)
 		}
 		p.cleanup = append(p.cleanup, func() { rdb.Close() })
+		p.RedisRTT = pingRTT(ctx, rdb, 2000)
+		if breaker > 0 {
+			p.Breaker = redisx.NewBreaker("redis", breaker, redisx.DefaultCooldown)
+			rdb.AddHook(p.Breaker)
+		}
 		s.Limiter = ratelimit.NewRedis(rdb)
 		s.Behaviour = behaviour.NewRedis(rdb)
 		s.JA4 = ja4.NewRedis(rdb)
@@ -179,4 +191,20 @@ func startSignerOnly() (*signer, error) {
 		return nil, err
 	}
 	return &signer{priv: priv, keyid: wba.ThumbprintKey(pub), origin: "https://chatgpt.com"}, nil
+}
+
+func pingRTT(ctx context.Context, rdb *redis.Client, n int) string {
+	lat := make([]time.Duration, 0, n)
+	for range n {
+		t := time.Now()
+		if rdb.Ping(ctx).Err() != nil {
+			continue
+		}
+		lat = append(lat, time.Since(t))
+	}
+	slices.Sort(lat)
+	if len(lat) == 0 {
+		return "unreachable"
+	}
+	return fmt.Sprintf("p50 %.3f ms / p99 %.3f ms", ms(pct(lat, .5)), ms(pct(lat, .99)))
 }

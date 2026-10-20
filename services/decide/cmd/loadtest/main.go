@@ -18,10 +18,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -42,11 +44,11 @@ type config struct {
 	rates                            []int
 	duration, warmup, timeout        time.Duration
 	window                           time.Duration
-	maxInflight, visitors            int
+	maxInflight, visitors, breaker   int
 	storeTimeout                     time.Duration
 	pauseAt, resumeAt                time.Duration
 	pauseCmd, resumeCmd              string
-	jsonOut, name                    string
+	jsonOut, name, logLevel          string
 }
 
 func main() {
@@ -72,9 +74,15 @@ func main() {
 	flag.StringVar(&c.resumeCmd, "resume-cmd", "", "shell command run at -resume-at")
 	flag.StringVar(&c.jsonOut, "json", "", "write the results as JSON to this file")
 	flag.StringVar(&c.name, "name", "", "label for the steps (default: memory / redis / url)")
+	flag.IntVar(&c.breaker, "breaker", 50, "in-process only: REDIS_BREAKER_FAILURES (0 = no breaker)")
+	flag.StringVar(&c.logLevel, "log", "error", "in-process decide log level on stderr (debug | info | warn | error)")
 	flag.Parse()
 
-	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError})))
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(c.logLevel)); err != nil {
+		fatalf("bad -log %q", c.logLevel)
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
 	for _, r := range strings.Split(rates, ",") {
 		n, err := strconv.Atoi(strings.TrimSpace(r))
 		if err != nil || n <= 0 {
@@ -97,14 +105,21 @@ func main() {
 	var (
 		target, jwt string
 		sg          *signer
+		trips       = func() int64 { return 0 }
 	)
 	if c.url == "" {
-		p, err := startInProcess(ctx, c.bots, c.redis, c.storeTimeout)
+		p, err := startInProcess(ctx, c.bots, c.redis, c.storeTimeout, c.breaker)
 		if err != nil {
 			fatalf("in-process decide: %v", err)
 		}
 		defer p.Close()
 		target, jwt, sg = p.URL, p.JWT, p.Signer
+		if p.Breaker != nil {
+			trips = p.Breaker.Trips
+		}
+		if p.RedisRTT != "" {
+			fmt.Fprintf(os.Stderr, "redis PING round trip: %s\n", p.RedisRTT)
+		}
 		if c.name == "" {
 			c.name = map[bool]string{true: "memory", false: "redis"}[c.redis == ""]
 		}
@@ -133,10 +148,12 @@ func main() {
 		if c.warmup > 0 {
 			runStep(ctx, client, target, jwt, &c, cum, bots, sg, rate, c.warmup, false)
 		}
+		before := trips()
 		r := runStep(ctx, client, target, jwt, &c, cum, bots, sg, rate, c.duration, true)
+		r.BreakerTrips = trips() - before
 		results = append(results, r)
-		fmt.Fprintf(os.Stderr, "%s %d rps: p50 %.2f  p99 %.2f  p99.9 %.2f ms  errors %.3f %%\n",
-			r.Name, rate, r.P50, r.P99, r.P999, r.ErrorRate)
+		fmt.Fprintf(os.Stderr, "%s %d rps: p50 %.2f  p99 %.2f  p99.9 %.2f ms  errors %.3f %%  breaker trips %d\n",
+			r.Name, rate, r.P50, r.P99, r.P999, r.ErrorRate, r.BreakerTrips)
 	}
 	printTable(os.Stdout, results)
 	for _, r := range results {
@@ -306,12 +323,12 @@ func send(client *http.Client, url, auth string, body []byte) (uint8, string) {
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(req)
 	if err != nil {
-		return outTransport, "error"
+		return outTransport, "error:" + errKind(err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return outTransport, "error"
+		return outTransport, "error:" + errKind(err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return outHTTP, "http_" + strconv.Itoa(resp.StatusCode)
@@ -324,4 +341,24 @@ func send(client *http.Client, url, auth string, body []byte) (uint8, string) {
 		return outFailOpen, out.Verdict
 	}
 	return outOK, out.Verdict
+}
+
+// errKind buckets a transport error for the verdict counts.
+func errKind(err error) string {
+	var ne net.Error
+	msg := err.Error()
+	switch {
+	case errors.As(err, &ne) && ne.Timeout():
+		return "timeout"
+	case strings.Contains(msg, "connection reset"):
+		return "reset"
+	case strings.Contains(msg, "connection refused"):
+		return "refused"
+	case strings.Contains(msg, "EOF"):
+		return "eof"
+	case strings.Contains(msg, "can't assign requested address"):
+		return "no_ephemeral_port"
+	default:
+		return "other"
+	}
 }
