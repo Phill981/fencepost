@@ -18,6 +18,7 @@ import httpx
 from fencepost.cache import BoundedTTLCache
 from fencepost.events import EventReporter
 from fencepost.fastpath import FastPathResult, Tables
+from fencepost.keepalive import KeepAlive, unavailable_reason
 from fencepost.license import LicenseManager
 from fencepost.types import Config, Decision, Extracted
 
@@ -40,7 +41,11 @@ class Fencepost:
             headers={"User-Agent": "fencepost-python/0.1.0"},
         )
         self.license = LicenseManager(
-            self._client, config.key, refresh_interval=config.license_refresh_interval
+            self._client,
+            config.key,
+            refresh_interval=config.license_refresh_interval,
+            retry_base=config.license_retry,
+            fetch_timeout=config.license_timeout,
         )
         self.tables = Tables(None)
         self.cache = BoundedTTLCache(max_size=config.cache_max)
@@ -56,6 +61,22 @@ class Fencepost:
         self._boot: asyncio.Task[None] | None = None
         self._ready_by = 0.0
         self._tasks: list[asyncio.Task[None]] = []
+        self._last_decide: float | None = None
+        #: Why the keep-alive does not run ("keepalive=False", a serverless
+        #: function), or None while it runs.
+        self.keepalive_reason: str | None = (
+            "keepalive=False"
+            if config.keepalive is False
+            else None
+            if config.keepalive is True
+            else unavailable_reason()
+        )
+        self.keepalive = KeepAlive(
+            self._client,
+            self.license.active_jwt,
+            self._last_contact,
+            interval=config.keepalive_interval,
+        )
 
     # -- lifecycle ----------------------------------------------------------
 
@@ -93,10 +114,20 @@ class Fencepost:
         if self._closed:
             return
         self._tasks = [
-            asyncio.create_task(self.license.run(), name="fencepost-license"),
+            asyncio.create_task(self.license.run(self.load_tables), name="fencepost-license"),
             asyncio.create_task(self.reporter.run(), name="fencepost-events"),
         ]
+        if self.keepalive_reason is None:
+            self._tasks.append(
+                asyncio.create_task(self.keepalive.run(), name="fencepost-keepalive")
+            )
         self._started = True
+
+    def _last_contact(self) -> float | None:
+        flushed = self.reporter.last_flush_at
+        if self._last_decide is None:
+            return flushed
+        return self._last_decide if flushed is None else max(flushed, self._last_decide)
 
     async def aclose(self) -> None:
         """Cancel background tasks, flush pending events, close the client."""
@@ -181,6 +212,7 @@ class Fencepost:
             "ja4": None,
             "tok": request.tok,
         }
+        self._last_decide = time.monotonic()
         try:
             async with asyncio.timeout(self.config.decide_timeout):
                 response = await self._client.post(

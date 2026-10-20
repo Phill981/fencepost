@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -37,6 +38,8 @@ class EventReporter:
         self._queue: list[dict[str, Any]] = []
         self._allow_seen = 0
         self._wake = asyncio.Event()
+        #: ``time.monotonic()`` of the last batch sent with a license, or None.
+        self.last_flush_at: float | None = None
 
     def record(self, event: dict[str, Any], verdict: str) -> None:
         """Queue one event; allows are sampled 1-in-N. Never raises.
@@ -88,6 +91,8 @@ class EventReporter:
         try:
             jwt = self._get_jwt()
             headers = {"Authorization": f"Bearer {jwt}"} if jwt else {}
+            if jwt:
+                self.last_flush_at = time.monotonic()
             await self._client.post(
                 "/v1/events", json={"events": batch}, headers=headers, timeout=5.0
             )

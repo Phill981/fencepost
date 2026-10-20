@@ -88,6 +88,7 @@ class ApiState:
         self.decide_bodies: list[dict[str, Any]] = []
         self.license_calls = 0
         self.event_batches: list[list[dict[str, Any]]] = []
+        self.heartbeat_auth: list[str] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path
@@ -108,6 +109,9 @@ class ApiState:
         if path == "/v1/events":
             self.event_batches.append(json.loads(request.content)["events"])
             return httpx.Response(202)
+        if path == "/v1/heartbeat" and request.method == "POST":
+            self.heartbeat_auth.append(request.headers.get("authorization", ""))
+            return httpx.Response(204)
         return httpx.Response(404)
 
     def transport(self) -> httpx.MockTransport:
