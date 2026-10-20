@@ -140,7 +140,7 @@ export const en = {
 	'profile.newsletter': 'Product updates and newsletter',
 	'profile.newsletterOn': 'Subscribed since {date}',
 	'profile.newsletterOff': 'Not subscribed',
-	'profile.newsletterOffSince': 'Unsubscribed on {date}',
+	'profile.newsletterOffSince': 'Off since {date}',
 	'profile.notifications': 'Notification emails (alerts, digests)',
 	'profile.notificationsHint': 'Sign-in links, invites and billing emails are always sent.',
 	'profile.admin': 'Operator',
@@ -334,7 +334,7 @@ export const de: Translation<typeof en> = {
 	'profile.newsletter': 'Produkt-Updates und Newsletter',
 	'profile.newsletterOn': 'Abonniert seit {date}',
 	'profile.newsletterOff': 'Nicht abonniert',
-	'profile.newsletterOffSince': 'Abbestellt am {date}',
+	'profile.newsletterOffSince': 'Aus seit {date}',
 	'profile.notifications': 'Benachrichtigungs-E-Mails (Alarme, Wochenberichte)',
 	'profile.notificationsHint':
 		'Login-Links, Einladungen und Rechnungs-E-Mails werden immer verschickt.',

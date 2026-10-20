@@ -43,7 +43,8 @@ const PUBLIC_ROUTES = [
 	'/login',
 	'/signup',
 	'/login/verify?token=not-a-real-token',
-	'/unsubscribe?token=not-a-real-token'
+	'/unsubscribe?token=not-a-real-token',
+	'/email-change?token=not-a-real-token'
 ];
 
 const APP_ROUTES = [
@@ -152,6 +153,29 @@ for (const theme of THEMES) {
 				await page.locator('input[name="accept_terms"]').check();
 				await page.locator('button[type="submit"]').click();
 				await expect(page.getByTestId('dev-link')).toBeVisible();
+				await expectNoViolations(page);
+			});
+
+			test('settings account area: open states (email change, delete flows, toast)', async ({
+				page
+			}) => {
+				await prepare(page, theme, locale);
+				const api = new Api(page.request);
+				const { orgId } = await api.account('a11y-account');
+				await api.send('POST', '/auth/email-change', { email: uniqueEmail('a11y-new') });
+				await api.send('POST', `/api/v1/orgs/${orgId}/members`, {
+					email: uniqueEmail('a11y-mate')
+				});
+				await check(page, '/settings', locale);
+				// The delete flow with the last-owner transfer open, then a toast.
+				const data = page.locator('#your-data');
+				await data.getByRole('button').nth(1).click();
+				await expect(data.locator('select')).toBeVisible();
+				await page.locator('#em-new').fill('not-an-address');
+				await page.locator('#em-new').blur();
+				await page.locator('#language select').last().selectOption('UTC');
+				await expect(page.locator('.toast')).toBeVisible();
+				await settle(page);
 				await expectNoViolations(page);
 			});
 

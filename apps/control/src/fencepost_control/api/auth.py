@@ -586,9 +586,9 @@ async def list_sessions(actor: Actor = Depends(get_actor), db: AsyncSession = De
     return [
         {
             "id": s.id,
-            "created_at": s.created_at,
-            "last_seen_at": s.last_seen_at,
-            "expires_at": s.expires_at,
+            "created_at": _iso(s.created_at),
+            "last_seen_at": _iso(s.last_seen_at),
+            "expires_at": _iso(s.expires_at),
             "user_agent": s.user_agent,
             "ip_prefix": s.ip_prefix,
             "current": s.id == current,

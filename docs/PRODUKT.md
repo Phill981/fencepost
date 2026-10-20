@@ -121,9 +121,15 @@ Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTT
 
   Jede Zustimmung wird mit Version, Zeit, IP-Präfix und User-Agent-Hash gespeichert.
   Eingeladene überspringen Schritt 2.
-- **Einstellungen:** Profil, Firma, TOTP-Zweitfaktor mit QR-Code und Wiederherstellungscodes.
+- **Einstellungen → Ihr Konto** (Seitennavigation links): Profil mit Initialen-Avatar,
+  E-Mail-Adresse ändern (Link an die neue Adresse, 15 min, einmalig; Hinweis an die alte),
+  TOTP-Zweitfaktor mit QR-Code und Wiederherstellungscodes, aktive Sitzungen (Gerät, IP-Netz,
+  einzeln oder alle anderen abmelden), Benachrichtigungen je Art, Sprache (E-Mails und App)
+  und Zeitzone, Datenexport als JSON, Konto löschen (nicht als letzter Inhaber einer
+  Organisation mit Mitgliedern; Inhaberschaft direkt übertragbar).
 - **E-Mails über Resend**, sobald der Key in der `.env` steht; sonst nur im Konsolen-Log.
-  Benachrichtigungen haben einen Ein-Klick-Abmeldelink, Transaktionsmails nicht.
+  Benachrichtigungen haben einen Ein-Klick-Abmeldelink (schaltet alle ab), Transaktionsmails
+  nicht; einzelne Arten schaltet man in den Einstellungen ab.
 - **Geführte Tour** beim ersten Login (10 Stationen, wiederholbar).
 - **Öffentlicher Bot-Report** unter `/r/<token>` mit Link-Vorschau, jederzeit widerrufbar.
 - Verwaltetes `llms.txt`, das der Richtlinie folgt.
@@ -292,7 +298,7 @@ neue Farbtöne werden nicht eingeführt.
 - Pay-per-Crawl-Abrechnung (Stufe 0: Belege und Monatsreport je Crawler-Betreiber).
 - Echter Produktiv-Deploy auf Hetzner/Coolify, echte Stripe-Keys. Resend ist eingebaut und
   braucht nur noch Key und Absender in der `.env`.
-- E-Mail-Vorlagen nur auf Englisch; Abmelden schaltet alle Benachrichtigungen auf einmal ab.
+- E-Mail-Vorlagen nur auf Englisch.
 - Support-Übernahme eines Nutzerkontos im Admin-Panel.
 - Firmendaten in den Rechtsvorlagen, anwaltliche Prüfung, externer Penetrationstest.
 - SDK-Option für vertrauenswürdige Proxys; SDK-Status „stale“ nach 10 Minuten.

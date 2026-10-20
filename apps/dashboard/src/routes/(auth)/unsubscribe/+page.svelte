@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { replaceState } from '$app/navigation';
+	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { ApiError, auth } from '$lib/api/auth';
 	import { t } from '$lib/i18n';
@@ -16,11 +16,14 @@
 	let signedIn = $state(false);
 
 	onMount(() => {
-		if (token) replaceState('/unsubscribe', {});
 		auth
 			.hasSession()
 			.then((s) => (signedIn = s))
 			.catch(() => {});
+	});
+	// Not in onMount: on a full page load the router is not ready there yet.
+	afterNavigate(() => {
+		if (page.url.searchParams.has('token')) replaceState('/unsubscribe', {});
 	});
 
 	async function confirm() {

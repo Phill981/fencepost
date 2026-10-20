@@ -119,7 +119,7 @@ class User(Base):
     tour_completed_at: Mapped[datetime | None] = mapped_column(DateTime())
     # Suspended by an operator (admin panel): no sign-in, no session resolves.
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime())
-    # IANA zone name (Settings → Profile); null = the browser's zone.
+    # IANA zone name (Settings → Language and region); null = the browser's zone.
     timezone: Mapped[str | None] = mapped_column(String(64))
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
