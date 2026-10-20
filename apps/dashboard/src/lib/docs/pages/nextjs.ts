@@ -13,6 +13,7 @@ export default fencepost({
   mode: "monitor", // flip routes to enforce in the dashboard, no redeploy
   routes: ["/blog/:path*"],
   onError: "allow",
+  trustedProxies: ["vercel"], // see "Client IP and proxies"
 });
 
 export const config = { matcher: ["/((?!_next|static).*)"] };`;
@@ -28,7 +29,7 @@ const fp = createFencepost({
 
 // e.g. in an http/express/fastify handler:
 const decision = await fp.handle({
-  ip: req.socket.remoteAddress, // optional; falls back to x-forwarded-for
+  ip: req.socket.remoteAddress, // the peer; see "Client IP and proxies"
   method: req.method,
   path: req.url,
   headers: req.headers,
@@ -80,6 +81,11 @@ export const NODE_CONFIG = {
 			'`exposeTrafficClass`',
 			'`false`',
 			'Bot-free analytics: put a coarse `human` / `automated` flag on pass decisions (`decision.trafficClass`, `x-fencepost-traffic` header). See [Bot-free analytics](#bot-free-analytics-opt-in).'
+		],
+		[
+			'`trustedProxies`',
+			'unset',
+			'Proxies whose `x-forwarded-for` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies).'
 		],
 		[
 			'`onDecision`',
@@ -184,6 +190,29 @@ export const nextjs: DocPage = {
 			]
 		},
 		{
+			heading: 'Client IP and proxies',
+			blocks: [
+				{
+					type: 'p',
+					text: '`trustedProxies` lists the proxies whose `X-Forwarded-For` entries are believed: CIDRs or addresses, `loopback`, `private`, or a platform whose client-IP header is authoritative (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). A peer (the `ip` passed to `handle`) outside the trusted ranges is the client; otherwise `X-Forwarded-For` is walked from the right and the first untrusted address wins. Exact rules, presets and the shared test vectors: [Proxies and forwarded headers](/docs/connectivity#proxies).'
+				},
+				{
+					type: 'code',
+					lang: 'ts',
+					code: `trustedProxies: ["loopback"]            // nginx on the same host
+trustedProxies: ["private"]             // a load balancer in your VPC
+trustedProxies: ["cloudflare"]          // origin only reachable via Cloudflare
+trustedProxies: ["vercel"]              // Next.js on Vercel
+trustedProxies: []                      // trust nothing: always the peer`
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Unset (the default) keeps the old rule for compatibility: the `ip` you pass, else the leftmost `x-forwarded-for` entry, which any client can set; the SDK warns once per instance when a request carries `x-forwarded-for`. Next.js middleware has no socket address, so the walk starts at the rightmost entry. `[]` trusts nothing.'
+				}
+			]
+		},
+		{
 			heading: 'Route patterns',
 			blocks: [
 				{ type: 'code', lang: 'text', code: ROUTE_PATTERNS },
@@ -227,7 +256,7 @@ export const nextjs: DocPage = {
 					type: 'list',
 					ordered: true,
 					items: [
-						'**extract** — ip (socket, or leftmost `x-forwarded-for`), ua, selected headers in order (`accept`, `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, and the fencepost token (`X-Fencepost-Token` header or `_fencepost` cookie) if present.',
+						'**extract** — ip (see [Client IP and proxies](#client-ip-and-proxies)), ua, selected headers in order (`accept`, `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, and the fencepost token (`X-Fencepost-Token` header or `_fencepost` cookie) if present.',
 						'**fast-path** — UA+IP checked against cached operator/search-engine tables. A confident match (UA token **and** IP inside the family’s published ranges, or a raw-tool UA like `python-requests`/`curl`/`Go-http-client`/`Scrapy`) returns a verdict locally with no network call. When in doubt it falls through to the API.',
 						'**decide** — `POST /v1/decide` with a **hard 25 ms timeout**. Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded LRU (max 10k entries); a `ttl` of 0 and every pay-per-crawl decision are never cached. On timeout or error the configured `onError` applies.',
 						'**enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass with `X-Fencepost-Cache-Hint` · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided status) with a short plain-text body including the request id. When the effective mode is `monitor` the SDK never enforces.',

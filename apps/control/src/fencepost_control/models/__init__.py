@@ -206,6 +206,9 @@ class Site(Base):
     status: Mapped[str] = mapped_column(String(20), default="active")
     # Editable parts of the managed llms.txt (title/summary/sections); see services/llms_txt.
     llms_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    # Last authenticated SDK call (decide, events, tables) as reported by
+    # decide's heartbeat flush; see services/heartbeat.py.
+    sdk_last_seen_at: Mapped[datetime | None] = mapped_column(DateTime())
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     org: Mapped[Org] = relationship(back_populates="sites")

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { scrollRegion } from '$lib/a11y/scrollRegion';
 	import Sparkline from '$lib/components/Sparkline.svelte';
+	import SdkHeartbeat from '$lib/components/install/SdkHeartbeat.svelte';
 	import {
 		defaultDir,
 		fmtDelta,
@@ -40,6 +41,7 @@
 	const COLS: Array<{ key: SortKey; label: MessageKey; num?: boolean }> = [
 		{ key: 'name', label: 'portfolio.colSite' },
 		{ key: 'mode', label: 'portfolio.colMode' },
+		{ key: 'sdk', label: 'portfolio.colSdk' },
 		{ key: 'requests', label: 'portfolio.colRequests', num: true },
 		{ key: 'automatedPct', label: 'portfolio.colAutomated', num: true },
 		{ key: 'blockedPct', label: 'portfolio.colBlocked', num: true },
@@ -115,6 +117,14 @@
 								: t('portfolio.modeEnforce')}</span
 						>
 						{#if s.status !== 'active'}<span class="status mono">{s.status}</span>{/if}
+					</td>
+					<td class="sdk">
+						<SdkHeartbeat
+							heartbeat={s.sdkHeartbeat ?? 'never'}
+							lastSeen={s.sdkLastSeen ?? null}
+							{now}
+							showAge={false}
+						/>
 					</td>
 					<td class="num">
 						{fmtNum(s.requests)}
@@ -206,6 +216,9 @@
 	}
 	.muted {
 		color: var(--ink-2);
+	}
+	td.sdk {
+		font-size: var(--text-xs);
 	}
 	.status {
 		font-size: var(--text-xs);

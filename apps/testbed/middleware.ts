@@ -1,6 +1,7 @@
 /**
  * The install under test. This is the documented five-line install plus the
- * two things the console needs: the decision hook (every decision goes into
+ * things the console needs: an explicit, deliberately spoofable
+ * `trustedProxies`, the decision hook (every decision goes into
  * the ring buffer) and the status handle.
  */
 import { fencepost } from "@fencepost/node/next";
@@ -15,6 +16,9 @@ const middleware = fencepost({
   mode: cfg.mode,
   routes: cfg.routes,
   onError: cfg.onError,
+  // Deliberately spoofable (lib/config.ts): every simulated visitor's
+  // X-Forwarded-For is believed, so one server can play many addresses.
+  trustedProxies: cfg.trustedProxies,
   onDecision: record,
 });
 

@@ -245,6 +245,7 @@ async def test_kpis_on_known_fixtures(app):
             "failed": {"count": 1, "amount_cents": 3500},
         }
         assert rev["invoices"]["overage_cents"] == 600
+        assert rev["pay_per_crawl"]["available"] is False  # no ClickHouse configured
         live = await kpis.revenue(db, now, test_mode=False)
         assert live["invoices"]["available"] is False
 

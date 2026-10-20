@@ -9,6 +9,7 @@
 //	request        crawler-exact-price: USD 0.01   (must equal the price)
 //	200 response   crawler-charged: USD 0.01
 //	402 response   crawler-error: InvalidCrawlerExactPrice
+//	200 response   crawler-receipt: fpr_…     (Fencepost, not Cloudflare)
 //
 // Only one of the two request headers may be sent per request. Settlement
 // (actually moving money) is out of scope: "charged" means "would be billed".
@@ -26,7 +27,15 @@ const (
 	HeaderExactPrice = "crawler-exact-price"
 	HeaderCharged    = "crawler-charged"
 	HeaderError      = "crawler-error"
+	// HeaderReceipt is Fencepost's own addition (no published convention has
+	// one): the ledger receipt id of a billable (Web Bot Auth signed) charged
+	// request. It uses the crawler- prefix so every shipped SDK forwards it
+	// through its crawler-* response-header allowlist unchanged.
+	HeaderReceipt = "crawler-receipt"
 )
+
+// ReceiptPrefix starts every receipt id.
+const ReceiptPrefix = "fpr_"
 
 // ErrInvalidExactPrice is the crawler-error value Cloudflare documents for an
 // exact price that does not match. Other error codes are not published, so

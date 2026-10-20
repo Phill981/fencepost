@@ -42,7 +42,7 @@ export const GO_DECISION = {
 };
 
 export const GO_EXAMPLE = `FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 \\
-  go run ./examples/basic -addr :8080 -trust-proxy
+  go run ./examples/basic -addr :8080 -trusted-proxies loopback
 curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.9' localhost:8080/blog/hello`;
 
 export const GO_CONFIG = {
@@ -64,9 +64,14 @@ export const GO_CONFIG = {
 		],
 		['`TarpitDelay`', '`2s`', 'Tarpit delay, capped at 5 s.'],
 		[
+			'`TrustedProxies`',
+			'`nil`',
+			'Proxies whose `X-Forwarded-For` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies).'
+		],
+		[
 			'`TrustProxy`',
 			'`false`',
-			'Take the client IP from the leftmost `X-Forwarded-For` entry (see below).'
+			'Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `TrustedProxies` is set.'
 		],
 		['`MaxCacheEntries`', '`10000`', 'Upper bound on the per-`ip+ua` verdict LRU.'],
 		[
@@ -179,11 +184,29 @@ export const go: DocPage = {
 				{
 					type: 'note',
 					text: 'Emergency switch: wire `Mode` to an env var (`Mode: os.Getenv("FENCEPOST_MODE")`, where unset means `"monitor"`), then set `FENCEPOST_MODE=off` and restart. `Middleware` then returns `next` itself: no license goroutine, no decide calls, no events, no headers.'
+				}
+			]
+		},
+		{
+			heading: 'Client IP and proxies',
+			blocks: [
+				{
+					type: 'p',
+					text: '`TrustedProxies` lists the proxies whose `X-Forwarded-For` entries are believed: CIDRs or addresses, `loopback`, `private`, or a platform whose client-IP header is authoritative (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). A peer (`r.RemoteAddr`) outside the trusted ranges is the client; otherwise `X-Forwarded-For` is walked from the right and the first untrusted address wins. Exact rules, presets and the shared test vectors: [Proxies and forwarded headers](/docs/connectivity#proxies).'
+				},
+				{
+					type: 'code',
+					lang: 'go',
+					code: `TrustedProxies: []string{"loopback"}           // nginx on the same host
+TrustedProxies: []string{"private"}            // a load balancer in your VPC
+TrustedProxies: []string{"cloudflare"}         // origin only reachable via Cloudflare
+TrustedProxies: []string{"fly", "private"}
+TrustedProxies: []string{}                     // trust nothing: always r.RemoteAddr`
 				},
 				{
 					type: 'note',
 					tone: 'warn',
-					text: 'The client IP is the socket peer (`r.RemoteAddr`) by default. Set `TrustProxy: true` only behind a proxy you control that sets `X-Forwarded-For`: any client can write that header, and trusting it lets anyone claim an IP inside a crawler’s published ranges. (The Python SDK trusts `X-Forwarded-For` by default; the Go SDK deliberately does not.)'
+					text: 'Unset (`nil`, the default) keeps the old rule for compatibility: the socket peer, or with the legacy `TrustProxy: true` the leftmost `X-Forwarded-For` entry, which any client can set. The SDK logs one warning through `Logf` when a request carries `X-Forwarded-For` and `TrustedProxies` is nil. An empty non-nil slice trusts nothing.'
 				}
 			]
 		},

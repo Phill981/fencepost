@@ -94,8 +94,9 @@ per-IP request counters (expire after 2 minutes), per-site-and-IP behaviour coun
 a honeypot flag after 1 hour), per-TLS-fingerprint counters (expire after 10 minutes). Shared reputation scores per
 IP prefix and TLS fingerprint (expire after 6 hours; `services/scorer`).
 
-4.4 **Pay-per-crawl ledger (beta)** (`infra/clickhouse/004_crawl_ledger.sql`): timestamp, site, request id, route,
-crawler family, verified flag, mode, outcome, price. No IP address and no User-Agent.
+4.4 **Pay-per-crawl ledger (beta)** (`infra/clickhouse/004_crawl_ledger.sql`, `007_crawl_receipts.sql`): timestamp,
+site, request id, route, crawler family, verified flag, Web Bot Auth signed flag, mode, outcome, price, currency, and
+for billable requests a random receipt id. No IP address and no User-Agent.
 
 4.5 **Dashboard users** (`apps/control/src/fencepost_control/models/__init__.py`): email address, organisation
 membership and role, audit-log entries naming the user's email as actor, session cookie and server-side session

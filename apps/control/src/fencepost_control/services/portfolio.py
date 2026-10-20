@@ -41,6 +41,7 @@ from fencepost_control.services.dashboard_stats import (
     _iso,
     _pct_change,
 )
+from fencepost_control.services.heartbeat import heartbeat_state, last_seen_by_site
 from fencepost_control.services.policy_compiler import compile_policy
 
 VERIFIED_CLASSES = ("verified_search", "verified_ai_crawler")
@@ -59,6 +60,9 @@ class SiteInfo:
     status: str
     mode: str  # monitor / enforce (latest compiled policy, else site.default_mode)
     alerts24h: int
+    #: SDK heartbeat from Postgres (services/heartbeat.py): ok / stale / never.
+    sdk_heartbeat: str = "never"
+    sdk_last_seen: str | None = None
 
 
 # --------------------------------------------------------------------------
@@ -91,6 +95,8 @@ async def site_infos(db: AsyncSession, sites: list[Site]) -> list[SiteInfo]:
             )
         ).all()
         alerts = {site_id: int(n) for site_id, n in alert_rows}
+    now = utcnow()
+    seen = await last_seen_by_site(db, sites)
     return [
         SiteInfo(
             id=s.id,
@@ -99,6 +105,8 @@ async def site_infos(db: AsyncSession, sites: list[Site]) -> list[SiteInfo]:
             status=s.status,
             mode=modes.get(s.id, (0, s.default_mode or "monitor"))[1],
             alerts24h=alerts.get(s.id, 0),
+            sdk_heartbeat=heartbeat_state(seen.get(s.id), now),
+            sdk_last_seen=_iso(seen[s.id]) if s.id in seen else None,
         )
         for s in sites
     ]
@@ -207,6 +215,8 @@ def _site_row(info: SiteInfo, cur: dict, prev: dict, trend: list[int]) -> dict:
         "topFamily": top,
         "alerts24h": info.alerts24h,
         "lastEvent": _iso(last) if last else None,
+        "sdkHeartbeat": info.sdk_heartbeat,
+        "sdkLastSeen": info.sdk_last_seen,
         "delta": _delta(cur_m, prev_m),
     }
 
@@ -323,7 +333,8 @@ def portfolio_demo(infos: list[SiteInfo], range_key: str, now: datetime | None =
             "id": info.id, "name": info.name, "domains": info.domains,
             "status": info.status, "mode": info.mode, **cur_m, "trend": trend,
             "topFamily": fam, "alerts24h": info.alerts24h,
-            "lastEvent": _iso(min(last, now)), "delta": _delta(cur_m, prev_m),
+            "lastEvent": _iso(min(last, now)), "sdkHeartbeat": info.sdk_heartbeat,
+            "sdkLastSeen": info.sdk_last_seen, "delta": _delta(cur_m, prev_m),
         })
     return {"range": range_key, "sites": sites, "totals": _totals(sites), "demo": True}
 

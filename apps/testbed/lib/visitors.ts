@@ -6,10 +6,10 @@
  *   what the named client sends, so the declared-identity, header-shape,
  *   raw-tool and pay-per-crawl paths are exercised for real.
  * - The source IP is NOT real. Every request comes from this server's own
- *   address; the profiles set `X-Forwarded-For`, which the SDK uses when the
- *   platform gives it no socket address (Next.js middleware does not). The
- *   decision API then verifies the IP it is told. In the sim lab the
- *   fixture ranges (RFC 5737 TEST-NET) make "verified GPTBot" reproducible;
+ *   address; the profiles set `X-Forwarded-For`, which the SDK believes
+ *   because the testbed sets `trustedProxies` to every address on purpose
+ *   (lib/config.ts). The decision API then verifies the IP it is told. In
+ *   the sim lab the fixture ranges (RFC 5737 TEST-NET) make "verified GPTBot" reproducible;
  *   against a production decision API the real operator ranges apply and a
  *   TEST-NET address is simply "not verified". Nothing here can test whether
  *   your proxy chain forwards the right client address.

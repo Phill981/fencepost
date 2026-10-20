@@ -253,8 +253,11 @@ export interface PolicyDoc {
 	charge?: ChargeConfig;
 }
 
+/** `ok` = connected (reported within 10 minutes), `stale` = silent longer, `never` = never seen. */
+export type SdkHeartbeat = 'ok' | 'stale' | 'never';
+
 export interface SdkStatus {
-	heartbeat: 'ok' | 'stale' | 'never';
+	heartbeat: SdkHeartbeat;
 	lastSeen: string | null;
 	sdkVersion: string | null;
 	fastPathVersion: number | null;

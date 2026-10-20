@@ -6,6 +6,8 @@ aggregations via httpx.MockTransport, fallback on ClickHouse errors, and the
 policy PUT → internal GET round trip.
 """
 
+from datetime import datetime, timedelta
+
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -20,6 +22,7 @@ from fencepost_control.services.billing import FakeStripe
 from fencepost_control.services.classification import classify_event, group_for_event
 from fencepost_control.services.clickhouse import RANGE_BUCKETS, epoch_utc, window_for
 from fencepost_control.services.emailer import ConsoleEmailer
+from fencepost_control.services.heartbeat import heartbeat_state
 
 from .conftest import INTERNAL
 
@@ -411,6 +414,55 @@ async def test_sdk_status_from_seeded_key(open_client):
     assert body["lastSeen"] is None
     assert body["siteKey"].startswith("fp_test_dev")
     assert body["fastPathVersion"] == 1  # the seeded compiled policy
+
+
+async def test_sdk_heartbeat_from_decide_ok_stale_never(open_app, open_client):
+    site_id = open_app.state.demo_site_id
+    hb = "/internal/v1/heartbeats"
+
+    def iso(minutes_ago: float) -> str:
+        return (utcnow() - timedelta(minutes=minutes_ago)).isoformat() + "Z"
+
+    assert (await open_client.post(hb, json={"sites": []})).status_code == 401
+    # Unknown sites are skipped, not refused (decide would only resend them).
+    r = await open_client.post(
+        hb, headers=INTERNAL, json={"sites": [{"site_id": "site_nope", "seen_at": iso(0)}]}
+    )
+    assert r.status_code == 200 and r.json() == {"updated": 0}
+
+    r = await open_client.post(
+        hb, headers=INTERNAL, json={"sites": [{"site_id": site_id, "seen_at": iso(11)}]}
+    )
+    assert r.json() == {"updated": 1}
+    status = (await open_client.get("/api/v1/sdk/status")).json()
+    assert status["heartbeat"] == "stale"  # silent for more than 10 minutes
+    assert status["lastSeen"].endswith("Z")
+
+    # An older report never moves the heartbeat back; a newer one makes it fresh.
+    r = await open_client.post(hb, headers=INTERNAL, json={"sites": [
+        {"site_id": site_id, "seen_at": iso(30)},
+        {"site_id": site_id, "seen_at": iso(1)},
+    ]})
+    assert r.json() == {"updated": 1}
+    assert (await open_client.get("/api/v1/sdk/status")).json()["heartbeat"] == "ok"
+    r = await open_client.post(
+        hb, headers=INTERNAL, json={"sites": [{"site_id": site_id, "seen_at": iso(5)}]}
+    )
+    assert r.json() == {"updated": 0}
+
+    # A clock running ahead in decide is clamped to now.
+    await open_client.post(
+        hb, headers=INTERNAL, json={"sites": [{"site_id": site_id, "seen_at": iso(-60)}]}
+    )
+    last = (await open_client.get("/api/v1/sdk/status")).json()["lastSeen"]
+    assert datetime.fromisoformat(last.removesuffix("Z")) <= utcnow()
+
+
+async def test_heartbeat_state_thresholds():
+    now = utcnow()
+    assert heartbeat_state(None, now) == "never"
+    assert heartbeat_state(now - timedelta(minutes=10), now) == "ok"
+    assert heartbeat_state(now - timedelta(minutes=10, seconds=1), now) == "stale"
 
 
 async def test_rotate_key_returns_new_secret(open_client):

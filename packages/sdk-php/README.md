@@ -85,7 +85,7 @@ $this->app->singleton(\Fencepost\Client::class, fn () => new \Fencepost\Client([
     'key' => env('FENCEPOST_KEY'),
     'mode' => env('FENCEPOST_MODE', 'monitor'),
     'routes' => ['/blog/:path*'],
-    'trustProxy' => true, // behind a load balancer you control
+    'trustedProxies' => ['private'], // behind a load balancer you control
 ]));
 
 // bootstrap/app.php (Laravel 11+)
@@ -142,7 +142,7 @@ out a tarpit, adds the pass headers with `header()` and returns `false`.
 Runnable examples for `php -S` live in [`examples/`](./examples):
 
 ```sh
-FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 FENCEPOST_TRUST_PROXY=1 \
+FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 FENCEPOST_TRUSTED_PROXIES=loopback \
   php -S 127.0.0.1:8081 examples/plain.php
 curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.10' localhost:8081/blog/x
 ```
@@ -179,7 +179,8 @@ tarpit as `$d->plan->delay` (seconds) and does not sleep.
 | `routes` | all | Route patterns. Requests that match none pass with **no** processing. |
 | `onError` | `"allow"` | What to do when decide times out or fails: `"allow"`, or `"allow-flagged"`, which adds `X-Fencepost-Flagged: 1`. |
 | `tarpitMs` | `2000` | Tarpit delay, capped at 5000. |
-| `trustProxy` | `false` | Take the client IP from the leftmost `X-Forwarded-For` entry (see below). |
+| `trustedProxies` | unset | Proxies whose `X-Forwarded-For` entries are believed: CIDRs, addresses, `'loopback'`, `'private'`, or a platform (`'cloudflare'`, `'vercel'`, `'fly'`, `'netlify'`). See [Client IP and proxies](#client-ip-and-proxies). |
+| `trustProxy` | `false` | Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `trustedProxies` is set. |
 | `maxCacheEntries` | `10000` | Upper bound on the in-process `ip+ua` verdict LRU. |
 | `readyTimeoutMs` | `500` | Budget of the inline first license fetch. |
 | `flushIntervalMs` | `5000` | Event batch interval for `flush()` in long-lived workers. |
@@ -206,13 +207,59 @@ license is fetched, and there are no decide calls, no events and no
 headers. Wire it to an env var (`'mode' => getenv('FENCEPOST_MODE') ?:
 'monitor'`) and set `FENCEPOST_MODE=off` in an emergency.
 
-### Client IP and `trustProxy`
+### Client IP and proxies
 
-By default the client IP is the socket peer (`REMOTE_ADDR`), the same
-default as the Go SDK. Set `trustProxy: true` only when a proxy you control
-(a load balancer, a CDN, nginx) sets `X-Forwarded-For`. Any client can write
-that header itself, and trusting it without a proxy lets anyone claim an IP
-inside GPTBot's published ranges and pass the fast-path IP check.
+The fast path checks a crawler's IP against its operator's published ranges,
+so the client IP must be one a client cannot pick. `X-Forwarded-For` is
+client-controlled: every proxy appends the address it saw, so only the
+entries your own proxies added are trustworthy, and those are on the right.
+
+`trustedProxies` lists those proxies. Entries:
+
+| entry | means |
+| --- | --- |
+| `'10.0.0.0/8'`, `'2001:db8::/32'`, `'198.51.100.7'` | a CIDR or a single address |
+| `'loopback'` | `127.0.0.0/8`, `::1/128` |
+| `'private'` | `10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`, `fc00::/7`, `fe80::/10` |
+| `'cloudflare'` | the platform header `CF-Connecting-IP` is the client |
+| `'vercel'` | `X-Vercel-Forwarded-For` is the client |
+| `'fly'` | `Fly-Client-IP` is the client |
+| `'netlify'` | `X-Nf-Client-Connection-Ip` is the client |
+
+Resolution, identical in every Fencepost SDK (shared test vectors in
+[`packages/testdata/client-ip.json`](../testdata/client-ip.json)):
+
+1. A configured platform header that holds one valid address wins (first
+   configured first). Use a platform preset only when the origin is reachable
+   through that platform alone; anyone who can reach it directly can set the
+   header.
+2. A peer (`REMOTE_ADDR`) outside the trusted ranges is the client; its
+   `X-Forwarded-For` is ignored.
+3. Otherwise `X-Forwarded-For` (all such headers, in order) is walked from
+   the right: the first address outside the trusted ranges is the client. A
+   malformed or empty entry stops the walk at the nearest trusted hop. When
+   every hop is trusted, the leftmost entry is the client.
+4. An unknown peer (no socket address, or not an address such as a Unix
+   socket) counts as trusted: the walk starts at the rightmost entry.
+
+Addresses lose surrounding blanks, brackets, a port and an IPv6 zone;
+IPv6 is lower-cased and `::ffff:a.b.c.d` becomes `a.b.c.d`. Unknown preset
+names and invalid CIDRs are ignored with a warning at start.
+
+```php
+'trustedProxies' => ['loopback'],         // php-fpm behind nginx on the same host
+'trustedProxies' => ['private'],          // a load balancer in your VPC
+'trustedProxies' => ['cloudflare'],       // origin only reachable via Cloudflare
+'trustedProxies' => ['fly', 'private'],
+'trustedProxies' => [],                   // trust nothing: always REMOTE_ADDR
+```
+
+**Unset (the default) keeps the old rule** for compatibility: the socket
+peer, or with the legacy `'trustProxy' => true` the leftmost
+`X-Forwarded-For` entry, which any client can set. `trustProxy` is ignored
+once `trustedProxies` is set. The SDK logs one warning per `Client` when a
+request carries `X-Forwarded-For` and `trustedProxies` is unset (under
+PHP-FPM that is once per worker process that sees one).
 
 ### Route patterns
 
@@ -264,7 +311,7 @@ a long-lived worker, or an API endpoint close to your servers.
 ## The six behaviours
 
 1. **extract**: builds a compact feature set from the request. It holds the
-   ip (`REMOTE_ADDR`, or `X-Forwarded-For` with `trustProxy`), the ua, and
+   ip (see [Client IP and proxies](#client-ip-and-proxies)), the ua, and
    selected headers as ordered `[name, value]` pairs: `accept`,
    `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`, the Web
    Bot Auth headers `signature`, `signature-input`, `signature-agent`, and

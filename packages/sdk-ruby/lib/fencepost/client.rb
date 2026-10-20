@@ -86,14 +86,20 @@ module Fencepost
     # routes:: path patterns; requests matching none bypass the SDK.
     # on_error:: "allow" (default) | "allow-flagged".
     # tarpit_delay:: seconds (default 2, capped at 5).
-    # trust_proxy:: take the client IP from the leftmost X-Forwarded-For.
+    # trusted_proxies:: proxies whose X-Forwarded-For entries are believed:
+    #                    CIDRs, addresses, "loopback", "private", or a
+    #                    platform ("cloudflare", "vercel", "fly", "netlify").
+    #                    nil keeps the legacy rule (warned once); [] trusts
+    #                    nothing. README "Client IP and proxies".
+    # trust_proxy:: legacy, ignored with trusted_proxies: the leftmost
+    #               X-Forwarded-For, which any client can set.
     # max_cache_entries:: verdict LRU bound (default 10000).
     # ready_timeout:: seconds the first requests wait for the license (0.5).
     # flush_interval:: event flush interval in seconds (5).
     # license_refresh:: license refresh interval in seconds (6 h).
     # logger:: a Logger (gets #warn) or a callable; default Kernel#warn.
     def initialize(key: nil, api_url: nil, site: nil, mode: nil, routes: nil, on_error: nil,
-                   tarpit_delay: nil, trust_proxy: false, max_cache_entries: nil,
+                   tarpit_delay: nil, trust_proxy: false, trusted_proxies: nil, max_cache_entries: nil,
                    ready_timeout: nil, flush_interval: nil, license_refresh: nil,
                    logger: nil, clock: nil, hook: nil)
       @clock = clock || -> { Time.now.to_f }
@@ -116,6 +122,15 @@ module Fencepost
       tarpit = tarpit_delay.is_a?(Numeric) ? tarpit_delay.to_f : DEFAULT_TARPIT
       @tarpit = tarpit.clamp(0.0, MAX_TARPIT)
       @trust_proxy = trust_proxy == true
+      @warned_xff = false
+      @trust = nil
+      unless trusted_proxies.nil?
+        @trust = ClientIp.compile(trusted_proxies)
+        unless @trust.invalid.empty?
+          log("[fencepost] trusted_proxies ignores #{@trust.invalid.map(&:inspect).join(', ')} " \
+              "(not a preset, address or CIDR)")
+        end
+      end
       @ready_timeout = ready_timeout.is_a?(Numeric) && ready_timeout.positive? ? ready_timeout.to_f : DEFAULT_READY_TIMEOUT
       @cache = Cache.new(max_cache_entries, @clock)
 
@@ -265,6 +280,13 @@ module Fencepost
                             score: 0, family: "", verified: false, ttl: 0, reason: "", flagged: false)
       end
 
+      if @trust.nil? && !@warned_xff && env.key?("HTTP_X_FORWARDED_FOR")
+        @warned_xff = true
+        log("[fencepost] requests carry X-Forwarded-For but trusted_proxies is not set: the client " \
+            "IP is the socket peer, or with trust_proxy the leftmost X-Forwarded-For entry, which a " \
+            "client can spoof. Set trusted_proxies (README \"Client IP and proxies\").")
+      end
+
       if @license.nil? || @closed
         if @license.nil? && !@warned_no_key
           @warned_no_key = true
@@ -280,7 +302,7 @@ module Fencepost
       return pass_decision(rid, SOURCE_NOOP) if jwt.nil? # 402, expired or not loaded
 
       stage("extract")
-      f = Extract.extract(env, @trust_proxy)
+      f = Extract.extract(env, @trust_proxy, @trust)
       tables, policy = @license.snapshot
 
       flagged = false

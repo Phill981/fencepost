@@ -16,6 +16,13 @@ export interface TestbedConfig {
   mode: Mode;
   routes: string[] | undefined;
   onError: OnError;
+  /**
+   * The SDK's `trustedProxies`. Default: trust every hop, so the leftmost
+   * X-Forwarded-For entry each simulated visitor sets is taken as its address
+   * (the deliberate spoof the visitor profiles need). Never copy this into a
+   * real site. FENCEPOST_TRUSTED_PROXIES (comma-separated) overrides it.
+   */
+  trustedProxies: string[];
   /** Origin the CORS check asks for (the dashboard's). */
   dashboardOrigin: string;
   /** Where the simulated visitors are sent (this server, from the inside). */
@@ -41,6 +48,9 @@ export function parseRoutes(raw: string | undefined): string[] | undefined {
   return list.length > 0 ? list : undefined;
 }
 
+/** Trust every address: the testbed's spoofed X-Forwarded-For wins. */
+export const SPOOF_TRUSTED_PROXIES: readonly string[] = ["0.0.0.0/0", "::/0"];
+
 export function parseMode(raw: string | undefined): Mode {
   const v = (raw ?? "").trim().toLowerCase();
   return v === "enforce" || v === "off" ? v : "monitor";
@@ -62,6 +72,7 @@ export function loadConfig(e: Record<string, string | undefined> = process.env):
     mode: parseMode(get("FENCEPOST_MODE")),
     routes: parseRoutes(get("FENCEPOST_ROUTES")),
     onError: get("FENCEPOST_ON_ERROR") === "allow-flagged" ? "allow-flagged" : "allow",
+    trustedProxies: parseRoutes(get("FENCEPOST_TRUSTED_PROXIES")) ?? [...SPOOF_TRUSTED_PROXIES],
     dashboardOrigin,
     selfUrl: trimSlash(get("TESTBED_SELF_URL") ?? `http://127.0.0.1:${port}`),
     port,
@@ -93,6 +104,7 @@ export function publicConfig(c: TestbedConfig = config()) {
     mode: c.mode,
     routes: c.routes ?? null,
     onError: c.onError,
+    trustedProxies: c.trustedProxies,
     dashboardOrigin: c.dashboardOrigin,
     selfUrl: c.selfUrl,
   };
