@@ -172,7 +172,7 @@ def test_block_kit_shape_with_family():
     assert section["text"]["type"] == "mrkdwn"
     field_texts = [f["text"] for f in section["fields"]]
     assert "*Family*\n`openai:gptbot`" in field_texts
-    assert "*Count*\n120" in field_texts
+    assert "*Requests per hour*\n120" in field_texts
     assert "Demo Site" in msg["blocks"][2]["elements"][0]["text"]
     assert "2026-10-15 12:00 UTC" in msg["blocks"][2]["elements"][0]["text"]
     block, allow, open_ = msg["blocks"][3]["elements"]

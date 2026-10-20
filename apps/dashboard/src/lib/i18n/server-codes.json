@@ -147,6 +147,7 @@
 		"system_alert_no_delete",
 		"system_alert_once",
 		"system_alert_owner",
+		"system_needs_destination",
 		"terms_required",
 		"threshold_range",
 		"threshold_whole",
@@ -181,7 +182,12 @@
 		"view_limit",
 		"view_name_empty",
 		"view_name_long",
-		"view_name_taken"
+		"view_name_taken",
+		"webhook_credentials",
+		"webhook_https",
+		"webhook_invalid",
+		"webhook_no_secret",
+		"webhook_private"
 	],
 	"paramWords": [
 		"Block-rate change",
