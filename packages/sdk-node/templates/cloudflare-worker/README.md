@@ -58,7 +58,7 @@ and redeploy to take Fencepost out of the path entirely.
 
 | Behaviour | Implementation |
 | --- | --- |
-| extract | ip (`cf-connecting-ip`), ua, selected headers in order (including the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, fencepost token/cookie |
+| extract | ip (`cf-connecting-ip` only, the `cloudflare` trusted-proxy preset; `X-Forwarded-For` is never read), ua, selected headers in order (including the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, fencepost token/cookie |
 | fast-path | raw-tool UAs (curl, python-requests, Go-http-client, Scrapy, ...) decided locally from the license policy snapshot; everything else asks the API |
 | decide | `POST /v1/decide`, hard 25 ms timeout; on timeout/error: allow (fail-open) |
 | enforce | allow → pass · limit → 429 + Retry-After · cache → pass + `X-Fencepost-Cache-Hint` · tarpit → delay ≤ 5 s then pass · block → 403 (or policy status; a pay-per-crawl 402 carries `crawler-price` and decide's `body`) · a charged allow passes with `crawler-charged`. In `monitor` mode (the decision's, or `FENCEPOST_MODE` when it has none): never enforce, record only |
