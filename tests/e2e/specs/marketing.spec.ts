@@ -20,7 +20,15 @@ async function collectErrors(page: Page, run: () => Promise<void>): Promise<stri
 const PAGES: [string, RegExp][] = [
 	['/', /./],
 	['/pricing', /pricing/i],
-	['/crawlers', /./],
+	['/crawlers', /bot directory/i],
+	['/bots/gptbot', /GPTBot/],
+	['/bots/google-extended', /Google-Extended/],
+	['/radar', /Scraper Radar/],
+	['/agencies', /Agency Engine/],
+	['/gdpr', /DPO/],
+	['/resources', /Guides/],
+	['/resources/verify-ai-crawlers', /verify/i],
+	['/resources/bot-free-analytics', /analytics/i],
 	['/docs', /docs|documentation/i],
 	// The legal pages follow the UI language (English here: locale en-US);
 	// ?lang= still selects a version explicitly.

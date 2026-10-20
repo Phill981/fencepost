@@ -397,6 +397,17 @@ async def test_agency_inquiry_is_delivered_through_the_emailer(client, app):
     assert sent["to"] == app.state.settings.company_email
     assert "lead@agency.example" in sent["subject"]
     assert "Agency GmbH" in sent["body"] and "12" in sent["body"] and "Hi" in sent["body"]
+    assert "&lt;b&gt;" in (await _inquiry_html(client, app, "<b>x</b>")), (
+        "user input is escaped in the HTML part"
+    )
+
+
+async def _inquiry_html(client, app, message: str) -> str:
+    res = await client.post(
+        "/public/agency-inquiry", json={"email": "x@agency.example", "message": message}
+    )
+    assert res.status_code == 202
+    return app.state.emailer.sent[-1]["html"]
 
 
 async def test_agency_inquiry_honeypot_and_validation(client, app):

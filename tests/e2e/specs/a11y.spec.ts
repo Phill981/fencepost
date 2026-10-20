@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { Api, uniqueEmail } from '../support/api';
 import { CONTROL, DASHBOARD } from '../support/env';
 import { linkFromEmail } from '../support/outbox';
+import { radarFixture } from '../support/radar-fixture';
 
 /**
  * WCAG 2.2 AA sweep with axe-core: every route of the dashboard and the
@@ -24,6 +25,13 @@ const PUBLIC_ROUTES = [
 	'/',
 	'/pricing',
 	'/crawlers',
+	'/bots/gptbot',
+	'/bots/chatgpt-user',
+	'/radar',
+	'/agencies',
+	'/gdpr',
+	'/resources',
+	'/resources/robots-txt-is-a-request',
 	'/status',
 	'/docs',
 	'/docs/getting-started',
@@ -104,6 +112,17 @@ for (const theme of THEMES) {
 					await check(page, route, locale);
 				});
 			}
+
+			test('public /radar with a result', async ({ page }) => {
+				await prepare(page, theme, locale);
+				await page.route(`${CONTROL}/public/radar?*`, (route) =>
+					route.fulfill({ json: radarFixture('example.com') })
+				);
+				await page.goto('/radar?d=example.com');
+				await expect(page.locator('#verdict-h')).toBeVisible();
+				await settle(page);
+				await expectNoViolations(page);
+			});
 
 			test('product screens (signed in)', async ({ page }) => {
 				test.setTimeout(180_000);

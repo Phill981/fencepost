@@ -5,6 +5,7 @@
   through the configured emailer (console until sending is switched on)
 """
 
+import html
 import json
 import logging
 from functools import lru_cache
@@ -117,5 +118,6 @@ async def agency_inquiry(request: Request, body: AgencyInquiry):
         to=to,
         subject=f"Agency inquiry from {body.email}",
         body="\n".join(lines),
+        html=f"<pre>{html.escape(chr(10).join(lines))}</pre>",
     )
     return {"ok": True}
