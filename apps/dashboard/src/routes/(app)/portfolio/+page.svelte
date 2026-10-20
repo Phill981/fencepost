@@ -35,7 +35,7 @@
 		<EmptyState title={t('portfolio.empty')} body={t('portfolio.emptyBody')} />
 	{:else}
 		{#if data.demo}
-			<p class="demo mono" role="status">{t('portfolio.demo')}</p>
+			<p class="demo notice-row" role="status">{t('portfolio.demo')}</p>
 		{/if}
 		<TotalsStrip totals={data.totals} sites={data.sites} />
 		<p class="hint">
@@ -62,7 +62,7 @@
 	}
 	.demo {
 		margin: 0;
-		font-size: var(--text-xs);
-		color: var(--warn);
+		border-left-color: var(--warn);
+		color: var(--ink-2);
 	}
 </style>

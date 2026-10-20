@@ -288,7 +288,7 @@
 		use:focusTrap={{ initial: '[data-tour-next]' }}
 		{onkeydown}
 	>
-		<p class="counter mono">{t('tour.counter', { n: tour.index + 1, total })}</p>
+		<p class="counter">{t('tour.counter', { n: tour.index + 1, total })}</p>
 		<h2 id="tour-title">{t(step.title)}</h2>
 		<p id="tour-body">{t(step.body)}</p>
 		{#if !step.target}
@@ -341,6 +341,7 @@
 		fill: none;
 		stroke: var(--accent);
 		stroke-width: 2;
+		rx: 12;
 	}
 	/* Measured and placed before it is shown; opacity (not visibility) so the
 	   buttons are focusable from the first frame. */
@@ -356,28 +357,39 @@
 		pointer-events: auto;
 	}
 	.tour-card {
-		padding: 14px 16px 12px;
-		background: var(--bg);
+		padding: 18px 20px 16px;
+		background: var(--surface);
 		border: 1px solid var(--border);
-		border-left: 3px solid var(--accent);
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
+		box-shadow:
+			inset 0 1px 0 var(--highlight),
+			var(--shadow-lg);
 		outline: none;
+		transition: opacity var(--dur) var(--ease);
 	}
 	.counter {
-		margin: 0 0 6px;
-		font-size: var(--text-xs);
-		color: var(--ink-2);
+		display: inline-flex;
+		align-items: center;
+		height: 20px;
+		padding: 0 8px;
+		margin: 0 0 10px;
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--accent);
+		background: var(--accent-soft);
+		border-radius: var(--radius-pill);
 	}
 	h2 {
 		margin: 0 0 6px;
-		font-size: var(--text-md);
+		font-size: var(--text-lg);
 		font-weight: 600;
+		letter-spacing: -0.015em;
 	}
 	#tour-body {
 		margin: 0;
 		font-size: var(--text-sm);
-		line-height: 1.45;
-		color: var(--ink);
+		line-height: 1.55;
+		color: var(--ink-2);
 	}
 	.links {
 		display: flex;
@@ -388,8 +400,8 @@
 	.actions {
 		display: flex;
 		align-items: center;
-		gap: 6px;
-		margin-top: 14px;
+		gap: 8px;
+		margin-top: 18px;
 	}
 	.spacer {
 		flex: 1;
@@ -397,11 +409,19 @@
 	.skip {
 		border-color: transparent;
 		background: none;
+		box-shadow: none;
 		color: var(--ink-2);
 		padding-left: 0;
 	}
+	.skip:hover {
+		transform: none;
+		box-shadow: none;
+		background: none;
+		border-color: transparent;
+		color: var(--ink);
+	}
 	.keys {
-		margin: 8px 0 0;
+		margin: 12px 0 0;
 		font-size: var(--text-xs);
 	}
 </style>

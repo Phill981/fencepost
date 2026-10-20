@@ -144,14 +144,16 @@
 	}
 	.why {
 		max-width: 300px;
+		white-space: normal;
+		line-height: 1.35;
 		color: var(--ink-2);
 	}
 	.bar {
 		display: flex;
 		width: 120px;
-		height: 8px;
+		height: 6px;
 		background: var(--bg-panel);
-		border-radius: 2px;
+		border-radius: 3px;
 		overflow: hidden;
 	}
 	.bar-blocked {
@@ -161,10 +163,10 @@
 		background: var(--warn);
 	}
 	tr.pending-row td {
-		background: var(--bg-panel);
+		background: var(--accent-soft);
 	}
 	.hint {
-		padding: 8px 12px;
+		padding: 10px 14px;
 		margin: 0;
 		font-size: var(--text-xs);
 		color: var(--ink-2);

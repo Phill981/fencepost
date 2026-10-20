@@ -101,15 +101,17 @@
 	.wrap {
 		max-width: 760px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
+		padding-bottom: 96px;
 	}
 	.legal-nav {
 		display: flex;
 		align-items: center;
 		gap: 16px;
-		padding-top: 28px;
+		padding-top: 36px;
 		font-size: var(--text-sm);
+		font-weight: 500;
 	}
 	.legal-nav .pages,
 	.legal-nav .langs {
@@ -130,36 +132,38 @@
 		text-decoration-color: var(--accent);
 	}
 	.head {
-		padding: 28px 0 16px;
+		padding: 40px 0 16px;
 	}
 	h1 {
-		font-size: var(--text-xl);
+		font-size: var(--text-3xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		margin: 0 0 10px;
+		letter-spacing: -0.025em;
+		line-height: 1.1;
+		margin: 0 0 14px;
 	}
 	.lead {
 		margin: 0;
+		font-size: var(--text-lg);
 		color: var(--ink-2);
 		line-height: 1.55;
 	}
 	.notice {
-		border: 1px solid var(--warn);
-		border-left-width: 3px;
-		background: var(--bg-panel);
-		border-radius: var(--radius);
-		padding: 12px 14px;
+		border-left: 3px solid var(--warn);
+		background: var(--warn-soft);
+		border-radius: 0 var(--radius) var(--radius) 0;
+		padding: 12px 16px;
 		font-size: var(--text-sm);
-		line-height: 1.5;
-		margin: 8px 0 8px;
+		line-height: 1.55;
+		margin: 16px 0 8px;
 	}
 	section {
-		margin-top: 28px;
+		margin-top: 36px;
 	}
 	h2 {
-		font-size: var(--text-md);
+		font-size: var(--text-xl);
 		font-weight: 600;
-		margin: 0 0 10px;
+		letter-spacing: -0.015em;
+		margin: 0 0 12px;
 	}
 	p,
 	li {
@@ -187,7 +191,7 @@
 	.rows dt,
 	.rows dd {
 		margin: 0;
-		padding: 8px 12px;
+		padding: 10px 14px;
 		border-bottom: 1px solid var(--border);
 		font-size: var(--text-sm);
 		line-height: 1.5;
