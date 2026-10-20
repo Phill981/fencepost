@@ -31,7 +31,7 @@ started_redis=0
 cleanup() {
   if [ "$started_redis" = 1 ]; then
     docker unpause "$REDIS_NAME" >/dev/null 2>&1 || true
-    docker rm -f "$REDIS_NAME" >/dev/null 2>&1 || true
+    docker rm -f -v "$REDIS_NAME" >/dev/null 2>&1 || true
   fi
   rm -rf "$(dirname "$BIN")"
 }
@@ -40,7 +40,7 @@ trap cleanup EXIT
 need_redis() {
   [ "$started_redis" = 1 ] && return
   command -v docker >/dev/null || { echo "docker is required for the redis scenarios" >&2; exit 1; }
-  docker rm -f "$REDIS_NAME" >/dev/null 2>&1 || true
+  docker rm -f -v "$REDIS_NAME" >/dev/null 2>&1 || true
   docker run -d --name "$REDIS_NAME" -p "127.0.0.1:$REDIS_PORT:6379" "$REDIS_IMAGE" \
     redis-server --save "" --appendonly no >/dev/null
   started_redis=1
@@ -69,7 +69,7 @@ for s in "${SCENARIOS[@]}"; do
     paused|paused-nobreaker)
       # A fresh container per pause run: Docker Desktop's port forwarder can
       # stay wedged after an unpause (docs/perf/README.md).
-      [ "$started_redis" = 1 ] && docker rm -f "$REDIS_NAME" >/dev/null && started_redis=0
+      [ "$started_redis" = 1 ] && docker rm -f -v "$REDIS_NAME" >/dev/null && started_redis=0
       need_redis
       breaker=50; [ "$s" = paused-nobreaker ] && breaker=0
       run "redis-$s" -redis "redis://127.0.0.1:$REDIS_PORT/0" -breaker "$breaker" -rates "$PAUSE_RATE" \

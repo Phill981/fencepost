@@ -200,13 +200,13 @@ func controlPublisher(t *testing.T, s3Addr, redisAddr, user, pass string) {
 
 func runContainer(t *testing.T, name, image, port string, args []string, cmd ...string) string {
 	t.Helper()
-	exec.Command("docker", "rm", "-f", name).Run()
+	exec.Command("docker", "rm", "-f", "-v", name).Run()
 	full := append([]string{"run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::" + port}, args...)
 	full = append(append(full, image), cmd...)
 	if out, err := exec.Command("docker", full...).CombinedOutput(); err != nil {
 		t.Skipf("docker run %s: %v: %s", image, err, out)
 	}
-	t.Cleanup(func() { exec.Command("docker", "rm", "-f", name).Run() })
+	t.Cleanup(func() { exec.Command("docker", "rm", "-f", "-v", name).Run() })
 	out, err := exec.Command("docker", "port", name, port).Output()
 	if err != nil {
 		t.Fatal(err)
