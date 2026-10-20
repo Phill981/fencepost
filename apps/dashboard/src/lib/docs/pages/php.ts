@@ -180,7 +180,7 @@ export const PHP_LIFECYCLE = {
 		[
 			'license fetch on first use',
 			'background, requests wait ≤ 500 ms',
-			'inline on the first request only, bounded by `readyTimeoutMs`; on failure the request passes and the fetch is retried at the end of that request with the full 10 s budget; other requests back off for 60 s'
+			'inline on the first request only, bounded by `readyTimeoutMs`; on failure the request passes and the fetch is retried at the end of that request with the full 10 s budget; other requests back off for 1 min, then 2 and 4, at most 5 min (±20 %)'
 		],
 		[
 			'license refresh (6 h)',
@@ -206,6 +206,11 @@ export const PHP_LIFECYCLE = {
 			'verdict cache',
 			'in-process LRU',
 			'in-process LRU, written through to APCu when available (a FPM process forgets its LRU after each request)'
+		],
+		[
+			'idle keep-alive (an idle site must not show "stale")',
+			'background, every 5 min when nothing else reached decide',
+			'no timer: call `$fp->keepAlive()` from cron or a scheduler, see below'
 		],
 		[
 			'decide connection',

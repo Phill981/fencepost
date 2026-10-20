@@ -98,6 +98,9 @@
 						<p class="hb-hint">
 							{t(status.heartbeat === 'stale' ? 'install.hbStaleHint' : 'install.hbNeverHint')}
 						</p>
+						{#if status.heartbeat === 'stale'}
+							<p class="hb-hint">{t('install.hbStaleIdle')}</p>
+						{/if}
 					{/if}
 				</dd>
 				<dt>{t('install.sdkVersion')}</dt>

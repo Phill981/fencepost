@@ -23,7 +23,9 @@ export const en = {
 	'install.hbNever': 'Never seen',
 	'install.hbOkHint': 'The SDK reported within the last 10 minutes.',
 	'install.hbStaleHint':
-		'No report from the SDK for more than 10 minutes. Check the deployment and its key; a site without any traffic shows this too.',
+		'No report from the SDK for more than 10 minutes. Check the deployment and its key.',
+	'install.hbStaleIdle':
+		'An SDK on a long-running server (Node.js, Python, Go, Ruby) sends a keep-alive every 5 minutes, so an idle site stays connected. Serverless and edge installs (Vercel, Next.js middleware on the edge runtime, Cloudflare Workers, AWS Lambda) cannot run in the background and only report while they serve requests: an idle site shows stale there. With PHP, run the keep-alive from cron or your scheduler every 5 minutes (see the SDK docs).',
 	'install.hbNeverHint':
 		'The SDK has never reported for this site. Install it with the site key and send a request through it.',
 	'install.sdkVersion': 'sdk version',
@@ -56,7 +58,9 @@ export const de: Translation<typeof en> = {
 	'install.hbNever': 'Nie gesehen',
 	'install.hbOkHint': 'Das SDK hat sich in den letzten 10 Minuten gemeldet.',
 	'install.hbStaleHint':
-		'Seit über 10 Minuten keine Meldung vom SDK. Prüfen Sie das Deployment und seinen Schlüssel; eine Website ganz ohne Traffic zeigt das ebenfalls.',
+		'Seit über 10 Minuten keine Meldung vom SDK. Prüfen Sie das Deployment und seinen Schlüssel.',
+	'install.hbStaleIdle':
+		'Ein SDK auf einem dauerhaft laufenden Server (Node.js, Python, Go, Ruby) sendet alle 5 Minuten ein Keep-alive, sodass eine Website ohne Traffic verbunden bleibt. Serverless- und Edge-Installationen (Vercel, Next.js-Middleware in der Edge-Runtime, Cloudflare Workers, AWS Lambda) können nicht im Hintergrund laufen und melden sich nur, während sie Anfragen bedienen: Eine Website ohne Traffic wird dort als veraltet angezeigt. Bei PHP führen Sie das Keep-alive alle 5 Minuten per Cronjob oder Scheduler aus (siehe SDK-Doku).',
 	'install.hbNeverHint':
 		'Das SDK hat sich für diese Website noch nie gemeldet. Installieren Sie es mit dem Site-Key und schicken Sie eine Anfrage hindurch.',
 	'install.sdkVersion': 'SDK-Version',

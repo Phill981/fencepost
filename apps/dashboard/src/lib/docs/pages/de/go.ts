@@ -113,6 +113,17 @@ export const goDe: PageText = [
 					['`FlushInterval`', '`5s`', 'Intervall, in dem gebündelte Events gesendet werden.'],
 					['`LicenseRefresh`', '`6h`', 'Intervall für das Erneuern der Lizenz.'],
 					[
+						'`LicenseRetry`',
+						'`5s`',
+						'Erste Wartezeit bis zum erneuten Versuch, solange noch keine Lizenz vorliegt; sie verdoppelt sich je Versuch, höchstens 5 min, ±20 %.'
+					],
+					[
+						'`DisableKeepAlive`',
+						'`false`',
+						'Schaltet das Keep-alive ohne Traffic aus (README „Keep-alive (idle sites)“).'
+					],
+					['`KeepAliveInterval`', '`5m`', 'Intervall des Keep-alive ohne Traffic.'],
+					[
 						'`HTTPClient`',
 						'Client mit Pool',
 						'Client für API-Aufrufe. Jeder Aufruf hat seine eigene Frist.'
