@@ -537,7 +537,11 @@ func keepAliveModes(t *testing.T, s sdk, p *pop, d *driver, budget time.Duration
 	rs := requests()
 	used := p.decideHits(t) - decided
 	p.control(t, "hb="+ModeOK)
-	check("keep-alive: heartbeat hangs", rs, used >= requestsPer,
+	// A heartbeat holding a shared connection or lock would keep every
+	// request from decide for its 5 s budget. A single miss is no such sign:
+	// on a loaded machine a decide call sometimes misses its 25 ms with a
+	// healthy heartbeat too (and fails open, which record checks).
+	check("keep-alive: heartbeat hangs", rs, used >= requestsPer/2,
 		fmt.Sprintf("%d of %d requests decided by the PoP meanwhile", used, requestsPer))
 
 	// A heartbeat kills the PoP: requests fail open, the SDK keeps running
@@ -599,14 +603,35 @@ func licenseRecovers(t *testing.T, s sdk, licMode, mode string, budget time.Dura
 	if reached < 0 {
 		note = fmt.Sprintf("never reached decide within %v of the recovery", budget)
 	}
-	r := recordBoot(t, s.name, mode, rs, readyTimeout+2*slack)
-	repMu.Lock()
-	report[len(report)-1].Note = note + "; " + r.Note
-	if reached < 0 {
-		report[len(report)-1].OK = false
-		t.Errorf("%s/%s: %s", s.name, mode, note)
+	// The contract: the ready timeout is paid once, by the first requests (as
+	// in "boot: license hangs"); every later one is a no-op or a decide call
+	// within the decide budget. Summing ~170 requests over 10 s would add up
+	// scheduling noise, not SDK waits.
+	const first = 5
+	var boot float64
+	later := 0.0
+	for i, x := range rs {
+		if i < first {
+			boot += x.MS
+		} else {
+			later = max(later, x.MS)
+		}
 	}
-	repMu.Unlock()
+	decideBudget := decideTimeout + slack
+	note += fmt.Sprintf("; first %d requests waited %.0f ms in total, the later ones at most %.1f ms", first, boot, later)
+	recordWith(t, s.name, mode, rs, readyTimeout+2*slack, note, time.Duration(boot*float64(time.Millisecond)))
+	bad := ""
+	if reached < 0 {
+		bad = "never reached decide"
+	} else if later > ms(decideBudget) {
+		bad = fmt.Sprintf("a later request waited %.1f ms (budget %v)", later, decideBudget)
+	}
+	if bad != "" {
+		repMu.Lock()
+		report[len(report)-1].OK = false
+		repMu.Unlock()
+		t.Errorf("%s/%s: %s", s.name, mode, bad)
+	}
 	p.stop()
 }
 

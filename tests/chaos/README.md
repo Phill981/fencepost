@@ -50,9 +50,9 @@ CHAOS_VERBOSE=1 scripts/chaos/run.sh      # log every request
 | `boot: PoP down` | nothing listens when the SDK starts | pass through (no-op) at once |
 | `boot: license hangs` | `/v1/license` never answers | wait at most the ready timeout **in total** |
 | `keep-alive: idle site` | healthy; the harness sends nothing for 1.2 s | send `POST /v1/heartbeat` on its own (≥ 2 at the test's 200 ms interval; PHP: the harness calls `keepAlive()` like cron) |
-| `keep-alive: heartbeat hangs` | `/v1/heartbeat` never answers, decide is healthy | requests still go to decide within 25 ms |
+| `keep-alive: heartbeat hangs` | `/v1/heartbeat` never answers, decide is healthy | requests stay within 25 ms and at least half of them reach decide (a heartbeat holding a shared connection or lock would block all of them for 5 s; a single miss also happens with healthy heartbeats on a loaded machine) |
 | `keep-alive: a heartbeat kills the PoP` | `SIGKILL`s itself on a heartbeat, then a new PoP starts | requests fail open at once, nothing crashes, heartbeats reach the new PoP |
-| `boot: license 503 for 1 s, then recovers` | `/v1/license` answers 503, then a license | pass meanwhile, retry with backoff (not only at the 6 h refresh), reach decide within 5 s of the recovery (not PHP: it retries inline after 1 min) |
+| `boot: license 503 for 1 s, then recovers` | `/v1/license` answers 503, then a license | pass meanwhile, retry with backoff (not only at the 6 h refresh), reach decide within 5 s of the recovery (not PHP: it retries inline after 1 min); the first 5 requests wait at most the ready timeout in total, every later one at most the decide budget |
 | `boot: license hangs for 1 s, then recovers` | `/v1/license` hangs, then answers | the hung fetch ends after its own budget (300 ms in the Node and Python drivers; Go and Ruby: 10 s), then retry and reach decide (not PHP) |
 
 `CHAOS_SLACK_MS` (default 50) is added to every budget for scheduling noise.

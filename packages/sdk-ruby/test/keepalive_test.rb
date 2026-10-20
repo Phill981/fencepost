@@ -55,6 +55,15 @@ class KeepAliveTest < Minitest::Test
     assert_equal n, @api.count(:license), "no more bootstrap retries once licensed"
   end
 
+  def test_a_late_license_still_warms_the_decide_connection
+    @api.license_status = 503
+    c = new_client(license_retry: 0.01, ready_timeout: 0.02)
+    http = c.instance_variable_get(:@http)
+    http.close
+    @api.license_status = 200
+    wait_for("a warmed connection") { !http.instance_variable_get(:@pool).empty? }
+  end
+
   def test_retry_delay_is_capped_doubling
     lic = Fencepost::License.new(key: "k", http: nil, clock: -> { 0 }, logger: ->(_) {})
     [5, 10, 20, 40, 80, 160, 300, 300].each_with_index do |want, attempt|

@@ -36,6 +36,7 @@ module Fencepost
       @payment_required = false
       @last_warn = nil
       @ready = false
+      @notified = false
       @stopping = false
       @thread = nil
       init_sync
@@ -153,6 +154,7 @@ module Fencepost
         break if stop_now
 
         refresh_once
+        first_license
       end
     rescue Exception => e # rubocop:disable Lint/RescueException
       raise if Fencepost.fatal?(e)
@@ -161,13 +163,21 @@ module Fencepost
     end
 
     def mark_ready
-      first = @mutex.synchronize do
-        was = @ready
+      @mutex.synchronize do
         @ready = true
         @cond.broadcast
-        !was
       end
-      @on_ready&.call if first && @state
+      first_license
+    end
+
+    # Runs on_ready (warming the decide connection) once, when the first
+    # license is there: at boot, or after a retry when the boot fetch failed,
+    # so the first decide call after a late license does not pay a connect.
+    def first_license
+      return if @notified || @state.nil?
+
+      @notified = true
+      @on_ready&.call
     rescue StandardError
       nil
     end
