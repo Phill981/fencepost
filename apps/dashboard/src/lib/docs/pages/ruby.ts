@@ -29,7 +29,7 @@ require "fencepost"
 use Fencepost::Middleware, key: ENV["FENCEPOST_KEY"], mode: "monitor"
 run MyApp`;
 
-export const RB_EXAMPLE = `FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 FENCEPOST_TRUST_PROXY=1 \\
+export const RB_EXAMPLE = `FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 FENCEPOST_TRUSTED_PROXIES=loopback \\
   rackup -I lib examples/config.ru -p 9292
 curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.10' localhost:9292/blog/x`;
 
@@ -85,9 +85,14 @@ export const RB_CONFIG = {
 		],
 		['`tarpit_delay`', '`2`', 'Tarpit delay in seconds, capped at 5.'],
 		[
+			'`trusted_proxies`',
+			'`nil`',
+			'Proxies whose `X-Forwarded-For` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies).'
+		],
+		[
 			'`trust_proxy`',
 			'`false`',
-			'Take the client IP from the leftmost `X-Forwarded-For` entry (see below).'
+			'Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `trusted_proxies` is set.'
 		],
 		['`max_cache_entries`', '`10000`', 'Upper bound on the per-`ip+ua` verdict LRU.'],
 		['`ready_timeout`', '`0.5`', 'Seconds the first requests wait for the boot license.'],
@@ -160,7 +165,7 @@ export const ruby: DocPage = {
 				{ type: 'code', lang: 'ruby', code: RB_RAILS, title: 'Rails' },
 				{
 					type: 'p',
-					text: 'Behind a load balancer or CDN that sets `X-Forwarded-For`, add `trust_proxy: true` (see [Configuration](/docs/ruby#configuration)). Rails’ own `ActionDispatch::RemoteIp` does not change `REMOTE_ADDR`, so the SDK does not see its result.'
+					text: 'Behind a load balancer or CDN that sets `X-Forwarded-For`, add `trusted_proxies:` (see [Client IP and proxies](/docs/ruby#client-ip-and-proxies)). Rails’ own `ActionDispatch::RemoteIp` does not change `REMOTE_ADDR`, so the SDK does not see its result.'
 				},
 				{ type: 'code', lang: 'ruby', code: RB_SINATRA, title: 'Sinatra' },
 				{ type: 'code', lang: 'ruby', code: RB_HANAMI, title: 'Hanami' },
@@ -197,14 +202,7 @@ export const ruby: DocPage = {
 		},
 		{
 			heading: 'Configuration',
-			blocks: [
-				{ type: 'table', ...RB_CONFIG },
-				{
-					type: 'note',
-					tone: 'warn',
-					text: 'The client IP is the socket peer (`REMOTE_ADDR`) by default, the same default as the Go SDK. Set `trust_proxy: true` only when a proxy you control (a load balancer, a CDN, nginx) sets `X-Forwarded-For`: any client can write that header itself, and trusting it without a proxy lets anyone claim an IP inside GPTBot’s published ranges and pass the fast-path IP check.'
-				}
-			]
+			blocks: [{ type: 'table', ...RB_CONFIG }]
 		},
 		{
 			heading: 'Mode precedence and the kill switch',
@@ -231,6 +229,29 @@ export const ruby: DocPage = {
 				{
 					type: 'p',
 					text: 'Call `fp.start` yourself to fetch the license at boot instead. Events still queued are flushed `at_exit` (waiting at most 2 s); `fp.close` does the same explicitly.'
+				}
+			]
+		},
+		{
+			heading: 'Client IP and proxies',
+			blocks: [
+				{
+					type: 'p',
+					text: '`trusted_proxies` lists the proxies whose `X-Forwarded-For` entries are believed: CIDRs or addresses, `loopback`, `private`, or a platform whose client-IP header is authoritative (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). A peer (`REMOTE_ADDR`) outside the trusted ranges is the client; otherwise `X-Forwarded-For` is walked from the right and the first untrusted address wins. Exact rules, presets and the shared test vectors: [Proxies and forwarded headers](/docs/connectivity#proxies).'
+				},
+				{
+					type: 'code',
+					lang: 'ruby',
+					code: `trusted_proxies: ["loopback"]          # puma behind nginx on the same host
+trusted_proxies: ["private"]           # a load balancer in your VPC
+trusted_proxies: ["cloudflare"]        # origin only reachable via Cloudflare
+trusted_proxies: %w[fly private]
+trusted_proxies: []                    # trust nothing: always REMOTE_ADDR`
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Unset (`nil`, the default) keeps the old rule for compatibility: the socket peer, or with the legacy `trust_proxy: true` the leftmost `X-Forwarded-For` entry, which any client can set. The SDK logs one warning when a request carries `X-Forwarded-For` and `trusted_proxies` is nil. `[]` trusts nothing.'
 				}
 			]
 		},

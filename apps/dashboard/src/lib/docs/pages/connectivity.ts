@@ -69,6 +69,7 @@ export const connectivity: DocPage = {
 	group: 'Reference',
 	lead: 'What talks to what, the decision API on the wire, what every part needs to reach, the timeouts and caches between them, and how to tell which hop is broken.',
 	sources: [
+		'packages/testdata/client-ip.json',
 		'services/decide/README.md',
 		'services/decide/internal/api/api.go',
 		'services/decide/internal/license/license.go',
@@ -536,39 +537,82 @@ export const connectivity: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'Detection depends on the **real client IP**. Each SDK picks it differently, and `X-Forwarded-For` is client-controlled: trusting it without a proxy of your own lets anyone claim an address inside GPTBot’s published ranges and pass the fast path as verified.'
+					text: 'Detection depends on the **real client IP**: the fast path checks it against a crawler’s published ranges. `X-Forwarded-For` is client-controlled: every proxy appends the address it saw, so only the entries your own proxies added are trustworthy, and those are on the right. Every SDK takes a **trusted-proxies** list with the same semantics (`trustedProxies` in Node and PHP, `trusted_proxies` in Python and Ruby, `TrustedProxies` in Go).'
 				},
 				{
 					type: 'table',
-					head: ['SDK', 'client IP', 'behind a proxy'],
+					head: ['entry', 'means'],
+					rows: [
+						[
+							'a CIDR or address: `10.0.0.0/8`, `2001:db8::/32`, `198.51.100.7`',
+							'that range is a trusted proxy'
+						],
+						['`loopback`', '`127.0.0.0/8`, `::1/128`'],
+						[
+							'`private`',
+							'`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`, `fc00::/7`, `fe80::/10`'
+						],
+						['`cloudflare`', 'the platform header `CF-Connecting-IP` is the client'],
+						['`vercel`', '`X-Vercel-Forwarded-For` is the client'],
+						['`fly`', '`Fly-Client-IP` is the client'],
+						['`netlify`', '`X-Nf-Client-Connection-Ip` is the client']
+					]
+				},
+				{
+					type: 'list',
+					ordered: true,
+					items: [
+						'A configured platform header that holds one valid address wins (first configured first). Use a platform preset only when the origin is reachable through that platform alone: anyone who reaches it directly can set the header.',
+						'A peer (the socket address) outside the trusted ranges is the client; its `X-Forwarded-For` is ignored.',
+						'Otherwise `X-Forwarded-For` (every such header, in order) is walked **from the right**: the first address outside the trusted ranges is the client. A malformed or empty entry stops the walk at the nearest trusted hop; when every hop is trusted, the leftmost entry is the client.',
+						'An unknown peer (Next.js middleware has no socket address; a Unix socket is not an address) counts as trusted: the walk starts at the rightmost entry.',
+						'Addresses lose surrounding blanks, brackets, a port and an IPv6 zone; IPv6 is lower-cased and `::ffff:a.b.c.d` becomes `a.b.c.d`. Unknown preset names and invalid CIDRs are ignored with a warning at start; `[]` trusts nothing (always the peer).'
+					]
+				},
+				{
+					type: 'p',
+					text: 'The rules are pinned by one file, `packages/testdata/client-ip.json`, that every SDK’s test suite runs (presets included), so the languages cannot drift apart.'
+				},
+				{
+					type: 'table',
+					head: ['SDK', 'option', 'unset (legacy, warned once)'],
 					rows: [
 						[
 							'Node / Next.js',
-							'the platform-provided `ip` first, else the leftmost `x-forwarded-for`',
-							'pass the socket/platform IP when you have it; strip or overwrite `x-forwarded-for` at your edge'
+							'`trustedProxies: ["vercel"]`',
+							'the `ip` you pass, else the leftmost `x-forwarded-for`'
 						],
 						[
 							'Python (ASGI)',
-							'the leftmost `X-Forwarded-For` when present, else the ASGI `client`',
-							'**trusts the header by default**: make your proxy overwrite it'
+							'`trusted_proxies=["loopback"]`',
+							'the leftmost `X-Forwarded-For`, else the ASGI `client`'
 						],
 						[
 							'Go',
-							'`r.RemoteAddr`; `TrustProxy: true` → leftmost `X-Forwarded-For`',
-							'set `TrustProxy` only behind a proxy you control'
+							'`TrustedProxies: []string{"private"}`',
+							'`r.RemoteAddr`; legacy `TrustProxy: true` → leftmost `X-Forwarded-For`'
 						],
 						[
 							'Ruby (Rack)',
-							'`REMOTE_ADDR`; `trust_proxy: true` → leftmost `X-Forwarded-For`',
-							'same rule'
+							'`trusted_proxies: ["loopback"]`',
+							'`REMOTE_ADDR`; legacy `trust_proxy: true` → leftmost `X-Forwarded-For`'
 						],
-						['PHP', '`REMOTE_ADDR`; `trustProxy: true` → leftmost `X-Forwarded-For`', 'same rule'],
+						[
+							'PHP',
+							"`'trustedProxies' => ['private']`",
+							'`REMOTE_ADDR`; legacy `trustProxy: true` → leftmost `X-Forwarded-For`'
+						],
 						[
 							'Cloudflare Worker',
-							'`cf-connecting-ip`, else leftmost `x-forwarded-for`',
-							'Cloudflare sets it; nothing to do'
+							'(built in: `cloudflare`)',
+							'`cf-connecting-ip` only, never `X-Forwarded-For`'
 						]
 					]
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Without a trusted-proxies setting the SDKs keep their old rule for compatibility, and Node and Python then take the **leftmost** `X-Forwarded-For` entry, which any client can set. Each SDK logs one warning per instance when a request carries `X-Forwarded-For` and nothing is configured. The install testbed sets `0.0.0.0/0` and `::/0` on purpose so its simulated visitors can pick their addresses; never copy that.'
 				},
 				{
 					type: 'list',
