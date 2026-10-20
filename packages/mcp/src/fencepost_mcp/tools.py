@@ -62,7 +62,7 @@ def _parse_ts(ts: str | None) -> datetime | None:
 
 
 async def _catalog(api: FencepostApi) -> list[dict[str, Any]] | None:
-    """The bot catalog, or None when this auth mode can't read it (lab mode, no token)."""
+    """The bot catalog, or None when this token can't read it."""
     try:
         rows = await api.get("/bot-families")
     except FencepostApiError as exc:

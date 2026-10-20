@@ -32,7 +32,7 @@ export const MCP_CONFIG = {
 		[
 			'`FENCEPOST_TOKEN`',
 			'unset',
-			'Management token, sent as `Authorization: Bearer …`. Needed unless the control plane runs with `FENCEPOST_OPEN_DASHBOARD=1` (lab mode).'
+			'Management token, sent as `Authorization: Bearer …`. Always needed; the sim lab seeds one (`FENCEPOST_SEED_MGMT_TOKEN`, default `fpm_simlab_testbed_token_0000000000000000`).'
 		],
 		[
 			'`FENCEPOST_SITE`',

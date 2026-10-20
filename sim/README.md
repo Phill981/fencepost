@@ -27,8 +27,9 @@ First build takes a few minutes (Go, uv/Python and pnpm images). When it's up:
    (`fencepost.dev` / `app.fencepost.dev`) one build serves both hosts and
    sends each page to its own (`apps/dashboard/README.md`, "Two hosts").
    The browser reaches the control plane same-origin through nginx
-   (`/_control/*` → `control:8000`), so the session cookie of `make up-login`
-   is first-party on `app.localhost`. `*.localhost` resolves to loopback in
+   (`/_control/*` → `control:8000`), so the session cookie is first-party on
+   `app.localhost`. Sign in as the first address of `FENCEPOST_ADMIN_EMAILS`
+   (the lab org's owner) or sign up a new account. `*.localhost` resolves to loopback in
    Chrome, Firefox and (macOS 15) Safari; otherwise add `127.0.0.1
    app.localhost` to `/etc/hosts`.
 2. Watch the simulator: `docker compose logs -f simulator` — one summary line
@@ -173,9 +174,10 @@ the eu store.
 Create a us site in the demo org, send it a few events, and check both stores:
 
 ```sh
-# 1. log in as the demo owner (the magic link is in the control log)
+# 1. log in as the lab org's owner (the first FENCEPOST_ADMIN_EMAILS address;
+#    the magic link is in the control log while no Resend key is set)
 curl -s -c /tmp/fp.jar localhost:8000/auth/magic-link -H 'content-type: application/json' \
-  -d '{"email":"dev@fencepost.dev"}' >/dev/null
+  -d "{\"email\":\"$LAB_OWNER\"}" >/dev/null
 TOKEN=$(docker compose logs control | grep -o 'token=[^ ]*' | tail -1 | cut -d= -f2)
 curl -s -b /tmp/fp.jar -c /tmp/fp.jar "localhost:8000/auth/callback?token=$TOKEN" >/dev/null
 ORG=$(curl -s -b /tmp/fp.jar localhost:8000/api/v1/orgs | python3 -c 'import sys,json;print([o["id"] for o in json.load(sys.stdin) if o["name"]=="Demo Org"][0])')
@@ -278,16 +280,19 @@ make clean                       # also removes the locally built images
   `docker compose logs clickhouse | grep clickhouse-init` if it stays unhealthy.
 - **Seed**: the control container runs alembic + `python -m
   fencepost_control.seed` on every start (idempotent). It creates the demo
-  org/site and the API key `fp_test_dev`. If `/v1/license` returns 401, check
-  `docker compose logs control` for the seed line.
-- **CORS / demo data**: the dashboard calls `/_control/api/v1/*` on its own
-  host, proxied to the control plane by `sim/nginx.conf`. The control plane
-  runs with `FENCEPOST_OPEN_DASHBOARD=1`, `FENCEPOST_DASHBOARD_URL=http://app.localhost:8080`
-  and `FENCEPOST_SITE_URL=http://localhost:8080` (both CORS/CSRF origins;
-  already set in the compose file). If the dashboard-compat API (stats
-  endpoints + CORS) isn't merged into `apps/control` yet, browser calls fail
-  and the dashboard silently falls back to its built-in mock data — the
-  simulator ↔ decide ↔ ClickHouse loop still runs for real.
+  lab org/site and the API key `fp_test_dev` for the simulator. There is no
+  demo login: the org's owner is the first address of `FENCEPOST_ADMIN_EMAILS`
+  in `apps/control/.env` (read through `env_file`); without one the org has
+  no owner until you add it and re-run the seed. If `/v1/license` returns
+  401, check `docker compose logs control` for the seed line.
+- **Sign-in / CORS**: the dashboard calls `/_control/*` on its own host,
+  proxied to the control plane by `sim/nginx.conf`. The lab signs in for real
+  (there is no open mode any more): without a Resend key in
+  `apps/control/.env` the sign-in link appears as a dev-only button, with one
+  it is emailed. `FENCEPOST_DASHBOARD_URL=http://app.localhost:8080` and
+  `FENCEPOST_SITE_URL=http://localhost:8080` are both CORS/CSRF origins
+  (set in the compose file). A failing data call shows a retry banner in the
+  dashboard, never mock data.
 - **Simulator shows errors**: it never crashes; it retries the license and
   decide calls with backoff. `docker compose logs decide` usually explains it
   (e.g. control not seeded yet).

@@ -124,8 +124,8 @@ class FencepostApi:
             else:
                 msg = (
                     "401 — set FENCEPOST_TOKEN to a Fencepost management token "
-                    "(dashboard Settings → API tokens, or POST /api/v1/orgs/{org_id}/tokens). "
-                    "Only lab instances run with FENCEPOST_OPEN_DASHBOARD=1 work without one."
+                    "(dashboard Settings → API tokens, or POST /api/v1/orgs/{org_id}/tokens); "
+                    "the sim lab seeds one (FENCEPOST_SEED_MGMT_TOKEN)."
                 )
         elif status == 403:
             msg = f"403 — not allowed: {text or 'forbidden'}. Check the token's org and FENCEPOST_SITE."

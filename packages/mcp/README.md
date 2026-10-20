@@ -26,7 +26,7 @@ Or install the console script globally: `uv tool install ./packages/mcp`.
 | Variable | Default | Meaning |
 |---|---|---|
 | `FENCEPOST_API_URL` | `http://localhost:8000` | Control plane base URL (no `/api/v1`). |
-| `FENCEPOST_TOKEN` | unset | Management token, sent as `Authorization: Bearer …`. Needed unless the control plane runs with `FENCEPOST_OPEN_DASHBOARD=1` (lab mode). |
+| `FENCEPOST_TOKEN` | unset | Management token, sent as `Authorization: Bearer …`. Always needed; the sim lab seeds one (`FENCEPOST_SEED_MGMT_TOKEN`, default `fpm_simlab_testbed_token_0000000000000000`). |
 | `FENCEPOST_SITE` | unset | Site id to work on. Defaults to the token's first active site. The `sites` tool lists the ids. |
 | `FENCEPOST_MCP_READ_ONLY` | `0` | `1` removes the write tool completely. |
 | `FENCEPOST_TIMEOUT` | `10` | HTTP timeout in seconds. |
@@ -64,7 +64,9 @@ claude mcp add fencepost \
   -- uv run --directory /path/to/Fencepost/packages/mcp fencepost-mcp
 ```
 
-Against the sim lab (`FENCEPOST_OPEN_DASHBOARD=1`) you can leave out the token.
+Against the sim lab, use the token the lab seeds for its org:
+`FENCEPOST_TOKEN=fpm_simlab_testbed_token_0000000000000000` (or your
+`SIM_MGMT_TOKEN`).
 
 ## What it exposes
 
@@ -150,10 +152,12 @@ uv run ruff check .
 uv run pytest            # the API is mocked with httpx.MockTransport; no network needed
 ```
 
-For a live check, point the server at a control plane in lab mode:
+For a live check, point the server at a local control plane with a seeded
+management token:
 
 ```bash
 cd apps/control
-FENCEPOST_OPEN_DASHBOARD=1 uv run python -m fencepost_control.seed
-FENCEPOST_OPEN_DASHBOARD=1 uv run uvicorn fencepost_control.main:app --port 8000
+FENCEPOST_SEED_MGMT_TOKEN=fpm_local_check_token_000000 uv run python -m fencepost_control.seed
+uv run uvicorn fencepost_control.main:app --port 8000
+# then: FENCEPOST_TOKEN=fpm_local_check_token_000000 uv run fencepost-mcp
 ```

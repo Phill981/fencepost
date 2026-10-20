@@ -110,5 +110,8 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
   are not covered because none are configured in the repository. Short-lived Redis counters are not purged;
   they expire within minutes to 6 hours.
 - No external penetration test has been done.
-- `FENCEPOST_OPEN_DASHBOARD=1` disables dashboard authentication (lab mode, `config.py`); it must never be set in
-  production.
+- `FENCEPOST_OPEN_DASHBOARD=1` (dashboard-compat API without a session) exists only as a pytest fixture; the
+  control plane refuses to start with it outside `dev`/`test`, and no lab or deployment sets it.
+- Sign-up stores one `legal_consents` row per accepted document (version, time, /24 or /48 IP prefix, sha256 of
+  the user agent, source); the raw IP is never stored. Operator access (`users.is_admin`) is granted only from
+  `FENCEPOST_ADMIN_EMAILS` in the operator's environment.

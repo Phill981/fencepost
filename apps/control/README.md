@@ -68,8 +68,14 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_TRUSTED_PROXY_HOPS` | `0` | proxies in front of the control plane that append to `X-Forwarded-For`; `0` = use the socket address (never trust the header) |
 | `FENCEPOST_BASE_URL` | `http://localhost:8000` | used in magic links / OAuth redirects |
 | `FENCEPOST_DASHBOARD_URL` | `http://localhost:5173` | the product's origin (`app.<domain>`): post-login redirect, sign-in and invite links, Checkout/portal returns, email buttons; a CORS + CSRF origin |
-| `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs); set → Resend |
-| `FENCEPOST_ALERT_FROM` | `""` | From address for low-confidence alert emails. Sending stays OFF (console logging) until **both** `FENCEPOST_RESEND_API_KEY` and `FENCEPOST_ALERT_FROM` are set |
+| `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs, dev-only sign-in button); set → Resend for every email (see "Sending email with Resend") |
+| `FENCEPOST_EMAIL_FROM` | `""` | sender of sign-in links, invites and billing mail (`Fencepost <login@mail.example.com>`, a domain verified in Resend); **required** once the key is set (the app refuses to start without it) |
+| `FENCEPOST_ALERT_FROM` | `""` | sender of notifications (alerts, low-confidence, digest). Notifications stay on the console until **both** `FENCEPOST_RESEND_API_KEY` and `FENCEPOST_ALERT_FROM` are set |
+| `FENCEPOST_EMAIL_REPLY_TO` | `""` | optional `Reply-To` on every message |
+| `FENCEPOST_RESEND_API_URL` / `FENCEPOST_EMAIL_TIMEOUT_SECONDS` / `FENCEPOST_EMAIL_MAX_ATTEMPTS` | `https://api.resend.com` / `10` / `3` | Resend endpoint, per-request timeout, attempts on 429/5xx/transport errors |
+| `FENCEPOST_ADMIN_EMAILS` | `""` | comma-separated addresses that get `users.is_admin` on sign-in, on account creation and in the seed (only granted, never revoked by this list); lives in the operator's `.env` only |
+| `FENCEPOST_BLOCK_DISPOSABLE_EMAILS` | `true` | refuse sign-ups and sign-in links for throwaway-mail domains (a small built-in list, `services/signup.py`) |
+| `FENCEPOST_ENV_FILE` | `.env` | the dotenv file read at start (relative to the working directory); empty = none (the test suites) |
 | `FENCEPOST_LOWCONF_MIN` | `50` | unsure-band (score 20–60) events per family×route per hour on enforced traffic before a low-confidence email is composed |
 | `FENCEPOST_DIGEST_WEEKDAY` | `monday` | Weekday the "Your week in bots" digest goes out (English day name, case-insensitive). Empty string disables the digest |
 | `FENCEPOST_EMAIL_OUTBOX_DIR` | `""` | Where the console emailer saves each email's HTML part (path is logged). Empty = `<temp dir>/fencepost-emails` |
@@ -86,7 +92,7 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_CLICKHOUSE_URL` | unset | ClickHouse HTTP URL (e.g. `http://fencepost:fencepost@clickhouse:8123/?database=fencepost`); unset → events + dashboard stats return demo data |
 | `FENCEPOST_CLICKHOUSE_URL_EU` / `FENCEPOST_CLICKHOUSE_URL_US` | unset | Per-data-region ClickHouse. `_EU` overrides `FENCEPOST_CLICKHOUSE_URL` (which is the eu store); `_US` enables the us region. Each site is read only from its own region's store (`Site.data_region`); a region without a store serves demo data, never another region's. Multi-site views (portfolio, benchmarks, client reports) query each region for its own sites and merge in Python. See `services/regions.py` for when a site's region may change |
 | `FENCEPOST_SEED_MGMT_TOKEN` | empty | with the demo seed only (dev/test by default, `--demo`): `python -m fencepost_control.seed` also creates a management token for the demo org with this secret (`fpm_…`, 20+ chars, hashed at rest, never expires), for the sim lab's install testbed |
-| `FENCEPOST_OPEN_DASHBOARD` | `false` | `1` → the dashboard-compat API needs no session and resolves to the first active site (lab mode) |
+| `FENCEPOST_OPEN_DASHBOARD` | `false` | **test fixture only**: the dashboard-compat API without a session (the pytest suites use it to exercise those endpoints); refused outside `dev`/`test`, set by no lab or deployment |
 | `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed), in addition to `FENCEPOST_DASHBOARD_URL` and `FENCEPOST_SITE_URL` |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
 | `FENCEPOST_AUTO_CREATE_DB` | `true` | create tables at startup (use alembic in prod) |
@@ -115,6 +121,45 @@ Nothing is sent by default: without `FENCEPOST_RESEND_API_KEY` (and, for
 alerts, `FENCEPOST_ALERT_FROM`) the console emailer logs subject + text and
 saves the HTML part to `FENCEPOST_EMAIL_OUTBOX_DIR`, logging the file path.
 
+### Sending email with Resend
+
+Settings live in `apps/control/.env` (git-ignored; copy
+[`.env.example`](.env.example), which lists every variable). `uv run …`
+from `apps/control`, `pnpm dev:split` and the sim lab (`env_file` in
+`sim/docker-compose.yml`) read it; production sets the same variables in
+Coolify. The test suites never read it (`FENCEPOST_ENV_FILE=`).
+
+```dotenv
+FENCEPOST_RESEND_API_KEY=re_…
+FENCEPOST_EMAIL_FROM=Fencepost <login@mail.example.com>
+FENCEPOST_ALERT_FROM=Fencepost alerts <alerts@mail.example.com>
+FENCEPOST_EMAIL_REPLY_TO=support@example.com   # optional
+```
+
+Then send one real message to check key, sender domain and DNS:
+
+```bash
+cd apps/control
+uv run fencepost-control emails send-test you@example.com                  # sign-in sender
+uv run fencepost-control emails send-test you@example.com --notifications  # alert sender
+```
+
+Exit code 0 = Resend accepted it; 1 = Resend refused it (the reason is
+printed, e.g. an unverified domain); 3 = no key/sender configured, the message
+was only logged. How the client behaves (`services/emailer.py`): Resend's
+HTTP API with a 10 s timeout, one `Idempotency-Key` per message reused across
+retries, up to 3 attempts on 429/5xx/transport errors with exponential
+backoff (`Retry-After` honoured), errors logged with Resend's message but
+never the key, text + HTML parts from the templates. A failed sign-in email
+is a 502 `{"code": "email_failed"}`, not a silent success. Notifications
+carry `List-Unsubscribe: <{BASE_URL}/email/unsubscribe?token=…>` and
+`List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058); the POST adds
+the address to `email_suppressions`, which the notification sender checks;
+Settings → Profile turns notifications back on. Transactional mail (sign-in,
+invites, billing) never carries those headers. With a key set, the
+dashboard's dev-only "open sign-in link" button disappears in every
+environment (`dev_links_enabled`).
+
 Preview every template with sample data (nothing is sent):
 
 ```bash
@@ -130,7 +175,12 @@ HTML is well-formed.
 ## API overview
 
 Auth (`/auth/*`, JSON POSTs): `GET /auth/config`, `POST /auth/magic-link
-{email, next?}`, `POST /auth/signup {email, name, org_name, accept_terms, next?, plan?}`,
+{email, next?}`, `POST /auth/signup {email, first_name, last_name, accept_terms,
+marketing_opt_in?, next?, plan?}` (step 1), `POST /auth/signup/company {company_name,
+website, country, vat_id?, job_role, company_size, primary_goals[], heard_about?,
+plan?, first_name?, last_name?, accept_terms?, marketing_opt_in?}` (step 2),
+`PATCH /auth/profile {first_name?, last_name?, job_role?, heard_about?,
+marketing_opt_in?, notification_emails?}`, `POST /email/unsubscribe {token}`,
 `POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
 (+callback), `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/sessions`,
 `DELETE /auth/sessions/{id}`, `GET /auth/csrf`, `GET /auth/me`,
@@ -144,11 +194,37 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
   A link works **once** (its nonce is stored in `magic_link_redemptions`) and for
   15 minutes; failures are 400 with `detail.code` = `expired` | `used` |
   `invalid`. `GET /auth/callback` redeems the same way and redirects (scripts).
-- `POST /auth/signup` creates nothing until the link is opened; then it creates
-  the user (with `name`), the org and the owner membership. A user's **first**
-  org (sign-up, first login or `POST /orgs`) gets the 14-day growth trial
-  (`services/accounts.create_org_with_owner`). Signing up with a known address
-  only emails a sign-in link; the response is identical.
+- **Two-step sign-up** (`services/accounts.py`, `services/signup.py`).
+  Step 1 `POST /auth/signup` creates nothing: the signed link carries the
+  names, the consent (time, IP prefix, UA hash) and the newsletter choice.
+  Opening it creates the **user only** (`email_verified_at` set, one
+  `legal_consents` row per document with `source='signup'`, the version from
+  `services/legal.current_version()`), and `next` becomes
+  `/signup/company?…`. Step 2 `POST /auth/signup/company` (session, no org
+  yet, else 409) validates the company fields and creates the org with the
+  14-day growth trial; the org's data region (default for new sites) follows
+  the country (`suggested_region`). Until then `/auth/me` says
+  `needs_company: true`. A sign-in link or GitHub for an unknown address also
+  creates a user without consent rows (`consent_missing: true`); step 2 then
+  requires the names and `accept_terms` too. An invitee (`next=/invite/…`)
+  skips step 2 and accepts the terms on `POST /invites/{token}/accept
+  {accept_terms}`. Signing up with a known address only emails a sign-in
+  link; the response is identical.
+- **Validation** (all 422 with `detail = {code, field, message}`): emails are
+  trimmed, lower-cased and their domain IDNA-encoded; throwaway domains are
+  refused (`disposable_email`, `FENCEPOST_BLOCK_DISPOSABLE_EMAILS`); `website`
+  becomes a bare domain; `country` is ISO 3166-1 alpha-2; `vat_id` is checked
+  against the country's format only (EU per VIES formats with Greece as `EL`,
+  plus GB/CH/NO; VIES is never called), the prefix may be left out; `job_role`,
+  `company_size` and `primary_goals` come from fixed lists. Settings → Company
+  edits go through `PATCH /orgs/{id}` with the same checks (a new country
+  re-checks the stored VAT ID).
+- **GitHub** from the sign-up page passes `accept_terms=1&marketing=0|1`;
+  they travel in the signed `fp_gh_signup` cookie and a new account gets its
+  consent rows with `source='github'` (names from the GitHub profile). From
+  the login page there is no consent yet; step 2 asks.
+- **Admins**: `FENCEPOST_ADMIN_EMAILS` → `users.is_admin` on sign-in, account
+  creation and in the seed; `/auth/me` returns `is_admin`.
 - `plan` (`free|starter|growth|agency`, the pricing-page button) travels inside
   the signed link, so it survives the link being opened in another browser:
   a new account's first org stores it as `orgs.intended_plan` (shown by the
@@ -164,12 +240,14 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
 - `next`: only same-origin relative paths survive (`safe_next`: no `//host`,
   backslashes, control characters, absolute URLs or `/login`/`/signup` loops);
   anything else becomes `/overview`.
-- `GET /auth/config` (public, no secrets): `{open_dashboard, github,
-  environment, dev_links}`, which the dashboard uses to choose between lab mode
-  and its login guard. `/auth/me` returns `name`, per org `sites` (count),
-  `intended_plan`, `trial_ends_at` and `subscribed` (a live subscription:
-  plan changes go through the portal), `mfa_enabled` and the session's
-  `csrf_token`.
+- `GET /auth/config` (public, no secrets): `{github, environment, dev_links,
+  block_disposable_emails}`. `/auth/me` returns `name`, `first_name`,
+  `last_name`, `job_role`, `heard_about`, `email_verified_at`,
+  `marketing_opt_in` (+ `_at`), `notification_emails`, `is_admin`,
+  `needs_company`, `consent_missing`, per org `sites` (count), `intended_plan`,
+  `trial_ends_at`, `subscribed` (a live subscription: plan changes go through
+  the portal), `region`, `country`, `vat_id`, `website`, `company_size`,
+  `primary_goals`, plus `mfa_enabled` and the session's `csrf_token`.
 
 ### Sessions, cookies, CSRF, rate limits
 
@@ -258,8 +336,9 @@ redirect to `<dashboard>/login/verify?mfa=1&next=…`; all set `fp_mfa`, and
 RFC 6238 (SHA-1, 30 s, 6 digits, ±1 step), never accepted twice; the secret is
 Fernet-encrypted under a key derived from `FENCEPOST_SECRET_KEY`, so rotating
 that key disables enrolled authenticators (recovery codes keep working). The
-dashboard has the second sign-in step on `/login/verify`; enrolment is API-only
-for now (the Settings screen can call the endpoints above). SSO is not built.
+dashboard has the second sign-in step on `/login/verify` and the enrolment in
+Settings → Two-factor authentication (QR + manual key, recovery codes shown
+once, new codes, turn off). SSO is not built.
 
 ### Data deletion and export (DPA)
 
@@ -332,23 +411,23 @@ Bearer <mgmt token>`, org-scoped):
 
 The SvelteKit dashboard (apps/dashboard) talks to a flat **dashboard-compat
 API** under `/api/v1` whose paths, query params and response shapes mirror its
-client (`src/lib/api/index.ts` + `metadata.ts`) exactly — a wrong shape makes
-the dashboard silently fall back to its built-in mock. To run it against real
-data:
+client (`src/lib/api/index.ts` + `metadata.ts`) exactly — a wrong shape shows
+up in the dashboard as a "could not be loaded" banner (it never substitutes
+mock data). To run it against real data:
 
 ```bash
-export FENCEPOST_OPEN_DASHBOARD=1                     # lab mode: no session needed
 export FENCEPOST_CLICKHOUSE_URL='http://fencepost:fencepost@localhost:8123/?database=fencepost'
-uv run python -m fencepost_control.seed               # demo org/site/key/policy
+FENCEPOST_ADMIN_EMAILS=you@example.com uv run python -m fencepost_control.seed  # lab org owned by you
 uv run uvicorn fencepost_control.main:app --port 8000
-# dashboard: PUBLIC_CONTROL_URL=http://localhost:8000 pnpm dev
+# dashboard: PUBLIC_CONTROL_URL=http://localhost:8000 pnpm dev  (or pnpm dev:split from the root)
 ```
 
-With `FENCEPOST_OPEN_DASHBOARD=1` the compat API requires no auth and resolves
-every call to the first active site (the seeded demo site); without it the
-regular session/mgmt-token auth applies and the site comes from the caller's
-orgs (optional `?site=<id>` to pick one). CORS is enabled for
-`FENCEPOST_CORS_ORIGINS` + `FENCEPOST_DASHBOARD_URL` + `FENCEPOST_SITE_URL` with credentials.
+Every call needs a session (or a management token); the site comes from the
+caller's orgs (optional `?site=<id>` to pick one). CORS is enabled for
+`FENCEPOST_CORS_ORIGINS` + `FENCEPOST_DASHBOARD_URL` + `FENCEPOST_SITE_URL` with
+credentials. (`FENCEPOST_OPEN_DASHBOARD=1`, which resolves every call to the
+first active site without a session, exists only as a pytest fixture and is
+refused outside `dev`/`test`.)
 
 Endpoints (all `GET` unless noted; `range` ∈ `1h|24h|7d|30d`):
 

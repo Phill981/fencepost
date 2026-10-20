@@ -225,6 +225,9 @@ Compose-Datei setzt `production` fest.
 | --- | --- |
 | `FENCEPOST_RESEND_API_KEY`, `FENCEPOST_EMAIL_FROM` | echte Sign-in-Mails über [Resend](https://resend.com): API-Key plus eine bei Resend verifizierte Absenderadresse (`Fencepost <login@<domain>>`). Ohne Key loggt der Console-Emailer (Abschnitt 7) |
 | `FENCEPOST_ALERT_FROM` | Absender für Alert-/Digest-Mails; versendet wird erst, wenn **beide** (Resend-Key + Alert-From) gesetzt sind |
+| `FENCEPOST_EMAIL_REPLY_TO` | optional: `Reply-To` für alle Mails (ein betreutes Postfach) |
+| `FENCEPOST_ADMIN_EMAILS` | kommagetrennte Adressen, die beim Login Betreiber-Rechte (`is_admin`) bekommen; nur hier, nie im Repository |
+| `FENCEPOST_BLOCK_DISPOSABLE_EMAILS` | Standard `1`: Registrierungen mit Wegwerf-Adressen ablehnen |
 | `FENCEPOST_STRIPE_SECRET_KEY`, `FENCEPOST_STRIPE_WEBHOOK_SECRET`, `FENCEPOST_STRIPE_AUTOMATIC_TAX` | Live-Billing; die Schritte stehen in `apps/control/README.md` → „Going live with Stripe“. Webhook-URL: `https://control.<domain>/webhooks/stripe`. Ohne Key läuft FakeStripe, dessen Checkout-Seiten in `production` 404 liefern — niemand kauft versehentlich mit einer Testkarte |
 | `FENCEPOST_METRICS_TOKEN` | `openssl rand -hex 32`; `/metrics` auf `control.<domain>` ist sonst für jeden lesbar |
 | `FENCEPOST_CORS_ORIGINS` | nur für einen weiteren Browser-Origin außer Website und Produkt (die beiden sind automatisch erlaubt) |
@@ -241,7 +244,7 @@ Compose-Datei setzt `production` fest.
 Fest in der Compose-Datei (nicht in der UI): `FENCEPOST_ENVIRONMENT=production`,
 `FENCEPOST_AUTO_CREATE_DB=0` (nur Alembic ändert das Schema),
 `FENCEPOST_SEED_DEMO=0` (kein Demo-Org, kein `fp_test_dev`),
-`FENCEPOST_OPEN_DASHBOARD=0` (echter Login), `FENCEPOST_TRUSTED_PROXY_HOPS=1`
+`FENCEPOST_TRUSTED_PROXY_HOPS=1`
 (Coolifys Proxy ist der eine vertrauenswürdige Hop für `X-Forwarded-For`,
 sonst teilen sich alle Nutzer das Rate-Limit-Konto der Proxy-IP),
 `FENCEPOST_ENABLE_SCHEDULER=1` (Tages-/Stundenjobs: Trial-Ablauf, Spend-Caps,
@@ -300,10 +303,20 @@ Es gibt keinen vorangelegten Nutzer. Ein Account entsteht durch Sign-up mit
 Magic-Link; **Passwörter gibt es nicht**. Zwei Wege:
 
 **Weg A — Resend (der normale Produktionsweg).** `FENCEPOST_RESEND_API_KEY` und
-`FENCEPOST_EMAIL_FROM` (verifizierte Domain bei Resend) setzen, redeployen,
-dann `https://app.<domain>/signup` ausfüllen. Der Link kommt per Mail, gilt 15
-Minuten und genau einmal; das Öffnen legt Nutzer, Organisation (14 Tage
-Growth-Trial) und die Owner-Rolle an und landet im Onboarding.
+`FENCEPOST_EMAIL_FROM` (verifizierte Domain bei Resend) setzen, redeployen, und
+mit einer Testmail prüfen:
+
+```sh
+docker exec -it $(docker ps -q -f name=control) fencepost-control emails send-test du@example.com
+```
+
+(Exit-Code 0 = Resend hat angenommen, 1 = abgelehnt mit Grund, 3 = kein Key.)
+Dann `https://app.<domain>/signup` ausfüllen (Schritt 1: E-Mail, Name,
+AGB/Datenschutz). Der Link kommt per Mail, gilt 15 Minuten und genau einmal;
+das Öffnen legt den Nutzer an und führt zu Schritt 2 (Firma, Website, Land,
+optional UID, Rolle, Größe), der die Organisation (14 Tage Growth-Trial) und
+die Owner-Rolle anlegt; danach das Onboarding. Steht die eigene Adresse in
+`FENCEPOST_ADMIN_EMAILS`, bekommt der Account Betreiber-Rechte.
 
 **Weg B — ohne Resend: der Link steht im Log.** Ohne Resend-Key benutzt die
 Control-Plane den *Console-Emailer*: er versendet nichts, sondern schreibt jede
@@ -334,9 +347,10 @@ pro IP / 10 min).
 
 ### Danach im Dashboard
 
-Das Onboarding (`/onboarding`) führt durch Organisation → Site → Key →
-Install-Snippet → „erstes Event empfangen“. Unter *Settings* außerdem: TOTP
-aktivieren (API-only, siehe `apps/control/README.md`), Team einladen, ein
+Das Onboarding (`/onboarding`) führt durch Site (aus Schritt 2 vorausgefüllt)
+→ Key → Install-Snippet → „erstes Event empfangen“ → Tarif. Unter *Settings*
+außerdem: Profil und Firma bearbeiten, Zwei-Faktor-Authentifizierung
+einrichten (QR-Code, Wiederherstellungscodes), Team einladen, ein
 Management-Token für Skripte erzeugen.
 
 ## 8. Erste Site, erster Key, SDK anbinden

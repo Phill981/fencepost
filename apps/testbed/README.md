@@ -30,7 +30,7 @@ panel shows. The middleware itself is the documented install
 
 ## Run it
 
-Against the sim lab (from `sim/`, `make up` or `make up-login` starts it as
+Against the sim lab (from `sim/`, `make up` starts it as
 the `testbed` service on http://localhost:8090 with the Demo Site key and the
 seeded management token; nothing to configure).
 

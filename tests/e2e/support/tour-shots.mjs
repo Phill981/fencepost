@@ -1,10 +1,12 @@
 // Screenshots for the landing page's product tour (apps/dashboard/static/tour),
 // taken from the running sim lab's "Demo Site" at 1440×900 in light and dark.
 //
-//   cd tests/e2e && node support/tour-shots.mjs [dashboard url] [out dir]
+//   cd tests/e2e && FP_TOUR_EMAIL=<lab owner> node support/tour-shots.mjs [dashboard url] [out dir]
 //
 // Defaults: http://localhost:8080 and apps/dashboard/static/tour. Signs in as
-// dev@fencepost.dev through the dev-only sign-in link, pins the Demo Site in
+// FP_TOUR_EMAIL — the lab org's owner, i.e. the first address of
+// FENCEPOST_ADMIN_EMAILS in apps/control/.env when the lab seeded — through
+// the dev-only sign-in link (lab without a Resend key), pins the Demo Site in
 // the switcher and refuses to shoot a page that fell back to mock data. Each
 // shot is cropped per screen and written as WebP (needs `cwebp` on PATH;
 // without it the PNG is kept). Mind the control plane's magic-link limit
@@ -16,6 +18,11 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const BASE = process.argv[2] ?? 'http://localhost:8080';
+const EMAIL = process.env.FP_TOUR_EMAIL;
+if (!EMAIL) {
+	console.error('Set FP_TOUR_EMAIL to the lab org owner (first of FENCEPOST_ADMIN_EMAILS).');
+	process.exit(2);
+}
 const OUT =
 	process.argv[3] ??
 	resolve(fileURLToPath(import.meta.url), '../../../../apps/dashboard/static/tour');
@@ -74,7 +81,7 @@ await context.addInitScript(() => localStorage.setItem('fencepost-locale', 'en')
 const page = await context.newPage();
 
 await page.goto(`${BASE}/login`);
-await page.getByLabel(/email/i).fill('dev@fencepost.dev');
+await page.getByLabel(/email/i).fill(EMAIL);
 await page
 	.getByRole('button', { name: /send|sign in|link/i })
 	.first()

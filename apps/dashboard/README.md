@@ -18,10 +18,16 @@ pnpm dev:split                   # website on localhost:5173, product on app.loc
 ```
 
 The typed API client (`src/lib/api/`) calls the control plane at
-`PUBLIC_CONTROL_URL` (`/api/v1/...`). When that env var is unset — the default,
-see `.env.example` — or the control plane is unreachable, every call falls back
-to the deterministic mock module (`src/lib/api/mock.ts`), so `pnpm dev` demos
-the full product standalone.
+`PUBLIC_CONTROL_URL` (`/api/v1/...`) through `src/lib/api/live.ts`. Product
+screens exist only for a signed-in user: without `PUBLIC_CONTROL_URL` the
+`(app)` shell shows "not connected", an unreachable control plane shows
+"not reachable" with a retry, and no session means `/login`. A failed data
+call never falls back to mock data: it throws, a 401 signs the shell out and
+anything else shows a "could not be loaded" banner with a retry
+(`src/lib/api/health.svelte.ts`). The deterministic mock module
+(`src/lib/api/mock.ts` and the per-screen mocks) only answers when no control
+plane is configured, i.e. in unit tests; use `pnpm dev:split` (or the sim
+lab) to see the product with data.
 
 Other scripts (run with `pnpm --filter dashboard <script>`):
 
@@ -51,12 +57,36 @@ Other scripts (run with `pnpm --filter dashboard <script>`):
 
 ## Sign-in and onboarding
 
-Outside the app shell (`src/routes/(auth)`): `/login` (magic link; "Continue
-with GitHub" when `/auth/config` reports it), `/signup` (email, name,
-organisation, terms/privacy checkbox), a "check your inbox" state, the link
-landing `/login/verify` (expired / used / invalid states, and the two-factor
-code step for accounts with TOTP on, also reached as `/login/verify?mfa=1`
-after GitHub) and `/onboarding`.
+Outside the app shell (`src/routes/(auth)`), all in one two-column layout
+(`src/lib/components/auth/AuthShell.svelte`: the form on the left, a calm
+product panel on the right) with a progress indicator Account → Company →
+Setup (`SignupProgress.svelte`):
+
+1. `/signup` — business email, first and last name, terms + privacy (required),
+   newsletter (optional, off). "Continue with GitHub" needs the terms ticked
+   first and carries the consent through the round trip. Nothing exists until
+   the emailed link is opened.
+2. `/signup/company` — reached from the link (the account exists, its org
+   does not; the `(app)` guard keeps such an account here): company name,
+   website (becomes the first site), country (searchable combobox,
+   `CountrySelect.svelte`, names from `Intl.DisplayNames`, EU marked), VAT ID
+   for EU/GB/CH/NO with the country's format as hint and inline check
+   (`src/lib/signup/vat.ts`, format only), role and size as chips (real
+   radios), goals as chips (checkboxes), "how did you hear about us". Accounts
+   a sign-in link or GitHub created also give their names and the consent
+   here. Billing address and tax details come only at checkout.
+3. `/onboarding` — site (prefilled from the website, region from the country)
+   → key → install → first event → plan.
+
+Plus `/login` (magic link; "Continue with GitHub" when `/auth/config` reports
+it), the "check your inbox" state (resend with a 30 s cooldown, "wrong email?
+change it", the dev-only link button only when `/auth/config` says
+`dev_links`), the link landing `/login/verify` (expired / used / invalid
+states, the two-factor code step, also `/login/verify?mfa=1` after GitHub)
+and `/unsubscribe` (notification emails). Field checks mirror the control
+plane (`src/lib/signup/validate.ts`: email normalisation incl. IDN,
+throwaway domains, names, website); the server's `{code, field, message}`
+errors land on the matching field.
 
 Every mutating control-plane call (`src/lib/api/*.ts`, incl. `auth.ts` and
 `request.ts`) sends `credentials: 'include'` and `X-CSRF-Token` from
@@ -65,14 +95,19 @@ the control plane's origin, else the `csrf_token` returned by `/auth/me`,
 `/auth/verify` and `/auth/mfa/verify`. Without it the control plane answers 403
 (`apps/control/README.md`, "Sessions, cookies, CSRF, rate limits").
 
-The `(app)` shell's guard (`src/lib/auth/guard.ts`): without
-`PUBLIC_CONTROL_URL`, or when the control plane is unreachable, it renders on
-mock data as before; in open lab mode (`FENCEPOST_OPEN_DASHBOARD=1`) it renders
-without a session; otherwise no session → `/login?next=<page>` (same-origin
-paths only, `src/lib/auth/next.ts`), and a user whose orgs have no site →
-`/onboarding`. Sign out is in the user menu at the bottom of the rail.
+The `(app)` shell's guard (`src/lib/auth/guard.ts`) renders nothing of the
+product (not even the rail) until `/auth/me` answers: no control plane →
+"not connected", unreachable → "not reachable" with a retry, no session →
+`/login?next=<page>` (same-origin paths only, `src/lib/auth/next.ts`), sign-up
+step 2 open → `/signup/company`, no site yet → `/onboarding`. There is no
+mock or open mode. Sign out is in the user menu at the bottom of the rail.
 
-The wizard (org → site with data region → API key shown once → install
+Settings has a Profile section (names, role, newsletter with its timestamp,
+notification emails), Company (validated like step 2) and Two-factor
+authentication (QR + manual key, verify, recovery codes shown once with copy
+and download, new codes, turn off).
+
+The wizard (site with data region → API key shown once → install
 snippets → "first event" poll of `/sdk/status`, with "skip for now" → plan)
 derives its step from the control plane plus the step saved in localStorage
 (`src/lib/onboarding/wizard.ts`), so a reload resumes where the user left off.
@@ -139,8 +174,7 @@ itself, waits for a step's target (`data-tour="…"` attributes on the pages;
 the data lands asynchronously) and skips a step whose target never appears;
 the step is kept in `sessionStorage`, so a reload resumes the same card.
 
-- Trigger: once per account, in session mode only (never open lab or mock
-  mode): the `(app)` layout starts it when `/auth/me` reports
+- Trigger: once per account (product screens only exist with a session): the `(app)` layout starts it when `/auth/me` reports
   `tour_completed_at: null`, after every navigation, except on a Checkout or
   portal return (`/billing?status=…`), where the banner is read first and the
   tour starts on the next page. Finishing (Done) or dismissing (Esc, "Skip
@@ -188,8 +222,9 @@ How a page ends up on its host (`src/lib/hosts/`):
   `/overview`. Only the two configured origins are touched (an IP, a preview
   host or a health check is left alone).
 - Links that obviously cross are absolute (`appHref`, `siteHref`,
-  `hostHref`): the header and footer "Open dashboard", the landing CTAs and
-  product tour, pricing buttons (`/signup?plan=…`, `/billing?checkout=…`),
+  `hostHref`): the header and footer "Sign in" (`/login`) and "Get started"
+  (`/signup`) — "Anmelden" / "Registrieren" in German — the landing CTAs and
+  product tour ("Sign in to open it"), pricing buttons (`/signup?plan=…`, `/billing?checkout=…`),
   the docs/pricing/legal links in the app and auth shells, links inside docs
   text. Signing out lands on the website's `/`.
 - `next=` stays a relative path (`src/lib/auth/next.ts`): it is only ever
