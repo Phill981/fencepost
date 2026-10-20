@@ -15,6 +15,7 @@
 	} from '$lib/signup/options';
 	import { websiteDomain } from '$lib/signup/validate';
 	import { checkVat, hasVat, vatExample } from '$lib/signup/vat';
+	import { toast } from '$lib/toast.svelte';
 	import { i18n, t } from '$lib/i18n';
 
 	/* Settings → Company for the org of the selected site: validated like
@@ -32,16 +33,32 @@
 	let size: CompanySize | null = $state(null);
 	let goals: Goal[] = $state([]);
 	let loadedFor: string | null = null;
-	$effect(() => {
-		if (!org || loadedFor === org.id) return;
-		loadedFor = org.id;
+
+	function reset() {
+		if (!org) return;
 		name = org.name;
 		website = org.website ?? '';
 		country = org.country ?? '';
 		vat = org.vat_id ?? '';
 		size = (org.company_size as CompanySize | null) ?? null;
 		goals = (org.primary_goals ?? []) as Goal[];
+	}
+
+	$effect(() => {
+		if (!org || loadedFor === org.id) return;
+		loadedFor = org.id;
+		reset();
 	});
+
+	const dirty = $derived(
+		!!org &&
+			(name.trim() !== org.name ||
+				website.trim() !== (org.website ?? '') ||
+				country !== (org.country ?? '') ||
+				vat.trim() !== (org.vat_id ?? '') ||
+				size !== ((org.company_size as CompanySize | null) ?? null) ||
+				[...goals].sort().join() !== [...(org.primary_goals ?? [])].sort().join())
+	);
 
 	const domain = $derived(websiteDomain(website));
 	const vatOn = $derived(!!country && hasVat(country));
@@ -61,7 +78,6 @@
 	});
 
 	let busy = $state(false);
-	let saved = $state('');
 	let error = $state('');
 
 	async function submit(e: SubmitEvent) {
@@ -69,7 +85,6 @@
 		if (!org || errors.name || errors.website || errors.vat) return;
 		busy = true;
 		error = '';
-		saved = '';
 		try {
 			const out = await onboardingApi.updateOrg(org.id, {
 				name: name.trim(),
@@ -81,7 +96,8 @@
 			});
 			const target = session.me?.orgs.find((o) => o.id === out.id);
 			if (target) Object.assign(target, out, { primary_goals: out.primary_goals ?? [] });
-			saved = t('company.saved');
+			reset();
+			toast(t('company.saved'));
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : t('auth.genericError');
 		} finally {
@@ -91,9 +107,14 @@
 </script>
 
 {#if org}
-	<section class="col-span-12 panel section" aria-labelledby="settings-company">
-		<h2 id="settings-company">{t('company.title')}</h2>
-		<p class="muted lede">{canEdit ? t('company.lede') : t('company.readOnly')}</p>
+	<section class="col-span-12 panel section acct" id="company" aria-labelledby="settings-company">
+		<header class="acct-head">
+			<div class="grow">
+				<h2 id="settings-company">{t('company.title')}</h2>
+				<p class="muted lede">{canEdit ? t('company.lede') : t('company.readOnly')}</p>
+			</div>
+			{#if !canEdit}<span class="badge badge-ink">{t('acct.readOnly')}</span>{/if}
+		</header>
 		<form onsubmit={submit} novalidate>
 			<fieldset disabled={!canEdit || busy}>
 				<div class="cols">
@@ -154,23 +175,23 @@
 					bind:values={goals}
 				/>
 				{#if canEdit}
-					<button class="btn btn-primary" type="submit">{t('company.save')}</button>
+					<div class="save-bar">
+						{#if dirty}<span class="state" aria-live="polite">{t('acct.unsaved')}</span>{/if}
+						<button type="button" class="btn" disabled={!dirty} onclick={reset}
+							>{t('acct.discard')}</button
+						>
+						<button class="btn btn-primary" type="submit" disabled={!dirty}
+							>{busy ? t('common.saving') : t('company.save')}</button
+						>
+					</div>
 				{/if}
 			</fieldset>
 		</form>
-		<p class="status" role="status">{saved}</p>
-		{#if error}<p class="error" role="alert">{error}</p>{/if}
+		{#if error}<p class="error small" role="alert">{error}</p>{/if}
 	</section>
 {/if}
 
 <style>
-	h2 {
-		margin-bottom: 4px;
-	}
-	.lede {
-		margin-bottom: 16px;
-		font-size: var(--text-sm);
-	}
 	fieldset {
 		border: none;
 		padding: 0;
@@ -182,13 +203,5 @@
 		grid-template-columns: repeat(4, minmax(0, 1fr));
 		gap: 0 16px;
 		align-items: start;
-	}
-	.status {
-		margin: 10px 0 0;
-		font-size: var(--text-xs);
-		color: var(--accent-text);
-	}
-	.status:empty {
-		margin: 0;
 	}
 </style>

@@ -39,6 +39,7 @@ export const ROUTE_RULES = {
 		'/onboarding',
 		'/invite',
 		'/unsubscribe',
+		'/email-change',
 		'/fake-stripe'
 	],
 	siteExact: ['/', '/sitemap.xml'],

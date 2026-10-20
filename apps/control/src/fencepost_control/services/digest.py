@@ -446,7 +446,9 @@ async def send_weekly_digests(
             continue
         rule = await _digest_rule(session, site.id)
         try:
-            await emailer.send(owner, digest.subject, digest.body, html=digest.html)
+            await emailer.send(
+                owner, digest.subject, digest.body, html=digest.html, kind="weekly_digest"
+            )
             delivered = [f"email:{owner}"]
         except Exception:  # notification failures never take the job down
             log.exception("weekly digest email failed for %s", site.id)

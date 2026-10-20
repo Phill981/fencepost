@@ -386,6 +386,7 @@ async def test_run_weekly_digest_sends_and_records(app):
     assert len(emailer.sent) == 1
     msg = emailer.sent[0]
     assert msg["to"] == "lab-owner@example.com"  # the seeded org owner
+    assert msg["kind"] == "weekly_digest"  # what notification preferences filter on
     assert "Your week in bots" in msg["subject"]
     assert "12,400" in msg["body"]
     assert "Recommendation:" in msg["body"]

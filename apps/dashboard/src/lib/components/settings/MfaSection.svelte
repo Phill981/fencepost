@@ -132,7 +132,7 @@
 
 <section
 	id="two-factor"
-	class="col-span-12 panel section"
+	class="col-span-12 panel section acct"
 	aria-labelledby="settings-mfa"
 	data-testid="mfa-section"
 >

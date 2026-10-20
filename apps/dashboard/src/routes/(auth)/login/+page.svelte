@@ -10,6 +10,8 @@
 	import { t } from '$lib/i18n';
 
 	const next = $derived(safeNext(page.url.searchParams.get('next')));
+	/* Settings → Delete my account lands here. */
+	const deleted = page.url.searchParams.get('deleted') === '1';
 
 	let config = $state<AuthConfig | null>(null);
 	let unreachable = $state(false);
@@ -83,6 +85,12 @@
 				}}
 			/>
 		{:else}
+			{#if deleted}
+				<div class="deleted" role="status">
+					<strong>{t('acct.delete.done')}</strong>
+					{t('acct.delete.doneBody')}
+				</div>
+			{/if}
 			<h1>{t('auth.signIn')}</h1>
 			<p class="lede">{t('auth.signInLede')}</p>
 
@@ -140,5 +148,13 @@
 <style>
 	.gh {
 		text-decoration: none;
+	}
+	.deleted {
+		margin-bottom: 20px;
+		padding: 10px 14px;
+		font-size: var(--text-sm);
+		border-left: 3px solid var(--accent);
+		border-radius: var(--radius);
+		background: var(--accent-tint);
 	}
 </style>

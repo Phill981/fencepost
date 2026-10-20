@@ -1,0 +1,20 @@
+Subject: Die Änderung auf diese E-Mail-Adresse war nicht möglich
+
+Diese Adresse hat bereits ein Fencepost-Konto
+
+Jemand, der bei einem anderen Fencepost-Konto angemeldet ist, wollte es auf
+ada@new.example.com umstellen. Diese Adresse gehört bereits zu einem Konto, daher
+wurde nichts geändert und kein Konto zusammengeführt.
+
+Wenn Sie das waren, melden Sie sich stattdessen mit ada@new.example.com an oder
+löschen Sie zuerst eines der beiden Konten in den Einstellungen. Wenn nicht,
+ignorieren Sie diese E-Mail.
+
+http://localhost:5173/login
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

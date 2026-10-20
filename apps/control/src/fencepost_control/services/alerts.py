@@ -209,7 +209,7 @@ async def deliver_one(
             fired_at,
             locale=dest.get("locale") or "en",
         )
-        await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html)
+        await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html, kind=kind)
         return True
     if dest.get("type") == "slack" and dest.get("url"):
         await deliver_slack(

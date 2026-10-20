@@ -734,7 +734,7 @@ async def scan_anomalies(
         locale = await loc.for_email(session, owner)
         mail = compose_email(site, fresh, hour_start, settings.dashboard_url, settings, locale)
         try:
-            await emailer.send(owner, mail.subject, mail.text, html=mail.html)
+            await emailer.send(owner, mail.subject, mail.text, html=mail.html, kind="anomaly")
             delivered = [f"email:{owner}"]
         except Exception:  # notification failures never take the job down
             log.exception("anomaly email failed for %s", site.id)

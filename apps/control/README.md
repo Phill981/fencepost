@@ -102,6 +102,12 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed), in addition to `FENCEPOST_DASHBOARD_URL` and `FENCEPOST_SITE_URL` |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
 | `FENCEPOST_AUTO_CREATE_DB` | `true` | create tables at startup (use alembic in prod) |
+| `FENCEPOST_TABLES_S3_BUCKET` | `""` | switches on the [table publisher](#table-publisher-multiple-pops); empty = off (decide reads bots.json from disk and pulls policies per site) |
+| `FENCEPOST_TABLES_S3_ENDPOINT` / `_REGION` / `_ACCESS_KEY` / `_SECRET_KEY` | `""` / `us-east-1` | the S3-compatible store (write credentials) |
+| `FENCEPOST_TABLES_S3_PREFIX` / `_PATH_STYLE` | `fencepost/tables/` / `true` | key prefix; `false` = virtual-host addressing |
+| `FENCEPOST_TABLES_SIGNING_KEY` | `""` | base64 Ed25519 seed the manifest is signed with (`fencepost-control tables keygen`); required outside `dev`/`test` |
+| `FENCEPOST_TABLES_CHANNEL` | `fencepost:tables` | Redis channel (on `FENCEPOST_REDIS_URL`) announcing each bundle |
+| `FENCEPOST_TABLES_PUBLISH_INTERVAL` | `300` | seconds between periodic publishes (unchanged content is skipped); `0` = only on changes and from the CLI |
 
 ## Emails
 
@@ -111,8 +117,8 @@ inline styles in the dashboard's tokens, a `prefers-color-scheme: dark`
 block), a plain-text part (`<name>.txt`, whose `subject` block is the subject)
 and an HTML part (`<name>.html`). The footer carries the Impressum data from
 `FENCEPOST_COMPANY_*`; notification emails (digest, alerts, low-confidence,
-anomaly, content theft) also link to the dashboard's Alerts screen to manage
-notifications.
+anomaly, content theft) also link to Settings → Notifications
+(`/settings#notifications`).
 
 | Template | Sent by |
 | --- | --- |
@@ -121,7 +127,8 @@ notifications.
 | `alert` (`new_family`, `spike`, `block_rate`) | `services/alerts.py`, per email destination of a rule |
 | `low_confidence`, `anomaly`, `content_theft`, `weekly_digest` | the hourly/weekly jobs |
 | `payment_failed`, `invoice_paid` | Stripe webhook (`invoice.payment_failed`, `invoice.paid`; a paid invoice also ends a grace period and reactivates suspended sites) |
-| `trial_ending` | the daily job, once per trial, 3 days before it ends (marked in the audit log) |
+| `trial_ending` | the daily job, once per trial, 3 days before it ends (marked in the audit log); skipped when the owner turned it off |
+| `email_change_verify`, `email_change_notice`, `email_change_taken` | `POST /auth/email-change` (to the new address) and its confirmation (to the old one) |
 
 Nothing is sent by default: without `FENCEPOST_RESEND_API_KEY` (and, for
 alerts, `FENCEPOST_ALERT_FROM`) the console emailer logs subject + text and
@@ -160,8 +167,9 @@ never the key, text + HTML parts from the templates. A failed sign-in email
 is a 502 `{"code": "email_failed"}`, not a silent success. Notifications
 carry `List-Unsubscribe: <{BASE_URL}/email/unsubscribe?token=…>` and
 `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058); the POST adds
-the address to `email_suppressions`, which the notification sender checks;
-Settings → Profile turns notifications back on. Transactional mail (sign-in,
+the address to `email_suppressions`, which the notification sender checks
+together with the per-kind preferences; Settings → Notifications turns them
+back on. Transactional mail (sign-in,
 invites, billing) never carries those headers. With a key set, the
 dashboard's dev-only "open sign-in link" button disappears in every
 environment (`dev_links_enabled`).
@@ -186,10 +194,12 @@ marketing_opt_in?, next?, plan?}` (step 1), `POST /auth/signup/company {company_
 website, country, vat_id?, job_role, company_size, primary_goals[], heard_about?,
 plan?, first_name?, last_name?, accept_terms?, marketing_opt_in?}` (step 2),
 `PATCH /auth/profile {first_name?, last_name?, job_role?, heard_about?,
-marketing_opt_in?, notification_emails?}`, `POST /email/unsubscribe {token}`,
+marketing_opt_in?, notification_emails?, timezone?}`, `POST /email/unsubscribe {token}`,
 `POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
 (+callback), `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/sessions`,
-`DELETE /auth/sessions/{id}`, `GET /auth/csrf`, `GET /auth/me`,
+`DELETE /auth/sessions/{id}`, `POST /auth/sessions/revoke-others`, `GET /auth/csrf`,
+`GET /auth/me`, the account endpoints of Settings (below, "The user's own
+account"),
 `POST /auth/tour {state: done|dismissed}` (the dashboard's first-login tour
 ended; sets `users.tour_completed_at`, which `/auth/me` returns as
 `tour_completed_at` so the tour runs once per account; sessions only, a
@@ -253,7 +263,59 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
   `needs_company`, `consent_missing`, per org `sites` (count), `intended_plan`,
   `trial_ends_at`, `subscribed` (a live subscription: plan changes go through
   the portal), `region`, `country`, `vat_id`, `website`, `company_size`,
-  `primary_goals`, plus `mfa_enabled` and the session's `csrf_token`.
+  `primary_goals`, plus `mfa_enabled`, `timezone`, `pending_email` and the
+  session's `csrf_token`.
+
+### The user's own account (`api/account.py`, Settings → your account)
+
+Sessions only; a management token gets 403.
+
+- **Profile**: `PATCH /auth/profile` (above). `timezone` is an IANA name
+  checked against `zoneinfo` (the `tzdata` package ships it), `""` clears it;
+  the dashboard stores the browser's zone on the first profile save and uses
+  it for every date it formats. `marketing_opt_in_at` moves only when the
+  choice changes.
+- **Notification preferences**: `GET /auth/notifications` →
+  `{all_enabled, kinds: {kind: bool}, groups, mandatory}`; `PUT
+  /auth/notifications {all?, kinds?}`. Kinds (`models.NOTIFICATION_KINDS`):
+  `new_family`, `spike`, `block_rate` (alert rules), `low_confidence`,
+  `anomaly`, `content_theft` (the hourly scans), `weekly_digest`,
+  `trial_ending`; anything else is 422 `unknown_kind`. No row = on.
+  `all=false` is the same `email_suppressions` row the one-click
+  `List-Unsubscribe` writes, so one-click still means all notifications.
+  Enforced where mail is sent (`services/notify_prefs.allowed`):
+  `NotificationEmailer` gets the `kind` from every caller (rule alerts, the
+  scans, the digest; the daily job now sends rule alerts through it too) and
+  skips the address; the trial reminder checks it in `services/jobs.py`.
+  Addresses without an account (an alert destination such as a team inbox)
+  only have the all-off switch. Sign-in links, security notices, invites,
+  failed payments and paid invoices are always sent.
+- **Email change** (`services/email_change.py`, `pending_email_changes`):
+  `POST /auth/email-change {email}` → 202 `{sent, email, expires_in: 900}`.
+  The address is validated like sign-up (422 `same_email`,
+  `disposable_email`, …) and rate limited per user (5 per hour) and per
+  address (the sign-in limit). A free address gets a 15-minute, single-use
+  link (`{FENCEPOST_DASHBOARD_URL}/email-change?token=…`, only sha256 stored);
+  an address that already has an account gets an "email change was not
+  possible" note instead and nothing is stored — the answer is the same, so
+  the endpoint reveals no more than sign-in does. A new request or `DELETE
+  /auth/email-change` cancels the open one. `POST /auth/email-change/confirm
+  {token}` needs no session (the token proves the new inbox; CSRF treats it
+  like a sign-in step): 400 `invalid` | `used` | `expired`, 409 `email_taken`
+  when the address was taken meanwhile; otherwise `users.email` switches,
+  `email_verified_at` is set, an all-off suppression moves along, every org
+  of the user logs `user.email_changed`, and the old address gets a notice.
+  Sessions stay signed in. The three templates are English only for now.
+- **Sessions**: `GET /auth/sessions` adds `ip_prefix` (the /24 or /48 the
+  session was created from, `user_sessions.ip_prefix`); `POST
+  /auth/sessions/revoke-others` → `{revoked}` keeps the calling session.
+- **Export**: `GET /auth/export` → a JSON attachment
+  (`fencepost-account-export/1`): profile, legal consents, memberships,
+  notification settings, a pending email change, sessions (no hashes) and up
+  to 1000 audit rows the user made. Org data is the owner's org export.
+- **Deletion preview**: `GET /auth/account/deletion` → `{blocking,
+  deleted_with_account, kept, mfa_required}` (see `POST
+  /api/v1/account/delete` under "Data deletion and export").
 
 ### Sessions, cookies, CSRF, rate limits
 
@@ -467,11 +529,18 @@ executes it. The token is bound to the action, the target and the caller.
   rows (sites, keys, policies, members, tokens, invites, alert rules, branding,
   its audit log …). The receipt is returned and logged on `fencepost.dataops`.
   User accounts stay (they may belong to other orgs).
-- `POST /api/v1/account/delete {delete_owned_orgs?, code?}` — deletes the
-  caller's own user (sessions, MFA, memberships, used sign-in link nonces);
-  orgs the caller alone owns block it unless `delete_owned_orgs`, which deletes
-  them as above. The email is replaced by `deleted-user:<id>` in the audit logs
-  of the orgs that remain. A TOTP or recovery `code` is required when MFA is on.
+- `POST /api/v1/account/delete {delete_owned_orgs?, confirm_email?, code?}` —
+  deletes the caller's own user (sessions, MFA, memberships, notification
+  preferences, pending email changes, used sign-in link nonces). Refused with
+  409 `{code: "last_owner", orgs}` while the caller is the only owner of an
+  org that other people belong to (make one of them owner first:
+  `PATCH /api/v1/orgs/{id}/members/{user} {role: "owner"}`); orgs only the
+  caller belongs to are deleted with the account as above, once
+  `delete_owned_orgs` acknowledges them (409 `owned_orgs` otherwise). The
+  confirm step also needs `confirm_email` = the account's address (400
+  `confirm_email`) and, with MFA on, a TOTP or recovery `code`. The email is
+  replaced by `deleted-user:<id>` in the audit logs of the orgs that remain.
+  The operator CLI keeps `--delete-owned-orgs` for every owned org.
 - `GET /api/v1/orgs/{id}/export?format=json|zip&analytics=0|1` — every Postgres
   row of the org (secret hashes and encrypted TOTP seeds left out), the
   members' accounts and, with `analytics=1`, daily per-family/verdict request
@@ -511,6 +580,38 @@ Bearer <mgmt token>`, org-scoped):
 - `orgs/{id}/billing` — summary, `POST …/checkout`, `POST …/portal` (`{"plan"?}` deep-links
   to confirming a plan change), `GET …/invoices`, `PUT …/spend-cap`; `GET /api/v1/billing/plans`.
   Checkout, portal and spend cap are owner-only.
+
+## Table publisher (multiple PoPs)
+
+`services/table_publisher.py` ships the bot tables (`FENCEPOST_BOTS_FILE`,
+else `packages/bots/bots.json`) and every site's latest compiled policy —
+exactly what `/internal/v1/policies/{site}` serves, monitor-only on a plan
+without enforce — to every decide PoP through S3-compatible object storage:
+
+1. `bundles/<seq>/bots.json` and `bundles/<seq>/policies.json`, then
+   `latest.json`: a manifest naming both files with SHA-256 and size, signed
+   with Ed25519 (`FENCEPOST_TABLES_SIGNING_KEY`). Payloads first, pointer last.
+2. `PUBLISH <channel> <seq>` on `FENCEPOST_REDIS_URL`; a failed notification
+   is only logged, decide's poll catches up.
+3. `seq` is the publish time in ms, never below the previous seq + 1, so
+   several control replicas can publish without coordinating. A bundle whose
+   two checksums equal the published ones is not written again.
+
+Triggers: any commit that writes a non-draft policy, changes an org's `plan`
+or deletes a site (SQLAlchemy `after_flush`/`after_commit` hooks, debounced
+2 s; bulk `UPDATE` statements bypass them and are covered by the periodic
+publish), every `FENCEPOST_TABLES_PUBLISH_INTERVAL` seconds, and the CLI:
+
+```sh
+uv run fencepost-control tables keygen            # FENCEPOST_TABLES_SIGNING_KEY + decide's TABLES_PUBLIC_KEY
+uv run fencepost-control tables publish [--force] # publish now (and notify)
+uv run fencepost-control tables status            # the live manifest, signature checked
+```
+
+`services/s3.py` is a small SigV4 client (no SDK; verified against the AWS
+signature example and a real MinIO). Decide's side, the bundle format and
+the verification steps: `services/decide/README.md` → "Table publisher";
+deployment: `docs/deploy/coolify.md` §10a.
 
 ## Serving the dashboard
 

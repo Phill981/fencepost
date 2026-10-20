@@ -1,0 +1,17 @@
+Subject: Ihre E-Mail-Adresse bei Fencepost wurde geändert
+
+Ihre E-Mail-Adresse wurde geändert
+
+Das Fencepost-Konto, das ada@example.com verwendet hat, meldet sich jetzt mit
+ada@new.example.com an (geändert am 12.10.2026, 09:00 UTC). Anmeldelinks, Alarme und
+E-Mails zur Abrechnung gehen ab sofort an die neue Adresse.
+
+Wenn Sie diese Änderung nicht vorgenommen haben, antworten Sie auf diese E-Mail
+oder schreiben Sie sofort an [Kontakt-E-Mail], damit wir das Konto sperren können.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

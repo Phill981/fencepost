@@ -10,6 +10,9 @@ from datetime import datetime, timedelta
 from fencepost_control.config import Settings
 from fencepost_control.emails.messages import (
     alert_email,
+    email_change_notice_email,
+    email_change_taken_email,
+    email_change_verify_email,
     invoice_paid_email,
     legal_update_email,
     magic_link_email,
@@ -168,6 +171,18 @@ SAMPLES: dict[str, Callable[[Settings, str], RenderedEmail]] = {
     "test_email": lambda s, lang: setup_check_email(
         s, "ada@example.com", "Fencepost <login@example.com>", "transactional", NOW, lang
     ),
+    "email_change_verify": lambda s, lang: email_change_verify_email(
+        s,
+        "ada@example.com",
+        "ada@new.example.com",
+        "http://localhost:5173/email-change?token=SAMPLE-TOKEN",
+        15,
+        lang,
+    ),
+    "email_change_notice": lambda s, lang: email_change_notice_email(
+        s, "ada@example.com", "ada@new.example.com", NOW, lang
+    ),
+    "email_change_taken": lambda s, lang: email_change_taken_email(s, "ada@new.example.com", lang),
     "member_invite": lambda s, lang: member_invite_email(
         s, "grace@example.com", "Example GmbH", "ada@example.com", "admin", locale=lang
     ),

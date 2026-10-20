@@ -1,0 +1,13 @@
+{% extends "_layout.txt" %}
+{% block subject %}Ihre E-Mail-Adresse bei Fencepost wurde geändert{% endblock %}
+{% block preheader %}Ihr Konto meldet sich jetzt mit {{ new_email }} an.{% endblock %}
+{% block content %}
+Ihre E-Mail-Adresse wurde geändert
+
+Das Fencepost-Konto, das {{ old_email }} verwendet hat, meldet sich jetzt mit
+{{ new_email }} an (geändert am {{ changed_at }} UTC). Anmeldelinks, Alarme und
+E-Mails zur Abrechnung gehen ab sofort an die neue Adresse.
+
+Wenn Sie diese Änderung nicht vorgenommen haben, antworten Sie auf diese E-Mail
+oder schreiben Sie sofort an {{ company.email }}, damit wir das Konto sperren können.
+{% endblock %}

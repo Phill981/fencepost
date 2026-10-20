@@ -29,6 +29,14 @@ MESSAGES: dict[str, str] = {
     "sessions_users_only": "Sessions belong to users, not tokens",
     "mfa_users_only": "MFA belongs to users, not tokens",
     "consents_users_only": "Consents belong to users, not tokens",
+    "account_users_only": "Account settings belong to users, not tokens",
+    "unknown_timezone": "Unknown time zone",
+    "unknown_notification_kind": "Unknown notification kind: {kinds}",
+    "email_same": "That is already your email address.",
+    "email_change_invalid": "This confirmation link is not valid.",
+    "email_change_used": "This confirmation link has already been used.",
+    "email_change_expired": "This confirmation link has expired.",
+    "email_taken": "This address already belongs to another account.",
     "session_not_found": "Session not found",
     "github_not_configured": (
         "GitHub OAuth is not configured. Set FENCEPOST_GITHUB_CLIENT_ID and "

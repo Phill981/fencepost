@@ -209,6 +209,58 @@ def magic_link_email(
     )
 
 
+def email_change_verify_email(
+    settings: Settings,
+    old_email: str,
+    new_email: str,
+    link: str,
+    minutes: int,
+    locale: str = "en",
+) -> RenderedEmail:
+    """To the NEW address: confirm it (services/email_change.py)."""
+    return render_email(
+        "email_change_verify",
+        settings,
+        _lang(locale),
+        old_email=old_email,
+        new_email=new_email,
+        link=link,
+        minutes=minutes,
+    )
+
+
+def email_change_notice_email(
+    settings: Settings,
+    old_email: str,
+    new_email: str,
+    changed_at: datetime,
+    locale: str = "en",
+) -> RenderedEmail:
+    """To the OLD address once the change is done."""
+    lang = _lang(locale)
+    return render_email(
+        "email_change_notice",
+        settings,
+        lang,
+        old_email=old_email,
+        new_email=new_email,
+        changed_at=fmt.moment(changed_at, lang),
+    )
+
+
+def email_change_taken_email(
+    settings: Settings, new_email: str, locale: str = "en"
+) -> RenderedEmail:
+    """To the requested address when it already has an account (nothing changes)."""
+    return render_email(
+        "email_change_taken",
+        settings,
+        _lang(locale),
+        new_email=new_email,
+        sign_in_url=f"{settings.dashboard_url.rstrip('/')}/login",
+    )
+
+
 def setup_check_email(
     settings: Settings,
     email: str,

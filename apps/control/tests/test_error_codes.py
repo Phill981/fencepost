@@ -29,6 +29,7 @@ ERROR_CLASSES = {
     "LegalError",
     "FakeStripeError",
     "DataOpsError",
+    "EmailChangeError",
     "_refuse",
 }
 

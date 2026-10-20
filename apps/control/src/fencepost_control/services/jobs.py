@@ -19,6 +19,7 @@ from fencepost_control.emails.messages import (
 )
 from fencepost_control.models import AuditLog, Org, Site
 from fencepost_control.services import locale as loc
+from fencepost_control.services import notify_prefs
 from fencepost_control.services.alerts import Notifier, evaluate_alerts
 from fencepost_control.services.anomaly import scan_anomalies
 from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
@@ -47,13 +48,21 @@ async def _email_owner(
     org: Org,
     emailer: EmailSender | None,
     build: Callable[[str], RenderedEmail],
+    kind: str | None = None,
 ) -> bool:
-    """Send a billing email, built in the owner's language. Never raises: billing state wins."""
+    """Send a billing email, built in the owner's language. Never raises: billing state wins.
+
+    ``kind``: an optional reminder (``trial_ending``) the owner may have turned
+    off (services/notify_prefs.py); payment and invoice mail pass none.
+    """
     if emailer is None:
         return False
     owner = await _owner_email(session, org.id)
     if not owner:
         log.warning("billing email for org %s: no owner email", org.id)
+        return False
+    if kind and not await notify_prefs.allowed(session, owner, kind):
+        log.info("billing email %s for org %s skipped: turned off", kind, org.id)
         return False
     mail = build(await loc.for_email(session, owner))
     try:
@@ -290,10 +299,13 @@ async def run_daily_tasks(
     notifier: Notifier,
     now: datetime | None = None,
     settings: Settings | None = None,
+    alert_emailer: EmailSender | None = None,
 ) -> dict[str, Any]:
     """The daily job: trial notices + expiry, grace enforcement, spend caps, metering, alerts.
 
     Callable directly (tests, one-off CLI) or from the periodic scheduler task.
+    ``alert_emailer``: the notification sender for rule alerts (unsubscribe
+    headers, preferences); ``emailer`` when omitted.
     """
     now = now or utcnow()
     cfg = settings or get_settings()
@@ -320,6 +332,7 @@ async def run_daily_tasks(
                 lambda locale, org=org: trial_ending_email(
                     cfg, org.name, org.plan, org.trial_ends_at, now, locale=locale
                 ),
+                kind="trial_ending",
             )
             audit(
                 session,
@@ -372,7 +385,7 @@ async def run_daily_tasks(
                 )
                 report["usage_reports"] += 1
 
-    fired = await evaluate_alerts(session, emailer, notifier, now)
+    fired = await evaluate_alerts(session, alert_emailer or emailer, notifier, now)
     report["alerts_fired"] = len(fired)
     await session.commit()
     log.info("daily job: %s", report)
@@ -461,12 +474,15 @@ async def scheduler_loop(
     emailer: EmailSender,
     notifier: Notifier,
     interval_seconds: int = 24 * 3600,
+    alert_emailer: EmailSender | None = None,
 ) -> None:
     """Simple asyncio periodic task (enable with FENCEPOST_ENABLE_SCHEDULER=1)."""
     while True:
         try:
             async with sessionmaker() as session:
-                await run_daily_tasks(session, stripe, emailer, notifier)
+                await run_daily_tasks(
+                    session, stripe, emailer, notifier, alert_emailer=alert_emailer
+                )
         except Exception:
             log.exception("daily job failed")
         await asyncio.sleep(interval_seconds)
@@ -508,7 +524,11 @@ def start_scheduler(app_state: Any, settings: Settings) -> list[asyncio.Task]:
     return [
         asyncio.create_task(
             scheduler_loop(
-                app_state.sessionmaker, app_state.stripe, app_state.emailer, app_state.notifier
+                app_state.sessionmaker,
+                app_state.stripe,
+                app_state.emailer,
+                app_state.notifier,
+                alert_emailer=app_state.alert_emailer,
             )
         ),
         asyncio.create_task(

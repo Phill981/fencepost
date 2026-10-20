@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { Api, uniqueEmail } from '../support/api';
 import { CONTROL, DASHBOARD, REPO } from '../support/env';
 import { findLeaks, type Lang } from '../support/leaks';
-import { linkFromEmail } from '../support/outbox';
+import { emailsContaining, linkFromEmail } from '../support/outbox';
 
 /**
  * Language leak sweep: every route in German must show no English and no
@@ -185,4 +185,15 @@ test('the language choice is kept on the account and wins at the next sign-in', 
 	await expect(second.locator('html')).toHaveAttribute('lang', 'de');
 	await expect(second.getByRole('heading', { name: 'Übersicht', level: 1 })).toBeVisible();
 	await fresh.close();
+
+	// Every email to that user is German now, whatever language the request came in.
+	const anon = await browser.newContext();
+	await new Api(anon.request).send('POST', '/auth/magic-link', { email, locale: 'en' });
+	await anon.close();
+	await expect
+		.poll(() => emailsContaining([email, 'Bei Fencepost anmelden']).length)
+		.toBeGreaterThan(0);
+	const mail = emailsContaining([email, 'Bei Fencepost anmelden']).at(-1)!;
+	expect(mail).toContain('<html lang="de"');
+	expect(mail).toContain('Impressum');
 });

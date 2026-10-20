@@ -25,7 +25,7 @@ prüfen oder entfernen.
 
 --
 Sie erhalten diese Nachricht, weil Ihnen example.com auf Fencepost gehört und die Website ihre Richtlinie durchsetzt.
-Benachrichtigungen verwalten: http://localhost:5173/alerts
+Benachrichtigungen verwalten: http://localhost:5173/settings#notifications
 
 [Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
 [Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]

@@ -232,7 +232,9 @@ async def scan_low_confidence(
             )
             mail = compose_email(site, group, now, block_url, allow_url, settings, locale)
             try:
-                await emailer.send(owner, mail.subject, mail.text, html=mail.html)
+                await emailer.send(
+                    owner, mail.subject, mail.text, html=mail.html, kind="low_confidence"
+                )
                 delivered = [f"email:{owner}"]
             except Exception:  # notification failures never take the job down
                 log.exception("low-confidence email failed for %s", site.id)

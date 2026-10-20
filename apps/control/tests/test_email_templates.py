@@ -144,6 +144,24 @@ EXPECTED: dict[str, dict[str, tuple[str, list[str]]]] = {
             "Payment received: €79.00 for Example GmbH",
             ["payment problem is resolved"],
         ),
+        "email_change_verify": (
+            "Confirm your new Fencepost email address",
+            [
+                "ada@example.com",
+                "ada@new.example.com",
+                "15 minutes",
+                "works once",
+                "email-change?token=SAMPLE-TOKEN",
+            ],
+        ),
+        "email_change_notice": (
+            "Your Fencepost email address was changed",
+            ["ada@example.com", "ada@new.example.com", "12 Oct 2026, 09:00 UTC", "did not make"],
+        ),
+        "email_change_taken": (
+            "Email change to this address was not possible",
+            ["ada@new.example.com", "nothing was", "http://localhost:5173/login"],
+        ),
     },
     "de": {
         "magic_link": (
@@ -260,6 +278,29 @@ EXPECTED: dict[str, dict[str, tuple[str, list[str]]]] = {
         "invoice_paid-recovered": (
             "Zahlung erhalten: 79,00\u00a0€ für Example GmbH",
             ["Zahlungsproblem ist gelöst"],
+        ),
+        "email_change_verify": (
+            "Bestätigen Sie Ihre neue E-Mail-Adresse für Fencepost",
+            [
+                "ada@example.com",
+                "ada@new.example.com",
+                "15 Minuten",
+                "funktioniert einmal",
+                "email-change?token=SAMPLE-TOKEN",
+            ],
+        ),
+        "email_change_notice": (
+            "Ihre E-Mail-Adresse bei Fencepost wurde geändert",
+            [
+                "ada@example.com",
+                "ada@new.example.com",
+                "12.10.2026, 09:00 UTC",
+                "nicht vorgenommen",
+            ],
+        ),
+        "email_change_taken": (
+            "Die Änderung auf diese E-Mail-Adresse war nicht möglich",
+            ["ada@new.example.com", "wurde nichts geändert", "http://localhost:5173/login"],
         ),
     },
 }

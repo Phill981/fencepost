@@ -1,0 +1,9 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading("Neue E-Mail-Adresse bestätigen") }}
+{% call p() %}Jemand, der bei Fencepost als <strong>{{ old_email }}</strong> angemeldet ist, möchte für dieses Konto künftig <strong>{{ new_email }}</strong> verwenden. Bestätigen Sie die Änderung mit dem Button. Der Link ist {{ minutes }} Minuten gültig und funktioniert einmal.{% endcall %}
+{{ button(link, "Neue Adresse bestätigen") }}
+{{ linkline(link) }}
+{% call p(muted=True) %}Bis Sie ihn öffnen, ändert sich nichts: Anmeldelinks gehen weiter an {{ old_email }}. Wenn Sie das nicht angefordert haben, ignorieren Sie diese E-Mail.{% endcall %}
+{% endblock %}

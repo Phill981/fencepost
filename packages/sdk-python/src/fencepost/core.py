@@ -23,6 +23,10 @@ from fencepost.types import Config, Decision, Extracted
 
 logger = logging.getLogger("fencepost")
 
+#: How long requests wait for the first license fetch, in total: the boot wait
+#: ends for good this long after the fetch started (same as the other SDKs).
+READY_TIMEOUT = 0.5
+
 
 class Fencepost:
     """Owns the API client, background tasks and per-process state."""
@@ -49,7 +53,8 @@ class Fencepost:
         )
         self._started = False
         self._closed = False
-        self._start_lock = asyncio.Lock()
+        self._boot: asyncio.Task[None] | None = None
+        self._ready_by = 0.0
         self._tasks: list[asyncio.Task[None]] = []
 
     # -- lifecycle ----------------------------------------------------------
@@ -60,26 +65,45 @@ class Fencepost:
         return self.config.mode == "off"
 
     async def ensure_started(self) -> None:
-        """Idempotent startup; safe to call per-request. Never raises."""
+        """Idempotent startup; safe to call per-request. Never raises.
+
+        The first license fetch runs in the background. Requests wait for it
+        at most until ``READY_TIMEOUT`` after it started, so a license API
+        that hangs costs the first requests their share of that, never every
+        request (or the first one) a full fetch timeout.
+        """
         if self._started or self._closed or self.off:
             return
-        async with self._start_lock:
-            if self._started or self._closed:
-                return
-            try:
-                await self.license.refresh()
-                await self.load_tables()
-            except Exception:
-                logger.debug("fencepost startup degraded", exc_info=True)
-            self._tasks = [
-                asyncio.create_task(self.license.run(), name="fencepost-license"),
-                asyncio.create_task(self.reporter.run(), name="fencepost-events"),
-            ]
-            self._started = True
+        try:
+            if self._boot is None:
+                self._boot = asyncio.create_task(self._startup(), name="fencepost-startup")
+                self._ready_by = time.monotonic() + READY_TIMEOUT
+            left = self._ready_by - time.monotonic()
+            if left > 0 and not self._boot.done():
+                await asyncio.wait_for(asyncio.shield(self._boot), left)
+        except Exception:  # timeout: the request passes through, startup carries on
+            logger.debug("fencepost not ready yet; request passes through", exc_info=True)
+
+    async def _startup(self) -> None:
+        try:
+            await self.license.refresh()
+            await self.load_tables()
+        except Exception:
+            logger.debug("fencepost startup degraded", exc_info=True)
+        if self._closed:
+            return
+        self._tasks = [
+            asyncio.create_task(self.license.run(), name="fencepost-license"),
+            asyncio.create_task(self.reporter.run(), name="fencepost-events"),
+        ]
+        self._started = True
 
     async def aclose(self) -> None:
         """Cancel background tasks, flush pending events, close the client."""
         self._closed = True
+        if self._boot is not None and not self._boot.done():
+            self._boot.cancel()
+            await asyncio.gather(self._boot, return_exceptions=True)
         for task in self._tasks:
             task.cancel()
         if self._tasks:

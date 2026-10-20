@@ -15,7 +15,7 @@ To block or limit these clients, see http://localhost:5173/policies
 
 --
 You receive this because you own example.com on Fencepost.
-Manage notifications: http://localhost:5173/alerts
+Manage notifications: http://localhost:5173/settings#notifications
 
 [Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
 [Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]

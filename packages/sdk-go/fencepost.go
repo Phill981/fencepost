@@ -105,6 +105,11 @@ type Client struct {
 	now          func() time.Time
 	http         *http.Client
 
+	// readyBy ends the boot wait for good (license fetch start +
+	// readyTimeout): a hanging license API costs the first requests their
+	// share of one ReadyTimeout, never every request a full one.
+	readyBy time.Time
+
 	cache *verdictCache
 	lic   *licenseManager
 	rep   *reporter
@@ -213,6 +218,7 @@ func newClient(cfg Config, o options) (c *Client) {
 			key: cfg.Key, apiURL: apiURL, client: hc, now: now, logf: logf,
 			refresh: refresh, ready: make(chan struct{}),
 		}
+		c.readyBy = time.Now().Add(ready)
 		go c.lic.run(c.stop)
 		c.rep = newReporter(apiURL, hc, c.lic.jwt, cfg.FlushInterval)
 	}
@@ -343,13 +349,15 @@ func (c *Client) decide(r *http.Request, rid string) Decision {
 	select {
 	case <-c.lic.ready:
 	default:
-		t := time.NewTimer(c.readyTimeout)
-		select {
-		case <-c.lic.ready:
-		case <-t.C:
-		case <-r.Context().Done():
+		if wait := time.Until(c.readyBy); wait > 0 {
+			t := time.NewTimer(wait)
+			select {
+			case <-c.lic.ready:
+			case <-t.C:
+			case <-r.Context().Done():
+			}
+			t.Stop()
 		}
-		t.Stop()
 	}
 	jwt := c.lic.jwt()
 	if jwt == "" {

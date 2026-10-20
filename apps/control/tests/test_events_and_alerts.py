@@ -80,6 +80,7 @@ async def test_spike_alert_fires_and_notifies(client, app, site):
     assert len(fired) == 1
     assert fired[0].kind == "spike"
     assert emailer.sent[0]["to"] == "oncall@example.com"
+    assert emailer.sent[0]["kind"] == "spike"  # what notification preferences filter on
     assert notifier.slack[0]["url"].startswith("https://hooks.slack.local/")
 
     events = await client.get(f"/api/v1/sites/{sid}/alert-events")

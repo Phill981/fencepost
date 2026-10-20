@@ -1,0 +1,15 @@
+{% extends "_layout.txt" %}
+{% block subject %}Bestätigen Sie Ihre neue E-Mail-Adresse für Fencepost{% endblock %}
+{% block preheader %}Bestätigen Sie {{ new_email }} innerhalb von {{ minutes }} Minuten.{% endblock %}
+{% block content %}
+Neue E-Mail-Adresse bestätigen
+
+Jemand, der bei Fencepost als {{ old_email }} angemeldet ist, möchte für dieses
+Konto künftig {{ new_email }} verwenden. Öffnen Sie diesen Link, um die
+Änderung zu bestätigen. Er ist {{ minutes }} Minuten gültig und funktioniert einmal:
+
+{{ link }}
+
+Bis Sie ihn öffnen, ändert sich nichts: Anmeldelinks gehen weiter an
+{{ old_email }}. Wenn Sie das nicht angefordert haben, ignorieren Sie diese E-Mail.
+{% endblock %}

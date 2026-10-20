@@ -1,0 +1,19 @@
+Subject: Bestätigen Sie Ihre neue E-Mail-Adresse für Fencepost
+
+Neue E-Mail-Adresse bestätigen
+
+Jemand, der bei Fencepost als ada@example.com angemeldet ist, möchte für dieses
+Konto künftig ada@new.example.com verwenden. Öffnen Sie diesen Link, um die
+Änderung zu bestätigen. Er ist 15 Minuten gültig und funktioniert einmal:
+
+http://localhost:5173/email-change?token=SAMPLE-TOKEN
+
+Bis Sie ihn öffnen, ändert sich nichts: Anmeldelinks gehen weiter an
+ada@example.com. Wenn Sie das nicht angefordert haben, ignorieren Sie diese E-Mail.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

@@ -1,0 +1,9 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading("Confirm your new email address") }}
+{% call p() %}Someone signed in to Fencepost as <strong>{{ old_email }}</strong> asked to use <strong>{{ new_email }}</strong> for that account from now on. Confirm the change with the button below. The link is valid for {{ minutes }} minutes and works once.{% endcall %}
+{{ button(link, "Confirm new address") }}
+{{ linkline(link) }}
+{% call p(muted=True) %}Until you open it, nothing changes: sign-in links keep going to {{ old_email }}. If you did not ask for this, ignore this email.{% endcall %}
+{% endblock %}

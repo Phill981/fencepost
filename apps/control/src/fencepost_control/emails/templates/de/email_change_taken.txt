@@ -1,0 +1,16 @@
+{% extends "_layout.txt" %}
+{% block subject %}Die Änderung auf diese E-Mail-Adresse war nicht möglich{% endblock %}
+{% block preheader %}Es wurde nichts geändert.{% endblock %}
+{% block content %}
+Diese Adresse hat bereits ein Fencepost-Konto
+
+Jemand, der bei einem anderen Fencepost-Konto angemeldet ist, wollte es auf
+{{ new_email }} umstellen. Diese Adresse gehört bereits zu einem Konto, daher
+wurde nichts geändert und kein Konto zusammengeführt.
+
+Wenn Sie das waren, melden Sie sich stattdessen mit {{ new_email }} an oder
+löschen Sie zuerst eines der beiden Konten in den Einstellungen. Wenn nicht,
+ignorieren Sie diese E-Mail.
+
+{{ sign_in_url }}
+{% endblock %}

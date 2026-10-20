@@ -285,6 +285,24 @@ class Settings(BaseSettings):
     broadcast_batch_size: int = 50
     # Decision API health for the admin panel's System view; empty = not shown.
     decide_url: str = ""
+    # Table publisher (services/table_publisher.py): versioned bot tables +
+    # site policies to every decide via S3-compatible object storage and a
+    # Redis notification (FENCEPOST_REDIS_URL). Empty bucket = off; decide
+    # then reads bots.json from disk and pulls policies per site.
+    tables_s3_endpoint: str = ""
+    tables_s3_bucket: str = ""
+    tables_s3_region: str = "us-east-1"
+    tables_s3_access_key: str = ""
+    tables_s3_secret_key: str = ""
+    tables_s3_prefix: str = "fencepost/tables/"
+    tables_s3_path_style: bool = True
+    # Base64 Ed25519 private key (32-byte seed) the manifest is signed with;
+    # decide verifies with TABLES_PUBLIC_KEY. `fencepost-control tables keygen`.
+    tables_signing_key: str = ""
+    tables_channel: str = "fencepost:tables"
+    # Periodic publish (picks up bots.json updates; unchanged content is not
+    # re-published). Policy and plan changes publish within seconds anyway.
+    tables_publish_interval: int = 300
     trial_days: int = 14
     grace_days: int = 7
     key_rotation_overlap_hours: int = 24

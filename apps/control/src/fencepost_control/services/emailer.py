@@ -40,6 +40,7 @@ class EmailSender(Protocol):
         *,
         headers: dict[str, str] | None = None,
         idempotency_key: str | None = None,
+        kind: str | None = None,
     ) -> None: ...
 
 
@@ -89,6 +90,7 @@ class ConsoleEmailer:
         *,
         headers: dict[str, str] | None = None,
         idempotency_key: str | None = None,
+        kind: str | None = None,
     ) -> None:
         path = self._save_html(subject, html) if html else None
         self.sent.append(
@@ -100,6 +102,7 @@ class ConsoleEmailer:
                 "html_path": str(path) if path else None,
                 "headers": dict(headers or {}),
                 "idempotency_key": idempotency_key,
+                "kind": kind,
             }
         )
         log.info(
@@ -178,6 +181,7 @@ class ResendEmailer:
         *,
         headers: dict[str, str] | None = None,
         idempotency_key: str | None = None,
+        kind: str | None = None,
     ) -> None:
         payload: dict = {"from": self.email_from, "to": [to], "subject": subject, "text": body}
         if html:
@@ -240,17 +244,19 @@ class ResendEmailer:
 
 
 class NotificationEmailer:
-    """Notifications (alerts, digests): one-click unsubscribe, suppression honoured.
+    """Notifications (alerts, digests): one-click unsubscribe, preferences honoured.
 
     ``unsubscribe_url(email)`` builds the signed link (api/unsubscribe.py);
-    ``is_suppressed(email)`` asks the database whether the address opted out.
+    ``is_suppressed(email, kind)`` asks the database whether the address
+    opted out of everything or the user switched this ``kind`` off
+    (services/notify_prefs.py). Every caller passes ``kind``.
     """
 
     def __init__(
         self,
         inner: EmailSender,
         unsubscribe_url: Callable[[str], str],
-        is_suppressed: Callable[[str], Awaitable[bool]] | None = None,
+        is_suppressed: Callable[[str, str | None], Awaitable[bool]] | None = None,
     ) -> None:
         self.inner = inner
         self.unsubscribe_url = unsubscribe_url
@@ -270,9 +276,12 @@ class NotificationEmailer:
         *,
         headers: dict[str, str] | None = None,
         idempotency_key: str | None = None,
+        kind: str | None = None,
     ) -> None:
-        if self.is_suppressed is not None and await self.is_suppressed(to):
-            log.info("notification to=%s subject=%r skipped: unsubscribed", to, subject)
+        if self.is_suppressed is not None and await self.is_suppressed(to, kind):
+            log.info(
+                "notification to=%s subject=%r skipped: unsubscribed (%s)", to, subject, kind
+            )
             return
         url = self.unsubscribe_url(to)
         merged = {
@@ -281,7 +290,7 @@ class NotificationEmailer:
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
         }
         await self.inner.send(
-            to, subject, body, html, headers=merged, idempotency_key=idempotency_key
+            to, subject, body, html, headers=merged, idempotency_key=idempotency_key, kind=kind
         )
 
 

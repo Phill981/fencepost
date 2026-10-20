@@ -1,0 +1,19 @@
+Subject: Confirm your new Fencepost email address
+
+Confirm your new email address
+
+Someone signed in to Fencepost as ada@example.com asked to use ada@new.example.com
+for that account from now on. Open this link to confirm the change. It is
+valid for 15 minutes and works once:
+
+http://localhost:5173/email-change?token=SAMPLE-TOKEN
+
+Until you open it, nothing changes: sign-in links keep going to
+ada@example.com. If you did not ask for this, ignore this email.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]
+Imprint: http://localhost:5173/legal/imprint?lang=en
+Privacy: http://localhost:5173/legal/privacy?lang=en

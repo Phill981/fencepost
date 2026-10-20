@@ -103,6 +103,19 @@ class DecideTest < Minitest::Test
     assert d.flagged
   end
 
+  def test_timeout_on_a_kept_alive_connection_ends_on_time
+    @api.decide_fn = ->(_) { [200, { "verdict" => "block" }, 0.3] }
+    c = new_client
+    http = c.instance_variable_get(:@http)
+    3.times do |i|
+      http.warm # the decide call goes out on a pooled keep-alive connection
+      t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      assert_equal "error", c.decide(env_for("GET", "/", "UA-#{i}")).source
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0
+      assert_operator elapsed, :<, 0.09, "pooled decide must give up after 25 ms, not when the API answers (#{elapsed})"
+    end
+  end
+
   def test_timeout_plain_allow_has_no_flag
     @api.decide_fn = ->(_) { [200, { "verdict" => "block" }, 0.2] }
     c = new_client(mode: "enforce")
@@ -165,6 +178,26 @@ class LicenseTest < Minitest::Test
     clock.advance(101)
     assert_nil lic.jwt
     assert_equal "noop", c.decide(env_for("GET", "/", "UA")).source
+  end
+
+  def test_hanging_license_costs_one_ready_timeout_in_total
+    server = TCPServer.new("127.0.0.1", 0)
+    held = []
+    acceptor = Thread.new { loop { held << server.accept } }
+    c = Fencepost::Client.new(key: "fp_test_dev", api_url: "http://127.0.0.1:#{server.addr[1]}",
+                              ready_timeout: 0.04, logger: ->(_m) {})
+    t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert_equal "noop", c.decide(env_for("GET", "/", "UA")).source
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - t, :<, 0.2
+    t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    5.times { c.decide(env_for("GET", "/", "UA")) }
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - t, :<, 0.02,
+                    "the boot wait must be paid once, not per request"
+  ensure
+    c&.close
+    acceptor&.kill
+    held&.each(&:close)
+    server&.close
   end
 
   def test_jwt_expiry_decoding

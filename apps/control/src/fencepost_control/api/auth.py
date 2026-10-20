@@ -15,7 +15,9 @@ which also makes them ``Secure``; all are ``Path=/``, no ``Domain``,
 """
 
 import logging
+from functools import cache
 from urllib.parse import quote, unquote
+from zoneinfo import available_timezones as _zones
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -40,7 +42,7 @@ from fencepost_control.schemas import (
     TourRequest,
     VerifyRequest,
 )
-from fencepost_control.services import accounts, sessions
+from fencepost_control.services import accounts, email_change, notify_prefs, sessions
 from fencepost_control.services import locale as loc
 from fencepost_control.services import signup as su
 from fencepost_control.services.emailer import EmailDeliveryError
@@ -119,7 +121,13 @@ def clear_auth_cookies(response: Response, settings: Settings) -> None:
 async def start_session(request: Request, response: Response, db: AsyncSession, user: User):
     """Create a server-side session for ``user`` and set its cookies on ``response``."""
     settings: Settings = request.app.state.settings
-    secret = await sessions.create_session(db, settings, user, request.headers.get("user-agent"))
+    secret = await sessions.create_session(
+        db,
+        settings,
+        user,
+        request.headers.get("user-agent"),
+        ip_prefix=su.ip_prefix(client_ip(request)),
+    )
     _set_session_cookie(response, settings, secret)
     response.delete_cookie(settings.mfa_cookie_name, **_cookie_kwargs(settings))
 
@@ -131,7 +139,12 @@ async def session_json(
     because a dashboard on another origin cannot read the ``fp_csrf`` cookie."""
     settings: Settings = request.app.state.settings
     secret = await sessions.create_session(
-        db, settings, user, request.headers.get("user-agent"), mfa_verified=mfa_verified
+        db,
+        settings,
+        user,
+        request.headers.get("user-agent"),
+        mfa_verified=mfa_verified,
+        ip_prefix=su.ip_prefix(client_ip(request)),
     )
     response = JSONResponse({**payload, "csrf_token": csrf_token_for(settings.secret_key, secret)})
     _set_session_cookie(response, settings, secret)
@@ -597,10 +610,11 @@ async def list_sessions(actor: Actor = Depends(get_actor), db: AsyncSession = De
     return [
         {
             "id": s.id,
-            "created_at": s.created_at,
-            "last_seen_at": s.last_seen_at,
-            "expires_at": s.expires_at,
+            "created_at": _iso(s.created_at),
+            "last_seen_at": _iso(s.last_seen_at),
+            "expires_at": _iso(s.expires_at),
             "user_agent": s.user_agent,
+            "ip_prefix": s.ip_prefix,
             "current": s.id == current,
         }
         for s in await sessions.list_live(db, user.id)
@@ -653,6 +667,7 @@ async def me(
         ).all()
     )
     suppressed = await db.get(EmailSuppression, user.email) is not None
+    pending = await email_change.pending_for(db, user.id)
     return MeOut(
         id=user.id,
         email=user.email,
@@ -694,6 +709,12 @@ async def me(
         csrf_token=csrf_token_for(request.app.state.settings.secret_key, _session_secret(request)),
         tour_completed_at=_iso(user.tour_completed_at),
         locale=loc.normalize(user.locale),
+        timezone=user.timezone,
+        pending_email=(
+            {"email": pending.new_email, "expires_at": _iso(pending.expires_at)}
+            if pending
+            else None
+        ),
     )
 
 
@@ -719,7 +740,7 @@ async def update_profile(
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
-    """Settings → Profile: names, role, newsletter, notification emails."""
+    """Settings → Profile: names, role, heard-about, newsletter, timezone, notifications."""
     user = _users_only(actor)
     try:
         if body.first_name is not None:
@@ -735,18 +756,20 @@ async def update_profile(
         user.heard_about = body.heard_about.strip() or None
     if body.marketing_opt_in is not None:
         accounts.set_marketing(user, body.marketing_opt_in)
+    if body.timezone is not None:
+        zone = body.timezone.strip()
+        if zone and zone not in available_timezones():
+            raise _field_error(su.SignupError("timezone", "timezone", "Unknown time zone"))
+        user.timezone = zone or None
     if body.notification_emails is not None:
-        await set_notification_emails(db, user.email, body.notification_emails)
+        await notify_prefs.set_all(db, user.email, body.notification_emails)
     await db.commit()
     return await me(request, actor, db)
 
 
-async def set_notification_emails(db: AsyncSession, email: str, enabled: bool) -> None:
-    row = await db.get(EmailSuppression, email)
-    if enabled and row is not None:
-        await db.delete(row)
-    elif not enabled and row is None:
-        db.add(EmailSuppression(email=email))
+@cache
+def available_timezones() -> frozenset[str]:
+    return frozenset(_zones())
 
 
 def _iso(value) -> str | None:

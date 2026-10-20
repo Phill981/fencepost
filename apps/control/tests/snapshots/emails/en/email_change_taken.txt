@@ -1,0 +1,19 @@
+Subject: Email change to this address was not possible
+
+This address already has a Fencepost account
+
+Someone signed in to another Fencepost account asked to move it to
+ada@new.example.com. This address already belongs to an account, so nothing was
+changed and no account was merged.
+
+If that was you, sign in with ada@new.example.com instead, or delete one of the
+two accounts in Settings first. If it was not you, ignore this email.
+
+http://localhost:5173/login
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]
+Imprint: http://localhost:5173/legal/imprint?lang=en
+Privacy: http://localhost:5173/legal/privacy?lang=en

@@ -16,7 +16,7 @@ Um diese Clients zu blockieren oder zu drosseln, siehe http://localhost:5173/pol
 
 --
 Sie erhalten diese Nachricht, weil Ihnen example.com auf Fencepost gehört.
-Benachrichtigungen verwalten: http://localhost:5173/alerts
+Benachrichtigungen verwalten: http://localhost:5173/settings#notifications
 
 [Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
 [Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]

@@ -4,6 +4,8 @@
     fencepost-control emails preview <name>|all [--out DIR] [--env] [--locale en|de|all]
     fencepost-control emails send-test <to> [--notifications]
 
+    fencepost-control tables keygen | publish [--force] | status
+
     fencepost-control admin purge-site <site_id> [--analytics-only] [--yes]
     fencepost-control admin delete-org <org_id> [--yes]
     fencepost-control admin delete-user <email> [--delete-owned-orgs] [--yes]
@@ -17,6 +19,13 @@ and an ``index.html`` linking them all. Nothing is ever sent.
 (apps/control/.env: FENCEPOST_RESEND_API_KEY + FENCEPOST_EMAIL_FROM, or
 FENCEPOST_ALERT_FROM with ``--notifications``) and exits non-zero when Resend
 refuses it. Without a key it says so and only logs the message.
+
+``tables`` drives the table publisher (services/table_publisher.py):
+``keygen`` prints a new Ed25519 key pair (FENCEPOST_TABLES_SIGNING_KEY for the
+control plane, TABLES_PUBLIC_KEY for every decide), ``publish`` writes the
+current bot tables + site policies to the bucket and notifies the PoPs
+(``--force`` even when nothing changed), ``status`` shows the published
+manifest and checks its signature against the configured key.
 
 ``admin`` runs the DPA data operations (services/dataops.py) against the
 configured database (FENCEPOST_DATABASE_URL), ClickHouse stores
@@ -218,6 +227,50 @@ async def _admin(args: argparse.Namespace) -> int:
     return 0
 
 
+# --- tables -----------------------------------------------------------------
+
+
+async def _tables(args: argparse.Namespace) -> int:
+    from fencepost_control.services import table_publisher as tp
+
+    if args.command == "keygen":
+        private, public = tp.generate_key()
+        print("# control plane (secret):")
+        print(f"FENCEPOST_TABLES_SIGNING_KEY={private}")
+        print("# every decide:")
+        print(f"TABLES_PUBLIC_KEY={public}")
+        return 0
+    settings = get_settings()
+    if not tp.enabled(settings):
+        print(
+            "table publisher is off: set FENCEPOST_TABLES_S3_BUCKET (+ endpoint, keys)",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        if args.command == "status":
+            raw = await tp.s3_client(settings).get(tp.prefix(settings) + "latest.json")
+            if raw is None:
+                print("nothing published yet")
+                return 1
+            key = tp.load_signing_key(settings)
+            manifest = tp.open_envelope(raw, key.public_key() if key else None)
+            checked = "verified" if key else "not checked"
+            print(json.dumps({**manifest, "signature": checked}, indent=2))
+            return 0
+        engine = make_engine(settings.database_url)
+        try:
+            async with make_sessionmaker(engine)() as db:
+                result = await tp.publish(settings, db, force=args.force)
+        finally:
+            await engine.dispose()
+    except Exception as exc:  # noqa: BLE001 - one line for the operator
+        print(f"tables {args.command} failed: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result.__dict__, indent=2))
+    return 0
+
+
 # --- parser -----------------------------------------------------------------
 
 
@@ -249,6 +302,13 @@ def _parser() -> argparse.ArgumentParser:
         help="use the notification sender (FENCEPOST_ALERT_FROM) instead of FENCEPOST_EMAIL_FROM",
     )
 
+    tables = sub.add_parser("tables", help="table publisher (bot tables + policies to every PoP)")
+    tops = tables.add_subparsers(dest="command", required=True)
+    tops.add_parser("keygen", help="print a new Ed25519 signing key pair")
+    pub = tops.add_parser("publish", help="publish the current bundle and notify the PoPs")
+    pub.add_argument("--force", action="store_true", help="publish even when nothing changed")
+    tops.add_parser("status", help="show the published manifest")
+
     admin = sub.add_parser("admin", help="data operations (purge, delete, export)")
     ops = admin.add_subparsers(dest="command", required=True)
     s = ops.add_parser("purge-site", help="purge a site's analytics and delete the site")
@@ -273,6 +333,8 @@ def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.group == "admin":
         return asyncio.run(_admin(args))
+    if args.group == "tables":
+        return asyncio.run(_tables(args))
     return _emails(args)
 
 

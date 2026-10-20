@@ -1,0 +1,7 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, note with context %}
+{% block content %}
+{{ heading("Ihre E-Mail-Adresse wurde geändert") }}
+{% call p() %}Das Fencepost-Konto, das <strong>{{ old_email }}</strong> verwendet hat, meldet sich jetzt mit <strong>{{ new_email }}</strong> an (geändert am {{ changed_at }} UTC). Anmeldelinks, Alarme und E-Mails zur Abrechnung gehen ab sofort an die neue Adresse.{% endcall %}
+{% call note("warn") %}Wenn Sie diese Änderung nicht vorgenommen haben, antworten Sie auf diese E-Mail oder schreiben Sie sofort an {{ company.email }}, damit wir das Konto sperren können.{% endcall %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "_layout.txt" %}
+{% block subject %}Your Fencepost email address was changed{% endblock %}
+{% block preheader %}Your account now signs in with {{ new_email }}.{% endblock %}
+{% block content %}
+Your email address was changed
+
+The Fencepost account that used {{ old_email }} now signs in with
+{{ new_email }} (changed {{ changed_at }} UTC). Sign-in links, alerts and
+billing emails go to the new address from now on.
+
+If you did not make this change, reply to this email or write to
+{{ company.email }} at once, so we can lock the account.
+{% endblock %}

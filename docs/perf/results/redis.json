@@ -1,0 +1,144 @@
+[
+  {
+    "name": "redis",
+    "target_rps": 500,
+    "duration_s": 15,
+    "sent": 7500,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 500,
+    "p50_ms": 2.859,
+    "p95_ms": 35.949,
+    "p99_ms": 99.469,
+    "p999_ms": 152.927,
+    "max_ms": 172.4,
+    "over_25ms_pct": 8,
+    "error_pct": 0,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 89.88,
+      "human": 93.392,
+      "signed": 94.559,
+      "unknown": 106.579
+    },
+    "verdicts": {
+      "allow": 5657,
+      "block": 643,
+      "limit": 1200
+    },
+    "breaker_trips": 5
+  },
+  {
+    "name": "redis",
+    "target_rps": 1000,
+    "duration_s": 15,
+    "sent": 15000,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 1000,
+    "p50_ms": 2.316,
+    "p95_ms": 44.335,
+    "p99_ms": 112.121,
+    "p999_ms": 190.226,
+    "max_ms": 223.558,
+    "over_25ms_pct": 10.046666666666667,
+    "error_pct": 0,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 114.384,
+      "human": 115.883,
+      "signed": 97.22,
+      "unknown": 94.246
+    },
+    "verdicts": {
+      "allow": 11449,
+      "block": 1324,
+      "limit": 2227
+    },
+    "breaker_trips": 14
+  },
+  {
+    "name": "redis",
+    "target_rps": 2000,
+    "duration_s": 15,
+    "sent": 30000,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 2000,
+    "p50_ms": 1.555,
+    "p95_ms": 19.856,
+    "p99_ms": 62.283,
+    "p999_ms": 131.945,
+    "max_ms": 158.546,
+    "over_25ms_pct": 3.8466666666666667,
+    "error_pct": 0,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 58.246,
+      "human": 64.065,
+      "signed": 55.353,
+      "unknown": 54.339
+    },
+    "verdicts": {
+      "allow": 22795,
+      "block": 2769,
+      "limit": 4436
+    },
+    "breaker_trips": 9
+  },
+  {
+    "name": "redis",
+    "target_rps": 4000,
+    "duration_s": 15,
+    "sent": 60000,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 4000,
+    "p50_ms": 1.717,
+    "p95_ms": 10.185,
+    "p99_ms": 13.093,
+    "p999_ms": 30.937,
+    "max_ms": 39.413,
+    "over_25ms_pct": 0.265,
+    "error_pct": 0,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 12.684,
+      "human": 13.284,
+      "signed": 13.606,
+      "unknown": 12.338
+    },
+    "verdicts": {
+      "allow": 45404,
+      "block": 5605,
+      "limit": 8991
+    },
+    "breaker_trips": 1
+  },
+  {
+    "name": "redis",
+    "target_rps": 8000,
+    "duration_s": 15,
+    "sent": 118059,
+    "dropped_client_saturated": 1941,
+    "achieved_rps": 7870.6,
+    "p50_ms": 0.322,
+    "p95_ms": 515.986,
+    "p99_ms": 765.245,
+    "p999_ms": 977.676,
+    "max_ms": 1345.162,
+    "over_25ms_pct": 18.880390313317918,
+    "error_pct": 2.205,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 765.245,
+      "human": 764.223,
+      "signed": 752.959,
+      "unknown": 769.812
+    },
+    "verdicts": {
+      "allow": 88951,
+      "block": 10819,
+      "error:reset": 704,
+      "error:timeout": 1,
+      "limit": 17584
+    },
+    "breaker_trips": 17
+  }
+]

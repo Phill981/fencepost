@@ -222,6 +222,7 @@ async def test_scan_alerts_once_per_route_forever(app):
     assert len(fired) == 1
     msg = emailer.sent[0]
     assert msg["to"] == "lab-owner@example.com"
+    assert msg["kind"] == "content_theft"  # what notification preferences filter on
     assert msg["subject"] == "[Fencepost] Fresh page scraped fast on Demo Site: /blog/new-post"
     assert "(GPTBot, Bytespider, python-requests, unknown)" in msg["body"]
     assert "https://app.example.com/traffic?route=%2Fblog%2Fnew-post" in msg["body"]

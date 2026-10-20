@@ -122,6 +122,8 @@ class User(Base):
     # Language of the app and of every email to this user ("en" | "de");
     # null = follow the browser, emails in English (services/locale.py).
     locale: Mapped[str | None] = mapped_column(String(5))
+    # IANA zone name (Settings → Language and region); null = the browser's zone.
+    timezone: Mapped[str | None] = mapped_column(String(64))
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
 
@@ -133,6 +135,51 @@ class EmailSuppression(Base):
 
     email: Mapped[str] = mapped_column(String(320), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+
+
+#: Notification emails a user can turn off one by one (Settings → Notifications).
+#: Sign-in, security and billing mail (payment failed, invoice paid) is never
+#: optional. The one-click List-Unsubscribe (email_suppressions) turns all off.
+NOTIFICATION_KINDS = (
+    "new_family",
+    "spike",
+    "block_rate",
+    "low_confidence",
+    "anomaly",
+    "content_theft",
+    "weekly_digest",
+    "trial_ending",
+)
+
+
+class NotificationPreference(Base):
+    """One switched notification kind of a user; no row = the kind is on."""
+
+    __tablename__ = "notification_preferences"
+
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(30), primary_key=True)  # NOTIFICATION_KINDS
+    enabled: Mapped[bool] = mapped_column(default=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, onupdate=utcnow)
+
+
+class PendingEmailChange(Base):
+    """A requested change of a user's address, waiting for the link sent to the new one.
+
+    Only the sha256 of the link token is stored; the link works once
+    (``used_at``) until ``expires_at``. A new request replaces the old one.
+    """
+
+    __tablename__ = "pending_email_changes"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("eml"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    new_email: Mapped[str] = mapped_column(String(320))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime())
+    used_at: Mapped[datetime | None] = mapped_column(DateTime())
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime())
 
 
 class UserSession(Base):
@@ -148,6 +195,8 @@ class UserSession(Base):
     user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     user_agent: Mapped[str | None] = mapped_column(String(200))
+    # The /24 or /48 network the session was created from (services/signup.ip_prefix).
+    ip_prefix: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime())
@@ -653,6 +702,9 @@ __all__ = [
     "FakeStripeObject",
     "MagicLinkRedemption",
     "Membership",
+    "NOTIFICATION_KINDS",
+    "NotificationPreference",
+    "PendingEmailChange",
     "MfaRecoveryCode",
     "MgmtToken",
     "Org",

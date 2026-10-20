@@ -895,3 +895,69 @@ kbd {
 .panel.section > h2 {
 	margin-bottom: 14px;
 }
+
+/* ------------------------------------------------------------------ */
+/* Settings → account sections (lib/components/settings): header with   */
+/* title + lede, inline save bar, toggle rows, scroll target offset.    */
+/* ------------------------------------------------------------------ */
+.panel.section.acct {
+	scroll-margin-top: 76px;
+}
+.acct-head {
+	display: flex;
+	align-items: flex-start;
+	gap: 14px;
+	margin-bottom: 18px;
+}
+.acct-head h2 {
+	margin-bottom: 4px;
+}
+.acct-head .lede,
+.acct .lede {
+	margin: 0;
+	max-width: 68ch;
+}
+.acct .grow {
+	flex: 1;
+	min-width: 0;
+}
+.acct .save-bar {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding-top: 14px;
+	border-top: 1px solid var(--border);
+}
+.acct .save-bar .state {
+	margin-right: auto;
+	font-size: var(--text-xs);
+	font-weight: 500;
+	color: var(--warn-text);
+}
+.acct .error {
+	color: var(--block-text);
+}
+.acct .small {
+	font-size: var(--text-xs);
+}
+.acct .note {
+	display: block;
+	font-weight: 400;
+	font-size: var(--text-xs);
+	color: var(--ink-2);
+	line-height: 1.45;
+}
+.acct .toggle {
+	display: flex;
+	gap: 12px;
+	align-items: flex-start;
+	font-size: var(--text-sm);
+	font-weight: 500;
+}
+.acct .subhead {
+	margin: 20px 0 10px;
+	font-size: var(--text-sm);
+	font-weight: 600;
+}

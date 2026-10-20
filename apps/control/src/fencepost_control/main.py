@@ -15,6 +15,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fencepost_control.admin import api as admin_panel
 from fencepost_control.admin import logbuffer
 from fencepost_control.api import (
+    account,
     actions,
     admin,
     alerts,
@@ -54,7 +55,7 @@ from fencepost_control.config import DEV_ENVIRONMENTS, Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
 from fencepost_control.errors import coded
 from fencepost_control.middleware import SessionCsrfMiddleware
-from fencepost_control.services import broadcast, legal
+from fencepost_control.services import broadcast, legal, table_publisher
 from fencepost_control.services.alerts import HttpxNotifier
 from fencepost_control.services.billing import make_stripe
 from fencepost_control.services.emailer import (
@@ -102,7 +103,14 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         except Exception:
             logging.getLogger("fencepost.legal").exception("legal startup tasks failed")
         tasks = start_scheduler(app.state, settings)
+        tables = None
+        if table_publisher.enabled(settings):
+            tables = table_publisher.PublishScheduler(sessionmaker, settings)
+            tables.start()
+        app.state.table_publisher = tables
         yield
+        if tables is not None:
+            await tables.stop()
         for task in tasks:
             task.cancel()
         await engine.dispose()
@@ -166,6 +174,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         return {"ok": True, "service": "fencepost-control"}
 
     app.include_router(auth.router)
+    app.include_router(account.router)  # Settings → Account: email change, prefs, export
     app.include_router(mfa.router)
     app.include_router(internal.router)
     app.include_router(billing.webhook_router)

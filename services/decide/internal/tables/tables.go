@@ -210,6 +210,10 @@ type Store struct {
 	path         string // "" when running from the embedded fixture
 	mtime        time.Time
 	pollInterval time.Duration
+	// published is set once a published bundle (internal/tablesync) has been
+	// swapped in: from then on the file is only the boot fallback and file
+	// changes or SIGHUP no longer replace the snapshot.
+	published atomic.Bool
 }
 
 // Load builds a Store. Sources, in order: explicit path (env BOTS_FILE),
@@ -268,10 +272,24 @@ func (s *Store) Current() *Tables { return s.cur.Load() }
 // Reload re-reads the backing file, if any.
 func (s *Store) Reload() { s.reload("manual") }
 
+// Swap installs a snapshot from the table publisher (internal/tablesync) and
+// pins it: the backing file no longer replaces it.
+func (s *Store) Swap(t *Tables) {
+	s.published.Store(true)
+	s.cur.Store(t)
+}
+
+// Published reports whether the snapshot came from the table publisher.
+func (s *Store) Published() bool { return s.published.Load() }
+
 // reload is Reload with the trigger (sighup | mtime | manual) recorded on the
 // tables.reload span when tracing is on.
 func (s *Store) reload(trigger string) {
 	if s.path == "" {
+		return
+	}
+	if s.published.Load() {
+		slog.Info("tables: published tables active, file reload skipped", "trigger", trigger, "path", s.path)
 		return
 	}
 	var span trace.Span
