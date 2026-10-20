@@ -78,10 +78,27 @@ derives its step from the control plane plus the step saved in localStorage
 
 ### Choosing a plan
 
+Prices, volumes, site limits and the feature matrix are not written in the
+dashboard: `src/lib/plans/catalog.json` is generated from the control plane's
+`services/plans.py` (a control-plane test fails when it drifts) and
+`src/lib/marketing/pricing.ts` builds the tier cards, the comparison table,
+the overage / commission / trial notes and the terms' plan list from it, in
+English and German. Only the copy (CTAs, FAQ, support labels) is per language.
+
+Gated screens never dead-end: the app layout loads `GET /api/v1/plan` (again
+on every site switch, `src/lib/plans/store.svelte.ts`) and `UpgradeHint`
+shows "X is part of the Y plan" with "Upgrade to Y" (`/billing?checkout=y`)
+and "Compare plans". Policies disables switching to enforce on Free (switching
+back to monitor stays possible) and shows a refused publish (402) with the
+same link; Monetize, Analytics check, Alerts, Portfolio, benchmarks /
+recommendations and White-label show the hint instead of loading data. The
+server is the authority (`require_feature`); without a control plane (demo)
+nothing is gated.
+
 Every pricing button (`/pricing`, data in `src/lib/marketing/pricing.ts`,
 logic in `src/lib/onboarding/plan.ts`) leads into the purchase flow:
 
-- a visitor goes to `/signup?plan=starter|growth|scale` (Free: `/signup`). The
+- a visitor goes to `/signup?plan=starter|growth|agency` (Free: `/signup`). The
   sign-up form shows the plan with its price excl. VAT and sends `plan` to the
   control plane, which stores it on the new org as `intended_plan` — inside the
   signed link, so it survives the link being opened in another browser;
@@ -93,7 +110,7 @@ logic in `src/lib/onboarding/plan.ts`) leads into the purchase flow:
 
 The wizard's last step shows the chosen plan (price, VAT note, features), a
 select to change it (persisted via `PATCH /orgs/{id}`) and a link to the
-comparison. Starter and Scale continue to the (Fake)Stripe Checkout; Growth is
+comparison. Starter and Agency continue to the (Fake)Stripe Checkout; Growth is
 the trial plan, so a new org sees "you're on the 14-day Growth trial, upgrade
 any time" instead — its checkout is deferred to Billing ("Keep Growth", the
 trial-ending email). Free has nothing to pay; a subscribed org is sent to

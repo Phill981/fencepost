@@ -146,7 +146,7 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
   org (sign-up, first login or `POST /orgs`) gets the 14-day growth trial
   (`services/accounts.create_org_with_owner`). Signing up with a known address
   only emails a sign-in link; the response is identical.
-- `plan` (`free|starter|growth|scale`, the pricing-page button) travels inside
+- `plan` (`free|starter|growth|agency`, the pricing-page button) travels inside
   the signed link, so it survives the link being opened in another browser:
   a new account's first org stores it as `orgs.intended_plan` (shown by the
   onboarding wizard's last step; `PATCH /orgs/{id} {intended_plan}` changes it,
@@ -154,7 +154,7 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
   on `/billing?checkout=<plan>` instead of `next`. Unknown plans are 422.
   Growth is the trial plan: a new org already runs it, so its checkout is
   deferred to the end of the trial (trial-ending email, "Keep Growth" in
-  Billing); Starter and Scale are paid from day one.
+  Billing); Starter and Agency are paid from day one.
 - `dev_link` is included only when `FENCEPOST_ENVIRONMENT` is `dev` or `test`
   **and** `FENCEPOST_RESEND_API_KEY` is unset (`dev_links_enabled`); never in
   production or staging.
@@ -532,17 +532,20 @@ Nothing in the code changes; only configuration.
 
    | Product | Price | Lookup key |
    | --- | --- | --- |
-   | Fencepost Starter | €19 / month | `fencepost_starter_monthly` |
-   | Fencepost Growth | €79 / month | `fencepost_growth_monthly` |
-   | Fencepost Scale | €249 / month | `fencepost_scale_monthly` |
-   Prices are found by lookup key (`services/plans.py`), never by id.
+   | Fencepost Starter | €29 / month | `fencepost_starter_monthly` |
+   | Fencepost Growth | €149 / month | `fencepost_growth_monthly` |
+   | Fencepost Agency | €399 / month (entry price) | `fencepost_agency_monthly` |
+   Prices are found by lookup key (`services/plans.py`), never by id. An
+   existing `fencepost_scale_monthly` price (the pre-2026-10 name) still maps
+   to Agency, so a subscription on it keeps working until it is migrated.
 
    Overage (open): the daily job already sends one meter event per customer
    and day to a Billing Meter named `fencepost_decisions` (`identifier` =
    `<customer>:<day>`, so re-runs do not double count), and Checkout adds a
    price with lookup key `fencepost_decisions_metered` when one exists. The
-   meter counts **all** decisions, though, while overage is only what exceeds
-   the plan's included amount, so a flat metered price would overcharge.
+   meter counts **all** decisions, though, while overage (€12 per additional
+   1M, pro-rated) is only what exceeds the plan's included amount, so a flat
+   metered price would overcharge.
    Do not create that price until the included quota is modelled (e.g. one
    graduated metered price per plan whose first tier is free, swapped with
    the plan price). Until then overage is shown in the dashboard but not
@@ -589,11 +592,60 @@ to move the subscription through renewal and a failed payment (card
 
 ## Plans
 
-| Plan | Price | Sites | Decisions/mo |
-| --- | --- | --- | --- |
-| free | €0 | 1 | 500k |
-| starter | €19 | 3 | 5M |
-| growth | €79 | 10 | 30M |
-| scale | €249 | unlimited | 150M |
+One module owns the catalogue and the feature matrix:
+`src/fencepost_control/services/plans.py` (`PLANS`, `FEATURES`, every price
+and rate a single constant). The API checks (`api/deps.require_feature`), the
+Billing view, `/auth/me`, `GET /api/v1/plan`, `GET /api/v1/billing/plans` and
+the dashboard's build-time copy (`apps/dashboard/src/lib/plans/catalog.json`,
+regenerate with `uv run python -m fencepost_control.services.plans >
+../dashboard/src/lib/plans/catalog.json`; `tests/test_plans.py` fails when it
+drifts) all read it.
 
-Overage: €1 per 100k decisions; customers can set an org spend cap.
+| Plan | Price / month | Sites | Requests / month | Adds |
+| --- | --- | --- | --- | --- |
+| free | €0 | 1 | 50,000 | monitor mode only, standard catalog, community support |
+| starter | €29 | 3 | 500,000 | enforcement, GA4/Plausible exports, alerts (email + Slack) |
+| growth | €149 | 10 | 5,000,000 | pay-per-crawl (beta), benchmarks + recommendations |
+| agency | from €399 | unlimited | from 15,000,000 | portfolio, white-label reports, SLA, dedicated EU compute (copy) |
+
+The numbers sit inside the owner's GTM ranges (Starter 29–49, Growth
+149–199, Agency from 399, overage 10–15 €/1M, commission 15–20 %): each tier
+is priced at the bottom of its range to keep the entry friction low while
+the product has no references yet; raising one is a one-constant change.
+
+- **Requests** are classified requests, i.e. decisions: the metered unit is
+  the existing decisions counter (`usage_counters.decisions`).
+- **Overage**: `OVERAGE_CENTS_PER_1M = 1_200` — €12 per additional 1M
+  requests on paid plans, pro-rated to the cent. Fail-open: the volume is
+  never a cutoff; traffic keeps being classified and the surplus is billed in
+  arrears. The customer's spend cap (the daily job suspends above it) stays
+  the only stop. Free has no card, so nothing is billed and nothing is cut.
+- **Pay-per-crawl commission**: `PAY_PER_CRAWL_COMMISSION_PCT = 15` of every
+  settled toll — shown in the product and the terms; settlement itself is not
+  built.
+- **Trial**: a user's first org runs `TRIAL_PLAN = "growth"` for
+  `trial_days` (14) without a card, enforcement included (zero-friction
+  entry), then drops to free unless a plan was bought.
+- **Gates** (`require_feature`, 402 with one detail shape
+  `{error: "plan_required", feature, plan, required_plan, message, upgrade_url}`):
+
+  | Feature | From | Enforced at |
+  | --- | --- | --- |
+  | `enforce` | starter | policy publish/compile (site default and route modes), site create/update with `default_mode=enforce`; free orgs are additionally served a monitor-only policy by `/internal/v1/policies/{site}` |
+  | `analytics_export` | starter | `GET /export/human-traffic` |
+  | `alerts` | starter | creating alert rules and destinations (email and Slack: Slack is a webhook POST, gating it apart buys only friction) |
+  | `pay_per_crawl` | growth | `charge` actions / pricing in a policy, `GET /monetize` |
+  | `benchmarks` | growth | `GET /benchmarks`, `GET /recommendations` (consent stays editable) |
+  | `portfolio` | agency | `GET /portfolio` |
+  | `white_label` | agency | `PUT /whitelabel`, `GET /whitelabel/report` (and hiding the badge) |
+
+  Route rules stay on Starter: they are how enforcement is scoped, so a
+  Starter site without them could only enforce everywhere. Growth's "custom
+  rules" are the charge rules and the client challenge on top. The site
+  limit (1 / 3 / 10 / unlimited) is enforced on site creation.
+- **Rename**: `scale` became `agency`. Migration `a9c4e7f2b1d0` rewrites stored
+  `orgs.plan` / `orgs.intended_plan`; `normalize_plan` maps the legacy id on
+  read, the lookup key `fencepost_scale_monthly` resolves to agency, and
+  decide's `PlanQuota` accepts both.
+- The lab seed org (`seed.py`, open dashboard) runs **Agency** without a
+  trial, so the lab shows every feature.

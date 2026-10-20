@@ -52,7 +52,7 @@ export const managementApi: DocPage = {
 						],
 						[
 							'`/api/v1/orgs/{id}/sites`, `/api/v1/sites/{id}`',
-							'sites CRUD (plan limits enforced)'
+							'sites CRUD (plan site limits enforced; `default_mode: enforce` needs Starter or up)'
 						],
 						[
 							'`/api/v1/sites/{id}/keys`',
@@ -122,9 +122,17 @@ export const managementApi: DocPage = {
 						],
 						[
 							'`/api/v1/orgs/{id}/billing`',
-							'summary, `POST …/checkout`, `POST …/portal`, `GET …/invoices`, `PUT …/spend-cap` (checkout, portal and spend cap need the owner role); plans at `GET /api/v1/billing/plans`'
+							'summary (plan, included requests, feature matrix, month-to-date overage), `POST …/checkout`, `POST …/portal`, `GET …/invoices`, `PUT …/spend-cap` (checkout, portal and spend cap need the owner role); the plan catalogue and feature matrix at `GET /api/v1/billing/plans`'
 						]
 					]
+				},
+				{
+					type: 'p',
+					text: 'Plans: **Free** (0 €, 1 site, 50,000 requests/month, monitor mode only), **Starter** (29 €, 3 sites, 500,000, enforcement, analytics exports, alerts), **Growth** (149 €, 10 sites, 5M, pay-per-crawl beta, benchmarks and recommendations), **Agency** (from 399 €, unlimited sites, from 15M, portfolio and white-label reports). A request is one classified request (one decision). Overage on paid plans is 12 € per additional 1M requests, pro-rated, fail-open: never a cutoff. Pay-per-crawl keeps a 15 % commission on settled tolls (settlement is not live).'
+				},
+				{
+					type: 'p',
+					text: 'A call that needs a higher plan answers **402** with `{"detail": {"error": "plan_required", "feature", "plan", "required_plan", "message", "upgrade_url"}}`, for example publishing an `enforce` policy on Free or `GET /api/v1/portfolio` below Agency. `upgrade_url` is the Billing screen opening that plan’s checkout.'
 				}
 			]
 		},

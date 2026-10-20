@@ -29,7 +29,7 @@ test('pricing → Starter → sign-up → wizard plan step → Checkout → Bill
 	await page.goto('/pricing');
 	await tier(page, 'Starter').getByRole('link', { name: 'Get started' }).click();
 	await expect(page).toHaveURL(/\/signup\?plan=starter$/);
-	await expect(page.getByTestId('plan-note')).toContainText('Starter, €19/mo excl. VAT');
+	await expect(page.getByTestId('plan-note')).toContainText('Starter, €29/mo excl. VAT');
 
 	await page.getByLabel('Work email').fill(email);
 	await page.getByLabel('Your name').fill('Erika Muster');
@@ -63,7 +63,7 @@ test('pricing → Starter → sign-up → wizard plan step → Checkout → Bill
 	await expect(select).toHaveValue('starter');
 	const card = page.getByTestId('plan-card');
 	await expect(card).toContainText('chosen on the pricing page');
-	await expect(card).toContainText('€19/mo excl. VAT');
+	await expect(card).toContainText('€29/mo excl. VAT');
 	await expect(page.getByRole('link', { name: /Compare plans/ })).toHaveAttribute(
 		'href',
 		'/pricing'
@@ -74,12 +74,12 @@ test('pricing → Starter → sign-up → wizard plan step → Checkout → Bill
 	const patched = () =>
 		page.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/orgs/'));
 	let saved = patched();
-	await select.selectOption('scale');
+	await select.selectOption('agency');
 	expect((await saved).ok()).toBe(true);
-	await expect(card).toContainText('€249/mo excl. VAT');
+	await expect(card).toContainText('from €399/mo excl. VAT');
 	await page.reload();
 	await expect(page.getByRole('heading', { name: 'Choose your plan' })).toBeVisible();
-	await expect(select).toHaveValue('scale');
+	await expect(select).toHaveValue('agency');
 	saved = patched();
 	await select.selectOption('starter');
 	expect((await saved).ok()).toBe(true);
@@ -153,8 +153,8 @@ test('a member who picks a plan on the pricing page is told why no checkout open
 	const memberPage = await context.newPage();
 	const member = new Api(memberPage.request);
 	await member.verify(await member.loginLink(memberEmail));
-	await memberPage.goto('/billing?checkout=scale');
-	const note = memberPage.getByRole('status').filter({ hasText: 'Scale checkout' });
+	await memberPage.goto('/billing?checkout=agency');
+	const note = memberPage.getByRole('status').filter({ hasText: 'Agency checkout' });
 	await expect(note).toContainText(/owner/i);
 	await expect(memberPage).toHaveURL(`${DASHBOARD}/billing`);
 	await context.close();
