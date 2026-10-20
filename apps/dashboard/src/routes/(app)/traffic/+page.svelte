@@ -591,7 +591,7 @@
 			</table>
 		</div>
 
-		<dl class="meta mono">
+		<dl class="meta">
 			<dt>{t('traffic.requestId')}</dt>
 			<dd>{selected.id}</dd>
 			<dt>{t('traffic.timestamp')}</dt>
@@ -690,19 +690,21 @@
 		box-shadow: none;
 	}
 	.meta {
-		margin-top: 16px;
+		margin-top: 20px;
 		font-size: var(--text-xs);
 		display: grid;
 		grid-template-columns: auto 1fr;
-		gap: 4px 16px;
+		gap: 6px 16px;
 	}
 	.meta dt {
 		color: var(--ink-2);
+		font-weight: 500;
 	}
 	.meta dd {
 		margin: 0;
 		min-width: 0;
 		overflow-wrap: anywhere;
+		font-family: var(--font-mono);
 	}
 	.flag-cell {
 		width: 28px;
