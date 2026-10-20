@@ -344,34 +344,85 @@ against the published version and publishes both languages as one version.
 
 The app is an SPA (`ssr = false` in the root layout), except for the public
 pages that must be indexable. These set `prerender = true; ssr = true` in their
-`+page.ts`, so the build writes real HTML with title, description, canonical
-and OpenGraph/Twitter tags (`src/lib/marketing/SeoHead.svelte`) and the page
-hydrates into the SPA:
+`+page.ts`, so the build writes real HTML with title, description, canonical,
+hreflang alternates and OpenGraph/Twitter tags with an image card
+(`src/lib/marketing/SeoHead.svelte`) and the page hydrates into the SPA:
 
 | Route                             | Content                                                                                                                                                                                                              |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/`, `/pricing`                   | landing page and pricing                                                                                                                                                                                             |
+| `/docs`, `/docs/<slug>`           | the docs (German chrome and German bodies where `src/lib/docs/de.ts` has them; reference bodies English with a note)                                                                                                 |
 | `/crawlers`                       | bot directory index (the operator table, each family linked to its page)                                                                                                                                             |
 | `/bots/<slug>`                    | one page per `packages/bots/bots.json` family (`src/lib/marketing/directory.ts`): operator, purpose, tokens, verification, published ranges, default policy, robots.txt and middleware lines                         |
 | `/radar`                          | Scraper Radar: robots.txt + llms.txt of any domain against the catalog via `GET /public/radar` (apps/control README "Public website endpoints"); `?d=<domain>` is the shareable result URL, read in the browser only |
-| `/agencies`                       | the Agency Engine pitch + waitlist form → `POST /public/agency-inquiry` (console emailer); a `mailto:` only once `company.ts` has a real address                                                                     |
+| `/agencies`                       | the Agency Engine pitch + waitlist form → `POST /public/agency-inquiry` (console emailer); a `mailto:` only once `company.ts` has a real address; built only while `SHOW_AGENCIES` is on (also `/de/agencies`)       |
 | `/gdpr`                           | GDPR-first page; every claim mirrors `/docs/privacy` and `/docs/trust`                                                                                                                                               |
 | `/resources`, `/resources/<slug>` | guides (`src/lib/resources/guides.ts`, en + de, docs block model, catalog counts computed at build time, no invented statistics)                                                                                     |
-| `/sitemap.xml`                    | every public page (`src/lib/marketing/sitemap.ts`); `static/robots.txt` points at it                                                                                                                                 |
+| `/de/…`                           | every page above in German (see "Language URLs")                                                                                                                                                                     |
+| `/og/<en\|de>/<key>.png`          | the OG image cards (see "OG image cards")                                                                                                                                                                            |
+| `/sitemap.xml`                    | every public page in both languages with `xhtml:link` hreflang alternates (`src/lib/marketing/sitemap.ts`); `static/robots.txt` points at it                                                                         |
 
 Notes:
 
 - The public origin for canonical/OG URLs is `SITE_ORIGIN` in
   `src/lib/marketing/site.ts`: `PUBLIC_SITE_URL` at build time (prerendering
   has no dynamic env), else `https://fencepost.dev`.
-- The server renders English. A German visitor gets German after hydration
-  (text and attributes are repaired by Svelte), so the HTML a crawler indexes
-  is English; there is no separate `/de/` URL yet.
-- Prerendered files are `<path>.html`; `nginx.conf` has `try_files $uri
-$uri.html …` and `tests/e2e/support/serve-dashboard.mjs` does the same.
+- `/` is prerendered, so the SPA shell is `build/spa.html` (adapter-static
+  `fallback`), not `index.html`. Prerendered files are `<path>.html`;
+  `nginx.conf` and `sim/nginx.conf` have `try_files $uri $uri.html
+$uri/index.html /spa.html` (no `$uri/`: `/de` is both `de.html` and a
+  directory, which would answer 403), the `/r/*?view=1` rewrite goes to
+  `/spa.html`, and `tests/e2e/support/serve-dashboard.mjs` resolves in the
+  same order.
 - `/bots` itself is the product's Bots screen, which is why the directory
   index stays at `/crawlers`.
 - Never read `$env/dynamic/public` at module level in these pages (it does not
   exist while prerendering); `src/lib/api/public.ts` reads it per call.
+
+### Language URLs
+
+The pages above live in `src/routes/(marketing)/[[lang=lang]]/` (matcher
+`src/params/lang.ts` accepts only `de`): English unprefixed, German under
+`/de` (`/de`, `/de/pricing`, `/de/bots/gptbot`, `/de/docs/nextjs`). Each
+`+page.ts` lists both URLs as prerender entries (`LANG_ENTRIES`).
+`$lib/marketing/lang.ts` holds the rules:
+
+- On a localized page **the URL decides the language**: the root load (in the
+  browser, before hydration) and the marketing layout (while prerendering)
+  call `useLocaleForView(urlLocale(path))`; `hooks.server.ts` writes
+  `<html lang>` and the `%fp.pagelang%` value that keeps the pre-paint script
+  in `app.html` from overriding it. A stored choice is still saved
+  (`setLocale`) but not shown while the page fixes its language; leaving the
+  website for the product restores the visitor's own language
+  (`releaseViewLocale`).
+- The language switch on these pages is a pair of links to the two URLs
+  (`LanguageSwitch` with `hrefs`); the click also stores the choice.
+- A different stored or browser language gets a dismissible suggestion
+  (`LangSuggest.svelte`, in the suggested language, dismissal kept in
+  `localStorage['fencepost-lang-hint']`), never a redirect.
+- Internal links go through `localHref()` (also docs inline links, docs
+  search, guide links) and links from the product to the website through
+  `siteLink()` (`siteHref` in the current language), so a German reader stays
+  on `/de/…`.
+- Legal pages, `/status` and public reports (`/r/*`) keep one URL and follow
+  the UI language as before; the product and admin hosts are unaffected
+  (`/de` and `/og` are `site` routes in `src/lib/hosts/routes.ts`).
+- `SeoHead` writes the canonical of the page's own language, hreflang `en`,
+  `de` and `x-default` (= English), `og:locale` + alternate.
+
+### OG image cards
+
+One 1200×630 PNG per page and language for the landing page, pricing, the
+index pages (`/crawlers`, `/resources`, `/docs`, `/radar`, `/gdpr`, and
+`/agencies` while public), every directory family and every guide; docs
+pages use the docs card. `$lib/marketing/og.ts` lists the cards and their
+text (from the catalogue, so German cards are German); the prerendered
+endpoint `src/routes/og/[lang=locale]/[key].png/+server.ts` renders them at
+build time with `$lib/server/og.ts`: satori lays out the card (light theme
+tokens, the brand lockup from `src/lib/brand`, Inter from `@fontsource/inter`)
+and `@resvg/resvg-wasm` rasterizes it, no system libraries (~0.3 s per card,
+about 11 MB in `build/og`). `SeoHead` sets `og:image` (+ size and alt),
+`twitter:image` and `twitter:card=summary_large_image`.
 
 ## Legal pages
 
@@ -422,7 +473,8 @@ English and German (formal "Sie"). Everything lives in `src/lib/i18n/`:
   current locale, so mail to an address without an account matches the page. Switch: the user menu at the bottom of the
   rail, the marketing header (EN/DE) and footer, the auth and FakeStripe top
   bars. `<html lang>` is set before first paint (`app.html`) and on every
-  switch.
+  switch. On the website's localized pages the URL decides instead (`/de/…`
+  German), see "Language URLs".
 - Formatting: `src/lib/utils/format.ts` (`fmtNum`, `fmtInt`, `fmtDec`,
   `fmtPct`, `fmtMoney`, `fmtDate`, `fmtDateTime`, `fmtClock`, `countryName`,
   `timeAgo`) — all Intl, `en-GB` / `de`. Never hand-format a number or date.

@@ -183,9 +183,9 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [ ] Marketplace distribution: Vercel/Netlify integration listings, Next.js plugin
 - [x] Go-to-market website (2026-10-20): positioning copy ("1-line EU-native AI bot defender", category framing, two audience pitches), prerendered bot directory `/bots/<slug>` + sitemap + OG tags, free Scraper Radar `/radar` (SSRF-fenced `GET /public/radar`), `/agencies` with a console-emailer waitlist form, `/gdpr`, `/resources` with 3 guides (en + de), ecosystem section on the landing page (apps/dashboard/README.md "Marketing site: prerendered pages")
   - [x] Website and product on two hosts (`fencepost.dev` + `app.fencepost.dev`; `PUBLIC_SITE_URL` / `PUBLIC_APP_URL`, `FENCEPOST_SITE_URL`), `pnpm dev:split` on localhost + app.localhost, sim lab split, e2e `split` project (apps/dashboard/README.md "Two hosts")
-  - [ ] German-language URLs (`/de/…`) so the prerendered HTML is German for crawlers too; today German arrives after hydration
+  - [x] German-language URLs (`/de/…`): every prerendered marketing and docs page (landing, pricing and docs now prerendered too) also as German HTML under `/de`, hreflang en/de/x-default, canonical per language, sitemap with both URLs + `xhtml:link` alternates, language switch = links between the two URLs, a different stored/browser language only gets a dismissible suggestion (apps/dashboard/README.md "Language URLs")
   - [ ] Publish the packages (npm `@fencepost/node`, PyPI `fencepost`, RubyGems, Packagist, Go module path) — the install lines on the site assume they exist
-  - [ ] OG image card for the directory and guides (only text tags today)
+  - [x] OG image cards (1200×630 PNG, per page and language) for the directory, guides, landing, pricing and index pages, rendered at build time (satori + resvg-wasm) through a prerendered endpoint; `og:image`, `twitter:image`, `summary_large_image` (apps/dashboard/README.md "OG image cards")
 - [x] Free log-analyzer CLI (`packages/cli`, `uvx fencepost-cli access.log`): nginx/Vercel/Caddy/gz, offline, impersonator banner
 - [x] Public shareable bot report (`/r/<token>`, opt-in, anonymized, revocable)
 - [x] Link previews for `/r/*` (server-rendered OG tags + PNG card)
