@@ -289,6 +289,21 @@ export interface FencepostStatus {
     lastFlushAt: number | null;
     lastError: string | null;
   };
+  /**
+   * The idle keep-alive (`keepAlive` option): "on", "off" (switched off, mode
+   * "off" or no key) or "unavailable" (edge, Workers, serverless), with the
+   * reason. Where it is not on, an idle site shows "stale" in the dashboard.
+   */
+  keepAlive: {
+    state: "on" | "off" | "unavailable";
+    reason: string | null;
+    intervalMs: number;
+    sent: number;
+    failed: number;
+    lastSentAt: number | null;
+    lastOkAt: number | null;
+    lastError: string | null;
+  };
   /** Decisions since start, by source. */
   decisions: Record<DecisionSource, number>;
   /** The most recent problem of any kind, for a one-line status display. */
@@ -345,6 +360,23 @@ export interface FencepostConfig {
    * and status pages. Never awaited; errors thrown here are swallowed.
    */
   onDecision?: (decision: Decision, context: DecisionContext) => void;
+  /**
+   * Idle keep-alive: about every 5 minutes without other calls, a cheap
+   * authenticated POST /v1/heartbeat, so an idle site shows "connected"
+   * instead of "stale". Unset: on in a long-lived Node.js process, off where
+   * no background timer can run (edge runtime, Cloudflare Workers, AWS
+   * Lambda / Cloud Functions; `status().keepAlive.reason` says why).
+   * `true` forces it on (e.g. Next.js middleware under a self-hosted
+   * `next start`, which runs in the edge sandbox of a long-lived server);
+   * `false` switches it off. The timer never keeps the process alive.
+   */
+  keepAlive?: boolean;
+  /** Test hook: keep-alive interval (default 5 min). */
+  keepAliveMs?: number;
+  /** Test hook: license fetch budget (default 10 s). */
+  licenseTimeoutMs?: number;
+  /** Test hook: first bootstrap license retry delay (default 5 s, doubling up to 5 min). */
+  licenseRetryMs?: number;
   /** Test hook: custom fetch implementation. */
   fetchImpl?: typeof fetch;
   /** Test hook: event flush interval (default 5000 ms). */

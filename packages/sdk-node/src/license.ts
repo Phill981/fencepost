@@ -4,9 +4,13 @@ const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 /**
  * While there is no license at all (boot fetch failed, nothing on disk), a
  * 6 h wait would leave the SDK a no-op for 6 h after a start-up race with
- * the API; retry sooner until the first license arrives.
+ * the API; retry sooner until the first license arrives: 5 s, doubling, at
+ * most 5 min apart, each wait ±20 % (the same schedule in every SDK).
  */
-const BOOTSTRAP_RETRY_MS = 30 * 1000;
+export const BOOTSTRAP_RETRY_MS = 5 * 1000;
+export const BOOTSTRAP_RETRY_MAX_MS = 5 * 60 * 1000;
+/** Budget of one license fetch, tables included (the same as Go, Ruby and PHP). */
+export const LICENSE_FETCH_TIMEOUT_MS = 10 * 1000;
 const JWT_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000;
 const WARN_INTERVAL_MS = 60 * 60 * 1000;
 
@@ -24,8 +28,12 @@ export interface LicenseManagerOptions {
   fetchImpl?: typeof fetch;
   cachePath?: string;
   refreshIntervalMs?: number;
-  /** Retry interval while no license has been obtained yet (default 30 s). */
+  /** First retry delay while no license has been obtained yet (default 5 s, doubling up to 5 min). */
   bootstrapRetryMs?: number;
+  /** Cap of the bootstrap retry delay (default 5 min). */
+  bootstrapRetryMaxMs?: number;
+  /** Budget of one license + tables fetch (default 10 s). */
+  fetchTimeoutMs?: number;
   now?: () => number;
   warn?: (msg: string) => void;
 }
@@ -85,7 +93,9 @@ export function errorMessage(err: unknown): string {
 
 /**
  * Behaviour 6: license + tables lifecycle.
- * - GET /v1/license with the secret key on boot and every 6 h.
+ * - GET /v1/license with the secret key on boot and every 6 h; one fetch
+ *   (tables included) gets 10 s. Without any license yet, retried after 5 s,
+ *   doubling up to 5 min.
  * - 402 => the SDK becomes a no-op (fail-open), warning once per hour.
  * - API unreachable => keep the cached jwt+tables until jwt expiry (24 h
  *   fallback when the jwt has no exp claim), then no-op.
@@ -96,6 +106,7 @@ export class LicenseManager {
   private lastWarnAt = -Infinity;
   private timer: ReturnType<typeof setInterval> | undefined;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private retryAttempt = 0;
   private stopped = false;
   private initPromise: Promise<void> | null = null;
   private lastAttemptAt: number | null = null;
@@ -127,10 +138,15 @@ export class LicenseManager {
   async refresh(): Promise<void> {
     this.lastAttemptAt = this.now();
     this.lastHttpStatus = null;
+    const budget = this.opts.fetchTimeoutMs ?? LICENSE_FETCH_TIMEOUT_MS;
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), budget);
+    (deadline as unknown as { unref?: () => void }).unref?.();
     try {
       const f = this.opts.fetchImpl ?? fetch;
       const res = await f(`${this.opts.apiUrl}/v1/license`, {
         method: "GET",
+        signal: controller.signal,
         headers: { authorization: `Bearer ${this.opts.key}` },
       });
       this.lastHttpStatus = res.status;
@@ -156,7 +172,7 @@ export class LicenseManager {
 
       let tables: Tables | null = null;
       if (typeof body.tables === "string") {
-        tables = await this.fetchTables(body.tables, f, body.jwt);
+        tables = await this.fetchTables(body.tables, f, body.jwt, controller.signal);
       } else if (body.tables && typeof body.tables === "object") {
         tables = body.tables;
       }
@@ -169,22 +185,37 @@ export class LicenseManager {
         fetchedAt: now,
         jwtExpiresAt: decodeJwtExpiry(body.jwt) ?? now + JWT_FALLBACK_TTL_MS,
       };
+      this.retryAttempt = 0;
       void this.persist();
     } catch (err) {
       // Unreachable or malformed: keep whatever we have; try disk as a last resort.
-      this.noteError(errorMessage(err));
+      this.noteError(
+        controller.signal.aborted ? `license fetch timed out after ${budget} ms` : errorMessage(err)
+      );
       if (!this.state) await this.loadFromDisk();
       if (!this.state) this.scheduleBootstrapRetry();
+    } finally {
+      clearTimeout(deadline);
     }
+  }
+
+  /** Delay before bootstrap retry number `attempt` (0-based): capped doubling, ±20 % jitter. */
+  retryDelayMs(attempt: number): number {
+    const base = this.opts.bootstrapRetryMs ?? BOOTSTRAP_RETRY_MS;
+    const cap = Math.max(base, this.opts.bootstrapRetryMaxMs ?? BOOTSTRAP_RETRY_MAX_MS);
+    const delay = Math.min(cap, base * 2 ** Math.min(attempt, 30));
+    return delay * (0.8 + Math.random() * 0.4);
   }
 
   private scheduleBootstrapRetry(): void {
     if (this.stopped || this.retryTimer !== undefined) return;
     try {
+      const delay = this.retryDelayMs(this.retryAttempt);
+      this.retryAttempt += 1;
       this.retryTimer = setTimeout(() => {
         this.retryTimer = undefined;
         if (!this.stopped && !this.state && !this.paymentRequired) void this.refresh();
-      }, this.opts.bootstrapRetryMs ?? BOOTSTRAP_RETRY_MS);
+      }, delay);
       (this.retryTimer as unknown as { unref?: () => void }).unref?.();
     } catch {
       this.retryTimer = undefined;
@@ -221,12 +252,13 @@ export class LicenseManager {
   private async fetchTables(
     version: string,
     f: typeof fetch,
-    jwt: string
+    jwt: string,
+    signal: AbortSignal
   ): Promise<Tables | null> {
     try {
       const res = await f(
         `${this.opts.apiUrl}/v1/tables/${encodeURIComponent(version)}`,
-        { method: "GET", headers: { authorization: `Bearer ${jwt}` } }
+        { method: "GET", signal, headers: { authorization: `Bearer ${jwt}` } }
       );
       if (!res.ok) return null;
       const body = (await res.json()) as Tables;

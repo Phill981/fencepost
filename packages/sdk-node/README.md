@@ -99,6 +99,7 @@ fp.close();
 | `maxCacheEntries` | `10000` | Bound of the per-`ip+ua` verdict LRU cache. |
 | `exposeTrafficClass` | `false` | Bot-free analytics: put a coarse `human` / `automated` flag on pass decisions (`decision.trafficClass`, `x-fencepost-traffic` header). See [Bot-free analytics](#bot-free-analytics-opt-in). |
 | `trustedProxies` | unset | Proxies whose `x-forwarded-for` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies). |
+| `keepAlive` | auto | Idle keep-alive (see [Keep-alive](#keep-alive-idle-sites)): on in a long-lived Node.js process, off in edge runtimes, Cloudflare Workers and serverless functions. `true` forces it on, `false` switches it off. |
 | `onDecision` | — | `(decision, context) => void`, called after every decision (bypassed, no-op and kill-switch ones too) with the request facts it was made from. See [Status and the decision hook](#status-and-the-decision-hook). |
 
 ### Status and the decision hook
@@ -115,6 +116,7 @@ of what the SDK knows, for a status page or a log line; it never throws:
 | `tablesVersion`, `policySnapshot` | the operator tables in use and whether the license carried a policy snapshot (fast-path verdicts need one) |
 | `decide` | `url`, `calls`, `errors` (non-2xx, malformed, network), `timeouts` (the 25 ms deadline), `lastLatencyMs`, `lastOkAt`, `lastError`, `lastErrorAt` |
 | `events` | `queued`, `recorded` (after sampling), `sent` (accepted with 2xx), `batches`, `failed`, `dropped` (no license at flush time), `lastFlushAt`, `lastError` |
+| `keepAlive` | `state` (`on` · `off` · `unavailable`), `reason` (why it is not on), `intervalMs`, `sent`, `failed`, `lastSentAt`, `lastOkAt`, `lastError` |
 | `decisions` | counters by `source` (`fastpath`, `cache`, `api`, `error`, `noop`, `bypass`, `off`) |
 | `lastError` | the most recent problem of any kind: `{ at, where: "license" \| "decide" \| "events", message }` |
 
@@ -254,9 +256,30 @@ and `trustedProxies` is unset.
    (and on disk via `cachePath`). A 402 turns the SDK into a **no-op**
    (fail-open, warned once per hour). If the API is unreachable, the cached
    jwt+tables keep working until jwt expiry (24 h), then the SDK no-ops.
-   While no license has been obtained at all (the API was down when the
-   process started and nothing is cached), the fetch is retried every 30 s
-   instead, so a start-up race never costs 6 h of filtering.
+   One fetch (license and tables together) gets **10 s**; a hanging license
+   API never leaves the SDK waiting on it. While no license has been
+   obtained at all (the API was down when the process started and nothing is
+   cached), the fetch is retried with a capped backoff instead: after 5 s,
+   then doubling, at most 5 min apart, each wait ±20 % — so a start-up race
+   never costs 6 h of filtering, and a fleet does not retry in step.
+
+### Keep-alive (idle sites)
+
+The dashboard marks a site **stale** when decide has heard nothing from its
+SDK for over 10 minutes. A site with no traffic makes no decide calls, so the
+SDK sends `POST /v1/heartbeat` (license JWT, no body, 204) about every
+5 minutes (±10 % jitter) — and only when no decide call or event batch went
+out in that time, so a busy site sends none. The timer is unref'd (it never
+keeps the process alive), the call has its own 5 s budget, runs off the
+request path and fails silently (`status().keepAlive.lastError`).
+
+| where the SDK runs | keep-alive |
+| --- | --- |
+| a long-lived Node.js server (`createFencepost` in Express, Fastify, `node:http`, Next.js middleware with `runtime: "nodejs"`) | on |
+| Next.js middleware on the edge runtime under a self-hosted `next start` | `unavailable` by default (the SDK cannot tell it from Vercel Edge); set `keepAlive: true` |
+| Vercel Edge / Next.js middleware on Vercel, Cloudflare Workers, AWS Lambda, Cloud Functions | `unavailable`: no background timer runs between requests. The site reports while it serves traffic, so an idle site shows stale; that is expected there |
+
+`keepAlive: false` switches it off everywhere.
 
 ## HTTP/2 fingerprint
 

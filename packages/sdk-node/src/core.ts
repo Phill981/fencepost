@@ -9,6 +9,7 @@ import { applyTrafficClass } from "./analytics.js";
 import { fastPath } from "./fastpath.js";
 import { EventReporter } from "./events.js";
 import { errorMessage, LicenseManager } from "./license.js";
+import { KEEPALIVE_INTERVAL_MS, KeepAlive, keepAliveUnavailableReason } from "./keepalive.js";
 import { SDK_VERSION } from "./version.js";
 import { isChargeResponse, safeDecideBody, safeDecideHeaders } from "./paycrawl.js";
 import { matchesRoute } from "./routes.js";
@@ -151,6 +152,17 @@ interface DecideStats {
   lastErrorAt: number | null;
 }
 
+function emptyKeepAlive() {
+  return {
+    intervalMs: KEEPALIVE_INTERVAL_MS,
+    sent: 0,
+    failed: 0,
+    lastSentAt: null,
+    lastOkAt: null,
+    lastError: null,
+  };
+}
+
 function emptyDecisionCounters(): Record<DecisionSource, number> {
   return { fastpath: 0, cache: 0, api: 0, error: 0, noop: 0, bypass: 0, off: 0 };
 }
@@ -181,6 +193,9 @@ class FencepostCore implements Fencepost {
   private readonly cache: VerdictCache<VerdictInfo>;
   private readonly license: LicenseManager | null;
   private readonly reporter: EventReporter | null;
+  private readonly keepAlive: KeepAlive | null;
+  private readonly keepAliveState: { state: "on" | "off" | "unavailable"; reason: string | null };
+  private lastDecideAt: number | null = null;
   private readonly site: string | undefined;
   private readonly h2: FencepostConfig["h2"];
   private readonly exposeTrafficClass: boolean;
@@ -239,6 +254,8 @@ class FencepostCore implements Fencepost {
         fetchImpl: this.fetchImpl,
         cachePath: config.cachePath,
         refreshIntervalMs: config.licenseRefreshMs,
+        fetchTimeoutMs: config.licenseTimeoutMs,
+        bootstrapRetryMs: config.licenseRetryMs,
       });
       this.readyBy = Date.now() + this.readyTimeoutMs;
       void this.license.start();
@@ -251,6 +268,32 @@ class FencepostCore implements Fencepost {
     } else {
       this.license = null;
       this.reporter = null;
+    }
+
+    const unavailable = config.keepAlive === true ? null : keepAliveUnavailableReason();
+    if (!this.license) {
+      this.keepAlive = null;
+      this.keepAliveState = { state: "off", reason: this.off ? "mode is off" : "no key configured" };
+    } else if (config.keepAlive === false) {
+      this.keepAlive = null;
+      this.keepAliveState = { state: "off", reason: "keepAlive: false" };
+    } else if (unavailable !== null) {
+      this.keepAlive = null;
+      this.keepAliveState = { state: "unavailable", reason: unavailable };
+    } else {
+      this.keepAlive = new KeepAlive({
+        apiUrl: this.apiUrl,
+        getJwt: () => this.license?.getJwt() ?? null,
+        lastContactAt: () => {
+          const flushed = this.reporter?.status().lastFlushAt ?? null;
+          if (this.lastDecideAt === null) return flushed;
+          return flushed === null ? this.lastDecideAt : Math.max(flushed, this.lastDecideAt);
+        },
+        fetchImpl: this.fetchImpl,
+        intervalMs: config.keepAliveMs,
+      });
+      this.keepAliveState = { state: "on", reason: null };
+      this.keepAlive.start();
     }
   }
 
@@ -336,6 +379,10 @@ class FencepostCore implements Fencepost {
         lastFlushAt: events?.lastFlushAt ?? null,
         lastError: events?.lastError ?? null,
       },
+      keepAlive: {
+        ...this.keepAliveState,
+        ...(this.keepAlive?.status() ?? emptyKeepAlive()),
+      },
       decisions: { ...this.decisionCounters },
       lastError,
     };
@@ -374,6 +421,7 @@ class FencepostCore implements Fencepost {
       this.closed = true;
       this.reporter?.close();
       this.license?.stop();
+      this.keepAlive?.stop();
     } catch {
       /* never throws */
     }
@@ -530,6 +578,7 @@ class FencepostCore implements Fencepost {
     const stats = this.decideStats;
     const started = Date.now();
     stats.calls += 1;
+    this.lastDecideAt = started;
     const fail = (message: string, timeout = false): null => {
       stats.errors += 1;
       if (timeout) stats.timeouts += 1;
@@ -837,6 +886,7 @@ export function createFencepost(config: FencepostConfig): Fencepost {
             lastFlushAt: null,
             lastError: null,
           },
+          keepAlive: { state: "off", reason: "construction failed", ...emptyKeepAlive() },
           decisions: emptyDecisionCounters(),
           lastError: null,
         };
