@@ -87,6 +87,47 @@ jobs:
       - run: go test -race ./...
       - run: go build ./...
 
+  # The plan's chaos test: every SDK against a decide that is killed
+  # mid-request, hangs, stalls, answers garbage or resets connections; each
+  # must fail open within its timeout (tests/chaos/README.md).
+  chaos:
+    name: Chaos (all SDKs vs. a failing decide)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: tests/chaos/go.mod
+      - uses: astral-sh/setup-uv@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: curl, json, zlib
+      - run: pnpm install --frozen-lockfile
+      - run: go vet ./...
+        working-directory: tests/chaos
+      # Shared runners jitter more than a workstation: double the slack.
+      - run: scripts/chaos/run.sh
+        env:
+          CHAOS_SLACK_MS: "100"
+          CHAOS_REPORT: chaos-results.md
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-results
+          path: tests/chaos/chaos-results.md
+          retention-days: 7
+
   # Dependency scanning. Each job fails on any known vulnerability; accepted
   # advisories need an entry with a reason (scripts/audit-ignore.txt for
   # Python; see docs/security/vulnerability-management.md).
