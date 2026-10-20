@@ -80,6 +80,10 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         )
     if settings.open_dashboard and settings.environment not in DEV_ENVIRONMENTS:
         raise RuntimeError("FENCEPOST_OPEN_DASHBOARD is a test fixture; refusing to start with it")
+    if settings.webhook_allow_private and settings.environment not in DEV_ENVIRONMENTS:
+        raise RuntimeError(
+            "FENCEPOST_WEBHOOK_ALLOW_PRIVATE is a test fixture; refusing to start with it"
+        )
     if settings.resend_api_key and not settings.email_from:
         raise RuntimeError(
             "FENCEPOST_RESEND_API_KEY is set but FENCEPOST_EMAIL_FROM is empty: set the "
@@ -131,6 +135,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     )
     app.state.stripe = make_stripe(settings)
     billing.bind_gateway(app)  # FakeStripe: DB persistence + webhook delivery
+    # Slack posts and generic webhooks (notifier.webhooks, SSRF-guarded).
     app.state.notifier = HttpxNotifier(settings=settings)
     # Slack response_url updates; tests inject an httpx.AsyncClient (MockTransport).
     app.state.slack_http = None
