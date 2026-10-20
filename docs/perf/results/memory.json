@@ -1,0 +1,143 @@
+[
+  {
+    "name": "memory",
+    "target_rps": 500,
+    "duration_s": 15,
+    "sent": 7500,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 500,
+    "p50_ms": 0.773,
+    "p95_ms": 7.486,
+    "p99_ms": 22.572,
+    "p999_ms": 53.365,
+    "max_ms": 83.588,
+    "over_25ms_pct": 0.84,
+    "error_pct": 0,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 22.548,
+      "human": 23.407,
+      "signed": 14.695,
+      "unknown": 18.922
+    },
+    "verdicts": {
+      "allow": 5615,
+      "block": 708,
+      "limit": 1177
+    },
+    "breaker_trips": 0
+  },
+  {
+    "name": "memory",
+    "target_rps": 1000,
+    "duration_s": 15,
+    "sent": 15000,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 1000,
+    "p50_ms": 0.832,
+    "p95_ms": 12.339,
+    "p99_ms": 33.728,
+    "p999_ms": 72.213,
+    "max_ms": 81.094,
+    "over_25ms_pct": 1.7466666666666666,
+    "error_pct": 0,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 34.928,
+      "human": 32.052,
+      "signed": 33.983,
+      "unknown": 32.135
+    },
+    "verdicts": {
+      "allow": 11313,
+      "block": 1385,
+      "limit": 2302
+    },
+    "breaker_trips": 0
+  },
+  {
+    "name": "memory",
+    "target_rps": 2000,
+    "duration_s": 15,
+    "sent": 30000,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 2000,
+    "p50_ms": 0.425,
+    "p95_ms": 9.507,
+    "p99_ms": 63.177,
+    "p999_ms": 187.075,
+    "max_ms": 208.753,
+    "over_25ms_pct": 2.21,
+    "error_pct": 0,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 57.837,
+      "human": 59.622,
+      "signed": 61.802,
+      "unknown": 87.102
+    },
+    "verdicts": {
+      "allow": 22749,
+      "block": 2778,
+      "limit": 4473
+    },
+    "breaker_trips": 0
+  },
+  {
+    "name": "memory",
+    "target_rps": 4000,
+    "duration_s": 15,
+    "sent": 60000,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 4000,
+    "p50_ms": 0.392,
+    "p95_ms": 21.977,
+    "p99_ms": 67.678,
+    "p999_ms": 109.869,
+    "max_ms": 128.995,
+    "over_25ms_pct": 4.445,
+    "error_pct": 0,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 68.672,
+      "human": 68.156,
+      "signed": 59.837,
+      "unknown": 64.804
+    },
+    "verdicts": {
+      "allow": 45244,
+      "block": 5762,
+      "limit": 8994
+    },
+    "breaker_trips": 0
+  },
+  {
+    "name": "memory",
+    "target_rps": 8000,
+    "duration_s": 15,
+    "sent": 120000,
+    "dropped_client_saturated": 0,
+    "achieved_rps": 8000,
+    "p50_ms": 1.473,
+    "p95_ms": 153.764,
+    "p99_ms": 261.949,
+    "p999_ms": 330.888,
+    "max_ms": 387.632,
+    "over_25ms_pct": 23.145833333333332,
+    "error_pct": 0.014166666666666666,
+    "decide_fail_open_pct": 0,
+    "p99_ms_by_class": {
+      "bot": 255.742,
+      "human": 264.008,
+      "signed": 260.702,
+      "unknown": 257.389
+    },
+    "verdicts": {
+      "allow": 90969,
+      "block": 11129,
+      "error:reset": 17,
+      "limit": 17885
+    },
+    "breaker_trips": 0
+  }
+]
