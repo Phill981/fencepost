@@ -14,7 +14,8 @@ row (who, what, before/after) in the same transaction.
 * ``GET  /admin/v1/users`` · ``/users/{id}`` · ``POST /users/{id}/{suspend|unsuspend|
   revoke-sessions|resend-link|admin|delete}``
 * ``GET  /admin/v1/orgs`` · ``/orgs/{id}`` · ``POST /orgs/{id}/{suspend|unsuspend|plan|
-  trial|delete}``
+  trial|delete}`` · ``POST /orgs/{id}/ip-prefix/{search|delete}`` (data-subject
+  requests, services/dsr.py; same bodies as the owner API in api/admin.py)
 * ``GET  /admin/v1/legal`` · ``/legal/{doc}`` · ``PUT|DELETE /legal/{doc}/draft/{locale}`` ·
   ``POST /legal/{doc}/publish`` · ``GET|PUT /admin/v1/company``
 * ``GET  /admin/v1/broadcasts`` · ``/broadcasts/{id}`` · ``POST /broadcasts/{id}/{retry|pause|
@@ -47,6 +48,7 @@ from fencepost_control.admin.access import (
     require_admin,
     signed_in_admin,
 )
+from fencepost_control.api.admin import IpPrefixRequest, ip_prefix_request
 from fencepost_control.api.auth import login_rate_limit
 from fencepost_control.api.dashboard import _clickhouses
 from fencepost_control.api.deps import Actor, get_actor, get_db
@@ -897,6 +899,35 @@ async def delete_org(
     except DataOpsError as exc:
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     record(db, admin, "org.delete", "org", org_id, before, receipt)
+    await db.commit()
+    return receipt
+
+
+@router.post("/orgs/{org_id}/ip-prefix/search")
+async def ip_prefix_search(
+    org_id: str,
+    body: IpPrefixRequest,
+    request: Request,
+    admin: Admin = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    org = await _get_org(db, org_id)
+    return await ip_prefix_request(request, db, org, body, admin.user, delete=False)
+
+
+@router.post("/orgs/{org_id}/ip-prefix/delete")
+async def ip_prefix_delete(
+    org_id: str,
+    body: IpPrefixRequest,
+    request: Request,
+    admin: Admin = Depends(require_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    org = await _get_org(db, org_id)
+    receipt = await ip_prefix_request(request, db, org, body, admin.user, delete=True)
+    record(db, admin, "org.ip_prefix_deleted", "org", org_id, None,
+           {"receipt_id": receipt["receipt_id"], "prefix": receipt["prefix"],
+            "totals": receipt["totals"], "site_id": body.site_id})
     await db.commit()
     return receipt
 

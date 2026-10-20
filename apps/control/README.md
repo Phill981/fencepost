@@ -583,6 +583,25 @@ executes it. The token is bound to the action, the target and the caller.
   `confirm_email`) and, with MFA on, a TOTP or recovery `code`. The email is
   replaced by `deleted-user:<id>` in the audit logs of the orgs that remain.
   The operator CLI keeps `--delete-owned-orgs` for every owned org.
+- `POST /api/v1/orgs/{id}/ip-prefix/search {prefix, site_id?}` and
+  `POST /api/v1/orgs/{id}/ip-prefix/delete {prefix, site_id?, confirm,
+  confirm_text}` — data-subject requests (`services/dsr.py`). The prefix is
+  what the person typed (an address, a /24 or a /48), normalised to the stored
+  spelling (422 `ip_prefix_invalid` / `ip_prefix_length` otherwise). Search is
+  the dry run: per site, in its **own** region only, the `events` rows of that
+  network (count, first/last seen) and the `crawl_ledger` / `features` rows of
+  the same requests (matched by `request_id`; neither table stores the
+  network), plus a `confirm_token` and the `confirm_text` to type. Delete needs
+  both (400 `confirm_prefix`) and runs lightweight `DELETE FROM` (ledger and
+  features first, events last; synchronous on 24.x) and returns the receipt
+  (`fencepost-ip-prefix-deletion/1`, the dashboard's downloadable
+  confirmation), audited as `data.ip_prefix_deleted`. A region without a
+  configured store is reported `not_configured` and never claimed as
+  searched; with none at all the delete answers 409 `dsr_no_store`.
+  `events_hourly` (counts without any network) is not touched; ledger rows
+  older than the events' 30-day TTL cannot be tied to a network. Owners only
+  (signed in); the admin panel has the same pair under
+  `/admin/v1/orgs/{id}/ip-prefix/*` (admin audit `org.ip_prefix_deleted`).
 - `GET /api/v1/orgs/{id}/export?format=json|zip&analytics=0|1` — every Postgres
   row of the org (secret hashes and encrypted TOTP seeds left out), the
   members' accounts and, with `analytics=1`, daily per-family/verdict request

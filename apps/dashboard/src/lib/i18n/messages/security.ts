@@ -1,7 +1,48 @@
 import type { Translation } from '../types';
 
-/** Org-wide two-factor requirement (Settings → Organization, the (app) shell gate). */
+/** Org-wide two-factor requirement (Settings, the (app) shell gate) and data-subject requests by IP prefix. */
 export const en = {
+	'dsr.nav': 'Data requests',
+	'dsr.title': 'Data-subject requests by IP address',
+	'dsr.intro':
+		"Visitor data is stored only by network: the /24 (IPv4) or /48 (IPv6) the request came from, never the address. Enter the address from the request or one of those networks; the search runs in each site's own data region and changes nothing.",
+	'dsr.prefixLabel': 'IP address or network',
+	'dsr.scope': 'Sites',
+	'dsr.allSites': 'All sites of this organisation',
+	'dsr.search': 'Search',
+	'dsr.network': 'Network searched:',
+	'dsr.site': 'Site',
+	'dsr.region': 'Region',
+	'dsr.events': 'Events',
+	'dsr.ledger': 'Crawl ledger',
+	'dsr.features': 'Model features',
+	'dsr.firstSeen': 'First seen',
+	'dsr.lastSeen': 'Last seen',
+	'dsr.absent': 'not in this store',
+	'dsr.notConfigured': 'No analytics store is configured for this region; nothing was searched.',
+	'dsr.noStore':
+		"No analytics store is configured for these sites' region, so there is no visitor data to search or delete here.",
+	'dsr.someUnsearched': {
+		one: '{count} site was not searched: its region has no analytics store configured.',
+		other: '{count} sites were not searched: their region has no analytics store configured.'
+	},
+	'dsr.nothing': 'Nothing is stored for this network.',
+	'dsr.willDelete': {
+		one: 'Deleting removes {count} row for good.',
+		other: 'Deleting removes {count} rows for good.'
+	},
+	'dsr.typeToConfirm': 'Type {prefix} to confirm',
+	'dsr.delete': 'Delete these rows',
+	'dsr.notCovered':
+		'Hourly totals hold no network and stay; crawl-ledger rows older than the 30-day event retention can no longer be tied to a network; backups follow their own retention.',
+	'dsr.deleted': {
+		one: '{count} row of {prefix} was deleted.',
+		other: '{count} rows of {prefix} were deleted.'
+	},
+	'dsr.receiptId': 'Confirmation',
+	'dsr.download': 'Download confirmation (JSON)',
+	'dsr.failed': 'The request could not be completed.',
+	'dsr.ownersOnly': 'Only owners can search and delete visitor data.',
 	'orgmfa.nav': 'Two-factor rule',
 	'orgmfa.title': 'Require two-factor authentication',
 	'orgmfa.intro':
@@ -48,6 +89,49 @@ export const en = {
 };
 
 export const de: Translation<typeof en> = {
+	'dsr.nav': 'Auskunftsanfragen',
+	'dsr.title': 'Anfragen betroffener Personen nach IP-Adresse',
+	'dsr.intro':
+		'Besucherdaten werden nur nach Netz gespeichert: dem /24 (IPv4) oder /48 (IPv6), aus dem die Anfrage kam, nie die Adresse selbst. Geben Sie die Adresse aus der Anfrage oder eines dieser Netze ein; die Suche läuft in der Datenregion der jeweiligen Website und ändert nichts.',
+	'dsr.prefixLabel': 'IP-Adresse oder Netz',
+	'dsr.scope': 'Websites',
+	'dsr.allSites': 'Alle Websites dieser Organisation',
+	'dsr.search': 'Suchen',
+	'dsr.network': 'Gesuchtes Netz:',
+	'dsr.site': 'Website',
+	'dsr.region': 'Region',
+	'dsr.events': 'Ereignisse',
+	'dsr.ledger': 'Crawl-Ledger',
+	'dsr.features': 'Modellmerkmale',
+	'dsr.firstSeen': 'Zuerst gesehen',
+	'dsr.lastSeen': 'Zuletzt gesehen',
+	'dsr.absent': 'nicht in diesem Speicher',
+	'dsr.notConfigured':
+		'Für diese Region ist kein Analysespeicher eingerichtet; es wurde nichts durchsucht.',
+	'dsr.noStore':
+		'Für die Region dieser Websites ist kein Analysespeicher eingerichtet, daher gibt es hier keine Besucherdaten zu durchsuchen oder zu löschen.',
+	'dsr.someUnsearched': {
+		one: '{count} Website wurde nicht durchsucht: Für ihre Region ist kein Analysespeicher eingerichtet.',
+		other:
+			'{count} Websites wurden nicht durchsucht: Für ihre Region ist kein Analysespeicher eingerichtet.'
+	},
+	'dsr.nothing': 'Für dieses Netz ist nichts gespeichert.',
+	'dsr.willDelete': {
+		one: 'Das Löschen entfernt {count} Zeile endgültig.',
+		other: 'Das Löschen entfernt {count} Zeilen endgültig.'
+	},
+	'dsr.typeToConfirm': 'Geben Sie zur Bestätigung {prefix} ein',
+	'dsr.delete': 'Diese Zeilen löschen',
+	'dsr.notCovered':
+		'Stündliche Summen enthalten kein Netz und bleiben; Crawl-Ledger-Zeilen, die älter als die 30-tägige Aufbewahrung der Ereignisse sind, lassen sich keinem Netz mehr zuordnen; Backups folgen ihrer eigenen Aufbewahrungsfrist.',
+	'dsr.deleted': {
+		one: '{count} Zeile von {prefix} wurde gelöscht.',
+		other: '{count} Zeilen von {prefix} wurden gelöscht.'
+	},
+	'dsr.receiptId': 'Bestätigung',
+	'dsr.download': 'Bestätigung herunterladen (JSON)',
+	'dsr.failed': 'Die Anfrage konnte nicht abgeschlossen werden.',
+	'dsr.ownersOnly': 'Nur Inhaber können Besucherdaten durchsuchen und löschen.',
 	'orgmfa.nav': 'Zwei-Faktor-Pflicht',
 	'orgmfa.title': 'Zwei-Faktor-Authentifizierung verlangen',
 	'orgmfa.intro':

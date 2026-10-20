@@ -111,6 +111,11 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
   asynchronous mutations; completion is not tracked by the control plane (check `system.mutations`). Backups
   are not covered because none are configured in the repository. Short-lived Redis counters are not purged;
   they expire within minutes to 6 hours.
+- Data-subject requests (`services/dsr.py`) can only match a visitor by network (/24 or /48), the only form
+  stored, so a request may also hit other visitors behind the same network; the owner sees the counts first.
+  Rows are removed with ClickHouse lightweight `DELETE` in the site's own region; `crawl_ledger` and
+  `features` rows are matched through the request ids of the matching events, so ledger rows older than the
+  30-day event TTL cannot be found. The receipt is kept in the org's audit log and holds the network.
 - No external penetration test has been done.
 - `FENCEPOST_OPEN_DASHBOARD=1` (dashboard-compat API without a session) exists only as a pytest fixture; the
   control plane refuses to start with it outside `dev`/`test`, and no lab or deployment sets it.

@@ -41,7 +41,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [x] Org-wide "require MFA": owner with TOTP turns it on (grace none / 7 / 14 days), members without TOTP emailed (en/de), after the deadline the control plane refuses them (403 `org_mfa_required`) on every org-scoped call and the dashboard shows only enrolment; management tokens unaffected; audited; MFA status in the members list (apps/control/README.md "Two-factor authentication")
   - [ ] SSO (SAML/OIDC) — out of scope so far
   - [x] Deletion/export tooling: site purge (ClickHouse in its own region + Postgres), delete org (Stripe cancelled) / user, org export (JSON/ZIP), two-step confirmation, audit, `fencepost-control admin` CLI
-  - [ ] Search/delete of event rows by IP prefix for data-subject requests (manual today)
+  - [x] Search/delete of event rows by IP prefix for data-subject requests: /24 or /48 (address normalised), owner (Settings) + admin panel, per site in its own region, dry-run counts, typed confirmation, lightweight DELETE on events + linked crawl_ledger/features rows, audit + downloadable receipt; honest "no store configured" (apps/control/README.md "Data deletion and export (DPA)")
   - [x] Dependency scanning in CI: pip-audit (all Python projects), `pnpm audit --prod` (high+), govulncheck (Go bumped to 1.26 + fixed modules)
   - [ ] `bundle audit` / `composer audit` for the Ruby and PHP SDKs, container image scan
   - [ ] External penetration test (cannot be done in code)

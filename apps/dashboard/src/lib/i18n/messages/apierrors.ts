@@ -16,6 +16,12 @@ export const en = {
 		'Your organisation requires two-factor authentication. Set it up in Settings first.',
 	'apierr.org_mfa_self_first': 'Turn on two-factor authentication for your own account first.',
 	'apierr.org_mfa_owner_signed_in': 'Only a signed-in owner can change this setting.',
+	'apierr.ip_prefix_invalid': 'Enter an IP address or network.',
+	'apierr.ip_prefix_length':
+		'Only /24 (IPv4) and /48 (IPv6) networks are stored. Enter an address or one of those.',
+	'apierr.confirm_prefix': 'Type the network to confirm.',
+	'apierr.dsr_no_store':
+		"No analytics store is configured for these sites' region; there is nothing to delete.",
 	'apierr.requires_role': 'This needs the {role} role.',
 	'apierr.token_other_org': 'Token is scoped to another org',
 	'apierr.mgmt_token_invalid': 'Invalid management token',
@@ -257,6 +263,12 @@ export const de: Translation<typeof en> = {
 	'apierr.org_mfa_self_first':
 		'Aktivieren Sie zuerst die Zwei-Faktor-Authentifizierung für Ihr eigenes Konto.',
 	'apierr.org_mfa_owner_signed_in': 'Nur ein angemeldeter Inhaber kann diese Einstellung ändern.',
+	'apierr.ip_prefix_invalid': 'Geben Sie eine IP-Adresse oder ein Netz ein.',
+	'apierr.ip_prefix_length':
+		'Gespeichert werden nur /24- (IPv4) und /48-Netze (IPv6). Geben Sie eine Adresse oder eines dieser Netze ein.',
+	'apierr.confirm_prefix': 'Geben Sie zur Bestätigung das Netz ein.',
+	'apierr.dsr_no_store':
+		'Für die Region dieser Websites ist kein Analysespeicher eingerichtet; es gibt nichts zu löschen.',
 	'apierr.requires_role': 'Dafür ist die Rolle {role} nötig.',
 	'apierr.token_other_org': 'Das Token gehört zu einer anderen Organisation.',
 	'apierr.mgmt_token_invalid': 'Ungültiges Management-Token.',

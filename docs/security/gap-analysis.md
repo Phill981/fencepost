@@ -97,7 +97,7 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | DPA | ◐ | Template in `docs/legal/dpa-template.md`; needs legal review |
 | Sub-processor list with signed DPAs | ✗ | Intended vendors listed; no contracts reviewed |
 | Vendor security reviews (annual) | ✗ | |
-| Data-subject request and deletion tooling (purge by site, export, account deletion) | ◐ | Site purge, org/user deletion, org export (API + CLI, `services/dataops.py`); no search/delete of event rows by IP prefix, backups not covered |
+| Data-subject request and deletion tooling (purge by site, export, account deletion) | ◐ | Site purge, org/user deletion, org export (API + CLI, `services/dataops.py`); search/delete of event rows by /24 or /48 with receipt (owner + admin panel, `services/dsr.py`); backups not covered |
 | Records of processing activities (Art. 30) | ✗ | |
 
 ## Suggested order

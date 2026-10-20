@@ -505,6 +505,7 @@ DELIBERATE_ROW_COUNTS = {
     "api/metrics.py": 1,  # fencepost_events_ingested_total: pipeline health, rows
     "services/digest.py": 1,  # _site_first_event: "is there any event at all?"
     "services/dashboard_stats.py": 1,  # sdk_health eventsSampled: rows delivered
+    "services/dsr.py": 2,  # data-subject requests: the stored rows a deletion removes
 }
 
 

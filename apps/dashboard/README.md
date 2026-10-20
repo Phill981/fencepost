@@ -147,7 +147,11 @@ Organization: Company (validated like step 2; members see it read-only),
 name and data region, "Require two-factor authentication" (owners with
 two-factor on; grace period none / 7 / 14 days; `#require-mfa`), members (with
 each member's two-factor status), sites, management tokens, audit log, public
-report, benchmarks and white label.
+report, benchmarks and white label. "Data-subject requests by IP address"
+(`#data-requests`, owners; `$lib/components/IpPrefixPanel.svelte`, also on the
+admin panel's org page): an address or /24 / /48 → dry-run counts per site in
+its own region (or "no analytics store configured" — never a fake zero) → type
+the network → delete → download the JSON confirmation.
 
 When an org requires two-factor and its deadline has passed, the (app) shell
 renders only the enrolment screen (`mfaLocked` in `$lib/auth/guard.ts`, also

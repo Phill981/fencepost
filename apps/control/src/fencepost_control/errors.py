@@ -143,6 +143,15 @@ MESSAGES: dict[str, str] = {
     ),
     "owner_needed_dataops": "Data deletion and export need a signed-in owner",
     "confirmation_invalid": "Confirmation token invalid or expired; request a new one",
+    # data-subject requests by IP prefix (services/dsr.py)
+    "ip_prefix_invalid": "Enter an IP address or network.",
+    "ip_prefix_length": (
+        "Only /24 (IPv4) and /48 (IPv6) networks are stored. Enter an address or one of those."
+    ),
+    "confirm_prefix": "Type the network to confirm.",
+    "dsr_no_store": (
+        "No analytics store is configured for these sites' region; there is nothing to delete."
+    ),
     "analytics_unavailable": "Analytics store unavailable",
     "report_unavailable": "Report temporarily unavailable",
     "no_report_share": "No active report share",
