@@ -13,7 +13,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
     - [ ] The email-change emails are English only (German once the email templates follow the recipient's locale)
   - [x] No demo paths: the (app) shell never renders without a session (no mock fallback at runtime, no open lab mode in the lab/e2e/deploy; `FENCEPOST_OPEN_DASHBOARD` is a pytest fixture refused outside dev/test), no seeded demo login (the lab org's owner comes from `FENCEPOST_ADMIN_EMAILS`), website CTAs are Sign in / Get started
   - [x] Resend for real: senders from env (`FENCEPOST_EMAIL_FROM`, `FENCEPOST_ALERT_FROM`, `FENCEPOST_EMAIL_REPLY_TO`), timeouts, idempotency keys, retries with backoff, key never logged, `fencepost-control emails send-test`, `apps/control/.env.example`, `.env` read by `pnpm dev:split` and the sim lab
-  - [ ] German sign-up confirmation email (the email templates are English only, see below)
+  - [x] German sign-up confirmation email (every email is German and English, see below)
 - [x] Onboarding flow: create org -> create site -> get key -> install snippet -> "first event received" check
   - [x] First-login tour of the dashboard: spotlight + coach-mark cards across every screen, once per account (`users.tour_completed_at`, `POST /auth/tour`), replay from the user menu; keyboard, reduced motion, live announcements (apps/dashboard/README.md "First-login tour")
 - [x] Billing UI: plan upgrade / Stripe Checkout from the Billing screen (today only a portal link), trial countdown wired to real data — offline FakeStripe Checkout + Customer Portal through the real webhook path; going live = keys + prices (apps/control/README.md "Going live with Stripe"). Still open: billing overage through Stripe (meter counts all decisions, see README)
@@ -68,8 +68,11 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [ ] Live Stripe: invoices are not mirrored into the database, so the revenue view shows invoice counts only in test mode
 - [x] German-language UI and docs (the plan's DACH angle)
   - typed en/de catalogue + parity test, locale switch, Intl formatting, every product/auth/invite/FakeStripe/marketing screen, docs shell + getting started; reference docs bodies English with a note (apps/dashboard/README.md "Languages")
-  - [ ] German bodies for the reference docs pages; server-sent texts (alert kinds, error details, benchmark lists) are still English
-  - [ ] German transactional emails (apps/control templates are English only)
+  - [x] German bodies for every reference docs page (German words laid over the English page, code untouched; apps/dashboard/README.md "Docs in German")
+  - [x] Server-sent texts: refusals carry stable `code` + `params` next to the English `detail`; alert kinds, rule descriptions, history, benchmark reasons/lists, plan gates, FakeStripe errors worded in the dashboard (apps/dashboard/README.md "Languages")
+  - [x] German transactional and notification emails: every template in `en/` + `de/`, per-locale dates/numbers/money, recipient language from `users.locale` / request locale / `Accept-Language` (apps/control/README.md "Emails")
+  - [x] `users.locale` + `PATCH /auth/me {locale}`; the language switch is saved on the account and wins at sign-in
+  - [x] Language leak sweep in e2e: every route in German and English, untranslated keys and words of the other language fail (`tests/e2e/specs/i18n.spec.ts`, `i18n.admin.spec.ts`)
 - [x] Transactional email templates (magic link, invite, digest, alerts) designed for real sending — Jinja2 HTML + text, shared layout, preview CLI, snapshot tests; plus sign-up confirmation, payment failed, invoice paid, trial ending
   - [x] One-click unsubscribe for notification emails (`List-Unsubscribe` + `List-Unsubscribe-Post`, `email_suppressions`, `/unsubscribe` page, Settings → Profile toggle)
   - [x] Finer per-user notification preferences (per alert kind): `notification_preferences` per kind (alert rules, scans, digest, trial reminder), enforced by the notification sender and the trial-ending path; one-click `List-Unsubscribe` still means all; `/unsubscribe` links to Settings → Notifications (apps/control/README.md "The user's own account")

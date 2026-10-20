@@ -145,7 +145,7 @@ export const connectivityDe: PageText = [
 		heading: 'POST /v1/decide',
 		blocks: [
 			'Bewertet eine Anfrage und wendet die Richtlinie der Website an. Die Website kommt aus dem JWT; das Feld `site` im Body ist nur eine Angabe. Belege tragen nur `ip`, `method`, `path`, `ua` und `hdr`; alles andere ist optional und neutral, wenn es fehlt.',
-			null,
+			{ codeTitle: 'Request-Body' },
 			{
 				head: ['Feld', 'Typ', 'Bedeutung'],
 				rows: [
@@ -686,11 +686,11 @@ export const connectivityDe: PageText = [
 				'**Sehen, dass es ankommt**: in der Traffic-Ansicht des Dashboards oder über die Management-API (`GET /api/v1/sites/{id}/events`, Filter `family`, `verdict`, `route`, `from`, `to`, `limit`). Mit `EVENTS_SINK=kafka` erscheint die Zeile nach dem nächsten Bündel des Scorers; mit direktem Insert innerhalb von Sekunden.',
 				'**Dann das SDK im Überwachungsmodus ausrollen** und vergleichen: Der SDK-Status auf der Installationsseite springt direkt nach dem ersten Lizenzabruf des SDK auf `ok`, und Traffic füllt sich innerhalb von Minuten. Die Testbed-App (`apps/testbed`) geht diese Schritte mit einem echten SDK in einer Beispiel-App durch: siehe [Erste Schritte → Testbed](/docs/getting-started#testbed).'
 			],
-			null,
-			null,
-			null,
-			null,
-			null,
+			{ codeTitle: '1. Decide erreichen' },
+			{ codeTitle: '2. Lizenz' },
+			{ codeTitle: '3. Entscheiden' },
+			{ codeTitle: '4. Events' },
+			{ codeTitle: '5. Zurücklesen' },
 			{
 				note: 'Ein `fp_test_…`-Schlüssel ist ein echter Schlüssel einer echten Website: Alles oben schreibt in die Auswertung dieser Website. Nutzen Sie für Versuche eine Staging-Website.'
 			}

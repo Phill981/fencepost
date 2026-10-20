@@ -112,10 +112,25 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 ## Emails
 
 Every email is rendered from Jinja2 templates in
-`src/fencepost_control/emails/templates/`: one shared layout (table-based,
-inline styles in the dashboard's tokens, a `prefers-color-scheme: dark`
-block), a plain-text part (`<name>.txt`, whose `subject` block is the subject)
-and an HTML part (`<name>.html`). The footer carries the Impressum data from
+`src/fencepost_control/emails/templates/`, once per language: `en/` and `de/`
+hold each email's plain-text part (`<name>.txt`, whose `subject` and
+`preheader` blocks are the subject and the inbox preview line), its HTML part
+(`<name>.html`) and the language's footer (`_layout.*`); the table-based base
+layout (inline styles in the dashboard's tokens, a `prefers-color-scheme:
+dark` block) and the macros are shared at the top level. German uses the
+formal "Sie", like the dashboard. Dates, numbers, percentages and money are
+formatted per language (`emails/fmt.py`: `12 Oct 2026` · `€79.00` ·
+`59.7%` / `12.10.2026` · `79,00 €` · `59,7 %`).
+
+**Which language.** The recipient's `users.locale` (set from the dashboard's
+language switch or Settings, `PATCH /auth/me {locale}`, and from the language
+an account signed up in), else the `locale` the dashboard sent with the
+sign-in, sign-up or invite request, else `Accept-Language`, else English
+(`services/locale.py`). Owner emails (billing, digest, scans) use the owner's
+language; an alert to an address without an account uses the org owner's.
+The legal-update broadcast uses each recipient's language with the matching
+document; a recipient without a stored language gets German first, then
+English. The footer carries the Impressum data from
 `FENCEPOST_COMPANY_*`; notification emails (digest, alerts, low-confidence,
 anomaly, content theft) also link to Settings → Notifications
 (`/settings#notifications`).
@@ -178,19 +193,29 @@ Preview every template with sample data (nothing is sent):
 
 ```bash
 uv run fencepost-control emails list
-uv run fencepost-control emails preview all --out /tmp/fencepost-email-previews   # + index.html
+uv run fencepost-control emails preview all --out /tmp/fencepost-email-previews   # both languages + index.html
+uv run fencepost-control emails preview magic_link --locale de                    # one language
 uv run fencepost-control emails preview weekly_digest --env   # with your FENCEPOST_* settings
 ```
 
-`tests/test_email_templates.py` snapshots subject + text of each template
-(`tests/snapshots/emails/`; regenerate with `UPDATE_SNAPSHOTS=1`) and checks the
-HTML is well-formed.
+`tests/test_email_templates.py` snapshots subject + text of each template in
+each language (`tests/snapshots/emails/<locale>/`; regenerate with
+`UPDATE_SNAPSHOTS=1`), checks the HTML is well-formed, fails when a template
+or partial exists in one language only, and flags English words in a German
+email.
+
+**Error codes.** Every user-facing refusal keeps its English `detail` and gets
+a stable `code` (+ `params` for the `{placeholders}`) next to it, added by one
+exception handler from the registry in `src/fencepost_control/errors.py`;
+request validation answers `code: "invalid_field"`. `tests/test_error_codes.py`
+fails when a new literal refusal has no code and keeps
+`apps/dashboard/src/lib/i18n/server-codes.json` current (`UPDATE_SNAPSHOTS=1`).
 
 ## API overview
 
 Auth (`/auth/*`, JSON POSTs): `GET /auth/config`, `POST /auth/magic-link
-{email, next?}`, `POST /auth/signup {email, first_name, last_name, accept_terms,
-marketing_opt_in?, next?, plan?}` (step 1), `POST /auth/signup/company {company_name,
+{email, next?, locale?}`, `POST /auth/signup {email, first_name, last_name, accept_terms,
+marketing_opt_in?, next?, plan?, locale?}` (step 1), `POST /auth/signup/company {company_name,
 website, country, vat_id?, job_role, company_size, primary_goals[], heard_about?,
 plan?, first_name?, last_name?, accept_terms?, marketing_opt_in?}` (step 2),
 `PATCH /auth/profile {first_name?, last_name?, job_role?, heard_about?,
@@ -198,7 +223,8 @@ marketing_opt_in?, notification_emails?, timezone?}`, `POST /email/unsubscribe {
 `POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
 (+callback), `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/sessions`,
 `DELETE /auth/sessions/{id}`, `POST /auth/sessions/revoke-others`, `GET /auth/csrf`,
-`GET /auth/me`, the account endpoints of Settings (below, "The user's own
+`GET /auth/me` (with `locale`), `PATCH /auth/me {locale: "en"|"de"|null}` (the
+language of app and emails; null = follow the browser), the account endpoints of Settings (below, "The user's own
 account"),
 `POST /auth/tour {state: done|dismissed}` (the dashboard's first-login tour
 ended; sets `users.tour_completed_at`, which `/auth/me` returns as

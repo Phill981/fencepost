@@ -5,7 +5,7 @@
  * heading and one entry per block — a string for a paragraph, an array for a
  * list, `{ note }` for a note, `{ head, rows }` for a table, `{ alt, caption }`
  * for a diagram — and `null` where the English block is a code sample, which
- * stays as it is. Anchors stay the English ones, so links survive a language
+ * stays as it is (`{ codeTitle }` translates only the caption above it). Anchors stay the English ones, so links survive a language
  * switch. de.test.ts checks the shapes line up.
  */
 import { sectionId } from '../../content';
@@ -17,6 +17,7 @@ export type BlockText =
 	| { note: string }
 	| { head: string[]; rows: string[][] }
 	| { alt: string; caption?: string }
+	| { codeTitle: string }
 	| null;
 
 export interface SectionText {
@@ -30,8 +31,10 @@ export class TextMismatch extends Error {}
 
 function overlay(en: Block, de: BlockText, where: string): Block {
 	if (en.type === 'code') {
-		if (de !== null) throw new TextMismatch(`${where}: code blocks stay English (null)`);
-		return en;
+		if (de === null) return en;
+		if (typeof de === 'object' && 'codeTitle' in de && en.title)
+			return { ...en, title: de.codeTitle };
+		throw new TextMismatch(`${where}: code blocks stay English (null or { codeTitle })`);
 	}
 	if (de === null) throw new TextMismatch(`${where}: ${en.type} needs a text`);
 	switch (en.type) {

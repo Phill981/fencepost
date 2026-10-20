@@ -178,6 +178,10 @@
 		}
 	}
 	let lastBroadcast: string | null = $state(null);
+
+	function noteLang(summary: Partial<Record<Locale2, string | null>>): Locale2 {
+		return summary[locale] ? locale : summary.de ? 'de' : 'en';
+	}
 </script>
 
 <svelte:head
@@ -475,7 +479,8 @@
 						>
 						<td>{h.published_at ? fmtDateTime(h.published_at) : '—'}</td>
 						<td>{h.effective_at ? fmtDateTime(h.effective_at) : '—'}</td>
-						<td>{h.summary[locale] ?? h.summary.de ?? h.summary.en ?? ''}</td>
+						<!-- The change note is the document's own text, in the language it was written in. -->
+						<td lang={noteLang(h.summary)}>{h.summary[noteLang(h.summary)] ?? ''}</td>
 					</tr>
 				{/each}
 			</tbody>

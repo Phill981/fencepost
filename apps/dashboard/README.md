@@ -415,7 +415,11 @@ English and German (formal "Sie"). Everything lives in `src/lib/i18n/`:
   `count`. `labelMap()` / `labelList()` build label tables whose values follow
   the locale (`VERDICT_LABELS[v]` keeps working and stays reactive).
 - Locale: the stored choice (`localStorage['fencepost-locale']`, guarded) >
-  `navigator.languages` > English. Switch: the user menu at the bottom of the
+  `navigator.languages` > English. Signed in, the account's `locale`
+  (`/auth/me`) wins at sign-in, and every switch is saved with
+  `PATCH /auth/me {locale}` (`src/lib/auth/locale.ts`); that value also picks
+  the language of every email. Sign-in, sign-up and invite requests send the
+  current locale, so mail to an address without an account matches the page. Switch: the user menu at the bottom of the
   rail, the marketing header (EN/DE) and footer, the auth and FakeStripe top
   bars. `<html lang>` is set before first paint (`app.html`) and on every
   switch.
@@ -425,21 +429,37 @@ English and German (formal "Sie"). Everything lives in `src/lib/i18n/`:
 - Terminology: `src/lib/i18n/GLOSSARY.md`. Pricing copy is per language in
   `src/lib/marketing/pricing.ts`.
 
-Not translated, by design: text the control plane sends (alert kind labels
-and descriptions, error `detail`s, benchmark cohort labels and the
-"shared / never shared" lists, data-region labels, mock/demo content such as
-policy names and signal values) and brand/technical terms (SDK, API, Webhook,
-JA4, ASN, header names).
+Server-sent texts: the control plane keeps its English for API clients and
+sends stable codes and numbers next to it; the dashboard words them. Refusals
+carry `code` + `params` (`apierr.*` / `apiparam.*` in
+`messages/apierrors.ts`, worded by `src/lib/i18n/server.ts`;
+`server-codes.json` is kept current by a control-plane test and checked
+against the catalogue here). Alert kinds, rule descriptions, history lines
+and test-send notes come from `kind`/`params` (`src/lib/api/alertText.ts`);
+benchmark reasons, cohort labels and the consent lists, plan gates, FakeStripe
+gateway errors, pay-per-crawl notes and the admin "not measurable" reasons
+are worded the same way. A code the dashboard does not know shows the
+server's English. Not translated, by design: brand/technical terms (SDK, API,
+Webhook, JA4, ASN, header names), statute titles in the legal sources, and
+data people typed (names, domains, legal document text).
+
+The leak sweep `tests/e2e/specs/i18n.spec.ts` (+ `i18n.admin.spec.ts`)
+renders every route in German and in English and fails on an untranslated
+catalogue key or on words of the other language in visible text and
+accessible names (`tests/e2e/support/leaks.ts`: word lists, allowlist, what is
+skipped: code, elements with their own `lang`, `[data-i18n-skip]`).
 
 ### Docs in German
 
-The docs shell (sidebar, search, index cards, page titles and leads, page
-chrome) is German for every page. Bodies translated in full: **Getting
-started** (`src/lib/docs/de.ts`, same anchors as English). The reference
-pages keep their English body, marked `lang="en"` and introduced by a
-"Nur auf Englisch" note: Next.js, FastAPI / ASGI, Go, Ruby, PHP, Cloudflare
-Worker, How detection works, Policies, Privacy & data, Trust & security,
-Connectivity & API, Management API, MCP server, Log analyzer CLI.
+Every docs page is German in German: shell, search (German headings, umlauts
+kept) and body. Getting started lives in full in `src/lib/docs/de.ts`; every
+other page's German words are in `src/lib/docs/pages/de/<slug>.ts`, laid over
+the English page block by block (`pages/de/text.ts`): code samples stay the
+English ones (only a code caption can be translated), anchors stay the same,
+and a German text that no longer fits the English page's shape fails
+`docs/de.test.ts`. When you add or reorder a block on an English page, add
+its German counterpart in the same place. A page without German words would
+show its English body marked `lang="en"` with the "Nur auf Englisch" note.
 
 ## Accessibility
 

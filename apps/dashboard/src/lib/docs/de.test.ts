@@ -35,7 +35,9 @@ describe('German docs', () => {
 	it('German pages keep every code sample of the English page byte for byte', () => {
 		for (const p of PAGES) {
 			const codes = (page: typeof p) =>
-				page.sections.flatMap((s) => s.blocks.filter((b) => b.type === 'code'));
+				page.sections.flatMap((s) =>
+					s.blocks.flatMap((b) => (b.type === 'code' ? [[b.lang, b.code]] : []))
+				);
 			if (p.slug === 'getting-started') continue;
 			expect(codes(FULL_DE[p.slug]), p.slug).toEqual(codes(p));
 		}
