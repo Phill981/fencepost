@@ -4,6 +4,8 @@
 - Never add `Co-Authored-By:` or any other AI-attribution trailer to commits or
   pull requests. Commits carry the repository owner's authorship only.
 - Commit and push every meaningful step; the git history is the build log.
+- GitHub Actions minutes are limited: CI does not run on push. Run the gates locally
+  before every push; trigger the CI workflow by hand only when needed.
 - Gate every commit on real exit codes (`cmd > log; rc=$?`), never on piped
   `tail`/`grep`.
 
