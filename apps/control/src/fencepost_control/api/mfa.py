@@ -149,6 +149,8 @@ async def activate(
     if not await check_second_factor(db, settings, user, body.code, allow_recovery=False):
         raise HTTPException(status_code=400, detail="Invalid code")
     user.totp_enabled_at = utcnow()
+    if actor.session is not None:
+        actor.session.mfa_verified_at = user.totp_enabled_at
     codes = await _issue_recovery_codes(db, user.id)
     await _audit_user(db, user, "user.mfa_enabled")
     await db.commit()
@@ -218,5 +220,5 @@ async def verify_login(body: MfaCode, request: Request, db: AsyncSession = Depen
     next_path = safe_next(data.get("next"))
     redirect = settings.dashboard_url.rstrip("/") + next_path
     return await session_json(
-        request, db, user, {"ok": True, "next": next_path, "redirect": redirect}
+        request, db, user, {"ok": True, "next": next_path, "redirect": redirect}, mfa_verified=True
     )

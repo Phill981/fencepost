@@ -7,6 +7,7 @@ vi.mock('$env/dynamic/public', () => ({ env: envMock }));
 
 import { DEFAULT_NEXT, loginHref, safeNext } from '$lib/auth/next';
 import {
+	adminHref,
 	appHref,
 	currentHosts,
 	hostGuardScript,
@@ -58,6 +59,11 @@ describe('routeArea', () => {
 		['/r/tok_123', 'site'],
 		['/resources/bot-free-analytics', 'site'],
 		['/sitemap.xml', 'site'],
+		['/admin', 'admin'],
+		['/admin/', 'admin'],
+		['/admin/users/usr_1', 'admin'],
+		['/admin/login/verify', 'admin'],
+		['/adminx', 'any'],
 		['/nope', 'any'],
 		['/overviewx', 'any'],
 		['/loginx', 'any'],
@@ -76,6 +82,14 @@ describe('routeArea', () => {
 		];
 		expect(app.length).toBeGreaterThan(15);
 		for (const path of app) expect([path, routeArea(path)]).toEqual([path, 'app']);
+	});
+
+	it('puts the whole (admin) group under /admin', () => {
+		const admin = sections(join(ROUTES, '(admin)'));
+		expect(admin).toEqual(['/admin']);
+		for (const path of sections(join(ROUTES, '(admin)', 'admin'))) {
+			expect(routeArea(`/admin${path}`)).toBe('admin');
+		}
 	});
 
 	it('puts every (marketing) page on the site host', () => {
@@ -229,5 +243,86 @@ describe('next= across hosts', () => {
 		expect(href).toBe(`${APP}/login?next=%2Finvite%2Ftok%3Fx%3D1`);
 		const next = new URL(href).searchParams.get('next');
 		expect(safeNext(next)).toBe('/invite/tok?x=1');
+	});
+});
+
+const ADMIN = 'https://admin.fencepost.dev';
+const HOSTS3: Hosts = { site: SITE, app: APP, admin: ADMIN };
+
+const REDIRECTS3: [string, string | null][] = [
+	// the admin panel lives on its own host, from anywhere
+	[`${SITE}/admin`, `${ADMIN}/admin`],
+	[`${APP}/admin/users?q=x#t`, `${ADMIN}/admin/users?q=x#t`],
+	[`${ADMIN}/admin/legal/privacy`, null],
+	// the admin host serves nothing else
+	[`${ADMIN}/`, `${ADMIN}/admin`],
+	[`${ADMIN}/?x=1`, `${ADMIN}/admin?x=1`],
+	[`${ADMIN}/overview`, `${APP}/overview`],
+	[`${ADMIN}/login?next=%2Fsettings`, `${APP}/login?next=%2Fsettings`],
+	[`${ADMIN}/pricing`, `${SITE}/pricing`],
+	[`${ADMIN}/legal/privacy?lang=de`, `${SITE}/legal/privacy?lang=de`],
+	[`${ADMIN}/nope`, null],
+	// the two other hosts keep their rules
+	[`${SITE}/overview`, `${APP}/overview`],
+	[`${APP}/pricing`, `${SITE}/pricing`],
+	[`${APP}/`, `${APP}/overview`],
+	[`${SITE}/`, null],
+	['https://evil.example/admin', null],
+	[`${ADMIN}//evil.example/admin`, null]
+];
+
+describe('three hosts', () => {
+	it('parses an optional, distinct admin origin', () => {
+		expect(parseHosts(SITE, APP, `${ADMIN}/x`)).toEqual(HOSTS3);
+		expect(parseHosts(SITE, APP, '')).toEqual(HOSTS);
+		expect(parseHosts(SITE, APP, APP)).toEqual(HOSTS);
+		expect(parseHosts(SITE, APP, 'javascript:1')).toEqual(HOSTS);
+		expect(parseHosts(undefined, APP, ADMIN)).toBeNull();
+	});
+
+	it('reads PUBLIC_ADMIN_URL', () => {
+		envMock.PUBLIC_SITE_URL = 'http://localhost:5173';
+		envMock.PUBLIC_APP_URL = 'http://app.localhost:5173';
+		envMock.PUBLIC_ADMIN_URL = 'http://admin.localhost:5173/';
+		expect(currentHosts()).toEqual({
+			site: 'http://localhost:5173',
+			app: 'http://app.localhost:5173',
+			admin: 'http://admin.localhost:5173'
+		});
+		delete envMock.PUBLIC_SITE_URL;
+		delete envMock.PUBLIC_APP_URL;
+		delete envMock.PUBLIC_ADMIN_URL;
+	});
+
+	it.each(REDIRECTS3)('hostRedirect %s → %s', (from, to) => {
+		expect(hostRedirect(new URL(from), HOSTS3)).toBe(to);
+	});
+
+	it.each(REDIRECTS3)('the guard agrees: %s → %s', (from, to) => {
+		const url = new URL(from);
+		const replaced: string[] = [];
+		const location = {
+			origin: url.origin,
+			pathname: url.pathname,
+			search: url.search,
+			hash: url.hash,
+			replace: (t: string) => replaced.push(t)
+		};
+		const document = { documentElement: { style: { visibility: '' } } };
+		new Function('location', 'document', hostGuardScript(HOSTS3))(location, document);
+		expect(replaced[0] ?? null).toBe(to);
+	});
+
+	it('without an admin origin /admin lives on the app host', () => {
+		expect(hostRedirect(new URL(`${SITE}/admin`), HOSTS)).toBe(`${APP}/admin`);
+		expect(hostRedirect(new URL(`${APP}/admin/users`), HOSTS)).toBeNull();
+		expect(adminHref('/admin', HOSTS)).toBe(`${APP}/admin`);
+		expect(adminHref('/admin', null)).toBe('/admin');
+	});
+
+	it('links cross to the admin host', () => {
+		expect(adminHref('/admin/users', HOSTS3)).toBe(`${ADMIN}/admin/users`);
+		expect(hostHref('/admin/legal', HOSTS3)).toBe(`${ADMIN}/admin/legal`);
+		expect(hostHref('/settings#mfa', HOSTS3)).toBe(`${APP}/settings#mfa`);
 	});
 });

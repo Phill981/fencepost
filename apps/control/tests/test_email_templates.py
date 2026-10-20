@@ -107,6 +107,22 @@ EXPECTED: dict[str, tuple[str, list[str]]] = {
         "Payment received: €79.00 for Example GmbH",
         ["FP-2026-0042", "2026-09-12 to 2026-10-12", "https://invoice.stripe.local/i/sample"],
     ),
+    "legal_update": (
+        "Datenschutzerklärung / Privacy Policy: Änderung ab / changes from 2026-12-01",
+        [
+            "Version 2026-11-02",
+            "(Resend, USA; EU-Standardvertragsklauseln)",
+            "(Resend, USA; EU standard contractual clauses)",
+            "http://localhost:5173/legal/privacy?lang=de",
+            "http://localhost:5173/legal/privacy?lang=en",
+            "Ihrer Information",
+            "information only",
+        ],
+    ),
+    "legal_update-en": (
+        "Terms of Service: changes from 2026-12-01",
+        ["per started 1M requests", "/legal/terms?lang=en"],
+    ),
     "invoice_paid-recovered": (
         "Payment received: €79.00 for Example GmbH",
         ["payment problem is resolved"],

@@ -202,6 +202,10 @@ services:
       # localhost:8080 (both CORS/CSRF origins automatically).
       FENCEPOST_DASHBOARD_URL: http://app.localhost:8080
       FENCEPOST_SITE_URL: http://localhost:8080
+      # The admin panel on its own host (admins: FENCEPOST_ADMIN_EMAILS).
+      FENCEPOST_ADMIN_URL: http://admin.localhost:8080
+      FENCEPOST_ADMIN_EMAILS: ${FENCEPOST_ADMIN_EMAILS:-}
+      FENCEPOST_DECIDE_URL: http://decide:8080
       FENCEPOST_BOTS_FILE: /data/bots.json
       # Postgres schema comes from Alembic only (see control-entrypoint.sh).
       FENCEPOST_AUTO_CREATE_DB: "0"
@@ -304,6 +308,7 @@ services:
         PUBLIC_DECIDE_URL: http://localhost:8100
         PUBLIC_SITE_URL: http://localhost:8080
         PUBLIC_APP_URL: http://app.localhost:8080
+        PUBLIC_ADMIN_URL: http://admin.localhost:8080
     ports:
       - "8080:80"
     networks: [simlab]

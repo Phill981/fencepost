@@ -1,6 +1,5 @@
 <script lang="ts">
-	import { legalPage } from '$lib/legal';
-	import LegalPage from '$lib/legal/LegalPage.svelte';
+	import LiveLegalPage from '$lib/legal/LiveLegalPage.svelte';
 </script>
 
-<LegalPage content={legalPage('terms')} />
+<LiveLegalPage slug="terms" />

@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
-from fencepost_control.models import Membership, MgmtToken, Site, User, UserSession
+from fencepost_control.models import Membership, MgmtToken, Org, Site, User, UserSession
 from fencepost_control.services import sessions
 from fencepost_control.services.plans import plan_allows, plan_required_detail
 from fencepost_control.services.ratelimit import enforce
@@ -87,6 +87,9 @@ async def get_actor(request: Request, db: AsyncSession = Depends(get_db)) -> Act
 
 async def org_role(db: AsyncSession, actor: Actor, org_id: str) -> str:
     """Return the actor's role in the org, or raise 403/404."""
+    org = await db.get(Org, org_id)
+    if org is not None and org.suspended_at is not None:
+        raise HTTPException(status_code=403, detail="This organisation is suspended")
     if actor.mgmt_org_id is not None:
         if actor.mgmt_org_id != org_id:
             raise HTTPException(status_code=403, detail="Token is scoped to another org")

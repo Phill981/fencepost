@@ -391,7 +391,7 @@ async def main(argv: list[str] = ()) -> None:
     sessionmaker = make_sessionmaker(engine)
     async with sessionmaker() as session:
         families = await seed_bot_families(session)
-        admins = sorted(getattr(settings, "admin_email_set", frozenset()))
+        admins = sorted(getattr(settings, "admin_email_list", frozenset()))
         if with_demo:
             demo = await seed_demo(session, admins[0] if admins else None)
             # getattr: tests stub the settings with a bare namespace.

@@ -1,0 +1,36 @@
+Subject: Datenschutzerklärung / Privacy Policy: Änderung ab / changes from 2026-12-01
+
+Wir haben unsere Datenschutzerklärung geändert
+
+Die neue Fassung (Version 2026-11-02) gilt ab 2026-12-01. Was sich
+ändert, in Kürze:
+
+Wir nennen jetzt den E-Mail-Versanddienstleister der Anmeldelinks (Resend, USA; EU-Standardvertragsklauseln).
+
+Den vollständigen Text lesen Sie hier: http://localhost:5173/legal/privacy?lang=de
+
+Beim nächsten Öffnen des Dashboards bitten wir Sie, die neue Fassung zu
+bestätigen. Diese Nachricht dient nur Ihrer Information; sie enthält keine
+Werbung.
+
+----------------------------------------------------------------------
+
+We have changed our Privacy Policy
+
+The new version (2026-11-02) applies from 2026-12-01. What changes,
+in short:
+
+We now name the email provider that sends sign-in links (Resend, USA; EU standard contractual clauses).
+
+Read the full text: http://localhost:5173/legal/privacy?lang=en
+
+The next time you open the dashboard we will ask you to confirm the new
+version. This message is for your information only; it contains no
+advertising.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint
+Privacy: http://localhost:5173/legal/privacy

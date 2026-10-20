@@ -464,6 +464,7 @@ def test_no_lab_or_deployment_turns_open_mode_on():
         "sim/docker-compose.yml",
         "sim/Makefile",
         "deploy/coolify/docker-compose.yml",
+        "tests/e2e/playwright.config.ts",
         "scripts/dev-split.sh",
     ):
         assert "OPEN_DASHBOARD" not in (REPO / path).read_text(), path

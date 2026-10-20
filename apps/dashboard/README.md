@@ -14,7 +14,7 @@ From the repo root:
 ```sh
 pnpm install
 pnpm --filter dashboard dev      # http://localhost:5173
-pnpm dev:split                   # website on localhost:5173, product on app.localhost:5173 + control plane ("Two hosts")
+pnpm dev:split                   # website on localhost:5173, product on app.localhost:5173, admin on admin.localhost:5173 + control plane ("Two hosts")
 ```
 
 The typed API client (`src/lib/api/`) calls the control plane at
@@ -269,6 +269,37 @@ website http://localhost:8080, product http://app.localhost:8080. The e2e
 `site.test`, `app.site.test` and `control.site.test`, mapped to 127.0.0.1
 by Chromium's `--host-resolver-rules`.
 
+## Admin panel: the third host
+
+The `(admin)` route group (everything under `/admin`) is the operator's panel:
+live KPIs (users and orgs, activation funnel, revenue, usage, system), users
+and organisations with their actions, the admin audit log, the legal
+documents editor, the company profile and the legal-update broadcasts. It
+talks only to `/admin/v1/*` of the control plane (`src/lib/admin/api.ts`, no
+mock fallback) and needs an admin whose session passed TOTP in the last 8
+hours: the shell (`(admin)/admin/+layout.svelte`) shows sign-in, "enrol
+two-factor in Settings first" (link to the app host), a code step-up, or the
+panel.
+
+| Setting            | Example                       | Effect                                                         |
+| ------------------ | ----------------------------- | -------------------------------------------------------------- |
+| `PUBLIC_ADMIN_URL` | `https://admin.fencepost.dev` | `/admin/*` lives there, and that host serves nothing else      |
+|                    | (empty)                       | `/admin` is served on the product host like any other app page |
+
+`routes.ts` classifies `/admin/*` as `admin`; `hostRedirect` and the pre-paint
+guard send it to the admin origin and everything else on that origin to the
+site or app host (its bare `/` opens `/admin`). Admin sign-in links point at
+`<admin>/admin/login/verify` (control plane `FENCEPOST_ADMIN_URL`). Locally
+`pnpm dev:split` serves it on http://admin.localhost:5173 (own `/_control`
+proxy, so the admin host has its own first-party session); the sim lab on
+http://admin.localhost:8080.
+
+Tables (`src/lib/admin/DataTable.svelte`) search, sort, page and export every
+matching row as CSV in the browser; charts reuse `LineChart`/`StatTile` and a
+one-series `BarList`. The legal editor edits the structured `LegalDoc`
+blocks, previews with the real `LegalPage` (preview mode), shows a line diff
+against the published version and publishes both languages as one version.
+
 ## Marketing site: prerendered pages
 
 The app is an SPA (`ssr = false` in the root layout), except for the public
@@ -310,8 +341,23 @@ reviewed by an Austrian lawyer before launch. The German text is
 authoritative. The pages follow the UI language (see "Languages"); an
 explicit `?lang=de` / `?lang=en` still wins, for shareable links, and switches
 the site chrome for that view without storing the choice. Every operator detail comes from one
-object, `src/lib/legal/company.ts`: fill it once (and the matching
-`FENCEPOST_COMPANY_*` settings of the control plane for the email footer).
+object, `src/lib/legal/company.ts`, or — once edited — from the company profile
+in the admin panel.
+
+The texts are versioned in the control plane (`legal_documents`, edited in
+the admin panel). The bundled texts here are the first published version
+(`2026-10-20`): `src/lib/legal/live.test.ts` writes them, with `{{key}}`
+placeholders for the company fields, to
+`apps/control/src/fencepost_control/legal_seed.json`
+(`UPDATE_LEGAL_SEED=1 pnpm test` after changing a text here). The pages stay
+client-rendered (they are `noindex`, so prerendering buys no SEO): they render
+the bundled text at once and swap in the latest published version from `GET
+/public/legal/{document}?locale=` (`LiveLegalPage.svelte`); with the control
+plane unreachable the bundled text stays. The landing page's trust section and
+`/agencies` read the company profile from `GET /public/company` the same way.
+After a material change to the terms or the privacy policy the app shows a
+blocking dialog (`ReacceptModal.svelte`) until the user accepted the new
+version.
 `src/lib/legal/legal.test.ts` ties the text to the product (trial/grace days,
 overage, cookie and local-storage names), so a product change that makes the
 policy wrong fails the tests.

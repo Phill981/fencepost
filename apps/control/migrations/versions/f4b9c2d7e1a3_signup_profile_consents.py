@@ -1,7 +1,7 @@
-"""Two-step sign-up: user profile, company details, legal consents, admin flag, suppressions
+"""Two-step sign-up: user profile, company details, admin flag, email suppressions
 
 Revision ID: f4b9c2d7e1a3
-Revises: a9c4e7f2b1d0
+Revises: e5b1c8d2f7a3
 Create Date: 2026-10-20 10:00:00.000000
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = 'f4b9c2d7e1a3'
-down_revision: str | None = 'a9c4e7f2b1d0'
+down_revision: str | None = 'e5b1c8d2f7a3'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -36,21 +36,7 @@ def upgrade() -> None:
         batch_op.add_column(sa.Column('company_size', sa.String(length=10), nullable=True))
         batch_op.add_column(sa.Column('primary_goals', sa.JSON(), nullable=True))
 
-    op.create_table(
-        'legal_consents',
-        sa.Column('id', sa.String(length=40), nullable=False),
-        sa.Column('user_id', sa.String(length=40), nullable=False),
-        sa.Column('document', sa.String(length=20), nullable=False),
-        sa.Column('version', sa.String(length=40), nullable=False),
-        sa.Column('accepted_at', sa.DateTime(), nullable=False),
-        sa.Column('ip_prefix', sa.String(length=64), nullable=True),
-        sa.Column('user_agent_hash', sa.String(length=64), nullable=True),
-        sa.Column('source', sa.String(length=20), nullable=False),
-        sa.ForeignKeyConstraint(['user_id'], ['users.id']),
-        sa.PrimaryKeyConstraint('id'),
-    )
-    op.create_index('ix_legal_consents_user_id', 'legal_consents', ['user_id'])
-
+    # legal_consents comes from the admin-panel revision (e5b1c8d2f7a3).
     op.create_table(
         'email_suppressions',
         sa.Column('email', sa.String(length=320), nullable=False),
@@ -61,8 +47,6 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table('email_suppressions')
-    op.drop_index('ix_legal_consents_user_id', table_name='legal_consents')
-    op.drop_table('legal_consents')
     with op.batch_alter_table('orgs') as batch_op:
         for column in ('primary_goals', 'company_size', 'website', 'vat_id', 'country'):
             batch_op.drop_column(column)

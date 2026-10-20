@@ -50,7 +50,13 @@ CSRF_EXEMPT_PREFIXES = (
 #: Sign-in steps a browser may hit with a stale session cookie (and before the
 #: SPA knows the session's token): Origin/Sec-Fetch-Site checked, no token.
 PRE_AUTH_PATHS = frozenset(
-    {"/auth/magic-link", "/auth/signup", "/auth/verify", "/auth/mfa/verify"}
+    {
+        "/auth/magic-link",
+        "/auth/signup",
+        "/auth/verify",
+        "/auth/mfa/verify",
+        "/admin/auth/magic-link",
+    }
 )
 
 

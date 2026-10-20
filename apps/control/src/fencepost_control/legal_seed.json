@@ -1,0 +1,1105 @@
+{
+ "version": "2026-10-20",
+ "company": {
+  "name": "[Firmenname]",
+  "legalForm": "[Rechtsform, z. B. GmbH]",
+  "managingDirectors": "[Geschäftsführer:in]",
+  "street": "[Straße Hausnummer]",
+  "postalCode": "[PLZ]",
+  "city": "[Ort]",
+  "country": "Österreich",
+  "seat": "[Sitz, z. B. Wien]",
+  "email": "[Kontakt-E-Mail]",
+  "phone": "[Telefonnummer]",
+  "registerNumber": "[Firmenbuchnummer]",
+  "registerCourt": "[Firmenbuchgericht]",
+  "vatId": "[UID-Nummer]",
+  "businessPurpose": "[Unternehmensgegenstand, z. B. Dienstleistungen in der automatischen Datenverarbeitung und Informationstechnik]",
+  "supervisoryAuthority": "[Aufsichtsbehörde, z. B. Magistratisches Bezirksamt …]",
+  "chamber": "[Kammer/Berufsrecht, z. B. Mitglied der WKÖ, Fachgruppe UBIT]",
+  "professionalRules": "[Gewerbeordnung (GewO), abrufbar unter https://www.ris.bka.gv.at]",
+  "privacyEmail": "[Datenschutz-E-Mail]",
+  "hosting": "[Hosting-Anbieter, Sitz, Serverstandort]",
+  "emailProvider": "[E-Mail-Versanddienstleister, Sitz]",
+  "venue": "[Gerichtsstand, z. B. das sachlich zuständige Gericht in Wien Innere Stadt]",
+  "lastUpdated": "[Datum der letzten Prüfung]"
+ },
+ "documents": {
+  "imprint": {
+   "de": {
+    "title": "Impressum",
+    "lead": "Informationen gemäß § 5 E-Commerce-Gesetz (ECG), Angaben gemäß § 14 Unternehmensgesetzbuch (UGB) und Offenlegung gemäß § 25 Mediengesetz (MedienG).",
+    "sections": [
+     {
+      "id": "provider",
+      "heading": "Diensteanbieter und Medieninhaber",
+      "blocks": [
+       {
+        "type": "rows",
+        "rows": [
+         [
+          "Firma",
+          "{{name}}"
+         ],
+         [
+          "Rechtsform",
+          "{{legalForm}}"
+         ],
+         [
+          "Geschäftsführung",
+          "{{managingDirectors}}"
+         ],
+         [
+          "Sitz",
+          "{{seat}}"
+         ],
+         [
+          "Anschrift",
+          "{{street}}, {{postalCode}} {{city}}, {{country}}"
+         ],
+         [
+          "E-Mail",
+          "{{email}}"
+         ],
+         [
+          "Telefon",
+          "{{phone}}"
+         ],
+         [
+          "Firmenbuchnummer",
+          "{{registerNumber}}"
+         ],
+         [
+          "Firmenbuchgericht",
+          "{{registerCourt}}"
+         ],
+         [
+          "UID-Nummer",
+          "{{vatId}}"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "id": "trade",
+      "heading": "Gewerbe- und berufsrechtliche Angaben",
+      "blocks": [
+       {
+        "type": "rows",
+        "rows": [
+         [
+          "Unternehmensgegenstand",
+          "{{businessPurpose}}"
+         ],
+         [
+          "Aufsichtsbehörde",
+          "{{supervisoryAuthority}}"
+         ],
+         [
+          "Kammerzugehörigkeit",
+          "{{chamber}}"
+         ],
+         [
+          "Anwendbare Rechtsvorschriften",
+          "{{professionalRules}}"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "id": "disclosure",
+      "heading": "Offenlegung gemäß § 25 MedienG",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Medieninhaber: {{name}}, {{seat}}. Unternehmensgegenstand: {{businessPurpose}}."
+       },
+       {
+        "type": "p",
+        "text": "Diese Website dient der Darstellung des Unternehmens und seiner Leistungen und enthält keine darüber hinausgehenden meinungsbildenden Inhalte; daher gelten die eingeschränkten Angaben nach § 25 Abs. 5 MedienG („kleine Website“). Werden redaktionelle Inhalte ergänzt (etwa ein Blog mit allgemeinen Beiträgen), ist die volle Offenlegung nach § 25 Abs. 2 bis 4 MedienG mit grundlegender Richtung des Mediums zu prüfen."
+       }
+      ]
+     },
+     {
+      "id": "disputes",
+      "heading": "Streitbeilegung",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Die Online-Streitbeilegungsplattform der EU (OS-Plattform) wurde eingestellt: Die Verordnung (EU) Nr. 524/2013 wurde durch die Verordnung (EU) 2024/3228 mit Wirkung vom 20. Juli 2025 aufgehoben. Ein Hinweis auf die Plattform und ein Link dorthin sind daher nicht mehr vorgesehen."
+       },
+       {
+        "type": "p",
+        "text": "Fencepost richtet sich ausschließlich an Unternehmer. Eine Teilnahme an Verfahren vor einer Verbraucherschlichtungsstelle ist nicht vorgesehen. [Prüfen und gegebenenfalls anpassen.]"
+       }
+      ]
+     },
+     {
+      "id": "contact",
+      "heading": "Kontakt",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Für Anfragen zur Website und zum Dienst: {{email}}. Datenschutzanfragen: {{privacyEmail}} (siehe [Datenschutzerklärung](/legal/privacy))."
+       }
+      ]
+     }
+    ]
+   },
+   "en": {
+    "title": "Imprint",
+    "lead": "Information under § 5 of the Austrian E-Commerce Act (ECG), details under § 14 of the Austrian Commercial Code (UGB), and disclosure under § 25 of the Austrian Media Act (MedienG). The German version is authoritative.",
+    "sections": [
+     {
+      "id": "provider",
+      "heading": "Service provider and media owner",
+      "blocks": [
+       {
+        "type": "rows",
+        "rows": [
+         [
+          "Company name",
+          "{{name}}"
+         ],
+         [
+          "Legal form",
+          "{{legalForm}}"
+         ],
+         [
+          "Managing director(s)",
+          "{{managingDirectors}}"
+         ],
+         [
+          "Registered seat",
+          "{{seat}}"
+         ],
+         [
+          "Address",
+          "{{street}}, {{postalCode}} {{city}}, {{country}}"
+         ],
+         [
+          "Email",
+          "{{email}}"
+         ],
+         [
+          "Phone",
+          "{{phone}}"
+         ],
+         [
+          "Company register number",
+          "{{registerNumber}}"
+         ],
+         [
+          "Register court",
+          "{{registerCourt}}"
+         ],
+         [
+          "VAT ID",
+          "{{vatId}}"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "id": "trade",
+      "heading": "Trade and professional details",
+      "blocks": [
+       {
+        "type": "rows",
+        "rows": [
+         [
+          "Business purpose",
+          "{{businessPurpose}}"
+         ],
+         [
+          "Supervisory authority",
+          "{{supervisoryAuthority}}"
+         ],
+         [
+          "Chamber membership",
+          "{{chamber}}"
+         ],
+         [
+          "Applicable rules",
+          "{{professionalRules}}"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "id": "disclosure",
+      "heading": "Disclosure under § 25 MedienG",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Media owner: {{name}}, {{seat}}. Business purpose: {{businessPurpose}}."
+       },
+       {
+        "type": "p",
+        "text": "This website presents the company and its services and carries no other opinion-forming content, so the reduced disclosure of § 25 (5) MedienG (\"small website\") applies. If editorial content is added (for example a blog with general articles), the full disclosure under § 25 (2) to (4) MedienG has to be reviewed."
+       }
+      ]
+     },
+     {
+      "id": "disputes",
+      "heading": "Dispute resolution",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "The EU's Online Dispute Resolution (ODR) platform has been discontinued: Regulation (EU) No 524/2013 was repealed by Regulation (EU) 2024/3228 with effect from 20 July 2025, so a notice and link to the platform are no longer provided."
+       },
+       {
+        "type": "p",
+        "text": "Fencepost is offered to businesses only. Participation in proceedings before a consumer dispute resolution body is not foreseen. [Review and adjust if needed.]"
+       }
+      ]
+     },
+     {
+      "id": "contact",
+      "heading": "Contact",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Questions about the website and the service: {{email}}. Privacy requests: {{privacyEmail}} (see the [privacy policy](/legal/privacy?lang=en))."
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "terms": {
+   "de": {
+    "title": "Allgemeine Geschäftsbedingungen",
+    "lead": "Allgemeine Geschäftsbedingungen von {{name}} (im Folgenden „Fencepost“, „wir“) für den Software-as-a-Service-Dienst Fencepost. Stand: {{lastUpdated}}.",
+    "sections": [
+     {
+      "id": "scope",
+      "heading": "1. Geltungsbereich",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Diese AGB gelten für alle Verträge über die Nutzung von Fencepost (Dashboard, Management-API, Entscheidungs-API, SDKs) zwischen Fencepost und ihren Kundinnen und Kunden („Kunde“).",
+         "Fencepost richtet sich **ausschließlich an Unternehmer** im Sinne des § 1 UGB. Mit der Registrierung bestätigt der Kunde, als Unternehmer zu handeln. Verbraucher sind vom Vertragsabschluss ausgeschlossen.",
+         "Abweichende Bedingungen des Kunden gelten nur, wenn Fencepost ihnen ausdrücklich schriftlich zustimmt."
+        ]
+       }
+      ]
+     },
+     {
+      "id": "contract",
+      "heading": "2. Vertragsabschluss",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Der Vertrag kommt zustande, wenn der Kunde seine E-Mail-Adresse über den Anmelde-Link bestätigt oder sich über GitHub anmeldet; dabei wird eine Organisation angelegt.",
+         "Ein Wechsel in einen kostenpflichtigen Tarif erfolgt über den Bezahlvorgang (Stripe Checkout) im Dashboard und wird mit der Bestätigung der Zahlung wirksam.",
+         "Vertragssprache ist Deutsch. [Prüfen: Verzicht auf §§ 9, 10 ECG im Unternehmergeschäft.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "service",
+      "heading": "3. Leistungen",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Fencepost erkennt automatisierte Zugriffe (z. B. KI-Crawler) auf Websites und APIs des Kunden und wendet die vom Kunden festgelegte Richtlinie an (erlauben, begrenzen, Cache, Tarpit, blockieren). Der Kunde bindet dafür ein SDK in seine eigene Anwendung ein; der Datenverkehr seiner Besucher läuft nicht über Fencepost."
+       },
+       {
+        "type": "p",
+        "text": "Die Erkennung ist eine **bestmögliche Einschätzung** auf Grundlage von Signalen; Fencepost schuldet keine fehlerfreie Klassifizierung und ist keine Sicherheitsgarantie. Neue Funktionen in „Beta“ können geändert oder eingestellt werden."
+       }
+      ]
+     },
+     {
+      "id": "plans",
+      "heading": "4. Tarife und Testphase",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Tarife (monatlich): **Free** 0 €/Monat · **Starter** 29 €/Monat · **Growth** 149 €/Monat · **Agency** ab 399 €/Monat."
+       },
+       {
+        "type": "list",
+        "items": [
+         "Neue Organisationen erhalten eine 14-tägige Testphase im Tarif Growth. Für die Testphase sind keine Zahlungsdaten erforderlich.",
+         "Wird bis zum Ende der Testphase kein kostenpflichtiger Tarif gewählt, wird die Organisation automatisch auf den kostenlosen Tarif „Free“ umgestellt; es entstehen keine Kosten.",
+         "Leistungsumfang je Tarif (Anzahl der Websites, enthaltene Anfragen pro Monat, Funktionen) ergibt sich aus der [Preisübersicht](/pricing) zum Zeitpunkt der Bestellung. Eine „Anfrage“ ist eine vom Dienst klassifizierte Anfrage (eine Entscheidung).",
+         "Der Tarif „Free“ umfasst ausschließlich den Überwachungsmodus: Entscheidungen werden protokolliert, aber nicht durchgesetzt. Durchsetzen (Blockieren, Drosseln usw.) setzt einen kostenpflichtigen Tarif voraus; endet dieser, werden bestehende Regeln automatisch wieder nur überwacht.",
+         "Der Tarif „Agency“ ist ein Einstiegspreis („ab“); höhere Volumen, SLA und dedizierte Rechenkapazität werden gesondert vereinbart. [Prüfen: Einzelvertrag/Angebot für Agency.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "fees",
+      "heading": "5. Entgelte und Mehrverbrauch",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Alle Preise verstehen sich in Euro **zuzüglich der gesetzlichen Umsatzsteuer**. [Prüfen: Preisangaben auf der Preisseite entsprechend kennzeichnen, § 5 Abs. 2 ECG.]",
+         "Das Grundentgelt wird monatlich im Voraus verrechnet.",
+         "In kostenpflichtigen Tarifen werden Anfragen über das enthaltene Kontingent hinaus nutzungsabhängig verrechnet: 12 € je weitere 1.000.000 Anfragen, anteilig auf den Cent gerundet, monatlich im Nachhinein. Das Überschreiten des Kontingents führt nie zu einer Abschaltung (Fail-open).",
+         "Pay-per-Crawl (Beta): Für über Fencepost abgerechnete Crawl-Gebühren behält Fencepost eine Provision von 15 % des abgerechneten Betrags ein. Die Abrechnung (Settlement) ist derzeit nicht in Betrieb; bis dahin wird weder eingezogen noch ausgezahlt. [Prüfen: Bedingungen für Auszahlung und Steuern vor dem Start des Settlements.]",
+         "Der Kunde kann im Dashboard eine Kostenobergrenze („Spend Cap“) für den Mehrverbrauch festlegen. Wird sie überschritten, werden die Websites der Organisation ausgesetzt (siehe Punkt 7); weiterer Mehrverbrauch entsteht dann nicht. [Prüfen: automatische Wiederaufnahme zu Monatsbeginn ist noch nicht umgesetzt.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "payment",
+      "heading": "6. Zahlung und Zahlungsverzug",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Die Zahlung erfolgt über den Zahlungsdienstleister Stripe mit den dort angebotenen Zahlungsmitteln. Rechnungen werden elektronisch bereitgestellt.",
+         "Schlägt eine Zahlung fehl, informiert Fencepost den Eigentümer der Organisation per E-Mail. Der Dienst läuft während einer **Nachfrist von 7 Tagen** unverändert weiter.",
+         "Ist die Zahlung nach Ablauf der Nachfrist nicht eingegangen, werden die Websites der Organisation ausgesetzt (Punkt 7). Mit Eingang der Zahlung wird die Aussetzung aufgehoben.",
+         "Bei Zahlungsverzug gelten die gesetzlichen Verzugszinsen im Unternehmergeschäft (§ 456 UGB) sowie der Pauschalbetrag für Betreibungskosten (§ 458 UGB).",
+         "Wird das Abonnement beendet (z. B. bei Kündigung), wird die Organisation auf den Tarif „Free“ umgestellt."
+        ]
+       }
+      ]
+     },
+     {
+      "id": "availability",
+      "heading": "7. Verfügbarkeit, Fail-open und Aussetzung",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Die SDKs sind so gebaut, dass ein Ausfall von Fencepost die Website des Kunden nicht beeinträchtigt („fail-open“): Antwortet die Entscheidungs-API nicht innerhalb von 25 ms oder tritt ein Fehler auf, lässt das SDK die Anfrage durch. Während eines Ausfalls oder einer Aussetzung findet daher **keine Filterung** statt."
+       },
+       {
+        "type": "p",
+        "text": "Eine ausgesetzte Website wird nicht mehr gefiltert: Das SDK lässt alle Anfragen durch. Konfiguration und Daten bleiben erhalten."
+       },
+       {
+        "type": "p",
+        "text": "Fencepost bemüht sich um eine hohe Verfügbarkeit, schuldet aber keine bestimmte Verfügbarkeit, soweit nicht gesondert schriftlich vereinbart. [Prüfen: Service Level für den Tarif Agency.] Den aktuellen Status zeigt die [Statusseite](/status)."
+       }
+      ]
+     },
+     {
+      "id": "duties",
+      "heading": "8. Pflichten des Kunden",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "SDK-Schlüssel und Management-Tokens geheim halten und bei Verdacht auf Missbrauch sofort rotieren bzw. widerrufen.",
+         "Richtlinien selbst festlegen und prüfen. Der Kunde entscheidet, welche Zugriffe erlaubt oder blockiert werden, einschließlich der Folgen für Suchmaschinen-Sichtbarkeit und Geschäftsbeziehungen.",
+         "Fencepost nur für eigene oder zur Nutzung berechtigte Websites einsetzen und die für seine Websites geltenden Gesetze einhalten, insbesondere die Informationspflichten gegenüber seinen Besuchern.",
+         "Den Dienst nicht missbräuchlich nutzen (etwa durch Umgehung von Tarifgrenzen, Lasttests gegen die Entscheidungs-API ohne Absprache oder Angriffe auf die Infrastruktur).",
+         "Korrekte Kontakt- und Rechnungsdaten angeben und aktuell halten."
+        ]
+       }
+      ]
+     },
+     {
+      "id": "data",
+      "heading": "9. Datenschutz und Auftragsverarbeitung",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Für die Daten der Besucher seiner Websites ist der Kunde Verantwortlicher, Fencepost Auftragsverarbeiter im Sinne von Art. 28 DSGVO. Die Parteien schließen dazu einen Auftragsverarbeitungsvertrag; die Vorlage („Data Processing Agreement“, `docs/legal/dpa-template.md`) ist auf Anfrage erhältlich und beschreibt Datenkategorien, technische und organisatorische Maßnahmen und Unterauftragsverarbeiter. Details zum Datenumfang: [Privacy & data](/docs/privacy)."
+       },
+       {
+        "type": "p",
+        "text": "Für die Daten der Nutzer des Dashboards ist Fencepost selbst Verantwortlicher; siehe die [Datenschutzerklärung](/legal/privacy)."
+       }
+      ]
+     },
+     {
+      "id": "liability",
+      "heading": "10. Haftung",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Fencepost haftet unbeschränkt für Vorsatz und grobe Fahrlässigkeit sowie für Personenschäden.",
+         "Für leichte Fahrlässigkeit haftet Fencepost nicht. [Prüfen: Zulässigkeit im Hinblick auf § 879 Abs. 3 ABGB; ggf. Haftung bei Verletzung wesentlicher Pflichten begrenzt auf den vorhersehbaren Schaden.]",
+         "Die Haftung für entgangenen Gewinn, Folgeschäden und Schäden aus fehlerhafter Klassifizierung von Zugriffen ist ausgeschlossen, soweit gesetzlich zulässig.",
+         "Die Haftung ist der Höhe nach mit den vom Kunden in den letzten zwölf Monaten vor dem Schadensereignis bezahlten Entgelten begrenzt, soweit gesetzlich zulässig. [Betrag prüfen.]",
+         "Schadenersatzansprüche verjähren in einem Jahr ab Kenntnis von Schaden und Schädiger. [Prüfen.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "term",
+      "heading": "11. Laufzeit und Kündigung",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Kostenpflichtige Tarife laufen monatlich und verlängern sich jeweils um einen Monat. Der Kunde kann jederzeit zum Ende des laufenden Abrechnungszeitraums kündigen oder in einen anderen Tarif wechseln.",
+         "Fencepost kann mit einer Frist von [30] Tagen zum Monatsende kündigen.",
+         "Das Recht zur außerordentlichen Kündigung aus wichtigem Grund bleibt unberührt, insbesondere bei Missbrauch des Dienstes oder Zahlungsverzug über die Nachfrist hinaus.",
+         "Nach Vertragsende werden die Daten des Kunden nach Maßgabe des Auftragsverarbeitungsvertrags gelöscht. [Prüfen: Lösch- und Exportwerkzeuge sind noch nicht vollständig umgesetzt.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "changes",
+      "heading": "12. Änderungen",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Fencepost kann diese AGB und die Preise mit Wirkung für die Zukunft ändern. Änderungen werden mindestens [30] Tage vor Inkrafttreten per E-Mail angekündigt. Widerspricht der Kunde nicht bis zum Inkrafttreten, gelten sie als angenommen; im Fall des Widerspruchs kann jede Partei zum Inkrafttreten kündigen. Auf diese Folge wird in der Ankündigung hingewiesen."
+       }
+      ]
+     },
+     {
+      "id": "law",
+      "heading": "13. Anwendbares Recht und Gerichtsstand",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Es gilt österreichisches Recht unter Ausschluss der Verweisungsnormen des internationalen Privatrechts und des UN-Kaufrechts (CISG).",
+         "Gerichtsstand ist {{venue}}.",
+         "Sollte eine Bestimmung unwirksam sein, bleibt der Rest des Vertrags wirksam."
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "en": {
+    "title": "Terms of Service",
+    "lead": "Terms of Service of {{name}} (\"Fencepost\", \"we\") for the software-as-a-service Fencepost. Last reviewed: {{lastUpdated}}. This English version is a convenience translation; the German version prevails.",
+    "sections": [
+     {
+      "id": "scope",
+      "heading": "1. Scope",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "These terms govern every contract for the use of Fencepost (dashboard, management API, decision API, SDKs) between Fencepost and its customers (\"Customer\").",
+         "Fencepost is offered **to businesses only**. By signing up, the Customer confirms it acts as a business. Consumers cannot enter into a contract.",
+         "The Customer's own terms apply only if Fencepost expressly agrees to them in writing."
+        ]
+       }
+      ]
+     },
+     {
+      "id": "contract",
+      "heading": "2. Conclusion of contract",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "The contract is concluded when the Customer confirms its email address through the sign-in link or signs in with GitHub; an organisation is created at that point.",
+         "A paid plan starts through the checkout (Stripe Checkout) in the dashboard and takes effect once the payment is confirmed.",
+         "The contract language is German. [Review: waiver of §§ 9, 10 ECG between businesses.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "service",
+      "heading": "3. Service",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Fencepost detects automated access (for example AI crawlers) to the Customer's websites and APIs and applies the policy the Customer sets (allow, limit, cache, tarpit, block). The Customer embeds an SDK in its own application; its visitors' traffic does not route through Fencepost."
+       },
+       {
+        "type": "p",
+        "text": "Detection is a **best-effort assessment** based on signals; Fencepost does not owe error-free classification and is not a security guarantee. Features marked \"beta\" may change or be discontinued."
+       }
+      ]
+     },
+     {
+      "id": "plans",
+      "heading": "4. Plans and trial",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Plans (monthly): **Free** €0/mo · **Starter** €29/mo · **Growth** €149/mo · **Agency** from €399/mo."
+       },
+       {
+        "type": "list",
+        "items": [
+         "New organisations get a 14-day trial of the Growth plan. No payment details are needed for the trial.",
+         "If no paid plan is chosen by the end of the trial, the organisation moves to the Free plan automatically; nothing is charged.",
+         "What each plan includes (number of sites, requests included per month, features) is listed on the [pricing page](/pricing) at the time of the order. A \"request\" is one request classified by the service (one decision).",
+         "The Free plan is monitor mode only: decisions are recorded but not enforced. Enforcement (blocking, limiting and so on) requires a paid plan; when it ends, existing rules automatically go back to monitoring.",
+         "The Agency plan is an entry price (\"from\"); larger volumes, the SLA and dedicated compute are agreed separately. [Review: individual contract/quote for Agency.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "fees",
+      "heading": "5. Fees and overage",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "All prices are in euro **plus statutory VAT**. [Review: label prices on the pricing page accordingly, § 5 (2) ECG.]",
+         "The base fee is charged monthly in advance.",
+         "On paid plans, requests beyond the included quota are charged by usage: €12 per additional 1,000,000 requests, pro-rated and rounded to the cent, monthly in arrears. Exceeding the quota never cuts the service off (fail-open).",
+         "Pay-per-crawl (beta): on crawl tolls settled through Fencepost, Fencepost keeps a commission of 15 % of the settled amount. Settlement is not in operation yet; until it is, nothing is collected or paid out. [Review: payout and tax terms before settlement launches.]",
+         "The Customer can set a spend cap for overage in the dashboard. Once it is exceeded, the organisation's sites are suspended (see section 7), so no further overage accrues. [Review: automatic resumption at the start of the month is not built yet.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "payment",
+      "heading": "6. Payment and late payment",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Payment is processed by the payment provider Stripe with the payment methods offered there. Invoices are provided electronically.",
+         "If a payment fails, Fencepost informs the organisation owner by email. The service keeps running unchanged during a **grace period of 7 days**.",
+         "If the payment has not arrived when the grace period ends, the organisation's sites are suspended (section 7). The suspension ends once the payment arrives.",
+         "Late payment carries the statutory default interest between businesses (§ 456 UGB) and the flat collection-cost compensation (§ 458 UGB).",
+         "When the subscription ends (for example on cancellation), the organisation moves to the Free plan."
+        ]
+       }
+      ]
+     },
+     {
+      "id": "availability",
+      "heading": "7. Availability, fail-open and suspension",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "The SDKs are built so that an outage of Fencepost does not affect the Customer's website (\"fail-open\"): if the decision API does not answer within 25 ms or an error occurs, the SDK lets the request through. During an outage or a suspension there is therefore **no filtering**."
+       },
+       {
+        "type": "p",
+        "text": "A suspended site is not filtered: the SDK lets every request through. Configuration and data are kept."
+       },
+       {
+        "type": "p",
+        "text": "Fencepost aims for high availability but does not owe a specific availability unless agreed separately in writing. [Review: service level for the Agency plan.] Current status: the [status page](/status)."
+       }
+      ]
+     },
+     {
+      "id": "duties",
+      "heading": "8. Customer's obligations",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Keep SDK keys and management tokens secret, and rotate or revoke them at once if misuse is suspected.",
+         "Set and review policies itself. The Customer decides which access is allowed or blocked, including the effects on search visibility and business relationships.",
+         "Use Fencepost only for websites it owns or may operate, and comply with the laws that apply to its websites, in particular the information duties towards its visitors.",
+         "Not misuse the service (for example by circumventing plan limits, load-testing the decision API without agreement, or attacking the infrastructure).",
+         "Provide correct contact and billing details and keep them up to date."
+        ]
+       }
+      ]
+     },
+     {
+      "id": "data",
+      "heading": "9. Data protection and processing",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "For the data of its websites' visitors, the Customer is the controller and Fencepost the processor under Art. 28 GDPR. The parties conclude a data processing agreement; the template (`docs/legal/dpa-template.md`) is available on request and describes data categories, technical and organisational measures and sub-processors. What data is processed: [Privacy & data](/docs/privacy)."
+       },
+       {
+        "type": "p",
+        "text": "For the data of dashboard users, Fencepost itself is the controller; see the [privacy policy](/legal/privacy?lang=en)."
+       }
+      ]
+     },
+     {
+      "id": "liability",
+      "heading": "10. Liability",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Fencepost is liable without limitation for intent and gross negligence and for personal injury.",
+         "Fencepost is not liable for slight negligence. [Review: validity under § 879 (3) ABGB; possibly limit liability for breach of essential obligations to the foreseeable damage instead.]",
+         "Liability for lost profit, consequential damage and damage from misclassified traffic is excluded as far as the law allows.",
+         "Liability is capped at the fees the Customer paid in the twelve months before the event giving rise to the claim, as far as the law allows. [Review the amount.]",
+         "Damage claims become time-barred one year after the Customer learns of the damage and the party liable. [Review.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "term",
+      "heading": "11. Term and termination",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Paid plans run monthly and renew by one month at a time. The Customer can cancel or change plans at any time, effective at the end of the current billing period.",
+         "Fencepost can terminate with [30] days notice to the end of a month.",
+         "The right to terminate for good cause remains, in particular on misuse of the service or non-payment beyond the grace period.",
+         "After the contract ends, the Customer's data is deleted as set out in the data processing agreement. [Review: deletion and export tooling is not fully built yet.]"
+        ]
+       }
+      ]
+     },
+     {
+      "id": "changes",
+      "heading": "12. Changes",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Fencepost can change these terms and its prices for the future. Changes are announced by email at least [30] days before they take effect. If the Customer does not object before then, they are accepted; on an objection, either party can terminate as of the effective date. The announcement points out this consequence."
+       }
+      ]
+     },
+     {
+      "id": "law",
+      "heading": "13. Governing law and venue",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Austrian law applies, excluding its conflict-of-law rules and the UN Convention on Contracts for the International Sale of Goods (CISG).",
+         "Venue: {{venue}}.",
+         "If a provision is invalid, the rest of the contract remains in force."
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "privacy": {
+   "de": {
+    "title": "Datenschutzerklärung",
+    "lead": "Diese Erklärung gilt für die Website und das Dashboard von Fencepost, also für Besucherinnen und Besucher dieser Website und für Nutzer eines Fencepost-Kontos. Sie gilt nicht für die Besucher der Websites unserer Kunden: Dafür ist der jeweilige Kunde verantwortlich, Fencepost verarbeitet diese Daten nur in seinem Auftrag (siehe [Privacy & data](/docs/privacy)). Stand: {{lastUpdated}}.",
+    "sections": [
+     {
+      "id": "controller",
+      "heading": "1. Verantwortlicher",
+      "blocks": [
+       {
+        "type": "rows",
+        "rows": [
+         [
+          "Verantwortlicher",
+          "{{name}}, {{legalForm}}"
+         ],
+         [
+          "Anschrift",
+          "{{street}}, {{postalCode}} {{city}}, {{country}}"
+         ],
+         [
+          "E-Mail für Datenschutzanfragen",
+          "{{privacyEmail}}"
+         ],
+         [
+          "Datenschutzbeauftragter",
+          "[Nur angeben, falls bestellt (Art. 37 DSGVO); sonst diese Zeile entfernen]"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "id": "website",
+      "heading": "2. Besuch der Website",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Die Website und das Dashboard werden bei {{hosting}} gehostet. Beim Aufruf verarbeitet der Webserver technisch notwendige Daten (IP-Adresse, Zeitpunkt, aufgerufene Adresse, User-Agent), um die Seiten auszuliefern und die Sicherheit des Betriebs zu gewährleisten. [Prüfen: Umfang und Speicherdauer der Server-Logs beim Hosting-Anbieter.]"
+       },
+       {
+        "type": "p",
+        "text": "Wir setzen **keine Analyse- oder Tracking-Werkzeuge** und keine Werbe-Cookies ein. Schriftarten werden von unserem eigenen Server ausgeliefert, es werden keine Inhalte von Dritten (etwa Schriftarten-, Video- oder Kartendiensten) nachgeladen."
+       },
+       {
+        "type": "p",
+        "text": "Die [Statusseite](/status) fragt aus Ihrem Browser den Zustand unserer eigenen Dienste ab; dabei werden keine weiteren Daten über Sie erhoben."
+       },
+       {
+        "type": "p",
+        "text": "Rechtsgrundlage: berechtigtes Interesse am sicheren Betrieb der Website (Art. 6 Abs. 1 lit. f DSGVO)."
+       }
+      ]
+     },
+     {
+      "id": "device",
+      "heading": "3. Cookies und Speicherung im Browser",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Wir speichern nur, was für den von Ihnen ausdrücklich gewünschten Dienst unbedingt erforderlich ist (§ 165 Abs. 3 TKG 2021); eine Einwilligung ist dafür nicht nötig."
+       },
+       {
+        "type": "rows",
+        "rows": [
+         [
+          "Cookie `fp_session` (im Produktivbetrieb `__Host-fp_session`)",
+          "Anmeldung im Dashboard: enthält nur eine signierte Kennung Ihrer Sitzung, die Sitzung selbst liegt auf unserem Server und endet mit der Abmeldung. `HttpOnly`, `SameSite=Lax`, im Produktivbetrieb `Secure`; gültig 14 Tage oder bis zur Abmeldung."
+         ],
+         [
+          "Cookie `fp_csrf` (im Produktivbetrieb `__Host-fp_csrf`)",
+          "Schutz vor untergeschobenen Anfragen (CSRF): ein an Ihre Sitzung gebundener Prüfwert, den das Dashboard bei jeder Änderung mitsendet. Für JavaScript lesbar, `SameSite=Lax`; gültig wie das Sitzungs-Cookie."
+         ],
+         [
+          "Cookie `fp_mfa`",
+          "Nur wenn Sie die Zwei-Faktor-Anmeldung aktiviert haben: merkt sich zwischen Anmelde-Link und Code-Eingabe, wer sich gerade anmeldet. `HttpOnly`; gültig 5 Minuten."
+         ],
+         [
+          "Cookie `fp_next`",
+          "Nur bei der Anmeldung mit GitHub: merkt sich die Seite, auf die Sie danach zurückkehren; gültig 10 Minuten."
+         ],
+         [
+          "Local Storage `fencepost-theme`",
+          "Ihre Wahl zwischen hellem und dunklem Design."
+         ],
+         [
+          "Local Storage `fencepost.site`",
+          "Die zuletzt im Dashboard gewählte Website."
+         ],
+         [
+          "Local Storage `fencepost.onboarding`",
+          "Der erreichte Schritt der Ersteinrichtung."
+         ],
+         [
+          "Local Storage `fencepost.savedViews.…`",
+          "Gespeicherte Filteransichten, nur im Demo-Modus ohne Server."
+         ],
+         [
+          "Local Storage `fencepost.flags.v1`, `fencepost.flagdefs.v1`",
+          "Anfragen, die Sie in der Traffic-Ansicht zur Prüfung markieren (mit einer Kopie der Anfrage), und Ihre eigenen Markierungsnamen."
+         ]
+        ]
+       },
+       {
+        "type": "p",
+        "text": "Local-Storage-Einträge verlassen Ihren Browser nicht und können jederzeit über die Browsereinstellungen gelöscht werden."
+       }
+      ]
+     },
+     {
+      "id": "account",
+      "heading": "4. Konto und Anmeldung",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "**Anmeldung per E-Mail-Link:** Wir verarbeiten Ihre E-Mail-Adresse und senden einen signierten Anmelde-Link, der 15 Minuten gültig ist und nur einmal funktioniert. Damit er nur einmal funktioniert, speichern wir nach dem Öffnen eine Zufallskennung des Links mit Ihrer E-Mail-Adresse; sie wird nach 15 Minuten gelöscht.",
+         "**Anmeldung mit GitHub:** GitHub übermittelt uns Ihre verifizierte primäre E-Mail-Adresse. Das dabei ausgestellte Zugriffstoken verwenden wir nur für diese Abfrage und speichern es nicht.",
+         "**Registrierung und Kontodaten:** E-Mail-Adresse, Ihr Name und der Name der Organisation (bei der Registrierung angegeben), Organisationen, Rolle (Owner, Admin, Member), Zeitpunkt der Anlage.",
+         "**Protokoll (Audit-Log):** sicherheitsrelevante Änderungen in Ihrer Organisation (z. B. Schlüssel, Mitglieder, Richtlinien) mit Ihrer E-Mail-Adresse als handelnder Person.",
+         "**Einladungen:** Lädt ein Admin Sie in eine Organisation ein, speichern wir Ihre E-Mail-Adresse und senden Ihnen eine Einladung."
+        ]
+       },
+       {
+        "type": "p",
+        "text": "Rechtsgrundlage: Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO); für das Audit-Log zusätzlich unser berechtigtes Interesse an der Nachvollziehbarkeit sicherheitsrelevanter Änderungen (Art. 6 Abs. 1 lit. f DSGVO)."
+       }
+      ]
+     },
+     {
+      "id": "email",
+      "heading": "5. E-Mails",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Wir senden Anmelde-Links, Einladungen, Hinweise zur Abrechnung sowie die Benachrichtigungen, die zum Dienst gehören (Wochenbericht, Alerts, Hinweise zu unklarem Datenverkehr). Für den Versand setzen wir {{emailProvider}} als Auftragsverarbeiter ein. Benachrichtigungen können Sie im Dashboard unter Alerts verwalten."
+       },
+       {
+        "type": "p",
+        "text": "Rechtsgrundlage: Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO). Wir versenden keine Newsletter oder Werbung."
+       }
+      ]
+     },
+     {
+      "id": "billing",
+      "heading": "6. Zahlung",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Kostenpflichtige Tarife werden über Stripe abgewickelt. Wir übermitteln Stripe die E-Mail-Adresse für die Rechnung und die Kennung Ihrer Organisation sowie die monatlich verbrauchten Entscheidungen. Zahlungsdaten (z. B. Kartendaten) geben Sie direkt bei Stripe ein; wir erhalten sie nicht. [Prüfen: Rolle von Stripe (Auftragsverarbeiter bzw. eigener Verantwortlicher für Zahlungsdaten) und Übermittlung in Drittländer.]"
+       },
+       {
+        "type": "p",
+        "text": "Rechtsgrundlage: Vertragserfüllung (Art. 6 Abs. 1 lit. b DSGVO) und gesetzliche Aufbewahrungspflichten (Art. 6 Abs. 1 lit. c DSGVO)."
+       }
+      ]
+     },
+     {
+      "id": "recipients",
+      "heading": "7. Empfänger und Drittländer",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Hosting: {{hosting}}.",
+         "E-Mail-Versand: {{emailProvider}}.",
+         "Zahlung: Stripe.",
+         "Slack, nur wenn Sie selbst einen Slack-Kanal als Ziel für Alerts eintragen."
+        ]
+       },
+       {
+        "type": "p",
+        "text": "Die Liste der Unterauftragsverarbeiter im Auftragsverarbeitungsvertrag (Anhang III) gilt entsprechend. [Prüfen: Übermittlungen in Drittländer und deren Grundlage, z. B. Angemessenheitsbeschluss (EU-US Data Privacy Framework) oder Standardvertragsklauseln.]"
+       }
+      ]
+     },
+     {
+      "id": "retention",
+      "heading": "8. Speicherdauer",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Sitzungs-Cookie: 14 Tage oder bis zur Abmeldung; Anmelde-Links verfallen nach 15 Minuten.",
+         "Kontodaten und Audit-Log: für die Dauer des Vertrags, danach Löschung. [Frist für das Audit-Log festlegen.]",
+         "Rechnungen und Buchungsbelege: sieben Jahre (§ 132 BAO, § 212 UGB).",
+         "Server-Logs: [Frist ergänzen]."
+        ]
+       }
+      ]
+     },
+     {
+      "id": "rights",
+      "heading": "9. Ihre Rechte",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Sie haben das Recht auf Auskunft (Art. 15 DSGVO), Berichtigung (Art. 16), Löschung (Art. 17), Einschränkung der Verarbeitung (Art. 18), Datenübertragbarkeit (Art. 20) und Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen (Art. 21). Wenden Sie sich dazu an {{privacyEmail}}. Über die Fencepost-API können Sie Ihr Benutzerkonto auch selbst löschen; Inhaber einer Organisation können deren Daten selbst exportieren (JSON/ZIP) und die Organisation samt ihrer Websites löschen."
+       },
+       {
+        "type": "p",
+        "text": "Sie haben außerdem das Recht, sich bei einer Aufsichtsbehörde zu beschweren (Art. 77 DSGVO). In Österreich ist das die **Österreichische Datenschutzbehörde**, Barichgasse 40–42, 1030 Wien, [dsb.gv.at](https://dsb.gv.at)."
+       },
+       {
+        "type": "p",
+        "text": "Eine automatisierte Entscheidungsfindung im Sinne des Art. 22 DSGVO findet gegenüber Nutzern dieser Website und des Dashboards nicht statt."
+       }
+      ]
+     }
+    ]
+   },
+   "en": {
+    "title": "Privacy policy",
+    "lead": "This policy covers the Fencepost website and dashboard: visitors of this website and users of a Fencepost account. It does not cover the visitors of our customers' websites: each customer is responsible for those, and Fencepost processes that data only on the customer's behalf (see [Privacy & data](/docs/privacy)). Last reviewed: {{lastUpdated}}. The German version prevails.",
+    "sections": [
+     {
+      "id": "controller",
+      "heading": "1. Controller",
+      "blocks": [
+       {
+        "type": "rows",
+        "rows": [
+         [
+          "Controller",
+          "{{name}}, {{legalForm}}"
+         ],
+         [
+          "Address",
+          "{{street}}, {{postalCode}} {{city}}, {{country}}"
+         ],
+         [
+          "Email for privacy requests",
+          "{{privacyEmail}}"
+         ],
+         [
+          "Data protection officer",
+          "[Only if appointed (Art. 37 GDPR); otherwise remove this row]"
+         ]
+        ]
+       }
+      ]
+     },
+     {
+      "id": "website",
+      "heading": "2. Visiting the website",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "The website and dashboard are hosted by {{hosting}}. When you open a page, the web server processes technically necessary data (IP address, time, requested address, User-Agent) to deliver the page and keep the service secure. [Review: scope and retention of the hosting provider's server logs.]"
+       },
+       {
+        "type": "p",
+        "text": "We use **no analytics or tracking tools** and no advertising cookies. Fonts are served from our own server; no content is loaded from third parties (such as font, video or map services)."
+       },
+       {
+        "type": "p",
+        "text": "The [status page](/status) asks our own services for their health from your browser; no further data about you is collected."
+       },
+       {
+        "type": "p",
+        "text": "Legal basis: legitimate interest in operating the website securely (Art. 6 (1) (f) GDPR)."
+       }
+      ]
+     },
+     {
+      "id": "device",
+      "heading": "3. Cookies and browser storage",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "We store only what is strictly necessary for the service you explicitly asked for (§ 165 (3) TKG 2021); no consent is needed for that."
+       },
+       {
+        "type": "rows",
+        "rows": [
+         [
+          "Cookie `fp_session` (in production `__Host-fp_session`)",
+          "Dashboard sign-in: holds only a signed id of your session; the session itself is kept on our server and ends when you sign out. `HttpOnly`, `SameSite=Lax`, `Secure` in production; valid 14 days or until you sign out."
+         ],
+         [
+          "Cookie `fp_csrf` (in production `__Host-fp_csrf`)",
+          "Protection against forged requests (CSRF): a check value bound to your session that the dashboard sends with every change. Readable by JavaScript, `SameSite=Lax`; valid as long as the session cookie."
+         ],
+         [
+          "Cookie `fp_mfa`",
+          "Only if you turned on two-factor sign-in: remembers who is signing in between the sign-in link and the code entry. `HttpOnly`; valid 5 minutes."
+         ],
+         [
+          "Cookie `fp_next`",
+          "GitHub sign-in only: remembers the page to return to afterwards; valid 10 minutes."
+         ],
+         [
+          "Local storage `fencepost-theme`",
+          "Your choice of light or dark theme."
+         ],
+         [
+          "Local storage `fencepost.site`",
+          "The site you last picked in the dashboard."
+         ],
+         [
+          "Local storage `fencepost.onboarding`",
+          "How far you got in the setup wizard."
+         ],
+         [
+          "Local storage `fencepost.savedViews.…`",
+          "Saved filter views, only in demo mode without a server."
+         ],
+         [
+          "Local storage `fencepost.flags.v1`, `fencepost.flagdefs.v1`",
+          "Requests you flag for review in the Traffic view (with a copy of the request), and your custom flag names."
+         ]
+        ]
+       },
+       {
+        "type": "p",
+        "text": "Local storage entries never leave your browser and can be cleared in your browser settings at any time."
+       }
+      ]
+     },
+     {
+      "id": "account",
+      "heading": "4. Account and sign-in",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "**Sign-in by email link:** we process your email address and send a signed sign-in link that is valid for 15 minutes and works once. To make it single-use, we store a random id of the link with your email address once it is opened; it is deleted after 15 minutes.",
+         "**Sign-in with GitHub:** GitHub sends us your verified primary email address. We use the access token issued for that only for this lookup and do not store it.",
+         "**Sign-up and account data:** email address, your name and the organisation name (given at sign-up), organisations, role (owner, admin, member), creation time.",
+         "**Audit log:** security-relevant changes in your organisation (for example keys, members, policies) with your email address as the actor.",
+         "**Invitations:** when an admin invites you to an organisation, we store your email address and send you an invitation."
+        ]
+       },
+       {
+        "type": "p",
+        "text": "Legal basis: performance of the contract (Art. 6 (1) (b) GDPR); for the audit log also our legitimate interest in tracing security-relevant changes (Art. 6 (1) (f) GDPR)."
+       }
+      ]
+     },
+     {
+      "id": "email",
+      "heading": "5. Emails",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "We send sign-in links, invitations, billing notices and the notifications that are part of the service (weekly digest, alerts, unsure-traffic notices). {{emailProvider}} sends them as our processor. You can manage notifications in the dashboard under Alerts."
+       },
+       {
+        "type": "p",
+        "text": "Legal basis: performance of the contract (Art. 6 (1) (b) GDPR). We send no newsletters or advertising."
+       }
+      ]
+     },
+     {
+      "id": "billing",
+      "heading": "6. Payment",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "Paid plans are handled by Stripe. We pass Stripe the billing email address, your organisation's id and the decisions used each month. You enter payment details (such as card data) directly at Stripe; we never receive them. [Review: Stripe's role (processor, or controller for payment data) and transfers to third countries.]"
+       },
+       {
+        "type": "p",
+        "text": "Legal basis: performance of the contract (Art. 6 (1) (b) GDPR) and statutory retention duties (Art. 6 (1) (c) GDPR)."
+       }
+      ]
+     },
+     {
+      "id": "recipients",
+      "heading": "7. Recipients and third countries",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Hosting: {{hosting}}.",
+         "Email delivery: {{emailProvider}}.",
+         "Payment: Stripe.",
+         "Slack, only if you add a Slack channel as an alert destination yourself."
+        ]
+       },
+       {
+        "type": "p",
+        "text": "The sub-processor list in the data processing agreement (Annex III) applies accordingly. [Review: transfers to third countries and their basis, for example an adequacy decision (EU-US Data Privacy Framework) or standard contractual clauses.]"
+       }
+      ]
+     },
+     {
+      "id": "retention",
+      "heading": "8. Retention",
+      "blocks": [
+       {
+        "type": "list",
+        "items": [
+         "Session cookie: 14 days or until you sign out; sign-in links expire after 15 minutes.",
+         "Account data and audit log: for the term of the contract, then deleted. [Set the audit log period.]",
+         "Invoices and accounting records: seven years (§ 132 BAO, § 212 UGB).",
+         "Server logs: [add period]."
+        ]
+       }
+      ]
+     },
+     {
+      "id": "rights",
+      "heading": "9. Your rights",
+      "blocks": [
+       {
+        "type": "p",
+        "text": "You have the right of access (Art. 15 GDPR), rectification (Art. 16), erasure (Art. 17), restriction of processing (Art. 18), data portability (Art. 20) and to object to processing based on legitimate interests (Art. 21). Write to {{privacyEmail}}. Through the Fencepost API you can also delete your user account yourself; owners of an organisation can export its data themselves (JSON/ZIP) and delete the organisation with its sites."
+       },
+       {
+        "type": "p",
+        "text": "You also have the right to lodge a complaint with a supervisory authority (Art. 77 GDPR). In Austria that is the **Austrian Data Protection Authority** (Österreichische Datenschutzbehörde), Barichgasse 40–42, 1030 Vienna, [dsb.gv.at](https://dsb.gv.at)."
+       },
+       {
+        "type": "p",
+        "text": "Users of this website and the dashboard are not subject to automated decision-making within the meaning of Art. 22 GDPR."
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

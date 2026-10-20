@@ -1,6 +1,14 @@
 import { defineConfig, devices } from '@playwright/test';
 import { join } from 'node:path';
 import {
+	ADMIN_APP,
+	ADMIN_CONTROL,
+	ADMIN_EMAIL,
+	ADMIN_EMAIL_2,
+	ADMIN_EMAIL_NO_TOTP,
+	ADMIN_HOST,
+	ADMIN_HOST_RULES,
+	ADMIN_SITE,
 	CONTROL,
 	CONTROL_DIR,
 	DASHBOARD,
@@ -86,7 +94,11 @@ export default defineConfig({
 		video: 'off'
 	},
 	projects: [
-		{ name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /split\.spec\.ts/ },
+		{
+			name: 'chromium',
+			use: { ...devices['Desktop Chrome'] },
+			testIgnore: /(split|admin)\.spec\.ts/
+		},
 		{
 			// Website and product on two hosts (support/env.ts, SPLIT_*).
 			name: 'split',
@@ -96,6 +108,16 @@ export default defineConfig({
 				baseURL: SPLIT_SITE,
 				launchOptions: { args: [`--host-resolver-rules=${SPLIT_HOST_RULES}`] }
 			}
+		},
+		{
+			// The admin panel on admin.site.test, with its own control plane.
+			name: 'admin',
+			testMatch: /admin\.spec\.ts/,
+			use: {
+				...devices['Desktop Chrome'],
+				baseURL: ADMIN_HOST,
+				launchOptions: { args: [`--host-resolver-rules=${ADMIN_HOST_RULES}`] }
+			}
 		}
 	],
 	webServer: [
@@ -104,6 +126,15 @@ export default defineConfig({
 			FENCEPOST_BASE_URL: SPLIT_CONTROL,
 			FENCEPOST_SITE_URL: SPLIT_SITE,
 			FENCEPOST_CORS_ORIGINS: `${SPLIT_APP},${SPLIT_SITE}`
+		}),
+		controlPlane('admin', PORTS.adminControl, ADMIN_APP, {
+			FENCEPOST_BASE_URL: ADMIN_CONTROL,
+			FENCEPOST_SITE_URL: ADMIN_SITE,
+			FENCEPOST_ADMIN_URL: ADMIN_HOST,
+			FENCEPOST_ADMIN_EMAILS: [ADMIN_EMAIL, ADMIN_EMAIL_2, ADMIN_EMAIL_NO_TOTP].join(','),
+			FENCEPOST_CORS_ORIGINS: `${ADMIN_APP},${ADMIN_SITE}`,
+			// Fast enough for a test; the pace itself is covered by pytest.
+			FENCEPOST_BROADCAST_PER_SECOND: '20'
 		}),
 		{
 			command: 'node support/serve-dashboard.mjs',
@@ -115,7 +146,8 @@ export default defineConfig({
 			env: {
 				E2E_DASHBOARDS: [
 					`${PORTS.dashboard}=${CONTROL}`,
-					`${PORTS.splitDashboard}=${SPLIT_CONTROL}|${SPLIT_SITE}|${SPLIT_APP}`
+					`${PORTS.splitDashboard}=${SPLIT_CONTROL}|${SPLIT_SITE}|${SPLIT_APP}`,
+					`${PORTS.adminDashboard}=${ADMIN_CONTROL}|${ADMIN_SITE}|${ADMIN_APP}|${ADMIN_HOST}`
 				].join(','),
 				E2E_SKIP_BUILD: process.env.E2E_SKIP_BUILD ?? ''
 			}

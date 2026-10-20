@@ -130,7 +130,12 @@
 	}
 </script>
 
-<section class="col-span-12 panel section" aria-labelledby="settings-mfa" data-testid="mfa-section">
+<section
+	id="two-factor"
+	class="col-span-12 panel section"
+	aria-labelledby="settings-mfa"
+	data-testid="mfa-section"
+>
 	<div class="head">
 		<div>
 			<h2 id="settings-mfa">{t('mfa.title')}</h2>

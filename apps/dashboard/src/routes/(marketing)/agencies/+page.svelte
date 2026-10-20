@@ -2,7 +2,8 @@
 	import { hostHref } from '$lib/hosts';
 	import SeoHead from '$lib/marketing/SeoHead.svelte';
 	import { sendInquiry } from '$lib/api/public';
-	import { COMPANY, isPlaceholder } from '$lib/legal/company';
+	import { isPlaceholder } from '$lib/legal/company';
+	import { liveCompany, loadLiveCompany } from '$lib/legal/companyLive.svelte';
 	import { t } from '$lib/i18n';
 
 	const PITCH = ['protect', 'clean', 'report'] as const;
@@ -18,7 +19,8 @@
 	const STEPS = [1, 2, 3] as const;
 
 	// No invented contact: a mailto only once company.ts holds a real address.
-	const contact = isPlaceholder(COMPANY.email) ? null : COMPANY.email;
+	loadLiveCompany();
+	const contact = $derived(isPlaceholder(liveCompany.value.email) ? null : liveCompany.value.email);
 
 	let email = $state('');
 	let company = $state('');

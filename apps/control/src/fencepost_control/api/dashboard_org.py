@@ -362,7 +362,7 @@ async def invite_accept(token: str, request: Request, db: AsyncSession = Depends
                     "message": "Accept the terms and privacy policy",
                 },
             )
-        accounts.record_consents(
+        await accounts.record_consents(
             db,
             actor.user,
             "signup",

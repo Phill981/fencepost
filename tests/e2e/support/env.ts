@@ -36,11 +36,29 @@ export const SPLIT_CONTROL_LOCAL = host(base + 13);
 export const SPLIT_HOST_RULES =
 	'MAP site.test 127.0.0.1, MAP app.site.test 127.0.0.1, MAP control.site.test 127.0.0.1';
 
+/**
+ * The admin panel on its own host (admin.spec.ts), with a control plane of
+ * its own: publishing a material privacy change there must not put the
+ * re-acceptance dialog in front of the other projects' users.
+ */
+export const ADMIN_SITE = `http://site.test:${base + 4}`;
+export const ADMIN_APP = `http://app.site.test:${base + 4}`;
+export const ADMIN_HOST = `http://admin.site.test:${base + 4}`;
+export const ADMIN_CONTROL = `http://control.site.test:${base + 14}`;
+export const ADMIN_CONTROL_LOCAL = host(base + 14);
+/** FENCEPOST_ADMIN_EMAILS of that control plane: one admin per test. */
+export const ADMIN_EMAIL = 'owner-admin@e2e.fencepost.dev';
+export const ADMIN_EMAIL_2 = 'second-admin@e2e.fencepost.dev';
+export const ADMIN_EMAIL_NO_TOTP = 'fresh-admin@e2e.fencepost.dev';
+export const ADMIN_HOST_RULES = `${SPLIT_HOST_RULES}, MAP admin.site.test 127.0.0.1`;
+
 export const PORTS = {
 	control: base + 11,
 	splitControl: base + 13,
+	adminControl: base + 14,
 	dashboard: base + 1,
-	splitDashboard: base + 3
+	splitDashboard: base + 3,
+	adminDashboard: base + 4
 };
 
 /** Not the shipped dev values, so nothing here relies on them. */

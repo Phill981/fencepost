@@ -16,7 +16,7 @@
 	import VerdictStrip from '$lib/marketing/VerdictStrip.svelte';
 	import { FAMILIES, RAW_TOOLS, SEARCH_ENGINES } from '$lib/marketing/bots-data';
 	import { faq, tiers } from '$lib/marketing/pricing';
-	import { COMPANY } from '$lib/legal/company';
+	import { liveCompany, loadLiveCompany } from '$lib/legal/companyLive.svelte';
 	import { t, type MessageKey } from '$lib/i18n';
 	import { highlight } from '$lib/utils/highlight';
 	import { motion, setMotionPaused } from '$lib/marketing/motion.svelte';
@@ -92,7 +92,11 @@ export default fencepost({
 		{ id: 'honest', q: t('home.honestQ'), a: t('home.honestA') }
 	]);
 
-	const companyLine = $derived(`${COMPANY.name} ${COMPANY.legalForm}`.replace(/\s+/g, ' ').trim());
+	// The trust section names the operator as the admin panel's company profile has it.
+	loadLiveCompany();
+	const companyLine = $derived(
+		`${liveCompany.value.name} ${liveCompany.value.legalForm}`.replace(/\s+/g, ' ').trim()
+	);
 </script>
 
 <svelte:head>

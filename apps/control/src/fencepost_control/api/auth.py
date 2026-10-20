@@ -123,12 +123,14 @@ async def start_session(request: Request, response: Response, db: AsyncSession, 
 
 
 async def session_json(
-    request: Request, db: AsyncSession, user: User, payload: dict
+    request: Request, db: AsyncSession, user: User, payload: dict, mfa_verified: bool = False
 ) -> JSONResponse:
     """A JSON answer that signs ``user`` in; it carries the session's CSRF token
     because a dashboard on another origin cannot read the ``fp_csrf`` cookie."""
     settings: Settings = request.app.state.settings
-    secret = await sessions.create_session(db, settings, user, request.headers.get("user-agent"))
+    secret = await sessions.create_session(
+        db, settings, user, request.headers.get("user-agent"), mfa_verified=mfa_verified
+    )
     response = JSONResponse({**payload, "csrf_token": csrf_token_for(settings.secret_key, secret)})
     _set_session_cookie(response, settings, secret)
     response.delete_cookie(settings.mfa_cookie_name, **_cookie_kwargs(settings))
@@ -334,7 +336,7 @@ async def signup_company(
     user.first_name, user.last_name = first, last
     user.name = su.display_name(first, last)
     if consent_missing:
-        accounts.record_consents(
+        await accounts.record_consents(
             db,
             user,
             "signup",

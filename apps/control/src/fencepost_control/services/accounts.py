@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.config import DEV_ENVIRONMENTS, Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import (
-    LEGAL_DOCUMENTS,
+    CONSENT_DOCUMENTS,
     LegalConsent,
     MagicLinkRedemption,
     Membership,
@@ -139,7 +139,7 @@ async def create_org_with_owner(
 
 def grant_admin(settings: Settings, user: User) -> bool:
     """FENCEPOST_ADMIN_EMAILS → ``is_admin``. Only grants; revoking is explicit."""
-    if not user.is_admin and user.email in settings.admin_email_set:
+    if not user.is_admin and user.email in settings.admin_email_list:
         user.is_admin = True
         return True
     return False
@@ -153,17 +153,18 @@ def consent_meta(ip: str | None, user_agent: str | None) -> dict[str, str | None
     }
 
 
-def record_consents(
+async def record_consents(
     db: AsyncSession,
     user: User,
     source: str,
     meta: dict[str, Any] | None = None,
     accepted_at=None,
 ) -> list[LegalConsent]:
-    """One row per legal document at its current version."""
+    """One row per consent document at its current version (services/legal.py)."""
+    await legal.refresh_versions(db)
     meta = meta or {}
     rows = []
-    for document in LEGAL_DOCUMENTS:
+    for document in CONSENT_DOCUMENTS:
         row = LegalConsent(
             user_id=user.id,
             document=document,
@@ -187,7 +188,7 @@ async def has_consent(db: AsyncSession, user_id: str) -> bool:
             )
         ).all()
     )
-    return all(d in found for d in LEGAL_DOCUMENTS)
+    return all(d in found for d in CONSENT_DOCUMENTS)
 
 
 def set_marketing(user: User, opt_in: bool) -> None:
@@ -237,7 +238,7 @@ async def login_or_create(
         db.add(user)
         await db.flush()
         if signup.get("consent"):
-            record_consents(
+            await record_consents(
                 db,
                 user,
                 consent_source,
@@ -296,6 +297,8 @@ async def redeem_link(
 
     signup = data.get("signup") if isinstance(data.get("signup"), dict) else None
     user, created = await login_or_create(db, settings, email, signup)
+    if user.suspended_at is not None:
+        raise LinkError("suspended", "This account is suspended. Contact support.")
     next_path = safe_next(data.get("next"))
     if needs_company_step(next_path) and not await has_org(db, user.id):
         next_path = company_path(next_path, (signup or {}).get("plan"))

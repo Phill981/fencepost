@@ -8,6 +8,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from fencepost_control.admin import api as admin_panel
+from fencepost_control.admin import logbuffer
 from fencepost_control.api import (
     actions,
     admin,
@@ -47,6 +49,7 @@ from fencepost_control.api import (
 from fencepost_control.config import DEV_ENVIRONMENTS, Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
 from fencepost_control.middleware import SessionCsrfMiddleware
+from fencepost_control.services import broadcast, legal
 from fencepost_control.services.alerts import HttpxNotifier
 from fencepost_control.services.billing import make_stripe
 from fencepost_control.services.emailer import (
@@ -84,6 +87,15 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         if settings.auto_create_db:
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
+        # Legal versions + company profile into this process's caches, then
+        # pick up broadcasts a restart interrupted.
+        try:
+            async with sessionmaker() as db:
+                await legal.refresh_versions(db)
+                await legal.load_company(db)
+            await broadcast.resume_all(app.state)
+        except Exception:
+            logging.getLogger("fencepost.legal").exception("legal startup tasks failed")
         tasks = start_scheduler(app.state, settings)
         yield
         for task in tasks:
@@ -91,6 +103,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         await engine.dispose()
 
     app = FastAPI(title="Fencepost Control Plane", version="0.1.0", lifespan=lifespan)
+    logbuffer.install()
     app.state.settings = settings
     setup_tracing(app, settings)
     app.state.engine = engine
@@ -137,6 +150,11 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(metrics.router)
     app.include_router(unsubscribe.router)  # one-click unsubscribe (signed token)
     app.include_router(public.router)  # website: Scraper Radar, agency inquiry (rate limited)
+    # Admin panel (/admin/v1, /admin/auth), public legal texts, re-acceptance.
+    app.include_router(admin_panel.router)
+    app.include_router(admin_panel.auth_router)
+    app.include_router(admin_panel.public_router)
+    app.include_router(admin_panel.consent_router)
 
     api_v1_routers = (
         orgs.router,

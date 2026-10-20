@@ -11,6 +11,7 @@ from fencepost_control.config import Settings
 from fencepost_control.emails.messages import (
     alert_email,
     invoice_paid_email,
+    legal_update_email,
     magic_link_email,
     member_invite_email,
     payment_failed_email,
@@ -207,6 +208,27 @@ SAMPLES: dict[str, Callable[[Settings], RenderedEmail]] = {
         invoice_number="FP-2026-0042",
         period=(datetime(2026, 9, 12), datetime(2026, 10, 12)),
         invoice_url="https://invoice.stripe.local/i/sample",
+    ),
+    "legal_update": lambda s: legal_update_email(
+        s,
+        document="privacy",
+        version="2026-11-02",
+        locale="both",
+        summaries={
+            "de": "Wir nennen jetzt den E-Mail-Versanddienstleister der Anmeldelinks "
+            "(Resend, USA; EU-Standardvertragsklauseln).",
+            "en": "We now name the email provider that sends sign-in links (Resend, USA; EU "
+            "standard contractual clauses).",
+        },
+        effective_at=datetime(2026, 12, 1),
+    ),
+    "legal_update-en": lambda s: legal_update_email(
+        s,
+        document="terms",
+        version="2026-11-02",
+        locale="en",
+        summaries={"en": "Overage is billed per started 1M requests."},
+        effective_at=datetime(2026, 12, 1),
     ),
     "invoice_paid-recovered": lambda s: invoice_paid_email(
         s,
