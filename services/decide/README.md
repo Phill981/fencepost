@@ -33,6 +33,7 @@ curl -s -H "Authorization: Bearer $JWT" localhost:8080/v1/decide -d '{
 | `POST /v1/decide` | Bearer license JWT | Score a request, return verdict (Appendix B contract) |
 | `GET /v1/license` | Bearer secret key (`fp_live_…`/`fp_test_…`) | Issue a 24 h HS256 license JWT → `{"jwt":"...","tables":"v..."}` |
 | `GET /v1/tables/{version}` | Bearer license JWT | Gzipped bot-family tables JSON (current snapshot; `X-Fencepost-Tables` header carries the served version) |
+| `POST /v1/heartbeat` | Bearer license JWT | SDK keep-alive → 204, no body; only marks the site as seen (see [SDK heartbeats](#operational-notes)) |
 | `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202, stored in the site's data region (license `region` claim), routed by `EVENTS_SINK`; every row is normalised first (see [Event ingestion](#event-ingestion-post-v1events)) |
 | `GET /healthz` | none | Liveness → `{"ok":true}`. The only route that sends `Access-Control-Allow-Origin: *`, so a browser status page can poll it; it carries no data and takes no credentials. Not request-logged |
 
@@ -594,13 +595,15 @@ pipeline.
 - **Metering**: per-site decision counters flush to the log (and Redis
   `fp:meter:<site>:<hour>` when available) every minute.
 - **SDK heartbeats**: every call that passes the license check
-  (`/v1/decide`, `/v1/events`, `/v1/tables`) marks its site as seen
+  (`/v1/decide`, `/v1/events`, `/v1/tables`, `/v1/heartbeat`) marks its site as seen
   (`internal/heartbeat`, a map write); once a minute the latest time per site
   goes to `POST {CONTROL_URL}/internal/v1/heartbeats`, which the dashboard
   turns into connected / stale (no report for over 10 minutes) / never seen.
   A failed flush is retried with the next one; without `CONTROL_URL` nothing
-  is recorded. An SDK without traffic makes no such calls, so an idle site
-  shows stale as well.
+  is recorded. So that an idle site does not show stale, every SDK with a
+  long-lived process sends `POST /v1/heartbeat` about every 5 minutes
+  (jittered) on its own; serverless and edge installs only report while they
+  serve requests.
 - **Graceful shutdown**: SIGINT/SIGTERM drains HTTP, flushes events,
   metering and the pending heartbeats.
 - **Rate-limited warnings**: Redis errors of the rate counter, behaviour,
