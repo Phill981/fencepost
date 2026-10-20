@@ -19,6 +19,24 @@ class Settings(BaseSettings):
     # returns and every email link into the dashboard. The website's origin is
     # site_url below; one origin serving both is the default.
     dashboard_url: str = "http://localhost:5173"
+    # The admin panel's origin (admin.<domain>): a CORS/CSRF origin and the
+    # target of admin sign-in links. Empty → the admin panel lives at /admin
+    # on the product's origin.
+    admin_url: str = ""
+    # Comma-separated addresses that are admins (bootstrap; users.is_admin
+    # is the stored flag). Real addresses go into the owner's .env only.
+    admin_emails: str = ""
+    # The admin API needs a TOTP check on the session no older than this.
+    admin_session_max_age: int = 60 * 60 * 8
+
+    @property
+    def admin_email_list(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+
+    @property
+    def admin_origin(self) -> str:
+        """Where the admin panel is served (the product origin without an admin host)."""
+        return (self.admin_url or self.dashboard_url).rstrip("/")
 
     database_url: str = "sqlite+aiosqlite:///./dev.db"
     auto_create_db: bool = True  # create tables at startup (dev/sqlite convenience)
@@ -84,7 +102,7 @@ class Settings(BaseSettings):
     def cors_allowed_origins(self) -> list[str]:
         """Browser origins for CORS: the configured list plus the app and the website."""
         found: list[str] = []
-        for origin in (*self.cors_origin_list, self.dashboard_url, self.site_url):
+        for origin in (*self.cors_origin_list, self.dashboard_url, self.site_url, self.admin_url):
             origin = origin.rstrip("/")
             if origin and origin not in found:
                 found.append(origin)
@@ -197,6 +215,14 @@ class Settings(BaseSettings):
     otel_sample_ratio: float = 1.0
 
     enable_scheduler: bool = False
+    # Legal-update broadcasts (services/broadcast.py): sent by an in-process
+    # worker at this pace (Resend allows 2 requests/s by default), resumed at
+    # startup. Off → nothing is sent until a worker runs (tests drive it).
+    broadcast_worker: bool = True
+    broadcast_per_second: float = 2.0
+    broadcast_batch_size: int = 50
+    # Decision API health for the admin panel's System view; empty = not shown.
+    decide_url: str = ""
     trial_days: int = 14
     grace_days: int = 7
     key_rotation_overlap_hours: int = 24

@@ -68,6 +68,10 @@ class Org(Base):
     # The plan chosen on the pricing page before sign-up (services/accounts.py),
     # shown by the onboarding wizard's plan step; never the billed plan.
     intended_plan: Mapped[str | None] = mapped_column(String(20))
+    # Admin panel (admin/): suspended by an operator (sites suspended too, the
+    # org's API refused); the plan was set by an operator, not by Stripe.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime())
+    plan_override_at: Mapped[datetime | None] = mapped_column(DateTime())
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     sites: Mapped[list["Site"]] = relationship(back_populates="org")
@@ -90,6 +94,8 @@ class User(Base):
     # The dashboard's first-login tour was finished or dismissed (POST /auth/tour);
     # null = the dashboard shows it on the next sign-in.
     tour_completed_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # Suspended by an operator (admin panel): no sign-in, no session resolves.
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime())
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
 
@@ -111,6 +117,9 @@ class UserSession(Base):
     last_seen_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime())
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # When this session last passed the TOTP step (sign-in or the admin
+    # panel's step-up); the admin API needs it fresh (admin_session_max_age).
+    mfa_verified_at: Mapped[datetime | None] = mapped_column(DateTime())
 
 
 class MfaRecoveryCode(Base):
@@ -426,7 +435,166 @@ class FakeStripeObject(Base):
     __table_args__ = (Index("ix_fake_stripe_objects_object_customer", "object", "customer"),)
 
 
+LEGAL_DOCUMENTS = ("imprint", "terms", "privacy")
+#: Documents a user accepts (a material change asks for re-acceptance).
+CONSENT_DOCUMENTS = ("terms", "privacy")
+LEGAL_LOCALES = ("de", "en")
+#: The ``version`` of the one editable draft per (document, locale).
+DRAFT_VERSION = "draft"
+
+
+class LegalDocument(Base):
+    """One version of a legal text in one language (admin panel, services/legal.py).
+
+    ``body`` is the dashboard's structured ``LegalDoc`` (title, lead, sections
+    of typed blocks; apps/dashboard/src/lib/legal/types.ts) with ``{{key}}``
+    placeholders for the company profile. A publish writes one ``published``
+    row per locale under the same version; the draft row (version
+    ``"draft"``) is edited in place. ``published_by`` is a user id without a
+    foreign key, so deleting that user never deletes legal history.
+    """
+
+    __tablename__ = "legal_documents"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("lgd"))
+    document: Mapped[str] = mapped_column(String(20))
+    locale: Mapped[str] = mapped_column(String(5))
+    version: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(20), default="draft")
+    body: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    summary_of_changes: Mapped[str | None] = mapped_column(Text())
+    material_change: Mapped[bool] = mapped_column(default=False, server_default=false())
+    effective_at: Mapped[datetime | None] = mapped_column(DateTime())
+    published_at: Mapped[datetime | None] = mapped_column(DateTime())
+    published_by: Mapped[str | None] = mapped_column(String(40))
+    updated_by: Mapped[str | None] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, onupdate=utcnow)
+
+    __table_args__ = (
+        UniqueConstraint("document", "locale", "version", name="uq_legal_documents_version"),
+        Index("ix_legal_documents_document_status", "document", "status"),
+    )
+
+
+class CompanyProfile(Base):
+    """The operator's details (Impressum, email footer, trust section); one row ``default``.
+
+    ``data`` uses the keys of apps/dashboard/src/lib/legal/company.ts; a key
+    left out falls back to that file (website) or FENCEPOST_COMPANY_* (emails).
+    """
+
+    __tablename__ = "company_profile"
+
+    id: Mapped[str] = mapped_column(String(20), primary_key=True, default="default")
+    data: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(320))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, onupdate=utcnow)
+
+
+class LegalConsent(Base):
+    """A user accepted a version of the terms or the privacy policy.
+
+    Shape agreed with the registration work (auth-pro): ``ip_prefix`` is the
+    /24 (IPv4) or /48 (IPv6), never the address; ``source`` is ``signup``,
+    ``reaccept`` or ``github``.
+    """
+
+    __tablename__ = "legal_consents"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("lgc"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    document: Mapped[str] = mapped_column(String(20))
+    version: Mapped[str] = mapped_column(String(40))
+    accepted_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    ip_prefix: Mapped[str | None] = mapped_column(String(64))
+    user_agent_hash: Mapped[str | None] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(20), default="signup")
+
+
+class LegalBroadcast(Base):
+    """The informational email about a material change, to every chosen recipient.
+
+    Recipients are snapshotted when it is queued (services/broadcast.py);
+    ``status``: queued → running → done (or ``paused`` by an operator).
+    """
+
+    __tablename__ = "legal_broadcasts"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("lbc"))
+    document: Mapped[str] = mapped_column(String(20))
+    version: Mapped[str] = mapped_column(String(40))
+    audience: Mapped[str] = mapped_column(String(20))  # "all" | "owners"
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    total: Mapped[int] = mapped_column(Integer(), default=0)
+    created_by: Mapped[str | None] = mapped_column(String(320))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime())
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+
+class LegalBroadcastRecipient(Base):
+    """One recipient of a broadcast. At most one row per (user, document, version):
+    a user is never told twice about the same version, whatever the broadcast."""
+
+    __tablename__ = "legal_broadcast_recipients"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("lbr"))
+    broadcast_id: Mapped[str] = mapped_column(ForeignKey("legal_broadcasts.id"), index=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    email: Mapped[str] = mapped_column(String(320))
+    locale: Mapped[str] = mapped_column(String(5), default="both")
+    document: Mapped[str] = mapped_column(String(20))
+    version: Mapped[str] = mapped_column(String(40))
+    # pending → sending → sent | failed (sending left over by a crash: failed,
+    # never re-sent automatically — it may have gone out).
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer(), default=0)
+    error: Mapped[str | None] = mapped_column(String(500))
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime())
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id", "document", "version", name="uq_legal_broadcast_recipients_user_version"
+        ),
+    )
+
+
+class AdminAudit(Base):
+    """Every write through the admin API: who, what, before/after (admin/audit.py).
+
+    Not ``audit_log``: that one is org-scoped (its org_id is required) and
+    cascades with the org; operator actions must outlive what they touched.
+    """
+
+    __tablename__ = "admin_audit"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("adm"))
+    actor_id: Mapped[str] = mapped_column(String(40))
+    actor_email: Mapped[str] = mapped_column(String(320))
+    action: Mapped[str] = mapped_column(String(100))
+    target_type: Mapped[str] = mapped_column(String(40))
+    target_id: Mapped[str] = mapped_column(String(80))
+    before_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    after_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
+    note: Mapped[str | None] = mapped_column(Text())
+    at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow, index=True)
+
+    __table_args__ = (Index("ix_admin_audit_target", "target_type", "target_id"),)
+
+
 __all__ = [
+    "AdminAudit",
+    "CONSENT_DOCUMENTS",
+    "CompanyProfile",
+    "DRAFT_VERSION",
+    "LEGAL_DOCUMENTS",
+    "LEGAL_LOCALES",
+    "LegalBroadcast",
+    "LegalBroadcastRecipient",
+    "LegalConsent",
+    "LegalDocument",
     "ALERT_DESTINATION_KINDS",
     "ALERT_KINDS",
     "ALLOWLIST_KINDS",
