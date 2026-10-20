@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { hostHref } from '$lib/hosts';
 	import SeoHead from '$lib/marketing/SeoHead.svelte';
 	import { sendInquiry } from '$lib/api/public';
 	import { COMPANY, isPlaceholder } from '$lib/legal/company';
@@ -87,7 +88,7 @@
 			<div class="features">
 				{#each FEATURES as id (id)}
 					<article class="feature">
-						<h3><a href={FEATURE_HREF[id]}>{t(`ag.feat.${id}.title`)}</a></h3>
+						<h3><a href={hostHref(FEATURE_HREF[id])}>{t(`ag.feat.${id}.title`)}</a></h3>
 						<p>{t(`ag.feat.${id}.body`)}</p>
 					</article>
 				{/each}

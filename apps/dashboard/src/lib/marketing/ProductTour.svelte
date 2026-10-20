@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appHref } from '$lib/hosts';
 	import { t } from '$lib/i18n';
 	import { tabKeydown } from '$lib/a11y/tabs';
 
@@ -53,7 +54,7 @@
 		<div class="copy">
 			<h3>{t(`home.tour.${stop.id}.title`)}</h3>
 			<p>{t(`home.tour.${stop.id}.body`)}</p>
-			<a class="go" href={stop.href}>{t('home.tour.open')} &rarr;</a>
+			<a class="go" href={appHref(stop.href)}>{t('home.tour.open')} &rarr;</a>
 		</div>
 		<figure class="frame window">
 			<div class="window-bar" aria-hidden="true"><span class="dot"></span></div>

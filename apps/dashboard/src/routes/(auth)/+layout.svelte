@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { siteHref } from '$lib/hosts';
 	import Logo from '$lib/components/Logo.svelte';
 	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
@@ -11,11 +12,11 @@
 
 <header class="topnav">
 	<div class="wrap nav-inner">
-		<a class="wordmark" href="/" aria-label={t('site.home')}
+		<a class="wordmark" href={siteHref('/')} aria-label={t('site.home')}
 			><Logo height={24} label="Fencepost" /></a
 		>
 		<div class="nav-end">
-			<a class="docs" href="/docs">{t('auth.docs')}</a>
+			<a class="docs" href={siteHref('/docs')}>{t('auth.docs')}</a>
 			<LanguageSwitch compact />
 			<ThemeToggle />
 		</div>

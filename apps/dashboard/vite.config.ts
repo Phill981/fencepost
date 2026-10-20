@@ -1,11 +1,41 @@
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({
-	plugins: [tailwindcss(), sveltekit()],
-	test: {
-		include: ['src/**/*.{test,spec}.{js,ts}'],
-		environment: 'node'
-	}
+export default defineConfig(({ mode }) => {
+	const env = { ...loadEnv(mode, process.cwd(), 'PUBLIC_'), ...process.env };
+	return {
+		plugins: [tailwindcss(), sveltekit()],
+		// The two-host setup as the build sees it, for prerendered pages
+		// (canonical/OG origin, cross-host links, the pre-paint host guard):
+		// prerendering has no $env/dynamic/public. src/lib/hosts/index.ts.
+		define: {
+			__FP_BUILD_HOSTS__: JSON.stringify({
+				site: env.PUBLIC_SITE_URL ?? '',
+				app: env.PUBLIC_APP_URL ?? ''
+			})
+		},
+		server: {
+			// `pnpm dev:split` serves the website on localhost and the product on
+			// app.localhost (any *.localhost resolves to loopback).
+			allowedHosts: ['.localhost'],
+			// Same-origin control plane for the two-host dev setup: the browser
+			// calls /_control/* on whichever host it is on, so the session cookie
+			// is first-party there (localhost:8000 would be cross-site for
+			// app.localhost). The prefix avoids the SPA's own /r and /fake-stripe.
+			proxy: env.FP_DEV_CONTROL_PROXY
+				? {
+						'/_control': {
+							target: env.FP_DEV_CONTROL_PROXY,
+							rewrite: (path: string) => path.replace(/^\/_control/, '') || '/'
+						}
+					}
+				: undefined
+		},
+		test: {
+			include: ['src/**/*.{test,spec}.{js,ts}'],
+			environment: 'node'
+		}
+	};
 });

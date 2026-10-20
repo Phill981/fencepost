@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { currentHosts, siteHref } from '$lib/hosts';
 	import Logo from '$lib/components/Logo.svelte';
 	import '../../app.css';
 	import { goto } from '$app/navigation';
@@ -164,7 +165,9 @@
 		await auth.logout().catch(() => undefined);
 		session.me = null;
 		session.mode = null;
-		await goto('/login');
+		// Two hosts: signing out leaves the product for the website.
+		if (currentHosts()) location.assign(siteHref('/'));
+		else await goto('/login');
 	}
 
 	let sites: Site[] = $state([]);
@@ -290,7 +293,7 @@
 		</div>
 
 		<div class="help-row" role="group" aria-label={t('nav.help')}>
-			<a href="/docs" target="_blank" rel="noopener"
+			<a href={siteHref('/docs')} target="_blank" rel="noopener"
 				><Icon name="docs" size={15} />{t('nav.docs')}<span class="sr-only">
 					{t('auth.opensNewTab')}</span
 				></a

@@ -1,4 +1,22 @@
+import { browser } from '$app/environment';
+import { hostRedirect } from '$lib/hosts';
+import type { LayoutLoad } from './$types';
+
 // SPA mode: the dashboard renders entirely client-side against the typed API
 // client (control plane when configured, deterministic mocks otherwise).
 export const ssr = false;
 export const prerender = false;
+
+// Website and product on two hosts ($lib/hosts): a page opened on the wrong
+// one is replaced by the same path on the right one before anything renders.
+export const load: LayoutLoad = async ({ url }) => {
+	if (!browser) return;
+	const here = new URL(url.pathname + url.search, location.origin);
+	// `url` has no hash; on the first load it is the address bar's.
+	if (location.pathname === url.pathname) here.hash = location.hash;
+	const target = hostRedirect(here);
+	if (target) {
+		location.replace(target);
+		await new Promise(() => {});
+	}
+};

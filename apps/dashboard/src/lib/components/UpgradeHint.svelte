@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { siteHref } from '$lib/hosts';
 	/* "X is part of the Y plan" with a link into Billing that opens Y's
 	   checkout, and one to the comparison. Renders nothing while the plan is
 	   unknown or the feature is available ($lib/plans/store.svelte.ts). Pass
@@ -48,7 +49,7 @@
 			<a class="btn btn-primary" href={upgradeHref(plan)}
 				>{t('plan.upgradeTo', { plan: name(plan) })}</a
 			>
-			<a href="/pricing" target="_blank" rel="noopener">{t('plan.comparePlans')}</a>
+			<a href={siteHref('/pricing')} target="_blank" rel="noopener">{t('plan.comparePlans')}</a>
 		</p>
 	</div>
 {/if}

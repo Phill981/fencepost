@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appHref } from '$lib/hosts';
 	import { onMount } from 'svelte';
 	import { auth, hasControlPlane } from '$lib/api/auth';
 	import Reveal from '$lib/marketing/Reveal.svelte';
@@ -68,7 +69,7 @@
 					<a
 						class="btn tier-cta"
 						class:btn-primary={tier.highlight}
-						href={planHref(tier.id, signedIn)}
+						href={appHref(planHref(tier.id, signedIn))}
 						data-plan={tier.id}>{signedIn ? tier.ctaSignedIn : tier.cta}</a
 					>
 				</article>
@@ -130,7 +131,7 @@
 
 	<section class="cta-band panel">
 		<p>{t('pricing.cta')}</p>
-		<a class="btn btn-primary btn-lg" href={signedIn ? '/overview' : '/signup'}
+		<a class="btn btn-primary btn-lg" href={appHref(signedIn ? '/overview' : '/signup')}
 			>{signedIn ? t('home.openDashboard') : t('auth.createAccount')}</a
 		>
 	</section>

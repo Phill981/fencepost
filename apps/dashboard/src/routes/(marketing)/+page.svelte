@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appHref, hostHref } from '$lib/hosts';
 	import { SHOW_AGENCIES } from '$lib/marketing/site';
 	import BotMarquee from '$lib/marketing/BotMarquee.svelte';
 	import CountUp from '$lib/marketing/CountUp.svelte';
@@ -116,7 +117,8 @@ export default fencepost({
 					{/each}
 				</ul>
 				<div class="ctas">
-					<a class="btn btn-primary btn-lg" href="/overview">{t('home.openDashboard')}</a>
+					<a class="btn btn-primary btn-lg" href={appHref('/overview')}>{t('home.openDashboard')}</a
+					>
 					<a class="btn btn-lg" href="#detection">{t('home.seeDetection')}</a>
 				</div>
 				<p class="radar-line">
@@ -340,7 +342,9 @@ export default fencepost({
 							{#if id === 'ppc'}<span class="badge badge-warn beta">{t('home.beta')}</span>{/if}
 						</h3>
 						<p class="body">{t(`home.beyond.${id}.body`)}</p>
-						<a class="card-link" href={BEYOND_HREF[id]}>{t(`home.beyond.${id}.link`)} &rarr;</a>
+						<a class="card-link" href={hostHref(BEYOND_HREF[id])}
+							>{t(`home.beyond.${id}.link`)} &rarr;</a
+						>
 					</article>
 				</Reveal>
 			{/each}
@@ -489,7 +493,9 @@ export default fencepost({
 				<h2>{t('home.ctaTitle')}</h2>
 				<p>{t('home.ctaBody')}</p>
 				<div class="ctas center">
-					<a class="btn btn-primary btn-lg" href="/overview">{t('home.openDashboard')} &rarr;</a>
+					<a class="btn btn-primary btn-lg" href={appHref('/overview')}
+						>{t('home.openDashboard')} &rarr;</a
+					>
 					<a class="btn btn-lg" href="/docs/getting-started">{t('home.readDocs')}</a>
 				</div>
 			</div>

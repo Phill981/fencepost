@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appHref } from '$lib/hosts';
 	import Logo from '$lib/components/Logo.svelte';
 	import { SHOW_AGENCIES } from '$lib/marketing/site';
 	import { page } from '$app/state';
@@ -46,7 +47,9 @@
 		<div class="nav-end">
 			<LanguageSwitch compact />
 			<ThemeToggle />
-			<a class="btn btn-primary nav-cta" href="/overview">{t('site.openDashboard')} &rarr;</a>
+			<a class="btn btn-primary nav-cta" href={appHref('/overview')}
+				>{t('site.openDashboard')} &rarr;</a
+			>
 		</div>
 	</div>
 </header>
@@ -67,7 +70,7 @@
 			<a href="/pricing">{t('site.pricing')}</a>
 			<a href="/docs">{t('site.docs')}</a>
 			<a href="/status">{t('site.status')}</a>
-			<a href="/overview">{t('site.openDashboard')}</a>
+			<a href={appHref('/overview')}>{t('site.openDashboard')}</a>
 		</nav>
 		<div class="footer-legal">
 			<LanguageSwitch />

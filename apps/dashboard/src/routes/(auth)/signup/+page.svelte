@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { siteHref } from '$lib/hosts';
 	import { page } from '$app/state';
 	import { ApiError, auth, hasControlPlane, type AuthConfig } from '$lib/api/auth';
 	import { safeNext } from '$lib/auth/next';
@@ -131,11 +132,11 @@
 					<input type="checkbox" name="accept_terms" bind:checked={accept} required />
 					<span>
 						{t('auth.agree1')}
-						<a href="/legal/terms" target="_blank" rel="noopener"
+						<a href={siteHref('/legal/terms')} target="_blank" rel="noopener"
 							>{t('auth.terms')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
 						>
 						{t('auth.agree2')}
-						<a href="/legal/privacy" target="_blank" rel="noopener"
+						<a href={siteHref('/legal/privacy')} target="_blank" rel="noopener"
 							>{t('auth.privacy')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
 						>{t('auth.agree3')}
 					</span>

@@ -1,10 +1,22 @@
 /**
  * The public origin of the marketing site, for canonical links, OpenGraph
- * tags and the sitemap of the prerendered pages. A constant rather than
- * `$env/dynamic/public` because those pages are rendered at build time, where
- * dynamic env is not available; change it here when the domain changes.
+ * tags and the sitemap of the prerendered pages. Taken from `PUBLIC_SITE_URL`
+ * at build time (prerendering has no `$env/dynamic/public`, see
+ * vite.config.ts), else the production domain.
  */
-export const SITE_ORIGIN = 'https://fencepost.dev';
+export const DEFAULT_SITE_ORIGIN = 'https://fencepost.dev';
+
+export function siteOrigin(raw: string | undefined): string {
+	try {
+		const url = new URL(raw ?? '');
+		if (url.protocol === 'https:' || url.protocol === 'http:') return url.origin;
+	} catch {
+		/* unset or not a URL */
+	}
+	return DEFAULT_SITE_ORIGIN;
+}
+
+export const SITE_ORIGIN = siteOrigin(__FP_BUILD_HOSTS__.site);
 
 /**
  * The agency channel (/agencies page, its nav and footer links, the agency
