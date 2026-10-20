@@ -156,6 +156,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [x] Benchmarks vs similar sites from consented aggregates (median, p25-p75, percentile rank)
 - [x] Bot-free analytics segment: human-traffic export (CSV/JSON) + opt-in `trafficClass` flag in the SDKs for GA4/Plausible filtering
 - [ ] Marketplace distribution: Vercel/Netlify integration listings, Next.js plugin
+- [x] Go-to-market website (2026-10-20): positioning copy ("1-line EU-native AI bot defender", category framing, two audience pitches), prerendered bot directory `/bots/<slug>` + sitemap + OG tags, free Scraper Radar `/radar` (SSRF-fenced `GET /public/radar`), `/agencies` with a console-emailer waitlist form, `/gdpr`, `/resources` with 3 guides (en + de), ecosystem section on the landing page (apps/dashboard/README.md "Marketing site: prerendered pages")
+  - [ ] German-language URLs (`/de/…`) so the prerendered HTML is German for crawlers too; today German arrives after hydration
+  - [ ] Publish the packages (npm `@fencepost/node`, PyPI `fencepost`, RubyGems, Packagist, Go module path) — the install lines on the site assume they exist
+  - [ ] OG image card for the directory and guides (only text tags today)
 - [x] Free log-analyzer CLI (`packages/cli`, `uvx fencepost-cli access.log`): nginx/Vercel/Caddy/gz, offline, impersonator banner
 - [x] Public shareable bot report (`/r/<token>`, opt-in, anonymized, revocable)
 - [x] Link previews for `/r/*` (server-rendered OG tags + PNG card)

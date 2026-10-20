@@ -124,6 +124,23 @@ screen (and the 97 scoped style blocks) inherit it:
   comparison table zebra + sticky header; pricing cards with the highlighted
   plan raised; FAQ as accordion rows; closing CTA band with gradient glow.
 
+- Marketing sub-pages (Radar, Agencies, GDPR, guides, bot directory): the
+  same hero (eyebrow, display or 3xl headline, 18px lead) on `.glow-bg`,
+  sections 96px apart, then content in `.panel` cards. Honesty blocks
+  ("what this tool cannot know", "not built yet", "not in place yet") are
+  `.panel-inset` wells or panels with a 3px top/left bar in `--warn`; the
+  matching "can know" panel takes the bar in `--accent`.
+- Verdict card (Radar): one `.panel` with a row of large `.badge` pills
+  (allow/block/warn/ink) as the tally, a sentence per finding, then the
+  filterable `table.data` with `.seg` filters below it.
+- Directory facts: a `dl` in a two-column grid inside a card, the default
+  policy as a single large badge in a side card; code via the docs'
+  `CodeBlock`.
+- Landing additions: the category framing (three reaction cards + a
+  `.panel-inset` comparison), two audience pitch cards with check lists,
+  the ecosystem grid (install command in a `--bg-panel` well with a ghost copy
+  button) and a row of free-tool link cards.
+
 ### Auth and onboarding
 
 Centred 420px card on a glow background; the wizard is a card with a

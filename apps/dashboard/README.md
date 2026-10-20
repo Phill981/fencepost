@@ -137,6 +137,38 @@ the step is kept in `sessionStorage`, so a reload resumes the same card.
   `src/lib/tour/steps.ts`, the placement maths `geometry.ts` (unit-tested in
   `tour.test.ts`), the auto-start rules `persist.ts`.
 
+## Marketing site: prerendered pages
+
+The app is an SPA (`ssr = false` in the root layout), except for the public
+pages that must be indexable. These set `prerender = true; ssr = true` in their
+`+page.ts`, so the build writes real HTML with title, description, canonical
+and OpenGraph/Twitter tags (`src/lib/marketing/SeoHead.svelte`) and the page
+hydrates into the SPA:
+
+| Route                             | Content                                                                                                                                                                                                              |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/crawlers`                       | bot directory index (the operator table, each family linked to its page)                                                                                                                                             |
+| `/bots/<slug>`                    | one page per `packages/bots/bots.json` family (`src/lib/marketing/directory.ts`): operator, purpose, tokens, verification, published ranges, default policy, robots.txt and middleware lines                         |
+| `/radar`                          | Scraper Radar: robots.txt + llms.txt of any domain against the catalog via `GET /public/radar` (apps/control README "Public website endpoints"); `?d=<domain>` is the shareable result URL, read in the browser only |
+| `/agencies`                       | the Agency Engine pitch + waitlist form → `POST /public/agency-inquiry` (console emailer); a `mailto:` only once `company.ts` has a real address                                                                     |
+| `/gdpr`                           | GDPR-first page; every claim mirrors `/docs/privacy` and `/docs/trust`                                                                                                                                               |
+| `/resources`, `/resources/<slug>` | guides (`src/lib/resources/guides.ts`, en + de, docs block model, catalog counts computed at build time, no invented statistics)                                                                                     |
+| `/sitemap.xml`                    | every public page (`src/lib/marketing/sitemap.ts`); `static/robots.txt` points at it                                                                                                                                 |
+
+Notes:
+
+- The public origin for canonical/OG URLs is `SITE_ORIGIN` in
+  `src/lib/marketing/site.ts` (prerendering has no dynamic env).
+- The server renders English. A German visitor gets German after hydration
+  (text and attributes are repaired by Svelte), so the HTML a crawler indexes
+  is English; there is no separate `/de/` URL yet.
+- Prerendered files are `<path>.html`; `nginx.conf` has `try_files $uri
+$uri.html …` and `tests/e2e/support/serve-dashboard.mjs` does the same.
+- `/bots` itself is the product's Bots screen, which is why the directory
+  index stays at `/crawlers`.
+- Never read `$env/dynamic/public` at module level in these pages (it does not
+  exist while prerendering); `src/lib/api/public.ts` reads it per call.
+
 ## Legal pages
 
 `/legal/imprint` (Impressum), `/legal/terms` (AGB) and `/legal/privacy`
