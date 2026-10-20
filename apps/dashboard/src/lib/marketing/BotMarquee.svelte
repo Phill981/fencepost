@@ -28,7 +28,7 @@
 				{#each [0, 1] as copy (copy)}
 					<div class="seq" aria-hidden={copy === 1}>
 						{#each row as f (f.id)}
-							<span class="chip mono">
+							<span class="chip">
 								<span class="dot" style:background={DOT[f.purpose]}></span>{f.name}
 							</span>
 						{/each}
@@ -63,11 +63,11 @@
 	}
 	.marquee::before {
 		left: 0;
-		background: linear-gradient(to right, var(--bg-panel), transparent);
+		background: linear-gradient(to right, var(--surface-2), transparent);
 	}
 	.marquee::after {
 		right: 0;
-		background: linear-gradient(to left, var(--bg-panel), transparent);
+		background: linear-gradient(to left, var(--surface-2), transparent);
 	}
 
 	.row {
@@ -102,19 +102,24 @@
 	.chip {
 		display: inline-flex;
 		align-items: center;
-		gap: 7px;
-		padding: 6px 10px;
+		gap: 8px;
+		height: 34px;
+		padding: 0 14px;
 		white-space: nowrap;
-		background: var(--bg-inset);
+		font-size: var(--text-sm);
+		font-weight: 500;
+		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: var(--radius);
+		border-radius: var(--radius-pill);
+		box-shadow: var(--shadow-sm);
 		color: var(--ink);
+		cursor: default;
 	}
 	.dot {
 		flex: none;
-		width: 7px;
-		height: 7px;
-		border-radius: 1px;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
 	}
 
 	@media (prefers-reduced-motion: reduce) {

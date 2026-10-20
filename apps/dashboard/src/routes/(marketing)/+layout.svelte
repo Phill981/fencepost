@@ -22,7 +22,9 @@
 
 <header class="topnav">
 	<div class="wrap nav-inner">
-		<a class="wordmark mono" href="/" aria-label={t('site.home')}>fencepost</a>
+		<a class="wordmark" href="/" aria-label={t('site.home')}
+			><span class="mark" aria-hidden="true"></span>Fencepost</a
+		>
 		<nav class="nav-links" aria-label={t('site.nav')}>
 			{#each links as link (link.href)}
 				<a
@@ -44,7 +46,7 @@
 
 <footer class="footer">
 	<div class="wrap footer-inner">
-		<span class="wordmark mono">fencepost</span>
+		<span class="wordmark"><span class="mark" aria-hidden="true"></span>Fencepost</span>
 		<span class="muted">{t('site.builtIn')}</span>
 		<nav class="footer-links" aria-label={t('site.footer')}>
 			<a href="/#how">{t('site.howItWorks')}</a>
@@ -74,93 +76,121 @@
 	}
 
 	.wrap {
-		max-width: 1040px;
+		max-width: 1120px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
 	}
 
 	.topnav {
 		position: sticky;
 		top: 0;
 		z-index: 10;
-		background: var(--bg);
+		background: color-mix(in srgb, var(--bg) 72%, transparent);
+		backdrop-filter: blur(14px) saturate(1.3);
+		-webkit-backdrop-filter: blur(14px) saturate(1.3);
 		border-bottom: 1px solid var(--border);
 	}
 	.nav-inner {
 		display: flex;
 		align-items: center;
-		gap: 20px;
-		height: 52px;
+		gap: 32px;
+		height: 64px;
 	}
 	.wordmark {
+		display: inline-flex;
+		align-items: center;
+		gap: 9px;
 		font-weight: 600;
 		font-size: var(--text-md);
+		letter-spacing: -0.02em;
+		color: var(--ink);
 		text-decoration: none;
+	}
+	.mark {
+		width: 20px;
+		height: 20px;
+		flex: none;
+		border-radius: 6px;
+		background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--cat-4)));
+		position: relative;
+	}
+	.mark::after {
+		content: '';
+		position: absolute;
+		left: 5px;
+		right: 5px;
+		top: 8px;
+		height: 4px;
+		border-radius: 2px;
+		background: var(--on-accent);
+		opacity: 0.9;
 	}
 	.nav-links {
 		display: flex;
-		gap: 18px;
+		gap: 4px;
 		flex: 1;
 	}
 	.nav-links a {
+		display: inline-flex;
+		align-items: center;
+		height: 32px;
+		padding: 0 12px;
+		border-radius: 8px;
 		font-size: var(--text-sm);
+		font-weight: 500;
 		color: var(--ink-2);
 		text-decoration: none;
+		transition:
+			color var(--dur-fast) var(--ease),
+			background var(--dur-fast) var(--ease);
 	}
-	.nav-links a:hover,
+	.nav-links a:hover {
+		color: var(--ink);
+		background: var(--ink-soft);
+	}
 	.nav-links a[aria-current='page'] {
 		color: var(--ink);
+		background: var(--ink-soft);
 	}
 	.nav-end {
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 10px;
 		margin-left: auto;
 	}
 	.nav-cta {
-		text-decoration: none;
-	}
-	@media (max-width: 620px) {
-		.nav-links {
-			gap: 12px;
-		}
-		.nav-links a {
-			font-size: var(--text-xs);
-		}
-	}
-	@media (max-width: 480px) {
-		.nav-inner {
-			gap: 12px;
-		}
-		/* The section anchor stays reachable from the footer on small screens. */
-		.nav-links a.home-anchor {
-			display: none;
-		}
+		margin-left: 6px;
 	}
 
 	.footer {
 		border-top: 1px solid var(--border);
-		margin-top: 56px;
+		margin-top: 0;
+		background: var(--surface-2);
 	}
 	.footer-inner {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 12px 24px;
-		padding-top: 28px;
-		padding-bottom: 28px;
+		gap: 16px 28px;
+		padding-top: 48px;
+		padding-bottom: 48px;
+	}
+	.footer-inner > .muted {
+		font-size: var(--text-sm);
 	}
 	.footer-links {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 16px;
+		gap: 22px;
 		margin-left: auto;
 	}
 	.footer-links a {
 		font-size: var(--text-sm);
+		font-weight: 500;
 		color: var(--ink-2);
 		text-decoration: none;
+		transition: color var(--dur-fast) var(--ease);
 	}
 	.footer-links a:hover {
 		color: var(--ink);
@@ -171,18 +201,15 @@
 		display: flex;
 		align-items: center;
 		justify-content: flex-end;
-		gap: 16px;
+		gap: 20px;
+		padding-top: 20px;
+		border-top: 1px solid var(--border);
 	}
 	.footer-legal .footer-links {
 		margin-left: 0;
 	}
 	.footer-legal a {
 		font-size: var(--text-xs);
-	}
-	@media (max-width: 620px) {
-		.footer-links {
-			margin-left: 0;
-			width: 100%;
-		}
+		font-weight: 400;
 	}
 </style>

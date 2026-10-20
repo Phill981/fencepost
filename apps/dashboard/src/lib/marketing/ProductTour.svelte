@@ -55,7 +55,8 @@
 			<p>{t(`home.tour.${stop.id}.body`)}</p>
 			<a class="go" href={stop.href}>{t('home.tour.open')} &rarr;</a>
 		</div>
-		<figure class="frame panel">
+		<figure class="frame window">
+			<div class="window-bar" aria-hidden="true"><span class="dot"></span></div>
 			{#key stop.id}
 				<img
 					class="shot shot-light"
@@ -83,49 +84,30 @@
 
 <style>
 	.tabs {
-		display: flex;
 		flex-wrap: wrap;
-		gap: 4px;
-		border-bottom: 1px solid var(--border);
-		margin-bottom: 20px;
-	}
-	.tab {
-		background: none;
-		border: none;
-		border-bottom: 2px solid transparent;
-		margin-bottom: -1px;
-		padding: 8px 12px;
-		font: inherit;
-		font-size: var(--text-sm);
-		color: var(--ink-2);
-		cursor: pointer;
-	}
-	.tab:hover {
-		color: var(--ink);
-	}
-	.tab.active {
-		color: var(--ink);
-		border-bottom-color: var(--accent);
+		margin-bottom: 32px;
 	}
 	.stop {
 		display: grid;
-		grid-template-columns: 260px minmax(0, 1fr);
-		gap: 28px;
+		grid-template-columns: 280px minmax(0, 1fr);
+		gap: 40px;
 		align-items: start;
 	}
 	h3 {
-		font-size: var(--text-lg);
+		font-size: var(--text-xl);
 		font-weight: 600;
-		margin: 0 0 8px;
+		letter-spacing: -0.015em;
+		margin: 0 0 10px;
 	}
 	.copy p {
 		font-size: var(--text-md);
+		line-height: 1.6;
 		color: var(--ink-2);
-		margin: 0 0 14px;
+		margin: 0 0 18px;
 	}
 	.go {
 		font-size: var(--text-sm);
-		font-weight: 500;
+		font-weight: 600;
 		color: var(--accent);
 		text-decoration: none;
 	}
@@ -137,6 +119,7 @@
 		padding: 0;
 		overflow: hidden;
 		min-width: 0;
+		animation: fade-up var(--dur) var(--ease) both;
 	}
 	.shot {
 		display: block;
@@ -163,7 +146,9 @@
 		display: block;
 	}
 	figcaption {
-		padding: 6px 10px;
+		padding: 8px 14px;
+		font-size: var(--text-xs);
 		border-top: 1px solid var(--border);
+		background: var(--surface-2);
 	}
 </style>

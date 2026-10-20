@@ -99,35 +99,39 @@ export default fencepost({
 	<meta name="description" content={t('home.description')} />
 </svelte:head>
 
-<main id="main" tabindex="-1">
+<main id="main" tabindex="-1" class="landing">
 	<!-- ============================== Hero ============================== -->
-	<section class="hero wrap">
-		<div class="hero-copy">
-			<p class="eyebrow mono">{t('home.eyebrow')}</p>
-			<h1>{t('home.h1a')} <span class="nowrap">{t('home.h1b')}</span></h1>
-			<p class="sub">{t('home.sub')}</p>
-			<ul class="problems">
-				{#each PROBLEMS as p (p)}
-					<li>
-						<strong>{t(`home.problem.${p}.title`)}</strong>
-						<span>{t(`home.problem.${p}.body`)}</span>
-					</li>
-				{/each}
-			</ul>
-			<div class="ctas">
-				<a class="btn btn-primary btn-lg" href="/overview">{t('home.openDashboard')}</a>
-				<a class="btn btn-lg" href="#detection">{t('home.seeDetection')}</a>
+	<section class="hero-band glow-bg">
+		<div class="hero wrap">
+			<div class="hero-copy">
+				<p class="eyebrow">{t('home.eyebrow')}</p>
+				<h1>{t('home.h1a')} <span class="nowrap">{t('home.h1b')}</span></h1>
+				<p class="sub">{t('home.sub')}</p>
+				<ul class="problems">
+					{#each PROBLEMS as p (p)}
+						<li>
+							<strong>{t(`home.problem.${p}.title`)}</strong>
+							<span>{t(`home.problem.${p}.body`)}</span>
+						</li>
+					{/each}
+				</ul>
+				<div class="ctas">
+					<a class="btn btn-primary btn-lg" href="/overview">{t('home.openDashboard')}</a>
+					<a class="btn btn-lg" href="#detection">{t('home.seeDetection')}</a>
+				</div>
 			</div>
-		</div>
-		<div class="hero-visual">
-			<DecisionStream />
-			<button
-				type="button"
-				class="motion-btn"
-				aria-pressed={motion.paused}
-				onclick={() => setMotionPaused(!motion.paused)}
-				>{motion.paused ? t('mkt.play') : t('mkt.pause')}</button
-			>
+			<div class="hero-visual">
+				<div class="hero-window">
+					<DecisionStream />
+				</div>
+				<button
+					type="button"
+					class="btn btn-ghost btn-sm motion-btn"
+					aria-pressed={motion.paused}
+					onclick={() => setMotionPaused(!motion.paused)}
+					>{motion.paused ? t('mkt.play') : t('mkt.pause')}</button
+				>
+			</div>
 		</div>
 	</section>
 
@@ -155,7 +159,7 @@ export default fencepost({
 		<Reveal>
 			<div class="step">
 				<div class="step-copy">
-					<span class="step-n mono">1</span>
+					<span class="step-n">1</span>
 					<h3>{t('home.step1')}</h3>
 					<p>{t('home.step1Body')}</p>
 				</div>
@@ -171,7 +175,7 @@ export default fencepost({
 		<Reveal>
 			<div class="step flip-order">
 				<div class="step-copy">
-					<span class="step-n mono">2</span>
+					<span class="step-n">2</span>
 					<h3>{t('home.step2')}</h3>
 					<p>{t('home.step2Body', { n: FAMILIES.length - 3 })}</p>
 				</div>
@@ -184,7 +188,7 @@ export default fencepost({
 		<Reveal>
 			<div class="step">
 				<div class="step-copy">
-					<span class="step-n mono">3</span>
+					<span class="step-n">3</span>
 					<h3>{t('home.step3')}</h3>
 					<p>{t('home.step3Body')}</p>
 				</div>
@@ -233,7 +237,7 @@ export default fencepost({
 			<BotMarquee />
 			<div class="wrap">
 				<div class="bots-footer">
-					<div class="legend mono" role="group" aria-label={t('home.legend')}>
+					<div class="legend" role="group" aria-label={t('home.legend')}>
 						<span class="legend-item"
 							><span class="ldot" style:background="var(--cat-2)"></span>{t(
 								'home.legendTraining'
@@ -251,7 +255,7 @@ export default fencepost({
 						>
 					</div>
 					<div class="bots-cta">
-						<p class="stat-line mono">
+						<p class="stat-line">
 							{t('home.botStats', {
 								families: FAMILIES.length,
 								search: SEARCH_ENGINES.length,
@@ -308,10 +312,10 @@ export default fencepost({
 	<section id="beyond" class="section wrap">
 		<h2>{t('home.beyond.title')}</h2>
 		<p class="lead">{t('home.beyond.lead')}</p>
-		<div class="cards3">
+		<div class="bento">
 			{#each BEYOND as id, i (id)}
 				<Reveal delay={(i % 3) * 70}>
-					<article class="panel card">
+					<article class="panel card bento-{i}">
 						<h3>
 							{t(`home.beyond.${id}.title`)}
 							{#if id === 'ppc'}<span class="badge badge-warn beta">{t('home.beta')}</span>{/if}
@@ -367,7 +371,7 @@ export default fencepost({
 						<p class="body">{t(`home.who.${id}.body`)}</p>
 						<p class="metric">
 							<span class="muted">{t('home.who.metricLabel')}</span>
-							<span class="mono">{t(`home.who.${id}.metric`)}</span>
+							<span class="metric-v">{t(`home.who.${id}.metric`)}</span>
 						</p>
 					</article>
 				</Reveal>
@@ -413,12 +417,12 @@ export default fencepost({
 				<Reveal delay={i * 70}>
 					<a class="tier" class:hot={tier.highlight} href="/pricing">
 						{#if tier.highlight}
-							<span class="hot-label mono">{t('home.mostTeams')}</span>
+							<span class="hot-label">{t('home.mostTeams')}</span>
 						{/if}
 						<span class="tier-name">{tier.name}</span>
 						<span class="tier-price">
-							<span class="amount mono">{tier.price}</span>
-							{#if tier.period}<span class="per mono">{tier.period}</span>{/if}
+							<span class="amount">{tier.price}</span>
+							{#if tier.period}<span class="per">{tier.period}</span>{/if}
 						</span>
 						<p class="tier-tag">{tierTag(tier.name)}</p>
 						<ul class="tier-feats">
@@ -447,7 +451,7 @@ export default fencepost({
 					<details class="faq-card">
 						<summary>
 							<span>{item.q}</span>
-							<span class="marker mono" aria-hidden="true">+</span>
+							<span class="marker" aria-hidden="true">+</span>
 						</summary>
 						<p>{item.a}</p>
 					</details>
@@ -466,8 +470,8 @@ export default fencepost({
 				<h2>{t('home.ctaTitle')}</h2>
 				<p>{t('home.ctaBody')}</p>
 				<div class="ctas center">
-					<a class="btn btn-primary" href="/overview">{t('home.openDashboard')} &rarr;</a>
-					<a class="btn" href="/docs/getting-started">{t('home.readDocs')}</a>
+					<a class="btn btn-primary btn-lg" href="/overview">{t('home.openDashboard')} &rarr;</a>
+					<a class="btn btn-lg" href="/docs/getting-started">{t('home.readDocs')}</a>
 				</div>
 			</div>
 		</Reveal>
@@ -475,73 +479,73 @@ export default fencepost({
 </main>
 
 <style>
-	/* The one display size this page earns, hero headline only. */
-	main {
-		--text-display: clamp(30px, 3.2vw, 44px);
-	}
 	.nowrap {
 		white-space: nowrap;
 	}
 	.wrap {
-		max-width: 1040px;
+		max-width: 1120px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
 	}
 	/* Diagrams, screenshots and tables get the wider measure. */
 	.wrap-wide {
 		max-width: 1240px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
 	}
 
 	/* ------------------------------ Hero ------------------------------ */
+	.hero-band {
+		overflow: hidden;
+	}
 	.hero {
 		display: grid;
 		grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
 		align-items: center;
-		gap: 36px;
-		padding-top: 56px;
-		padding-bottom: 32px;
+		gap: 56px;
+		padding-top: 96px;
+		padding-bottom: 72px;
 	}
-	.eyebrow {
-		font-size: var(--text-xs);
-		color: var(--ink-2);
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-		margin: 0 0 12px;
+	.hero-copy {
+		animation: fade-up 0.6s var(--ease) both;
+	}
+	.hero .eyebrow {
+		margin: 0 0 20px;
 	}
 	.hero h1 {
 		font-size: var(--text-display);
-		line-height: 1.12;
-		font-weight: 650;
-		letter-spacing: -0.015em;
-		margin: 0 0 16px;
+		line-height: 1.04;
+		font-weight: 600;
+		letter-spacing: -0.03em;
+		margin: 0 0 22px;
 	}
 	.sub {
-		font-size: var(--text-md);
+		font-size: var(--text-lg);
+		line-height: 1.55;
 		color: var(--ink-2);
-		max-width: 48ch;
-		margin: 0 0 18px;
+		max-width: 44ch;
+		margin: 0 0 26px;
 	}
 	.problems {
 		list-style: none;
-		margin: 0 0 24px;
+		margin: 0 0 32px;
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 10px;
 		max-width: 52ch;
 	}
 	.problems li {
 		display: grid;
 		grid-template-columns: 11ch 1fr;
-		gap: 10px;
+		gap: 12px;
 		font-size: var(--text-sm);
+		line-height: 1.5;
 		color: var(--ink-2);
-		padding-left: 10px;
-		border-left: 2px solid var(--border);
+		padding-left: 14px;
+		border-left: 2px solid var(--accent-ring);
 	}
 	.problems strong {
 		color: var(--ink);
@@ -550,102 +554,111 @@ export default fencepost({
 	.ctas {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 10px;
+		gap: 12px;
 	}
 	.ctas.center {
 		justify-content: center;
 	}
-	.btn-lg {
-		height: 36px;
-		padding: 0 16px;
-		font-size: var(--text-md);
-		text-decoration: none;
-	}
 	.hero-visual {
 		position: relative;
 		min-width: 0;
-		padding-bottom: 30px;
+		padding-bottom: 36px;
+		animation: fade-up 0.7s var(--ease) 0.1s both;
+	}
+	.hero-window {
+		position: relative;
+	}
+	.hero-window::before {
+		content: '';
+		position: absolute;
+		inset: 10% -6% -8% -6%;
+		z-index: -1;
+		border-radius: 40px;
+		background: radial-gradient(50% 60% at 50% 60%, var(--glow-accent), transparent 70%);
+		filter: blur(12px);
 	}
 	.motion-btn {
 		position: absolute;
 		right: 0;
 		bottom: 0;
-		font: inherit;
-		font-size: var(--text-xs);
-		padding: 3px 8px;
-		color: var(--ink-2);
-		background: var(--bg);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		cursor: pointer;
-	}
-	.motion-btn:hover {
-		color: var(--ink);
 	}
 
 	/* ------------------------------ Stats ------------------------------ */
 	.stats {
 		display: grid;
 		grid-template-columns: repeat(6, minmax(0, 1fr));
-		gap: 16px;
+		gap: 24px;
 		padding-top: 8px;
-		padding-bottom: 40px;
+		padding-bottom: 72px;
 	}
 	.stat {
 		display: flex;
 		flex-direction: column;
-		gap: 4px;
-		border-left: 2px solid var(--border);
-		padding-left: 12px;
+		gap: 6px;
+		padding-left: 16px;
+		border-left: 1px solid var(--border-strong);
 	}
 	.stat-n {
-		font-size: var(--text-xl);
+		font-size: 30px;
 		font-weight: 600;
+		letter-spacing: -0.03em;
+		line-height: 1;
+		font-variant-numeric: tabular-nums;
 	}
 	.stat-label {
-		font-size: var(--text-xs);
+		font-size: var(--text-sm);
+		line-height: 1.4;
 		max-width: 26ch;
 	}
 
 	/* ---------------------------- Sections ---------------------------- */
 	.section {
-		padding-top: 56px;
-		padding-bottom: 56px;
-		scroll-margin-top: 64px;
+		padding-top: 112px;
+		padding-bottom: 112px;
+		scroll-margin-top: 72px;
 	}
-	.section h2 {
-		font-size: var(--text-xl);
+	.section + .section,
+	:global(.strip) + .section {
+		padding-top: 96px;
+	}
+	.section h2,
+	.band h2 {
+		font-size: var(--text-3xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		margin: 0 0 10px;
+		letter-spacing: -0.025em;
+		line-height: 1.1;
+		margin: 0 0 14px;
+		max-width: 24ch;
 	}
 	.lead {
-		font-size: var(--text-md);
+		font-size: var(--text-lg);
+		line-height: 1.55;
 		color: var(--ink-2);
-		max-width: 70ch;
-		margin: 0 0 28px;
+		max-width: 62ch;
+		margin: 0 0 44px;
 	}
 	.lead.small {
-		font-size: var(--text-sm);
-		margin-bottom: 18px;
+		font-size: var(--text-md);
+		margin-bottom: 24px;
 	}
 	h3 {
-		font-size: var(--text-lg);
+		font-size: var(--text-xl);
 		font-weight: 600;
-		margin: 0 0 8px;
+		letter-spacing: -0.015em;
+		margin: 0 0 10px;
 	}
 	.sub-h {
-		margin-top: 32px;
-		margin-bottom: 4px;
+		margin-top: 56px;
+		margin-bottom: 6px;
 	}
 
 	/* ------------------------- How it works rows ------------------------- */
 	.step {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-		gap: 40px;
+		gap: 56px;
 		align-items: center;
-		padding: 28px 0;
+		padding: 36px 0;
 	}
 	:global(.reveal + .reveal) .step {
 		border-top: 1px solid var(--border);
@@ -658,32 +671,37 @@ export default fencepost({
 	}
 	.step-copy p {
 		font-size: var(--text-md);
+		line-height: 1.6;
 		color: var(--ink-2);
 		margin: 0;
-		max-width: 48ch;
+		max-width: 46ch;
 	}
 	.step-n {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 26px;
-		height: 26px;
-		margin-bottom: 12px;
+		width: 30px;
+		height: 30px;
+		margin-bottom: 16px;
 		font-size: var(--text-sm);
+		font-weight: 600;
 		color: var(--accent);
-		border: 1px solid var(--accent);
-		border-radius: var(--radius);
+		background: var(--accent-soft);
+		border-radius: var(--radius-pill);
 	}
 	.step-visual {
 		min-width: 0;
 	}
 	.code {
-		padding: 16px;
+		padding: 20px 22px;
 		overflow-x: auto;
+		background: var(--bg-panel);
+		border-color: transparent;
+		box-shadow: none;
 	}
 	.code pre {
 		font-size: var(--text-sm);
-		line-height: 1.7;
+		line-height: 1.75;
 		white-space: pre;
 	}
 	/* Highlighter tokens arrive via {@html}, so they need :global. */
@@ -702,70 +720,104 @@ export default fencepost({
 	.principles {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 16px;
+		gap: 20px;
 	}
 	.principle {
-		padding: 16px;
+		padding: 24px;
 	}
 	.principle h3 {
 		font-size: var(--text-md);
-		margin-bottom: 6px;
+		margin-bottom: 8px;
 	}
 	.principle p {
 		margin: 0;
 		font-size: var(--text-sm);
+		line-height: 1.6;
 		color: var(--ink-2);
 	}
 
-	/* ------------------------------ Cards ------------------------------ */
-	.cards3,
+	/* ------------------------------ Bento ------------------------------ */
+	.bento,
 	.cards2 {
 		display: grid;
-		gap: 16px;
+		gap: 20px;
 	}
-	.cards3 {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+	.bento {
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 	}
 	.cards2 {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 	}
-	.cards3 > :global(.reveal),
+	.bento > :global(.reveal),
 	.cards2 > :global(.reveal) {
 		display: flex;
+		min-width: 0;
+	}
+	.bento > :global(.reveal:nth-child(1)),
+	.bento > :global(.reveal:nth-child(4)) {
+		grid-column: span 4;
+	}
+	.bento > :global(.reveal:nth-child(2)),
+	.bento > :global(.reveal:nth-child(3)) {
+		grid-column: span 2;
+	}
+	.bento > :global(.reveal:nth-child(5)),
+	.bento > :global(.reveal:nth-child(6)) {
+		grid-column: span 3;
 	}
 	.card {
-		padding: 16px;
+		padding: 26px 26px 22px;
 		width: 100%;
 		display: flex;
 		flex-direction: column;
+		position: relative;
+		overflow: hidden;
 		transition:
-			border-color 0.15s ease,
-			transform 0.15s ease;
+			box-shadow var(--dur) var(--ease),
+			transform var(--dur) var(--ease),
+			border-color var(--dur) var(--ease);
+	}
+	.card::after {
+		content: '';
+		position: absolute;
+		right: -40px;
+		top: -40px;
+		width: 160px;
+		height: 160px;
+		border-radius: 50%;
+		background: radial-gradient(circle, var(--glow-accent), transparent 70%);
+		opacity: 0;
+		transition: opacity var(--dur) var(--ease);
+		pointer-events: none;
 	}
 	.card:hover {
-		border-color: var(--accent);
-		transform: translateY(-2px);
+		transform: translateY(-3px);
+		box-shadow: var(--shadow-md);
+		border-color: var(--border-strong);
+	}
+	.card:hover::after {
+		opacity: 1;
 	}
 	.card h3 {
-		font-size: var(--text-md);
-		margin-bottom: 6px;
+		font-size: var(--text-lg);
+		margin-bottom: 8px;
 		display: flex;
 		align-items: center;
-		gap: 8px;
+		gap: 10px;
 		flex-wrap: wrap;
 	}
 	.card .body {
-		font-size: var(--text-sm);
+		font-size: var(--text-md);
+		line-height: 1.6;
 		color: var(--ink-2);
 		margin: 0;
 		flex: 1;
+		max-width: 52ch;
 	}
 	.card-link {
-		margin-top: 14px;
-		padding-top: 10px;
-		border-top: 1px solid var(--border);
+		margin-top: 18px;
 		font-size: var(--text-sm);
-		font-weight: 500;
+		font-weight: 600;
 		color: var(--accent);
 		text-decoration: none;
 	}
@@ -773,20 +825,20 @@ export default fencepost({
 		text-decoration: underline;
 	}
 	.beta {
-		height: 16px;
 		font-size: 11px;
 	}
 	.who .metric {
-		margin: 14px 0 0;
-		padding-top: 10px;
+		margin: 18px 0 0;
+		padding-top: 14px;
 		border-top: 1px solid var(--border);
 		font-size: var(--text-xs);
 		display: flex;
 		flex-direction: column;
-		gap: 3px;
+		gap: 4px;
 	}
-	.who .metric .mono {
-		font-size: var(--text-xs);
+	.metric-v {
+		font-family: var(--font-mono);
+		font-size: var(--text-sm);
 		color: var(--ink);
 	}
 
@@ -794,34 +846,34 @@ export default fencepost({
 	.int-facts {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 16px;
-		margin-top: 28px;
+		gap: 24px;
+		margin-top: 40px;
 	}
 	.int-fact {
-		border-left: 2px solid var(--border);
-		padding-left: 12px;
+		border-left: 2px solid var(--accent-ring);
+		padding-left: 16px;
 	}
 	.int-fact h3 {
 		font-size: var(--text-md);
-		margin-bottom: 4px;
+		margin-bottom: 6px;
 	}
 	.int-fact p {
 		margin: 0;
 		font-size: var(--text-sm);
+		line-height: 1.6;
 		color: var(--ink-2);
 	}
 
 	/* ------------------------- Full-width bands ------------------------- */
 	.band {
+		position: relative;
 		border-top: 1px solid var(--border);
 		border-bottom: 1px solid var(--border);
-		background: var(--bg-panel);
-		padding: 36px 0;
+		background: var(--surface-2);
+		padding: 72px 0;
 	}
 	.band h2 {
-		font-size: var(--text-lg);
-		font-weight: 600;
-		margin: 0 0 14px;
+		margin-bottom: 20px;
 	}
 	.band .muted {
 		margin: 0;
@@ -829,7 +881,7 @@ export default fencepost({
 
 	/* -------------------------- Who shows up band -------------------------- */
 	.bots-band h2 {
-		margin-bottom: 20px;
+		margin-bottom: 32px;
 	}
 	.bots-footer {
 		display: flex;
@@ -837,93 +889,116 @@ export default fencepost({
 		justify-content: space-between;
 		gap: 16px;
 		flex-wrap: wrap;
-		margin-top: 22px;
+		margin-top: 32px;
 	}
 	.legend {
 		display: flex;
-		gap: 16px;
-		font-size: var(--text-xs);
+		gap: 18px;
+		font-size: var(--text-sm);
 	}
 	.legend-item {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 		color: var(--ink-2);
 	}
 	.ldot {
-		width: 7px;
-		height: 7px;
-		border-radius: 1px;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
 	}
 	.bots-cta {
 		display: flex;
 		align-items: center;
-		gap: 14px;
+		gap: 16px;
 	}
 	.stat-line {
 		margin: 0;
+		font-size: var(--text-sm);
 		color: var(--ink-2);
 	}
-	.bots-cta .btn {
-		text-decoration: none;
-	}
 	.bots-caption {
-		margin-top: 14px;
+		margin-top: 18px;
 	}
 
 	/* ------------------------------ Trust ------------------------------ */
 	.trust-band {
-		padding: 56px 0;
-		scroll-margin-top: 64px;
+		padding: 112px 0;
+		scroll-margin-top: 72px;
+		background: var(--bg);
 	}
-	.trust-band h2 {
-		font-size: var(--text-xl);
-		margin-bottom: 10px;
+	.trust-band::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background: radial-gradient(40% 50% at 85% 10%, var(--glow-accent), transparent 60%);
+		opacity: 0.7;
+	}
+	.trust-band .wrap {
+		position: relative;
 	}
 	.trust-band .lead {
-		margin-bottom: 24px;
+		margin-bottom: 44px;
 	}
 	.trust-grid {
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 20px 16px;
+		gap: 28px 24px;
+	}
+	.trust-item {
+		padding-top: 14px;
+		border-top: 1px solid var(--border-strong);
 	}
 	.trust-item h3 {
-		font-size: var(--text-sm);
+		font-size: var(--text-md);
 		font-weight: 600;
-		margin-bottom: 4px;
+		margin-bottom: 6px;
 	}
 	.trust-item p {
 		margin: 0;
 		font-size: var(--text-sm);
+		line-height: 1.6;
 		color: var(--ink-2);
 	}
 	.trust-links {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 16px;
-		margin-top: 28px;
-		padding-top: 16px;
+		gap: 20px;
+		margin-top: 44px;
+		padding-top: 20px;
 		border-top: 1px solid var(--border);
 	}
 	.trust-links a {
 		font-size: var(--text-sm);
+		font-weight: 500;
 	}
 
 	/* ----------------------------- Compare ----------------------------- */
 	.table-scroll {
-		overflow-x: auto;
+		overflow: auto;
+		max-height: 70vh;
 		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--bg-inset);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		box-shadow: var(--shadow-sm);
 	}
 	.cmp th,
 	.cmp td {
 		white-space: normal;
 		vertical-align: top;
 		height: auto;
-		padding: 10px 12px;
+		padding: 14px 18px;
 		font-size: var(--text-sm);
+		line-height: 1.5;
+	}
+	.cmp thead th {
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--ink);
+		background: var(--surface);
+		box-shadow: 0 1px 0 var(--border);
+		border-bottom: none;
 	}
 	.cmp tbody th {
 		text-align: left;
@@ -933,6 +1008,10 @@ export default fencepost({
 		border-bottom: 1px solid var(--border);
 		width: 20%;
 	}
+	.cmp tbody tr:nth-child(even) td,
+	.cmp tbody tr:nth-child(even) th {
+		background: var(--surface-2);
+	}
 	.cmp td {
 		color: var(--ink-2);
 		width: 20%;
@@ -940,27 +1019,27 @@ export default fencepost({
 	.cmp td.fp,
 	.cmp th.fp {
 		color: var(--ink);
-		background: var(--bg-panel);
+		background: var(--accent-soft) !important;
 	}
 	.cmp thead th.fp {
-		color: var(--ink);
-		font-weight: 600;
+		color: var(--accent);
 	}
-	.cmp tr:last-child th {
+	.cmp tr:last-child th,
+	.cmp tr:last-child td {
 		border-bottom: none;
 	}
 	.cmp-note {
-		margin-top: 12px;
+		margin-top: 14px;
 	}
 
 	/* --------------------------- Pricing teaser --------------------------- */
 	.tiers {
 		display: grid;
 		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: 16px;
+		gap: 20px;
 		align-items: stretch;
 		/* room for the overlapping "Most teams" tab */
-		padding-top: 10px;
+		padding-top: 12px;
 	}
 	.tiers > :global(.reveal) {
 		display: flex;
@@ -968,56 +1047,66 @@ export default fencepost({
 	.tier {
 		position: relative;
 		width: 100%;
-		padding: 24px 20px 18px;
+		padding: 28px 24px 22px;
 		display: flex;
 		flex-direction: column;
-		background: var(--bg-inset);
+		background: var(--surface);
 		border: 1px solid var(--border);
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
+		box-shadow:
+			inset 0 1px 0 var(--highlight),
+			var(--shadow-sm);
 		color: inherit;
 		text-decoration: none;
 		transition:
-			border-color 0.15s ease,
-			transform 0.15s ease;
+			box-shadow var(--dur) var(--ease),
+			transform var(--dur) var(--ease),
+			border-color var(--dur) var(--ease);
 	}
 	.tier:hover {
-		border-color: var(--accent);
-		transform: translateY(-2px);
+		transform: translateY(-3px);
+		box-shadow: var(--shadow-md);
+		border-color: var(--border-strong);
 	}
 	.tier.hot {
 		border-color: var(--accent);
+		box-shadow:
+			0 0 0 3px var(--accent-soft),
+			var(--shadow-md);
+		transform: translateY(-6px);
+	}
+	.tier.hot:hover {
+		transform: translateY(-9px);
 	}
 	.hot-label {
 		position: absolute;
 		top: 0;
 		left: 50%;
 		transform: translate(-50%, -50%);
-		background: var(--bg);
-		border: 1px solid var(--accent);
-		border-radius: var(--radius);
-		padding: 2px 10px;
-		font-size: var(--text-xs);
-		font-weight: 500;
-		color: var(--ink);
-		letter-spacing: 0.04em;
-		white-space: nowrap;
-	}
-	.tier-name {
+		background: var(--accent);
+		border-radius: var(--radius-pill);
+		padding: 4px 12px;
 		font-size: var(--text-xs);
 		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
+		color: var(--on-accent);
+		white-space: nowrap;
+		box-shadow: var(--shadow-sm);
+	}
+	.tier-name {
+		font-size: var(--text-sm);
+		font-weight: 600;
 		color: var(--ink-2);
 	}
 	.tier-price {
 		display: flex;
 		align-items: baseline;
-		gap: 3px;
-		margin: 10px 0 2px;
+		gap: 4px;
+		margin: 12px 0 4px;
 	}
 	.tier-price .amount {
-		font-size: var(--text-xl);
+		font-size: 34px;
 		font-weight: 600;
+		letter-spacing: -0.03em;
 		line-height: 1;
 	}
 	.tier-price .per {
@@ -1027,69 +1116,84 @@ export default fencepost({
 	.tier-tag {
 		font-size: var(--text-sm);
 		color: var(--ink-2);
-		margin: 0 0 16px;
+		margin: 0 0 18px;
 	}
 	.tier-feats {
 		list-style: none;
-		margin: 0 0 16px;
-		padding: 14px 0 0;
+		margin: 0 0 18px;
+		padding: 16px 0 0;
 		border-top: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 9px;
 		flex: 1;
 	}
 	.tier-feats li {
 		position: relative;
 		font-size: var(--text-sm);
-		padding-left: 20px;
+		line-height: 1.45;
+		padding-left: 22px;
 	}
 	.tier-feats li::before {
 		content: '✓';
 		position: absolute;
 		left: 0;
+		top: 1px;
+		width: 15px;
+		height: 15px;
+		display: inline-grid;
+		place-items: center;
+		font-size: 10px;
+		font-weight: 700;
 		color: var(--accent);
-		font-weight: 600;
+		background: var(--accent-soft);
+		border-radius: 50%;
 	}
 	.tier-go {
 		font-size: var(--text-sm);
-		font-weight: 500;
+		font-weight: 600;
 		color: var(--accent);
 	}
 	.tiers-cta {
 		text-align: center;
-		margin: 24px 0 0;
-	}
-	.tiers-cta .btn {
-		text-decoration: none;
+		margin: 32px 0 0;
 	}
 
 	/* ------------------------------- FAQ ------------------------------- */
 	.faq-grid {
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 12px;
+		gap: 14px;
 		align-items: start;
+		margin-top: 36px;
 	}
 	.faq-card {
-		background: var(--bg-inset);
+		background: var(--surface);
 		border: 1px solid var(--border);
-		border-left-width: 2px;
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--shadow-sm);
+		transition:
+			border-color var(--dur) var(--ease),
+			box-shadow var(--dur) var(--ease);
+	}
+	.faq-card:hover {
+		border-color: var(--border-strong);
 	}
 	.faq-card[open] {
-		border-left-color: var(--accent);
+		border-color: var(--accent-ring);
+		box-shadow: var(--shadow-md);
 	}
 	.faq-card summary {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		padding: 14px;
+		padding: 18px 20px;
 		font-size: var(--text-md);
 		font-weight: 500;
 		cursor: pointer;
 		list-style: none;
+		border-radius: var(--radius-lg);
 	}
 	.faq-card summary::-webkit-details-marker {
 		display: none;
@@ -1099,36 +1203,47 @@ export default fencepost({
 	}
 	.marker {
 		flex: none;
+		width: 26px;
+		height: 26px;
+		display: inline-grid;
+		place-items: center;
+		border-radius: 50%;
 		font-size: var(--text-md);
 		color: var(--ink-2);
+		background: var(--ink-soft);
 		transition:
-			transform 0.2s ease,
-			color 0.2s ease;
+			transform var(--dur) var(--ease),
+			color var(--dur) var(--ease),
+			background var(--dur) var(--ease);
 	}
 	.faq-card[open] .marker {
 		transform: rotate(45deg);
 		color: var(--accent);
+		background: var(--accent-soft);
 	}
 	.faq-card p {
 		margin: 0;
-		padding: 0 14px 14px;
+		padding: 0 20px 20px;
 		font-size: var(--text-sm);
+		line-height: 1.6;
 		color: var(--ink-2);
 		max-width: 62ch;
+		animation: fade-up var(--dur) var(--ease) both;
 	}
 	.faq-ghost {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		min-height: 51px;
+		min-height: 60px;
 		border: 1px dashed var(--border-strong);
-		border-radius: var(--radius);
+		border-radius: var(--radius-lg);
 		font-size: var(--text-sm);
+		font-weight: 500;
 		color: var(--ink-2);
 		text-decoration: none;
 		transition:
-			border-color 0.15s ease,
-			color 0.15s ease;
+			border-color var(--dur) var(--ease),
+			color var(--dur) var(--ease);
 	}
 	.faq-ghost:hover {
 		border-color: var(--accent);
@@ -1137,28 +1252,42 @@ export default fencepost({
 
 	/* ---------------------------- Closing CTA ---------------------------- */
 	.cta-band {
-		padding: 48px 0;
+		padding: 120px 0;
+		background: var(--bg);
+		border-bottom: none;
+		overflow: hidden;
+	}
+	.cta-band::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background:
+			radial-gradient(50% 70% at 50% 100%, var(--glow-accent), transparent 70%),
+			radial-gradient(30% 40% at 20% 20%, var(--glow-warm), transparent 70%);
 	}
 	.cta-inner {
+		position: relative;
 		text-align: center;
 	}
 	.cta-inner h2 {
-		margin: 0 0 8px;
+		margin: 0 auto 14px;
+		max-width: 20ch;
 	}
 	.cta-inner p {
-		font-size: var(--text-sm);
+		font-size: var(--text-lg);
 		color: var(--ink-2);
-		margin: 0 0 20px;
-	}
-	.cta-inner .btn {
-		text-decoration: none;
+		margin: 0 auto 32px;
+		max-width: 48ch;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
 		.card,
 		.card:hover,
 		.tier,
-		.tier:hover {
+		.tier:hover,
+		.tier.hot,
+		.tier.hot:hover {
 			transform: none;
 			transition: none;
 		}

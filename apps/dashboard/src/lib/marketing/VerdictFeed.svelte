@@ -96,7 +96,7 @@
 </script>
 
 <div bind:this={el} class="feed panel" role="group" aria-label={t('mkt.feedLabel')}>
-	<div class="head mono" aria-hidden="true">{t('mkt.verdicts')}</div>
+	<div class="head" aria-hidden="true">{t('mkt.verdicts')}</div>
 	<ul>
 		{#each rows as row (row.id)}
 			<li in:fly={animate ? { y: -10, duration: 250 } : { duration: 0 }}>
@@ -112,14 +112,15 @@
 
 <style>
 	.feed {
-		padding: 10px 12px 8px;
+		padding: 14px 18px 12px;
 		overflow: hidden;
 	}
 	.head {
 		font-size: var(--text-xs);
+		font-weight: 600;
 		color: var(--ink-2);
 		border-bottom: 1px solid var(--border);
-		padding-bottom: 6px;
+		padding-bottom: 10px;
 		margin-bottom: 2px;
 	}
 	ul {
@@ -146,6 +147,7 @@
 	}
 	.bot {
 		min-width: 11ch;
+		font-weight: 500;
 	}
 	.route {
 		color: var(--ink-2);
@@ -154,7 +156,8 @@
 		text-overflow: ellipsis;
 	}
 	.note {
-		margin: 6px 0 0;
+		margin: 10px 0 0;
+		font-size: var(--text-xs);
 	}
 	@media (max-width: 440px) {
 		.route {

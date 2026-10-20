@@ -14,6 +14,7 @@
 		display: flex;
 		height: 2px;
 		width: 100%;
+		opacity: 0.7;
 	}
 	.strip span {
 		display: block;

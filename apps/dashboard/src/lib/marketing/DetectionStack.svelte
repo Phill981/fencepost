@@ -46,7 +46,7 @@
 			{@const state = stateOf(id)}
 			<li class="layer panel" class:fired={state === 'fired'} class:skipped={state === 'skipped'}>
 				<div class="layer-head">
-					<span class="layer-n mono">{i + 1}</span>
+					<span class="layer-n">{i + 1}</span>
 					<div>
 						<h3>{t(`home.demo.layer.${id}.title`)}</h3>
 						<p class="layer-body">{t(`home.demo.layer.${id}.body`)}</p>
@@ -109,7 +109,7 @@
 			<div class="score-row">
 				<span class="label">{t('home.demo.score')}</span>
 				<span class="mono score-n">{total}</span>
-				<span class="band mono">{t(`home.demo.band.${bandId}`)}</span>
+				<span class="band tag">{t(`home.demo.band.${bandId}`)}</span>
 			</div>
 			<div class="meter" aria-hidden="true">
 				<span class="meter-fill" style:width="{total}%"></span>
@@ -190,15 +190,19 @@
 		gap: 6px;
 	}
 	.layer {
-		padding: 10px 12px;
+		padding: 14px 16px;
 		border-left-width: 3px;
-		transition: border-color 0.2s ease;
+		transition:
+			border-color var(--dur) var(--ease),
+			box-shadow var(--dur) var(--ease);
 	}
 	.layer.fired {
 		border-left-color: var(--accent);
+		box-shadow: 0 0 0 3px var(--accent-soft);
 	}
 	.layer.skipped {
 		border-style: dashed;
+		box-shadow: none;
 		color: var(--ink-2);
 	}
 	.layer-head {
@@ -211,13 +215,13 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 22px;
-		height: 22px;
+		width: 24px;
+		height: 24px;
 		font-size: var(--text-xs);
+		font-weight: 600;
 		color: var(--ink-2);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--bg-inset);
+		border-radius: 50%;
+		background: var(--ink-soft);
 	}
 	.layer.fired .layer-n {
 		color: var(--on-accent);
@@ -286,28 +290,37 @@
 		position: relative;
 		display: inline-flex;
 		align-items: center;
-		padding: 4px 10px;
+		height: 30px;
+		padding: 0 14px;
 		font-size: var(--text-sm);
+		font-weight: 500;
 		color: var(--ink-2);
-		background: var(--bg-inset);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
+		background: var(--surface);
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-pill);
 		cursor: pointer;
+		transition:
+			background var(--dur-fast) var(--ease),
+			color var(--dur-fast) var(--ease),
+			border-color var(--dur-fast) var(--ease);
 	}
 	.chip input {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
 		opacity: 0;
 		margin: 0;
 		cursor: pointer;
 	}
 	.chip:hover {
 		border-color: var(--ink-2);
+		color: var(--ink);
 	}
 	.chip.on {
-		color: var(--ink);
+		color: var(--on-accent);
 		border-color: var(--accent);
-		background: var(--bg-panel);
+		background: var(--accent);
 	}
 	.chip:has(input:focus-visible) {
 		outline: 2px solid var(--accent);
@@ -315,7 +328,9 @@
 	}
 	.request {
 		margin: 0;
-		padding: 10px 12px;
+		padding: 12px 14px;
+		background: var(--bg-panel);
+		border-color: transparent;
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
@@ -334,10 +349,10 @@
 		overflow-wrap: anywhere;
 	}
 	.result {
-		padding: 12px;
+		padding: 18px;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
 	}
 	.score-row {
 		display: flex;
@@ -349,20 +364,16 @@
 		flex: 1;
 	}
 	.score-n {
-		font-size: var(--text-lg);
+		font-size: var(--text-2xl);
 		font-weight: 600;
+		letter-spacing: -0.03em;
 		line-height: 1;
-	}
-	.band {
-		font-size: var(--text-xs);
-		color: var(--ink-2);
 	}
 	.meter {
 		position: relative;
-		height: 6px;
-		background: var(--bg-inset);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
+		height: 8px;
+		background: var(--bg-panel);
+		border-radius: var(--radius-pill);
 		overflow: hidden;
 	}
 	.meter-fill {
@@ -404,31 +415,38 @@
 	}
 	.opt {
 		position: relative;
-		padding: 2px 10px;
+		height: 28px;
+		display: inline-flex;
+		align-items: center;
+		padding: 0 12px;
 		font-size: var(--text-xs);
-		font-family: var(--font-mono);
+		font-weight: 500;
 		color: var(--ink-2);
-		background: var(--bg-inset);
-		border: 1px solid var(--border);
+		background: var(--bg-panel);
 		cursor: pointer;
+		transition:
+			background var(--dur-fast) var(--ease),
+			color var(--dur-fast) var(--ease);
 	}
 	.opt:first-of-type {
-		border-radius: var(--radius) 0 0 var(--radius);
+		border-radius: var(--radius-pill) 0 0 var(--radius-pill);
+		padding-left: 14px;
 	}
 	.opt:last-of-type {
-		border-radius: 0 var(--radius) var(--radius) 0;
-		border-left: none;
+		border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+		padding-right: 14px;
 	}
 	.opt input {
 		position: absolute;
 		inset: 0;
+		width: 100%;
+		height: 100%;
 		opacity: 0;
 		margin: 0;
 		cursor: pointer;
 	}
 	.opt.on {
 		background: var(--accent);
-		border-color: var(--accent);
 		color: var(--on-accent);
 	}
 	.opt:has(input:focus-visible) {

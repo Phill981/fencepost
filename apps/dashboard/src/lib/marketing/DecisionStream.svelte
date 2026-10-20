@@ -201,8 +201,9 @@
 	});
 </script>
 
-<div bind:this={el} class="stream panel" role="group" aria-label={t('mkt.feedLabel')}>
-	<div class="head mono" aria-hidden="true">
+<div bind:this={el} class="stream window" role="group" aria-label={t('mkt.feedLabel')}>
+	<div class="window-bar" aria-hidden="true"><span class="dot"></span></div>
+	<div class="head" aria-hidden="true">
 		<span class="c-time">{t('home.stream.time')}</span>
 		<span class="c-fam">{t('home.stream.family')}</span>
 		<span class="c-route">{t('home.stream.route')}</span>
@@ -231,22 +232,22 @@
 
 <style>
 	.stream {
-		padding: 10px 12px 8px;
 		overflow: hidden;
 	}
 	.head,
 	li {
 		display: grid;
 		grid-template-columns: 8ch minmax(0, 1.3fr) minmax(0, 1.5fr) 8ch 4ch auto;
-		gap: 10px;
+		gap: 12px;
 		align-items: center;
+		padding: 0 18px;
 	}
 	.head {
+		height: 36px;
 		font-size: var(--text-xs);
+		font-weight: 500;
 		color: var(--ink-2);
 		border-bottom: 1px solid var(--border);
-		padding-bottom: 6px;
-		margin-bottom: 2px;
 	}
 	ul {
 		list-style: none;
@@ -254,7 +255,7 @@
 		padding: 0;
 	}
 	li {
-		height: var(--row-h);
+		height: 42px;
 		border-bottom: 1px solid var(--border);
 		font-size: var(--text-xs);
 		white-space: nowrap;
@@ -274,9 +275,8 @@
 	.c-route {
 		color: var(--ink-2);
 	}
-	.c-time,
-	.c-layer {
-		font-size: var(--text-xs);
+	.c-fam {
+		font-weight: 500;
 	}
 	.c-score {
 		text-align: right;
@@ -288,7 +288,11 @@
 		color: var(--block);
 	}
 	.note {
-		margin: 6px 0 0;
+		margin: 0;
+		padding: 8px 18px 10px;
+		font-size: var(--text-xs);
+		border-top: 1px solid var(--border);
+		background: var(--surface-2);
 	}
 	/* Below the wide desktop measure the layer column gives its room to the
 	   route and the verdict badge (still a desktop layout, not a phone one). */

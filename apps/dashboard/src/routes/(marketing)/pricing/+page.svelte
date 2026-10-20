@@ -30,7 +30,7 @@
 </svelte:head>
 
 <main class="wrap" id="main" tabindex="-1">
-	<header class="head">
+	<header class="head glow-bg">
 		<h1>{t('pricing.h1')}</h1>
 		<p class="sub">{t('pricing.sub')}</p>
 	</header>
@@ -40,11 +40,11 @@
 			<Reveal delay={i * 60}>
 				<article class="panel tier" class:tier-highlight={tier.highlight}>
 					{#if tier.highlight}
-						<span class="most-teams mono">{t('home.mostTeams')}</span>
+						<span class="most-teams">{t('home.mostTeams')}</span>
 					{/if}
 					<h2>{tier.name}</h2>
 					<p class="price">
-						<span class="mono amount">{tier.price}</span>{#if tier.period}<span class="muted"
+						<span class="amount">{tier.price}</span>{#if tier.period}<span class="muted"
 								>{tier.period}</span
 							>{/if}
 					</p>
@@ -105,8 +105,11 @@
 	<section id="faq" class="faq" aria-labelledby="faq-title">
 		<h2 id="faq-title">{t('home.questions')}</h2>
 		{#each faq() as item (item.id)}
-			<details>
-				<summary>{item.q}</summary>
+			<details class="faq-card">
+				<summary>
+					<span>{item.q}</span>
+					<span class="marker" aria-hidden="true">+</span>
+				</summary>
 				<p>{item.a}</p>
 			</details>
 		{/each}
@@ -114,7 +117,7 @@
 
 	<section class="cta-band panel">
 		<p>{t('pricing.cta')}</p>
-		<a class="btn btn-primary" href={signedIn ? '/overview' : '/signup'}
+		<a class="btn btn-primary btn-lg" href={signedIn ? '/overview' : '/signup'}
 			>{signedIn ? t('home.openDashboard') : t('auth.createAccount')}</a
 		>
 	</section>
@@ -125,131 +128,198 @@
 		white-space: normal;
 	}
 	.wrap {
-		max-width: 1040px;
+		max-width: 1120px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
 	}
 
 	.head {
-		padding: 48px 0 32px;
+		padding: 88px 0 48px;
+		text-align: center;
+	}
+	.head::before {
+		inset: -40px -200px 0;
 	}
 	h1 {
-		font-size: var(--text-xl);
+		font-size: var(--text-3xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		margin: 0 0 10px;
+		letter-spacing: -0.025em;
+		line-height: 1.1;
+		margin: 0 0 14px;
 	}
 	.sub {
-		font-size: var(--text-md);
+		font-size: var(--text-lg);
+		line-height: 1.55;
 		color: var(--ink-2);
-		max-width: 60ch;
-		margin: 0;
+		max-width: 56ch;
+		margin: 0 auto;
 	}
 
 	/* ------------------------------ Tiers ------------------------------ */
 	.tiers {
 		display: grid;
-		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-		gap: 12px;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: 20px;
 		align-items: stretch;
+		padding-top: 12px;
 	}
-	@media (max-width: 400px) {
-		.tiers {
-			grid-template-columns: 1fr;
-		}
+	.tiers > :global(.reveal) {
+		display: flex;
 	}
 	.tier {
 		position: relative;
 		display: flex;
 		flex-direction: column;
-		height: 100%;
-		padding: 20px 16px 16px;
-		transition: border-color 0.15s ease;
+		width: 100%;
+		padding: 28px 24px 24px;
+		transition:
+			box-shadow var(--dur) var(--ease),
+			transform var(--dur) var(--ease),
+			border-color var(--dur) var(--ease);
 	}
 	.tier:hover {
-		border-color: var(--ink-2);
+		transform: translateY(-3px);
+		box-shadow: var(--shadow-md);
+		border-color: var(--border-strong);
 	}
 	.tier-highlight,
 	.tier-highlight:hover {
 		border-color: var(--accent);
+		box-shadow:
+			0 0 0 3px var(--accent-soft),
+			var(--shadow-md);
+	}
+	.tier-highlight {
+		transform: translateY(-6px);
+	}
+	.tier-highlight:hover {
+		transform: translateY(-9px);
 	}
 	.most-teams {
 		position: absolute;
-		top: -9px;
-		left: 12px;
-		padding: 0 6px;
+		top: 0;
+		left: 50%;
+		transform: translate(-50%, -50%);
+		padding: 4px 12px;
 		font-size: var(--text-xs);
-		color: var(--accent);
-		background: var(--bg);
-		border: 1px solid var(--accent);
-		border-radius: var(--radius);
+		font-weight: 600;
+		color: var(--on-accent);
+		background: var(--accent);
+		border-radius: var(--radius-pill);
+		box-shadow: var(--shadow-sm);
+		white-space: nowrap;
 	}
 	.tier h2 {
-		font-size: var(--text-md);
+		font-size: var(--text-sm);
 		font-weight: 600;
+		color: var(--ink-2);
 		margin: 0;
 	}
 	.price {
-		margin: 2px 0 12px;
+		margin: 10px 0 18px;
+		display: flex;
+		align-items: baseline;
+		gap: 4px;
 	}
 	.amount {
-		font-size: var(--text-xl);
+		font-size: 34px;
 		font-weight: 600;
+		letter-spacing: -0.03em;
+		line-height: 1;
 	}
 	.price .muted {
 		font-size: var(--text-sm);
 	}
 	.tier ul {
 		list-style: none;
-		margin: 0 0 16px;
-		padding: 0;
+		margin: 0 0 22px;
+		padding: 16px 0 0;
+		border-top: 1px solid var(--border);
 		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 9px;
 	}
 	.tier li {
+		position: relative;
 		font-size: var(--text-sm);
-		color: var(--ink-2);
-		padding: 4px 0;
-		border-bottom: 1px solid var(--border);
+		line-height: 1.45;
+		color: var(--ink);
+		padding-left: 22px;
 	}
-	.tier li:last-child {
-		border-bottom: none;
+	.tier li::before {
+		content: '✓';
+		position: absolute;
+		left: 0;
+		top: 1px;
+		width: 15px;
+		height: 15px;
+		display: inline-grid;
+		place-items: center;
+		font-size: 10px;
+		font-weight: 700;
+		color: var(--accent);
+		background: var(--accent-soft);
+		border-radius: 50%;
 	}
 	.tier-cta {
 		justify-content: center;
-		text-decoration: none;
+		height: 38px;
 	}
 	.note {
-		margin: 16px 0 0;
+		margin: 20px 0 0;
 		font-size: var(--text-sm);
+		text-align: center;
 	}
 
 	/* ---------------------------- Comparison ---------------------------- */
 	.compare {
-		padding: 56px 0 0;
+		padding: 96px 0 0;
 	}
 	.compare h2,
 	.faq h2 {
-		font-size: var(--text-lg);
+		font-size: var(--text-2xl);
 		font-weight: 600;
-		margin: 0 0 20px;
+		letter-spacing: -0.02em;
+		margin: 0 0 24px;
 	}
 	.table-scroll {
-		overflow-x: auto;
+		overflow: auto;
+		max-height: 70vh;
 		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--bg-inset);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		box-shadow: var(--shadow-sm);
+	}
+	.table-scroll :global(table.data th),
+	.table-scroll :global(table.data td) {
+		padding: 12px 18px;
+	}
+	.table-scroll :global(table.data thead th) {
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--ink);
+		box-shadow: 0 1px 0 var(--border);
+		border-bottom: none;
 	}
 	table.data td:first-child {
 		color: var(--ink-2);
 		font-family: var(--font-ui);
 	}
+	table.data tbody tr:nth-child(even) td {
+		background: var(--surface-2);
+	}
 	td.hl,
 	th.hl {
-		background: var(--bg-panel);
+		background: var(--accent-soft) !important;
+	}
+	th.hl {
+		color: var(--accent) !important;
 	}
 	td.yes {
 		color: var(--accent);
+		font-weight: 600;
 	}
 	td.no {
 		color: var(--ink-2);
@@ -257,43 +327,105 @@
 
 	/* ------------------------------- FAQ ------------------------------- */
 	.faq {
-		padding: 56px 0 0;
-		max-width: 720px;
-		scroll-margin-top: 64px;
+		padding: 96px 0 0;
+		max-width: 760px;
+		scroll-margin-top: 72px;
 	}
-	.faq details {
-		border-bottom: 1px solid var(--border);
+	.faq-card {
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		box-shadow: var(--shadow-sm);
+		margin-bottom: 12px;
+		transition:
+			border-color var(--dur) var(--ease),
+			box-shadow var(--dur) var(--ease);
+	}
+	.faq-card:hover {
+		border-color: var(--border-strong);
+	}
+	.faq-card[open] {
+		border-color: var(--accent-ring);
+		box-shadow: var(--shadow-md);
 	}
 	.faq summary {
-		padding: 14px 0;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 18px 20px;
 		font-weight: 500;
 		font-size: var(--text-md);
 		cursor: pointer;
+		list-style: none;
+		border-radius: var(--radius-lg);
+	}
+	.faq summary::-webkit-details-marker {
+		display: none;
+	}
+	.faq summary::marker {
+		content: '';
+	}
+	.marker {
+		flex: none;
+		width: 26px;
+		height: 26px;
+		display: inline-grid;
+		place-items: center;
+		border-radius: 50%;
+		color: var(--ink-2);
+		background: var(--ink-soft);
+		transition:
+			transform var(--dur) var(--ease),
+			color var(--dur) var(--ease),
+			background var(--dur) var(--ease);
+	}
+	.faq-card[open] .marker {
+		transform: rotate(45deg);
+		color: var(--accent);
+		background: var(--accent-soft);
 	}
 	.faq details p {
-		padding: 0 0 16px;
+		padding: 0 20px 20px;
 		margin: 0;
 		font-size: var(--text-sm);
+		line-height: 1.6;
 		color: var(--ink-2);
 		max-width: 62ch;
 	}
 
 	/* ----------------------------- CTA band ----------------------------- */
 	.cta-band {
-		margin-top: 56px;
-		padding: 24px 20px;
+		position: relative;
+		overflow: hidden;
+		margin: 96px 0 96px;
+		padding: 40px 44px;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 16px;
+		gap: 24px;
 		flex-wrap: wrap;
+		border-radius: var(--radius-xl);
+	}
+	.cta-band::before {
+		content: '';
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		background:
+			radial-gradient(40% 90% at 0% 50%, var(--glow-accent), transparent 70%),
+			radial-gradient(30% 80% at 100% 50%, var(--glow-warm), transparent 70%);
 	}
 	.cta-band p {
+		position: relative;
 		margin: 0;
-		font-size: var(--text-md);
-		max-width: 52ch;
+		font-size: var(--text-xl);
+		font-weight: 600;
+		letter-spacing: -0.015em;
+		line-height: 1.3;
+		max-width: 40ch;
 	}
 	.cta-band .btn {
-		text-decoration: none;
+		position: relative;
 	}
 </style>

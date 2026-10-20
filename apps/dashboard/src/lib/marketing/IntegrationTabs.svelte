@@ -106,52 +106,33 @@
 
 <style>
 	.tabs {
-		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: 4px;
-		border-bottom: 1px solid var(--border);
-		margin-bottom: 16px;
-	}
-	.tab {
-		background: none;
-		border: none;
-		border-bottom: 2px solid transparent;
-		margin-bottom: -1px;
-		padding: 8px 12px;
-		font: inherit;
-		font-size: var(--text-sm);
-		color: var(--ink-2);
-		cursor: pointer;
-	}
-	.tab:hover {
-		color: var(--ink);
-	}
-	.tab.active {
-		color: var(--ink);
-		border-bottom-color: var(--accent);
+		margin-bottom: 24px;
 	}
 	.divider {
 		width: 1px;
-		height: 16px;
-		margin: 0 8px;
-		background: var(--rule);
+		height: 18px;
+		margin: 0 6px;
+		background: var(--border-strong);
 	}
 	.body {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 280px;
-		gap: 24px;
+		grid-template-columns: minmax(0, 1fr) 300px;
+		gap: 32px;
 		align-items: start;
 	}
 	.code {
 		position: relative;
-		padding: 14px 16px;
+		padding: 22px 24px;
 		overflow-x: auto;
-		min-height: 180px;
+		min-height: 200px;
+		background: var(--bg-panel);
+		border-color: transparent;
+		box-shadow: none;
 	}
 	.code pre {
 		font-size: var(--text-sm);
-		line-height: 1.6;
+		line-height: 1.7;
 		white-space: pre;
 		margin: 0;
 	}
@@ -168,17 +149,24 @@
 	}
 	.copy {
 		position: absolute;
-		top: 8px;
-		right: 8px;
+		top: 12px;
+		right: 12px;
+		height: 28px;
+		padding: 0 10px;
+		font-size: var(--text-xs);
+	}
+	.aside {
+		padding-top: 4px;
 	}
 	.aside p {
-		font-size: var(--text-sm);
+		font-size: var(--text-md);
+		line-height: 1.6;
 		color: var(--ink-2);
-		margin: 0 0 10px;
+		margin: 0 0 14px;
 	}
 	.aside a {
 		font-size: var(--text-sm);
-		font-weight: 500;
+		font-weight: 600;
 		color: var(--accent);
 		text-decoration: none;
 	}

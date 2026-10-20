@@ -274,62 +274,74 @@
 
 <style>
 	.wrap {
-		max-width: 1040px;
+		max-width: 1120px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
+		padding-bottom: 96px;
 	}
 	.head {
-		padding: 48px 0 24px;
+		padding: 80px 0 36px;
 	}
 	h1 {
-		font-size: var(--text-xl);
+		font-size: var(--text-3xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		margin: 0 0 10px;
+		letter-spacing: -0.025em;
+		line-height: 1.1;
+		margin: 0 0 14px;
 	}
 	.sub {
 		margin: 0;
-		max-width: 64ch;
+		max-width: 60ch;
+		font-size: var(--text-lg);
 		color: var(--ink-2);
 		line-height: 1.55;
 	}
 	h2 {
-		margin: 32px 0 10px;
-		font-size: var(--text-lg);
+		margin: 48px 0 16px;
+		font-size: var(--text-xl);
 		font-weight: 600;
+		letter-spacing: -0.015em;
 	}
 	.summary {
 		display: flex;
 		align-items: center;
-		gap: 12px;
-		padding: 14px 16px;
-		margin-bottom: 16px;
+		gap: 14px;
+		padding: 20px 24px;
+		margin-bottom: 20px;
 	}
 	.dot {
-		width: 10px;
-		height: 10px;
-		border-radius: 2px;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
 		background: var(--ink-2);
+		box-shadow: 0 0 0 4px color-mix(in srgb, currentColor 15%, transparent);
 	}
 	.tone-ok .dot {
 		background: var(--accent);
+		color: var(--accent);
 	}
 	.tone-degraded .dot {
 		background: var(--warn);
+		color: var(--warn);
 	}
 	.tone-down .dot {
 		background: var(--block);
+		color: var(--block);
 	}
 	.summary-text {
 		font-weight: 600;
+		font-size: var(--text-md);
 	}
 	.checked {
 		margin-left: auto;
 	}
 	.components {
 		border: 1px solid var(--border);
-		background: var(--bg-inset);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		box-shadow: var(--shadow-sm);
+		overflow: hidden;
 	}
 	.components td {
 		height: auto;
@@ -359,8 +371,8 @@
 		color: var(--ink-2);
 	}
 	.incident {
-		padding: 14px 16px;
-		margin-bottom: 10px;
+		padding: 18px 22px;
+		margin-bottom: 12px;
 	}
 	.incident header {
 		display: flex;

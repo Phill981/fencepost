@@ -45,7 +45,7 @@
 				raw: RAW_TOOLS.length
 			})}
 		</p>
-		<p class="mono version">{t('crawl.version', { v: BOTS_VERSION })}</p>
+		<p class="version"><span class="tag">{t('crawl.version', { v: BOTS_VERSION })}</span></p>
 	</header>
 
 	<section class="legend" aria-label={t('crawl.legend')}>
@@ -82,7 +82,7 @@
 				{#each families as f (f.id)}
 					<article class="panel family">
 						<div class="family-head">
-							<h3 class="mono">{f.name}</h3>
+							<h3>{f.name}</h3>
 							<span class="badge">{PURPOSE_INFO[f.purpose].label}</span>
 						</div>
 						<dl>
@@ -130,30 +130,31 @@
 
 <style>
 	.wrap {
-		max-width: 1040px;
+		max-width: 1120px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
+		padding-bottom: 96px;
 	}
 
 	.head {
-		padding: 48px 0 24px;
+		padding: 80px 0 36px;
 	}
 	h1 {
-		font-size: var(--text-xl);
+		font-size: var(--text-3xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		margin: 0 0 10px;
+		letter-spacing: -0.025em;
+		line-height: 1.1;
+		margin: 0 0 14px;
 	}
 	.sub {
-		font-size: var(--text-md);
+		font-size: var(--text-lg);
+		line-height: 1.55;
 		color: var(--ink-2);
-		max-width: 64ch;
-		margin: 0 0 10px;
+		max-width: 60ch;
+		margin: 0 0 14px;
 	}
 	.version {
-		font-size: var(--text-xs);
-		color: var(--ink-2);
 		margin: 0;
 	}
 
@@ -161,15 +162,16 @@
 	.legend {
 		display: grid;
 		grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-		gap: 12px;
-		margin-bottom: 28px;
+		gap: 16px;
+		margin-bottom: 36px;
 	}
 	.legend-item {
-		padding: 14px;
+		padding: 18px 20px;
 	}
 	.legend-item p {
-		margin: 8px 0 0;
+		margin: 10px 0 0;
 		font-size: var(--text-sm);
+		line-height: 1.55;
 		color: var(--ink-2);
 	}
 
@@ -192,17 +194,18 @@
 
 	/* ---------------------------- Directory ---------------------------- */
 	.operator {
-		padding: 24px 0 8px;
+		padding: 32px 0 8px;
 	}
 	.operator h2 {
-		font-size: var(--text-lg);
+		font-size: var(--text-xl);
 		font-weight: 600;
-		margin: 0 0 12px;
+		letter-spacing: -0.015em;
+		margin: 0 0 16px;
 	}
 	.family-list {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-		gap: 12px;
+		gap: 16px;
 	}
 	@media (max-width: 400px) {
 		.family-list {
@@ -210,11 +213,16 @@
 		}
 	}
 	.family {
-		padding: 14px;
-		transition: border-color 0.15s ease;
+		padding: 18px 20px;
+		transition:
+			box-shadow var(--dur) var(--ease),
+			transform var(--dur) var(--ease),
+			border-color var(--dur) var(--ease);
 	}
 	.family:hover {
-		border-color: var(--accent);
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-md);
+		border-color: var(--border-strong);
 	}
 	.family-head {
 		display: flex;
@@ -227,6 +235,7 @@
 		font-size: var(--text-md);
 		font-weight: 600;
 		margin: 0;
+		font-family: var(--font-mono);
 	}
 	dl {
 		display: grid;
@@ -254,12 +263,13 @@
 	/* --------------------------- Extra sections --------------------------- */
 	.extra {
 		border-top: 1px solid var(--border);
-		margin-top: 32px;
-		padding-top: 24px;
+		margin-top: 48px;
+		padding-top: 36px;
 	}
 	.extra h2 {
-		font-size: var(--text-lg);
+		font-size: var(--text-xl);
 		font-weight: 600;
+		letter-spacing: -0.015em;
 		margin: 0 0 8px;
 	}
 	.extra-sub {
@@ -271,10 +281,21 @@
 		list-style: none;
 		display: flex;
 		flex-wrap: wrap;
-		gap: 8px 20px;
+		gap: 10px;
 		margin: 0;
 		padding: 0;
 		font-size: var(--text-sm);
+	}
+	.chip-list li {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		height: 34px;
+		padding: 0 14px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-pill);
+		box-shadow: var(--shadow-sm);
 	}
 	.chip-list .muted {
 		font-size: var(--text-xs);

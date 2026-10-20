@@ -51,15 +51,15 @@
 </script>
 
 <div bind:this={el} class="flip panel">
-	<div class="head mono">{t('mkt.routeRule')}</div>
+	<div class="head">{t('mkt.routeRule')}</div>
 	<div class="row">
 		<span class="mono route">/docs/*</span>
-		<span class="mono action">{t('mkt.blockUnverified')}</span>
+		<span class="action">{t('mkt.blockUnverified')}</span>
 	</div>
 	<div class="row">
-		<span class="toggle mono" class:enforced>
-			<span class="opt" class:on={!enforced}>{t('mkt.monitor')}</span>
-			<span class="opt" class:on={enforced}>{t('mkt.enforce')}</span>
+		<span class="toggle seg" class:enforced>
+			<span class="opt seg-btn" class:active={!enforced}>{t('mkt.monitor')}</span>
+			<span class="opt seg-btn" class:active={enforced}>{t('mkt.enforce')}</span>
 		</span>
 	</div>
 	<div class="row verdict">
@@ -78,20 +78,21 @@
 
 <style>
 	.flip {
-		padding: 10px 12px 8px;
+		padding: 14px 18px 12px;
 	}
 	.head {
 		font-size: var(--text-xs);
+		font-weight: 600;
 		color: var(--ink-2);
 		border-bottom: 1px solid var(--border);
-		padding-bottom: 6px;
-		margin-bottom: 8px;
+		padding-bottom: 10px;
+		margin-bottom: 10px;
 	}
 	.row {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		min-height: 28px;
+		min-height: 32px;
 		font-size: var(--text-sm);
 		flex-wrap: wrap;
 	}
@@ -100,37 +101,28 @@
 	}
 	.action {
 		color: var(--ink-2);
-		font-size: var(--text-xs);
+		font-size: var(--text-sm);
 	}
 	.toggle {
-		display: inline-flex;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		overflow: hidden;
-		margin: 4px 0;
+		margin: 6px 0;
 	}
 	.opt {
-		padding: 2px 10px;
-		font-size: var(--text-xs);
-		color: var(--ink-2);
-		background: var(--bg-inset);
 		transition:
 			background 0.3s ease,
-			color 0.3s ease;
-	}
-	.opt.on {
-		background: var(--accent);
-		color: var(--on-accent);
+			color 0.3s ease,
+			box-shadow 0.3s ease;
 	}
 	.verdict {
 		border-top: 1px solid var(--border);
-		padding-top: 8px;
-		margin-top: 4px;
+		padding-top: 10px;
+		margin-top: 6px;
 	}
 	.n {
-		font-size: var(--text-sm);
+		font-size: var(--text-md);
+		font-weight: 600;
 	}
 	.note {
-		margin: 8px 0 0;
+		margin: 10px 0 0;
+		font-size: var(--text-xs);
 	}
 </style>
