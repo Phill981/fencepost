@@ -200,14 +200,22 @@
 	// account, deleted site) falls back to the first site the caller can see.
 	const remembered = selectedSite();
 	if (remembered) ui.siteId = remembered;
+	// Without a remembered site the page waits for the list: rendering it first
+	// and switching to the first site afterwards would remount it (see the
+	// {#key} below) and drop whatever the user clicked in between.
+	let siteResolved = $state(Boolean(remembered));
 	$effect(() => {
 		if (!ready) return;
-		api.sites().then((s) => {
-			sites = s;
-			if (s.length === 0) return;
-			if (!s.some((x) => x.id === ui.siteId)) switchSite(s[0].id);
-			else if (!selectedSite()) selectSite(ui.siteId);
-		});
+		api
+			.sites()
+			.then((s) => {
+				sites = s;
+				if (s.length === 0) return;
+				if (!s.some((x) => x.id === ui.siteId)) switchSite(s[0].id);
+				else if (!selectedSite()) selectSite(ui.siteId);
+			})
+			.catch(() => undefined)
+			.finally(() => (siteResolved = true));
 	});
 
 	/* Keyboard: "/" focuses search, "g" then m/o/t/b/p/k/v/e/f jumps, Esc handled by drawers. */
@@ -451,9 +459,13 @@
 						>
 					</div>
 				{/if}
-				{#key `${ui.refreshTick}:${ui.siteId}`}
-					{@render children()}
-				{/key}
+				{#if siteResolved}
+					{#key `${ui.refreshTick}:${ui.siteId}`}
+						{@render children()}
+					{/key}
+				{:else}
+					<div class="site-pending" aria-busy="true"></div>
+				{/if}
 			</main>
 		</div>
 	</div>
@@ -487,6 +499,10 @@
 		font-size: var(--text-xl);
 		letter-spacing: -0.015em;
 	}
+	.site-pending {
+		min-height: 40vh;
+	}
+
 	.load-error {
 		display: flex;
 		align-items: center;
