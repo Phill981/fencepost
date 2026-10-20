@@ -8,7 +8,8 @@
  * - `admin`: the (admin) group, everything under /admin
  * - `app`: the (app) group, the (auth) group, /invite and /fake-stripe
  * - `site`: the (marketing) group (landing, docs, pricing, legal, status,
- *   radar, the bot directory, guides, public reports /r/*) and the sitemap
+ *   radar, the bot directory, guides, public reports /r/*), their German
+ *   twins under /de, the OG cards under /og and the sitemap
  * - `any`: everything else (unknown paths render the 404 where they are)
  *
  * `/bots` is the product's Bots screen while `/bots/<slug>` is a directory
@@ -47,9 +48,11 @@ export const ROUTE_RULES = {
 		'/agencies',
 		'/bots',
 		'/crawlers',
+		'/de',
 		'/docs',
 		'/gdpr',
 		'/legal',
+		'/og',
 		'/pricing',
 		'/r',
 		'/radar',

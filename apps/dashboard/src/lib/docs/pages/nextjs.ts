@@ -298,6 +298,16 @@ trustedProxies: []                      // trust nothing: always the peer`
 			]
 		},
 		{
+			heading: 'Bot-free analytics (opt-in)',
+			id: 'bot-free-analytics-opt-in',
+			blocks: [
+				{
+					type: 'p',
+					text: 'Off by default. With `exposeTrafficClass: true` every pass decision carries a coarse `trafficClass` (`human` / `automated`), also sent as the `x-fencepost-traffic` header, and `analyticsSnippet(decision)` prints it for your analytics tag. Setup for GA4 and Plausible, and the comparison that needs no SDK change at all: the [bot-free analytics guide](/resources/bot-free-analytics).'
+				}
+			]
+		},
+		{
 			heading: 'Fail-open guarantees',
 			blocks: [
 				{

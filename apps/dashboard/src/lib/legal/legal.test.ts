@@ -143,7 +143,7 @@ describe('legal pages', () => {
 
 	it('the marketing footer links every legal page', () => {
 		const layout = read('apps/dashboard/src/routes/(marketing)/+layout.svelte');
-		for (const p of LEGAL_PAGES) expect(layout).toContain(`href="/legal/${p.slug}"`);
+		for (const p of LEGAL_PAGES) expect(layout).toContain(`href={localHref('/legal/${p.slug}')}`);
 	});
 
 	it('defaults to German', () => {

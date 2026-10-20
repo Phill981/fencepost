@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localHref } from '$lib/marketing/lang';
 	import { t } from '$lib/i18n';
 	import {
 		LAYERS,
@@ -162,7 +163,7 @@
 			</div>
 		</div>
 		<p class="muted note">
-			{t('home.demo.note')} <a href="/docs/detection">{t('home.demo.docs')}</a>
+			{t('home.demo.note')} <a href={localHref('/docs/detection')}>{t('home.demo.docs')}</a>
 		</p>
 	</div>
 </div>

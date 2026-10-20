@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localHref } from '$lib/marketing/lang';
 	import { t } from '$lib/i18n';
 
 	const TOOLS = [
@@ -12,7 +13,7 @@
 <ul class="tools">
 	{#each TOOLS as tool (tool.id)}
 		<li>
-			<a class="panel tool" href={tool.href}>
+			<a class="panel tool" href={localHref(tool.href)}>
 				<h3>{t(`pos.tool.${tool.id}.title`)}</h3>
 				<p>{t(`pos.tool.${tool.id}.body`)}</p>
 				<span class="go" aria-hidden="true">{t('pos.open')} &rarr;</span>

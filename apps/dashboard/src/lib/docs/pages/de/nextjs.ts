@@ -207,6 +207,12 @@ export const nextjsDe: PageText = [
 		]
 	},
 	{
+		heading: 'Bot-freie Analytics (Opt-in)',
+		blocks: [
+			'Standardmäßig aus. Mit `exposeTrafficClass: true` trägt jede durchgelassene Entscheidung ein grobes `trafficClass` (`human` / `automated`), auch als Header `x-fencepost-traffic`, und `analyticsSnippet(decision)` gibt es für Ihr Analytics-Tag aus. Einrichtung für GA4 und Plausible sowie der Vergleich, der gar keine SDK-Änderung braucht: der [Leitfaden zu bot-freien Analytics](/resources/bot-free-analytics).'
+		]
+	},
+	{
 		heading: 'Fail-open-Garantien',
 		blocks: [
 			[

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localHref } from '$lib/marketing/lang';
 	import { NEXT_INSTALL } from '$lib/docs/pages/nextjs';
 	import { GO_INSTALL } from '$lib/docs/pages/go';
 	import { RB_INSTALL } from '$lib/docs/pages/ruby';
@@ -103,9 +104,11 @@
 				>
 			</div>
 			<p class="links">
-				<a href={r.docs}>{t('pos.eco.docs')}<span class="sr-only">: {r.name}</span></a>
+				<a href={localHref(r.docs)}>{t('pos.eco.docs')}<span class="sr-only">: {r.name}</span></a>
 				{#if r.template}
-					<a href={r.template}>{t('pos.eco.template')}<span class="sr-only">: {r.name}</span></a>
+					<a href={localHref(r.template)}
+						>{t('pos.eco.template')}<span class="sr-only">: {r.name}</span></a
+					>
 				{/if}
 			</p>
 		</li>

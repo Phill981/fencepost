@@ -777,7 +777,8 @@ td.mono {
 
 .seg-btn.active,
 .seg-btn[aria-pressed='true'],
-.seg-btn[aria-checked='true'] {
+.seg-btn[aria-checked='true'],
+a.seg-btn[aria-current='true'] {
 	color: var(--ink);
 	background: var(--surface);
 	box-shadow:

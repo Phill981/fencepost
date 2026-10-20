@@ -1,13 +1,29 @@
 <script lang="ts">
+	import { browser } from '$app/environment';
 	import { appHref } from '$lib/hosts';
 	import Logo from '$lib/components/Logo.svelte';
 	import { SHOW_AGENCIES } from '$lib/marketing/site';
 	import { page } from '$app/state';
 	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
-	import { t, type MessageKey } from '$lib/i18n';
+	import LangSuggest from '$lib/marketing/LangSuggest.svelte';
+	import { alternates, localHref, splitLang, urlLocale } from '$lib/marketing/lang';
+	import { t, useLocaleForView, type MessageKey } from '$lib/i18n';
 
 	let { children } = $props();
+
+	// Prerendering: the page is rendered in the language of its URL. Set
+	// synchronously here, before the header renders (the root load does the
+	// same in the browser before hydration).
+	if (!browser) {
+		const l = urlLocale(page.url.pathname);
+		if (l) useLocaleForView(l);
+	}
+
+	const urlLang = $derived(urlLocale(page.url.pathname));
+	const hrefs = $derived(urlLang ? alternates(page.url.pathname) : undefined);
+	// The section highlight compares the unprefixed path.
+	const here = $derived(splitLang(page.url.pathname).path);
 
 	const links: { href: string; label: MessageKey; path: string | null }[] = [
 		{ href: '/#how', label: 'site.product', path: null },
@@ -23,35 +39,37 @@
 	// The directory pages (/bots/<slug>) belong to the Bots section.
 	const isCurrent = (path: string | null) =>
 		path !== null &&
-		(page.url.pathname === path ||
-			page.url.pathname.startsWith(path + '/') ||
-			(path === '/crawlers' && page.url.pathname.startsWith('/bots/')));
+		(here === path ||
+			here.startsWith(path + '/') ||
+			(path === '/crawlers' && here.startsWith('/bots/')));
 </script>
 
 <a class="skip-link" href="#main">{t('a11y.skipToContent')}</a>
 
 <header class="topnav">
 	<div class="wrap nav-inner">
-		<a class="wordmark" href="/" aria-label={t('site.home')}
+		<a class="wordmark" href={localHref('/')} aria-label={t('site.home')}
 			><Logo height={24} label="Fencepost" /></a
 		>
 		<nav class="nav-links" aria-label={t('site.nav')}>
 			{#each links as link (link.href)}
 				<a
-					href={link.href}
+					href={localHref(link.href)}
 					class:home-anchor={!link.path}
 					aria-current={isCurrent(link.path) ? 'page' : undefined}>{t(link.label)}</a
 				>
 			{/each}
 		</nav>
 		<div class="nav-end">
-			<LanguageSwitch compact />
+			<LanguageSwitch compact {hrefs} />
 			<ThemeToggle />
 			<a class="btn btn-ghost nav-signin" href={appHref('/login')}>{t('site.signIn')}</a>
 			<a class="btn btn-primary nav-cta" href={appHref('/signup')}>{t('site.signUp')} &rarr;</a>
 		</div>
 	</div>
 </header>
+
+{#if urlLang && hrefs}<LangSuggest lang={urlLang} {hrefs} />{/if}
 
 {@render children()}
 
@@ -60,24 +78,24 @@
 		<span class="wordmark"><Logo height={22} label="Fencepost" /></span>
 		<span class="muted">{t('site.builtIn')}</span>
 		<nav class="footer-links" aria-label={t('site.footer')}>
-			<a href="/#how">{t('site.howItWorks')}</a>
-			<a href="/crawlers">{t('site.botDirectory')}</a>
-			<a href="/radar">{t('site.radar')}</a>
-			{#if SHOW_AGENCIES}<a href="/agencies">{t('site.agencies')}</a>{/if}
-			<a href="/gdpr">{t('site.gdpr')}</a>
-			<a href="/resources">{t('site.resources')}</a>
-			<a href="/pricing">{t('site.pricing')}</a>
-			<a href="/docs">{t('site.docs')}</a>
-			<a href="/status">{t('site.status')}</a>
+			<a href={localHref('/#how')}>{t('site.howItWorks')}</a>
+			<a href={localHref('/crawlers')}>{t('site.botDirectory')}</a>
+			<a href={localHref('/radar')}>{t('site.radar')}</a>
+			{#if SHOW_AGENCIES}<a href={localHref('/agencies')}>{t('site.agencies')}</a>{/if}
+			<a href={localHref('/gdpr')}>{t('site.gdpr')}</a>
+			<a href={localHref('/resources')}>{t('site.resources')}</a>
+			<a href={localHref('/pricing')}>{t('site.pricing')}</a>
+			<a href={localHref('/docs')}>{t('site.docs')}</a>
+			<a href={localHref('/status')}>{t('site.status')}</a>
 			<a href={appHref('/login')}>{t('site.signIn')}</a>
 			<a href={appHref('/signup')}>{t('site.signUp')}</a>
 		</nav>
 		<div class="footer-legal">
-			<LanguageSwitch />
+			<LanguageSwitch {hrefs} />
 			<nav class="footer-links" aria-label={t('site.legal')}>
-				<a href="/legal/imprint">{t('site.imprint')}</a>
-				<a href="/legal/terms">{t('site.terms')}</a>
-				<a href="/legal/privacy">{t('site.privacy')}</a>
+				<a href={localHref('/legal/imprint')}>{t('site.imprint')}</a>
+				<a href={localHref('/legal/terms')}>{t('site.terms')}</a>
+				<a href={localHref('/legal/privacy')}>{t('site.privacy')}</a>
 			</nav>
 		</div>
 	</div>

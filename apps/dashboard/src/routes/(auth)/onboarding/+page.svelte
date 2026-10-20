@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { siteHref } from '$lib/hosts';
+	import { siteLink } from '$lib/marketing/lang';
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
@@ -432,7 +432,7 @@
 								{/each}
 							</select>
 						</label>
-						<a class="compare" href={siteHref('/pricing')} target="_blank" rel="noopener"
+						<a class="compare" href={siteLink('/pricing')} target="_blank" rel="noopener"
 							>{t('onb.comparePlans')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
 						>
 					</div>

@@ -23,7 +23,14 @@ export const en = {
 	'site.agencies': 'For agencies',
 	'site.gdpr': 'GDPR',
 	'site.resources': 'Guides',
-	'site.botDirectory': 'Bot directory'
+	'site.botDirectory': 'Bot directory',
+	// Shown in the suggested language, on a page whose URL fixes the other one.
+	'site.langHint': 'This page is also available in English.',
+	'site.langHintGo': 'Read it in English',
+	'site.langHintDismiss': 'Dismiss',
+	'site.langHintLabel': 'Language suggestion',
+	/** Badge on a directory page's OG image card. */
+	'site.ogDefault': 'Default: {action}'
 };
 
 export const de: Translation<typeof en> = {
@@ -48,5 +55,10 @@ export const de: Translation<typeof en> = {
 	'site.agencies': 'Für Agenturen',
 	'site.gdpr': 'DSGVO',
 	'site.resources': 'Leitfäden',
-	'site.botDirectory': 'Bot-Verzeichnis'
+	'site.botDirectory': 'Bot-Verzeichnis',
+	'site.langHint': 'Diese Seite gibt es auch auf Deutsch.',
+	'site.langHintGo': 'Auf Deutsch lesen',
+	'site.langHintDismiss': 'Ausblenden',
+	'site.langHintLabel': 'Sprachvorschlag',
+	'site.ogDefault': 'Standard: {action}'
 };

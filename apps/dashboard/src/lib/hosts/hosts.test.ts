@@ -59,6 +59,13 @@ describe('routeArea', () => {
 		['/r/tok_123', 'site'],
 		['/resources/bot-free-analytics', 'site'],
 		['/sitemap.xml', 'site'],
+		['/de', 'site'],
+		['/de/', 'site'],
+		['/de/pricing', 'site'],
+		['/de/bots/gptbot', 'site'],
+		['/de/docs/getting-started', 'site'],
+		['/og/de/bots-gptbot.png', 'site'],
+		['/dex', 'any'],
 		['/admin', 'admin'],
 		['/admin/', 'admin'],
 		['/admin/users/usr_1', 'admin'],
@@ -92,10 +99,18 @@ describe('routeArea', () => {
 		}
 	});
 
-	it('puts every (marketing) page on the site host', () => {
-		const site = sections(join(ROUTES, '(marketing)')).map((p) => (p === '/bots' ? '/bots/x' : p));
-		for (const path of [...site, '/', '/sitemap.xml']) {
+	it('puts every (marketing) page, its German twin and the OG cards on the site host', () => {
+		const site = [
+			...sections(join(ROUTES, '(marketing)')),
+			...sections(join(ROUTES, '(marketing)', '[[lang=lang]]'))
+		].map((p) => (p === '/bots' ? '/bots/x' : p));
+		expect(site).toContain('/pricing');
+		for (const path of [...site, '/', '/sitemap.xml', '/og/en/home.png']) {
 			expect([path, routeArea(path)]).toEqual([path, 'site']);
+		}
+		for (const path of [...site, '/']) {
+			const de = path === '/' ? '/de' : `/de${path}`;
+			expect([de, routeArea(de)]).toEqual([de, 'site']);
 		}
 	});
 });
@@ -140,12 +155,16 @@ const REDIRECTS: [string, string | null][] = [
 	[`${APP}/bots/gptbot`, `${SITE}/bots/gptbot`],
 	[`${APP}/r/tok?view=1`, `${SITE}/r/tok?view=1`],
 	[`${APP}/legal/terms?lang=de`, `${SITE}/legal/terms?lang=de`],
+	[`${APP}/de/pricing#faq`, `${SITE}/de/pricing#faq`],
+	[`${APP}/de`, `${SITE}/de`],
 	// the app origin itself opens the dashboard
 	[`${APP}/`, `${APP}/overview`],
 	[`${APP}/?x=1`, `${APP}/overview?x=1`],
 	// right host, unknown path, other origin: stay
 	[`${SITE}/`, null],
 	[`${SITE}/pricing`, null],
+	[`${SITE}/de`, null],
+	[`${SITE}/de/bots/gptbot`, null],
 	[`${APP}/overview`, null],
 	[`${APP}/nope`, null],
 	[`${SITE}/nope`, null],

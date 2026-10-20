@@ -55,20 +55,45 @@ export const i18n = $state<{ locale: Locale }>({
 });
 applyLang(i18n.locale);
 
+/** The language the visitor would get without a URL deciding it. */
+export function preferredLocale(): Locale {
+	return detectLocale(readStored(), browserLanguages());
+}
+
+// A language fixed by the page itself: the URL of a localized marketing page
+// (/de/…) or a `?lang=` link. While it holds, a stored choice does not change
+// what is shown.
+let pinned: Locale | null = null;
+
+export function pinnedLocale(): Locale | null {
+	return pinned;
+}
+
+/** Store a choice. It shows at once unless the page has fixed its language. */
 export function setLocale(l: Locale) {
-	i18n.locale = l;
 	try {
 		localStorage.setItem(LOCALE_KEY, l);
 	} catch {
 		/* storage unavailable: the choice lasts for this page view only */
 	}
+	if (pinned) return;
+	i18n.locale = l;
 	applyLang(l);
 }
 
-/** Switch for this page view only (e.g. a `?lang=` link), nothing stored. */
+/** Show `l` for this page (a localized URL, a `?lang=` link), nothing stored. */
 export function useLocaleForView(l: Locale) {
+	pinned = l;
 	i18n.locale = l;
 	applyLang(l);
+}
+
+/** Leave a page that fixed its language: back to the stored or browser one. */
+export function releaseViewLocale() {
+	if (!pinned) return;
+	pinned = null;
+	i18n.locale = preferredLocale();
+	applyLang(i18n.locale);
 }
 
 export function intlTag(): string {

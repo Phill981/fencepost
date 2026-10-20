@@ -16,20 +16,24 @@
 				if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
 			} catch (e) {}
 			// Same for the UI language (src/lib/i18n/locale.svelte.ts): stored choice,
-			// then the browser languages, then English.
+			// then the browser languages, then English. A localized marketing page
+			// (/de/…) keeps the language of its URL (src/hooks.server.ts).
 			try {
-				var l = null;
-				try {
-					l = localStorage.getItem('fencepost-locale');
-				} catch (e) {}
+				var l = '%fp.pagelang%';
 				if (l !== 'en' && l !== 'de') {
-					var langs = navigator.languages || [navigator.language];
-					l = 'en';
-					for (var i = 0; i < langs.length; i++) {
-						var b = String(langs[i]).toLowerCase().split('-')[0];
-						if (b === 'en' || b === 'de') {
-							l = b;
-							break;
+					l = null;
+					try {
+						l = localStorage.getItem('fencepost-locale');
+					} catch (e) {}
+					if (l !== 'en' && l !== 'de') {
+						var langs = navigator.languages || [navigator.language];
+						l = 'en';
+						for (var i = 0; i < langs.length; i++) {
+							var b = String(langs[i]).toLowerCase().split('-')[0];
+							if (b === 'en' || b === 'de') {
+								l = b;
+								break;
+							}
 						}
 					}
 				}

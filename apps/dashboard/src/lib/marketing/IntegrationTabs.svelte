@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localHref } from '$lib/marketing/lang';
 	import { t } from '$lib/i18n';
 	import { tabKeydown } from '$lib/a11y/tabs';
 	import { highlight, type Lang } from '$lib/utils/highlight';
@@ -99,7 +100,7 @@
 		</div>
 		<div class="aside">
 			<p>{t(`home.int.${tab.id}.note`)}</p>
-			<a href={tab.href}>{t('home.int.docs')} &rarr;</a>
+			<a href={localHref(tab.href)}>{t('home.int.docs')} &rarr;</a>
 		</div>
 	</div>
 </div>

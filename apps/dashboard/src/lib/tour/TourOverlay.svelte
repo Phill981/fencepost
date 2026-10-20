@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { siteHref } from '$lib/hosts';
+	import { siteLink } from '$lib/marketing/lang';
 	/*
 	 * The tour overlay: a scrim with a spotlight cut out around the step's
 	 * target (SVG mask), a coach-mark card next to it, and the keyboard /
@@ -295,7 +295,7 @@
 		{#if !step.target}
 			<p class="links">
 				<a href="/install" onclick={() => endTour('done')}>{t('tour.done.install')}</a>
-				<a href={siteHref('/docs/getting-started')} target="_blank" rel="noopener"
+				<a href={siteLink('/docs/getting-started')} target="_blank" rel="noopener"
 					>{t('tour.done.docs')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
 				>
 			</p>

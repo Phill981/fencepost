@@ -8,7 +8,7 @@
 import { spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = resolve(fileURLToPath(import.meta.url), '../../../..');
@@ -29,7 +29,7 @@ if (process.env.E2E_SKIP_BUILD !== '1') {
 	});
 	if (built.status !== 0) process.exit(built.status ?? 1);
 }
-if (!existsSync(join(root, 'index.html'))) {
+if (!existsSync(join(root, 'spa.html'))) {
 	console.error(`no dashboard build in ${root}`);
 	process.exit(1);
 }
@@ -47,6 +47,21 @@ const TYPES = {
 	'.xml': 'application/xml; charset=utf-8'
 };
 
+const isFile = (f) => existsSync(f) && statSync(f).isFile();
+
+// The same order as nginx's `try_files $uri $uri.html $uri/index.html /spa.html`:
+// a prerendered <path>.html wins over a directory of the same name (/de.html
+// next to /de/, /resources.html next to /resources/).
+function resolveFile(path) {
+	const file = normalize(join(root, path));
+	if (file !== root && !file.startsWith(root + sep)) return join(root, 'spa.html');
+	for (const candidate of [file, `${file}.html`, join(file, 'index.html')]) {
+		if (isFile(candidate)) return candidate;
+	}
+	// SPA fallback (adapter-static `fallback: 'spa.html'`).
+	return join(root, 'spa.html');
+}
+
 function serve(port, controlUrl, siteUrl, appUrl, adminUrl) {
 	const env = { PUBLIC_CONTROL_URL: controlUrl };
 	if (siteUrl && appUrl) Object.assign(env, { PUBLIC_SITE_URL: siteUrl, PUBLIC_APP_URL: appUrl });
@@ -59,15 +74,7 @@ function serve(port, controlUrl, siteUrl, appUrl, adminUrl) {
 			res.end(envJs);
 			return;
 		}
-		let file = normalize(join(root, path));
-		// Prerendered pages are <path>.html, as nginx's `try_files $uri.html`.
-		if (file.startsWith(root) && !existsSync(file) && existsSync(`${file}.html`)) {
-			file = `${file}.html`;
-		}
-		if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) {
-			// SPA fallback (adapter-static `fallback: 'index.html'`).
-			file = join(root, 'index.html');
-		}
+		const file = resolveFile(path);
 		res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
 		createReadStream(file).pipe(res);
 	}).listen(port, '127.0.0.1', () => {

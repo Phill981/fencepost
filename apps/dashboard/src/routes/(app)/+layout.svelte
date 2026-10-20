@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { currentHosts, siteHref } from '$lib/hosts';
+	import { siteLink } from '$lib/marketing/lang';
+	import { currentHosts } from '$lib/hosts';
 	import Logo from '$lib/components/Logo.svelte';
 	import '../../app.css';
 	import { goto } from '$app/navigation';
@@ -192,7 +193,7 @@
 		session.me = null;
 		session.mode = null;
 		// Two hosts: signing out leaves the product for the website.
-		if (currentHosts()) location.assign(siteHref('/'));
+		if (currentHosts()) location.assign(siteLink('/'));
 		else await goto('/login');
 	}
 
@@ -355,7 +356,7 @@
 			</div>
 
 			<div class="help-row" role="group" aria-label={t('nav.help')}>
-				<a href={siteHref('/docs')} target="_blank" rel="noopener"
+				<a href={siteLink('/docs')} target="_blank" rel="noopener"
 					><Icon name="docs" size={15} />{t('nav.docs')}<span class="sr-only">
 						{t('auth.opensNewTab')}</span
 					></a

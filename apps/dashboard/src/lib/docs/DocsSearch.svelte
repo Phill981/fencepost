@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localHref } from '$lib/marketing/lang';
 	import { goto } from '$app/navigation';
 	import { PAGES } from './content';
 	import { buildIndex, hitHref, searchDocs } from './search';
@@ -34,7 +35,7 @@
 	function pick(href: string) {
 		query = '';
 		open = false;
-		goto(href);
+		goto(localHref(href));
 	}
 </script>
 
@@ -64,7 +65,7 @@
 			{#each hits as hit, i (hitHref(hit))}
 				<li role="option" id="docs-hit-{i}" aria-selected={i === active}>
 					<a
-						href={hitHref(hit)}
+						href={localHref(hitHref(hit))}
 						class:active={i === active}
 						onmousedown={(e) => {
 							e.preventDefault();

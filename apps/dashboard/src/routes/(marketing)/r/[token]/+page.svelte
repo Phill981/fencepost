@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localHref } from '$lib/marketing/lang';
 	import { afterNavigate, replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { fmtApprox, reportDescription, reportTitle } from '$lib/api/report';
@@ -116,7 +117,7 @@
 			<h2>{t('report.ctaTitle')}</h2>
 			<p>{t('report.ctaBody')}</p>
 		</div>
-		<a class="btn btn-primary cta-btn" href="/">{t('report.cta')}</a>
+		<a class="btn btn-primary cta-btn" href={localHref('/')}>{t('report.cta')}</a>
 	</aside>
 </main>
 

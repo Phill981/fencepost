@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { localHref } from '$lib/marketing/lang';
 	import { SHOW_AGENCIES } from './site';
 	import { t } from '$lib/i18n';
 
@@ -42,7 +43,9 @@
 				<ul class="points">
 					{#each POINTS as n (n)}<li>{t(`pos.dev.p${n}`)}</li>{/each}
 				</ul>
-				<a class="btn btn-primary" href="/docs/getting-started">{t('pos.dev.cta')} &rarr;</a>
+				<a class="btn btn-primary" href={localHref('/docs/getting-started')}
+					>{t('pos.dev.cta')} &rarr;</a
+				>
 			</article>
 			<article class="panel pitch">
 				<p class="eyebrow">{t('pos.ag.eyebrow')}</p>
@@ -51,7 +54,7 @@
 				<ul class="points">
 					{#each POINTS as n (n)}<li>{t(`pos.ag.p${n}`)}</li>{/each}
 				</ul>
-				<a class="btn" href="/agencies">{t('pos.ag.cta')} &rarr;</a>
+				<a class="btn" href={localHref('/agencies')}>{t('pos.ag.cta')} &rarr;</a>
 			</article>
 		</div>
 	</section>
