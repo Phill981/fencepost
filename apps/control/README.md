@@ -67,14 +67,14 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_AGENCY_INQUIRY_TO` | `""` | where the website's agency form is delivered (console emailer until sending is on); empty → `FENCEPOST_COMPANY_EMAIL` |
 | `FENCEPOST_TRUSTED_PROXY_HOPS` | `0` | proxies in front of the control plane that append to `X-Forwarded-For`; `0` = use the socket address (never trust the header) |
 | `FENCEPOST_BASE_URL` | `http://localhost:8000` | used in magic links / OAuth redirects |
-| `FENCEPOST_DASHBOARD_URL` | `http://localhost:5173` | post-login redirect target |
+| `FENCEPOST_DASHBOARD_URL` | `http://localhost:5173` | the product's origin (`app.<domain>`): post-login redirect, sign-in and invite links, Checkout/portal returns, email buttons; a CORS + CSRF origin |
 | `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs); set → Resend |
 | `FENCEPOST_ALERT_FROM` | `""` | From address for low-confidence alert emails. Sending stays OFF (console logging) until **both** `FENCEPOST_RESEND_API_KEY` and `FENCEPOST_ALERT_FROM` are set |
 | `FENCEPOST_LOWCONF_MIN` | `50` | unsure-band (score 20–60) events per family×route per hour on enforced traffic before a low-confidence email is composed |
 | `FENCEPOST_DIGEST_WEEKDAY` | `monday` | Weekday the "Your week in bots" digest goes out (English day name, case-insensitive). Empty string disables the digest |
 | `FENCEPOST_EMAIL_OUTBOX_DIR` | `""` | Where the console emailer saves each email's HTML part (path is logged). Empty = `<temp dir>/fencepost-emails` |
 | `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | `[placeholders]` | Impressum data in every email footer; keep in sync with `apps/dashboard/src/lib/legal/company.ts` |
-| `FENCEPOST_SITE_URL` | `""` | Public website for the Impressum/privacy links in emails. Empty = `FENCEPOST_DASHBOARD_URL` |
+| `FENCEPOST_SITE_URL` | `""` | the website's origin (`<domain>`): Impressum/privacy links in emails and public report share URLs (`/r/<token>`); a CORS + CSRF origin. Empty = `FENCEPOST_DASHBOARD_URL` (one origin for both) |
 | `FENCEPOST_METRICS_ENABLED` | `1` | Serve the Prometheus-compatible `GET /metrics` endpoint |
 | `FENCEPOST_METRICS_TOKEN` | `""` | When set, `/metrics` requires `Authorization: Bearer <token>`; unset means unauthenticated, which is fine inside a private network |
 | `FENCEPOST_OTEL_ENDPOINT` | `""` | OTLP/HTTP collector base URL (e.g. `http://jaeger:4318`). Empty = tracing never initialises and the OpenTelemetry packages are not even imported |
@@ -87,7 +87,7 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_CLICKHOUSE_URL_EU` / `FENCEPOST_CLICKHOUSE_URL_US` | unset | Per-data-region ClickHouse. `_EU` overrides `FENCEPOST_CLICKHOUSE_URL` (which is the eu store); `_US` enables the us region. Each site is read only from its own region's store (`Site.data_region`); a region without a store serves demo data, never another region's. Multi-site views (portfolio, benchmarks, client reports) query each region for its own sites and merge in Python. See `services/regions.py` for when a site's region may change |
 | `FENCEPOST_SEED_MGMT_TOKEN` | empty | with the demo seed only (dev/test by default, `--demo`): `python -m fencepost_control.seed` also creates a management token for the demo org with this secret (`fpm_…`, 20+ chars, hashed at rest, never expires), for the sim lab's install testbed |
 | `FENCEPOST_OPEN_DASHBOARD` | `false` | `1` → the dashboard-compat API needs no session and resolves to the first active site (lab mode) |
-| `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed) |
+| `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed), in addition to `FENCEPOST_DASHBOARD_URL` and `FENCEPOST_SITE_URL` |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
 | `FENCEPOST_AUTO_CREATE_DB` | `true` | create tables at startup (use alembic in prod) |
 
@@ -192,7 +192,7 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
   are covered without opting in. Every `POST/PUT/PATCH/DELETE` carrying a
   session cookie must (1) come from a trusted origin when the browser names one
   (`Origin` ∈ `FENCEPOST_CORS_ORIGINS` + `FENCEPOST_DASHBOARD_URL` +
-  `FENCEPOST_BASE_URL`; without `Origin`, `Sec-Fetch-Site: cross-site` is
+  `FENCEPOST_SITE_URL` + `FENCEPOST_BASE_URL`; without `Origin`, `Sec-Fetch-Site: cross-site` is
   refused) and (2) send `X-CSRF-Token` = HMAC(secret key, session secret). The
   SPA reads it from the `fp_csrf` cookie, or from `csrf_token` in `/auth/me`,
   `/auth/verify` and `/auth/mfa/verify` (or `GET /auth/csrf`) when it runs on
@@ -348,7 +348,7 @@ With `FENCEPOST_OPEN_DASHBOARD=1` the compat API requires no auth and resolves
 every call to the first active site (the seeded demo site); without it the
 regular session/mgmt-token auth applies and the site comes from the caller's
 orgs (optional `?site=<id>` to pick one). CORS is enabled for
-`FENCEPOST_CORS_ORIGINS` with credentials.
+`FENCEPOST_CORS_ORIGINS` + `FENCEPOST_DASHBOARD_URL` + `FENCEPOST_SITE_URL` with credentials.
 
 Endpoints (all `GET` unless noted; `range` ∈ `1h|24h|7d|30d`):
 

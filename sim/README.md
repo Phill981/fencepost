@@ -10,7 +10,7 @@ simulator ──POST /v1/decide──▶ decide (Go :8100→8080) ──events�
     │                             │  ▲
     └──POST /v1/events────────────┘  └─entitlements/policies (60 s cache)
                                      │
-browser ──:8080──▶ dashboard (nginx) ──/api/v1──▶ control (FastAPI :8000) ──▶ Postgres + ClickHouse
+browser ──:8080──▶ dashboard (nginx) ──/_control/api/v1──▶ control (FastAPI :8000) ──▶ Postgres + ClickHouse
 ```
 
 ## Run it
@@ -22,8 +22,15 @@ docker compose up --build        # or: make up
 
 First build takes a few minutes (Go, uv/Python and pnpm images). When it's up:
 
-1. Open **http://localhost:8080** — the dashboard, served against the real
-   control plane at `http://localhost:8000` (baked in at build time).
+1. Open **http://app.localhost:8080** — the dashboard, against the real
+   control plane. The website is **http://localhost:8080**; as in production
+   (`fencepost.dev` / `app.fencepost.dev`) one build serves both hosts and
+   sends each page to its own (`apps/dashboard/README.md`, "Two hosts").
+   The browser reaches the control plane same-origin through nginx
+   (`/_control/*` → `control:8000`), so the session cookie of `make up-login`
+   is first-party on `app.localhost`. `*.localhost` resolves to loopback in
+   Chrome, Firefox and (macOS 15) Safari; otherwise add `127.0.0.1
+   app.localhost` to `/etc/hosts`.
 2. Watch the simulator: `docker compose logs -f simulator` — one summary line
    every 10 s with sent counts and verdict counts per profile.
 3. Change a policy in **Policies** (e.g. block `ai_training` on `/blog/*`,
@@ -68,7 +75,7 @@ verified (IP inside range), spoofed (GPTBot UA from a Hetzner-style
 
 | Service | URL | Notes |
 |---|---|---|
-| dashboard | http://localhost:8080 | static SvelteKit SPA behind nginx |
+| dashboard | http://app.localhost:8080 (product), http://localhost:8080 (website) | static SvelteKit SPA behind nginx; `/_control/*` → control |
 | control | http://localhost:8000 | FastAPI; `/docs` for OpenAPI |
 | decide | http://localhost:8100 | Go decision API (container :8080) |
 | testbed | http://localhost:8090 | install testbed (`apps/testbed`): the real Node SDK as Next.js middleware against decide + control with the Demo Site key; console, simulated visitors, `/troubleshoot` |
@@ -273,10 +280,11 @@ make clean                       # also removes the locally built images
   fencepost_control.seed` on every start (idempotent). It creates the demo
   org/site and the API key `fp_test_dev`. If `/v1/license` returns 401, check
   `docker compose logs control` for the seed line.
-- **CORS / demo data**: the dashboard calls `http://localhost:8000/api/v1/*`
-  from the browser. The control plane must be started with
-  `FENCEPOST_OPEN_DASHBOARD=1` and `FENCEPOST_CORS_ORIGINS=http://localhost:8080`
-  (already set in the compose file). If the dashboard-compat API (stats
+- **CORS / demo data**: the dashboard calls `/_control/api/v1/*` on its own
+  host, proxied to the control plane by `sim/nginx.conf`. The control plane
+  runs with `FENCEPOST_OPEN_DASHBOARD=1`, `FENCEPOST_DASHBOARD_URL=http://app.localhost:8080`
+  and `FENCEPOST_SITE_URL=http://localhost:8080` (both CORS/CSRF origins;
+  already set in the compose file). If the dashboard-compat API (stats
   endpoints + CORS) isn't merged into `apps/control` yet, browser calls fail
   and the dashboard silently falls back to its built-in mock data — the
   simulator ↔ decide ↔ ClickHouse loop still runs for real.

@@ -30,6 +30,14 @@ afterwards:
 | control plane                             | 18611                        | fresh SQLite file in a temp dir, `alembic upgrade head`, `python -m fencepost_control.seed`, uvicorn, `FENCEPOST_ENVIRONMENT=test`, CORS + dashboard URL = 18601       |
 | control plane, open lab mode              | 18612                        | the same with `FENCEPOST_OPEN_DASHBOARD=1`                                                                                                                             |
 | dashboard (`support/serve-dashboard.mjs`) | 18601, 18602                 | one `vite build`, served as a static SPA on two ports; each answers `/_app/env.js` with its own `PUBLIC_CONTROL_URL` (18611 / 18612), so one build serves both configs |
+| control plane, two hosts                  | 18613                        | `FENCEPOST_DASHBOARD_URL=http://app.site.test:18603`, `FENCEPOST_SITE_URL=http://site.test:18603`, base URL `http://control.site.test:18613`                           |
+| dashboard, two hosts                      | 18603                        | the same build; `/_app/env.js` adds `PUBLIC_SITE_URL` + `PUBLIC_APP_URL`                                                                                               |
+
+The `split` project runs `specs/split.spec.ts` only (the `chromium` project
+skips it): website and product on two hosts in the production shape —
+`site.test`, `app.site.test` and `control.site.test`, one registrable domain
+like `fencepost.dev`, mapped to 127.0.0.1 by Chromium's
+`--host-resolver-rules`. `pnpm --filter e2e e2e --project split` runs it alone.
 
 Server output goes to `tests/e2e/.logs/{control,lab}.log`. The temp dir (SQLite
 files, email outbox) is deleted at the end unless `E2E_KEEP=1`. Rate limits stay

@@ -7,7 +7,7 @@ sie ist aus dem Sim-Lab (`sim/docker-compose.yml`) abgeleitet, aber ohne
 Simulator, ohne Dev-Secrets und ohne veröffentlichte Ports.
 
 ```
-Browser ──https://app.<domain>──▶ dashboard (nginx, statische SPA)
+Browser ──https://<domain> (Website) · https://app.<domain> (Produkt)──▶ dashboard (nginx, statische SPA)
                                       │ /api/v1 (Cookie, CORS)
                                       ▼
                         https://control.<domain> ──▶ control (FastAPI) ──▶ postgres, redis (db 2), clickhouse
@@ -16,7 +16,7 @@ Kunden-SDK ──https://api.<domain>──▶ decide (Go) ──Events──▶
                                         └── redis (db 0: Rate-Counter, Verhalten, fp:rep:* Reputation)
 ```
 
-Alles außer den drei öffentlichen Hostnamen bleibt im internen Netz der
+Alles außer den öffentlichen Hostnamen (Abschnitt 2) bleibt im internen Netz der
 Ressource (`expose`, keine `ports`). TLS macht Coolifys Proxy (Traefik mit
 Let's Encrypt), die Container sprechen untereinander HTTP.
 
@@ -24,7 +24,7 @@ Was die Dienste untereinander sprechen (jeder Hop mit Adresse, Credential,
 Timeout und Cache), die Decide-API auf dem Draht, Cookies/CORS über Subdomains,
 Uhren, Health-Endpunkte und eine allgemeine Fehlertabelle stehen in der
 Docs-Seite **Connectivity & API** des Dashboards —
-`https://app.<domain>/docs/connectivity` (im Repo:
+`https://<domain>/docs/connectivity` (im Repo:
 `apps/dashboard/src/lib/docs/pages/connectivity.ts`). Diese Anleitung
 wiederholt das nicht; sie beschreibt, was an der Coolify-Installation hängt.
 
@@ -74,11 +74,13 @@ wiederholt das nicht; sie beschreibt, was an der Coolify-Installation hängt.
 
 ## 2. Hostnamen und DNS
 
-Vier A-Records (plus AAAA, wenn der Server IPv6 hat) auf die Server-IP:
+Sechs A-Records (plus AAAA, wenn der Server IPv6 hat) auf die Server-IP:
 
 | Host | Service | Wer ruft ihn auf |
 | --- | --- | --- |
-| `app.<domain>` | `dashboard` | Browser: Dashboard, Website, Docs, Status-Seite |
+| `<domain>` (Apex) | `dashboard` | Browser: Website — Landing, Docs, Pricing, Radar, Bot-Verzeichnis, Guides, Rechtliches, Status-Seite, öffentliche Reports `/r/*` |
+| `www.<domain>` | `dashboard` | leitet per 301 auf `<domain>` um (nginx) |
+| `app.<domain>` | `dashboard` | Browser: das Produkt — Login, Signup, Onboarding, Einladungen, alle App-Screens |
 | `control.<domain>` | `control` | Browser (`/api/v1`, `/auth`), Stripe-/Slack-Webhooks |
 | `api.<domain>` | `decide` | Kunden-SDKs (`/v1/license`, `/v1/decide`, `/v1/events`) |
 | `decide.<domain>` | `decide` | zweiter Name für dasselbe (Python-SDK-Default) |
@@ -88,14 +90,15 @@ Warum genau so:
 - **Cookies.** Mit `FENCEPOST_ENVIRONMENT=production` heißen die Session-Cookies
   `__Host-fp_session` / `__Host-fp_csrf`: `Secure`, `Path=/`, **ohne** `Domain`.
   Sie gehören also exakt dem Host `control.<domain>` und werden nur über https
-  gesetzt. Das Dashboard auf `app.<domain>` schickt sie mit
+  gesetzt. Website (`<domain>`) und Produkt (`app.<domain>`) schicken sie mit
   `credentials: 'include'` mit, weil `SameSite=Lax`-Cookies bei Aufrufen innerhalb
   derselben *Site* (gleiche registrierbare Domain `<domain>`) mitgehen. Dashboard
   und Control-Plane müssen deshalb **Subdomains derselben Domain** sein; zwei
   verschiedene Domains funktionieren nicht.
 - **CORS und CSRF.** Die Control-Plane erlaubt Cookie-Aufrufe nur von
-  `FENCEPOST_CORS_ORIGINS` (+ `FENCEPOST_DASHBOARD_URL`, `FENCEPOST_BASE_URL`); die
-  Compose-Datei setzt diese Werte aus den Domains, die du in Coolify einträgst.
+  `FENCEPOST_DASHBOARD_URL` (= `FENCEPOST_APP_URL`), `FENCEPOST_SITE_URL`,
+  `FENCEPOST_BASE_URL` und dem optionalen `FENCEPOST_CORS_ORIGINS`; die
+  Compose-Datei setzt sie aus den Variablen in Abschnitt 5.
   Jede Abweichung (http statt https, Schrägstrich am Ende, anderer Host) ist ein
   CORS- oder CSRF-Fehler.
 - **`api.` für die Entscheidungs-API.** Die SDKs (Node, Go, PHP, Ruby, Worker)
@@ -104,9 +107,16 @@ Warum genau so:
   Defaults stimmen, wenn `<domain>` = `fencepost.dev` ist; andernfalls setzen
   Kunden `FENCEPOST_API_URL` (siehe [Abschnitt 8](#8-erste-site-erster-key-sdk-anbinden)).
   Die Control-Plane heißt deshalb `control.`, nicht `api.`.
-- Optional: die Apex-Domain `<domain>` zusätzlich auf `dashboard` legen (die
-  Marketing-Seiten sind Teil der SPA). Dann `FENCEPOST_CORS_ORIGINS` um
-  `https://<domain>` ergänzen und `FENCEPOST_SITE_URL=https://<domain>` setzen.
+- **Website und Produkt: ein Build, zwei Hosts.** Der `dashboard`-Service
+  trägt beide Namen; nginx liefert für jeden denselben Build aus. Die SPA
+  schickt jede Seite auf ihren Host (`apps/dashboard/README.md`, „Two hosts“):
+  wer `https://<domain>/overview` tippt, landet ohne Flackern auf
+  `https://app.<domain>/overview`, `https://app.<domain>/pricing` geht auf die
+  Website, und `https://app.<domain>/` öffnet das Dashboard. Dafür werden
+  `FENCEPOST_SITE_URL` und `FENCEPOST_APP_URL` beim Build als
+  `PUBLIC_SITE_URL` / `PUBLIC_APP_URL` eingebacken. Sign-in-Links,
+  Einladungen und Checkout-Rücksprünge zeigen auf `app.<domain>`, die
+  Footer-Links der Mails und Report-Links (`/r/<token>`) auf `<domain>`.
 
 ## 3. Ressource aus dem Repository anlegen
 
@@ -160,11 +170,11 @@ Container-Port**:
 
 | Service | Domain (so eintragen) |
 | --- | --- |
-| `dashboard` | `https://app.<domain>:80` |
+| `dashboard` | `https://<domain>:80,https://www.<domain>:80,https://app.<domain>:80` |
 | `control` | `https://control.<domain>:8000` |
 | `decide` | `https://api.<domain>:8080,https://decide.<domain>:8080` |
 
-Immer `https://` — das `Secure`-Cookie und die CORS-Origins hängen am Schema.
+Mehrere Domains eines Services trennt man im Feld mit Kommas. Immer `https://` — das `Secure`-Cookie und die CORS-Origins hängen am Schema.
 Der `:port` am Ende sagt dem Proxy, welchen Container-Port er anspricht;
 öffentlich bleibt es 443.
 
@@ -172,9 +182,11 @@ Die Compose-Datei deklariert auf den drei Services die magischen Variablen
 `SERVICE_URL_CONTROL_8000`, `SERVICE_URL_DECIDE_8080` und
 `SERVICE_URL_DASHBOARD_80`. Coolify füllt sie aus der Domain-Konfiguration des
 jeweiligen Services (Service-Name groß, Port als Suffix; `-` und `.` werden zu
-`_`) und daraus speist sich alles Weitere: `FENCEPOST_BASE_URL`,
-`FENCEPOST_DASHBOARD_URL`, `FENCEPOST_CORS_ORIGINS` und die Build-Args des
-Dashboards. Nach dem Eintragen der Domains unter *Environment Variables*
+`_`); daraus kommen `FENCEPOST_BASE_URL` und die Build-Args `PUBLIC_CONTROL_URL`
+/ `PUBLIC_DECIDE_URL`. Welcher der drei Dashboard-Namen in
+`SERVICE_URL_DASHBOARD_80` landet, ist bei mehreren Domains nicht festgelegt;
+deshalb liest die Compose-Datei Website und Produkt **nicht** daraus, sondern
+aus `FENCEPOST_SITE_URL` und `FENCEPOST_APP_URL` (Abschnitt 5). Nach dem Eintragen der Domains unter *Environment Variables*
 prüfen, dass die drei `SERVICE_URL_*` mit `https://…` und ohne Schrägstrich am
 Ende gefüllt sind. Falls deine Coolify-Version sie leer lässt: einfach von Hand
 eintragen, es sind gewöhnliche Variablen (bei `decide` die `api.`-URL).
@@ -198,7 +210,9 @@ openssl rand -hex 32     # einmal pro Secret ausführen
 | `FENCEPOST_JWT_SECRET` | `openssl rand -hex 32` | HS256-Secret der Lizenz-JWTs, die Decide an die SDKs ausgibt |
 | `SERVICE_URL_CONTROL_8000` | `https://control.<domain>` | von Coolify gefüllt (Abschnitt 4) |
 | `SERVICE_URL_DECIDE_8080` | `https://api.<domain>` | von Coolify gefüllt |
-| `SERVICE_URL_DASHBOARD_80` | `https://app.<domain>` | von Coolify gefüllt |
+| `SERVICE_URL_DASHBOARD_80` | eine der Dashboard-Domains | von Coolify gefüllt, wird nicht weiterverwendet |
+| `FENCEPOST_SITE_URL` | `https://<domain>` | Website-Origin: Build-Arg `PUBLIC_SITE_URL` (Canonical/OG, Host-Weiche), Mail-Footer, Report-Links; CORS/CSRF |
+| `FENCEPOST_APP_URL` | `https://app.<domain>` | Produkt-Origin: Build-Arg `PUBLIC_APP_URL`, `FENCEPOST_DASHBOARD_URL` (Sign-in-, Einladungs-, Checkout-Links, Mail-Buttons); CORS/CSRF. Beide gleich = Website und Produkt auf einem Origin |
 
 Die Control-Plane und Decide **verweigern den Start**, wenn eines ihrer Secrets
 leer ist oder dem Dev-Default entspricht (`refusing to start … with the shipped
@@ -213,8 +227,7 @@ Compose-Datei setzt `production` fest.
 | `FENCEPOST_ALERT_FROM` | Absender für Alert-/Digest-Mails; versendet wird erst, wenn **beide** (Resend-Key + Alert-From) gesetzt sind |
 | `FENCEPOST_STRIPE_SECRET_KEY`, `FENCEPOST_STRIPE_WEBHOOK_SECRET`, `FENCEPOST_STRIPE_AUTOMATIC_TAX` | Live-Billing; die Schritte stehen in `apps/control/README.md` → „Going live with Stripe“. Webhook-URL: `https://control.<domain>/webhooks/stripe`. Ohne Key läuft FakeStripe, dessen Checkout-Seiten in `production` 404 liefern — niemand kauft versehentlich mit einer Testkarte |
 | `FENCEPOST_METRICS_TOKEN` | `openssl rand -hex 32`; `/metrics` auf `control.<domain>` ist sonst für jeden lesbar |
-| `FENCEPOST_CORS_ORIGINS` | nur wenn die SPA auch von einem zweiten Origin läuft (Apex-Domain): `https://app.<domain>,https://<domain>` |
-| `FENCEPOST_SITE_URL` | öffentliche Website für Impressum-/Datenschutz-Links in Mails, wenn nicht `app.<domain>` |
+| `FENCEPOST_CORS_ORIGINS` | nur für einen weiteren Browser-Origin außer Website und Produkt (die beiden sind automatisch erlaubt) |
 | `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | Impressum im Mail-Footer (synchron zu `apps/dashboard/src/lib/legal/company.ts` halten) |
 | `FENCEPOST_GITHUB_CLIENT_ID`, `FENCEPOST_GITHUB_CLIENT_SECRET` | Login mit GitHub; OAuth-Callback `https://control.<domain>/auth/github/callback` |
 | `FENCEPOST_SLACK_SIGNING_SECRET` | interaktive Slack-Alert-Buttons |
@@ -273,6 +286,8 @@ Schnelltest von außen:
 curl -s https://control.<domain>/healthz     # {"ok":true,"service":"fencepost-control"}
 curl -s https://api.<domain>/healthz         # {"ok":true}
 curl -s https://app.<domain>/healthz         # {"ok":true,"service":"fencepost-dashboard"}
+curl -s https://<domain>/healthz             # derselbe Container
+curl -sI https://www.<domain>/pricing | grep -i location   # https://<domain>/pricing
 curl -s https://control.<domain>/auth/config # {"open_dashboard":false,"github":false,"environment":"production","dev_links":false}
 curl -sI https://app.<domain>/ | grep -i -E 'strict-transport|x-frame|content-security'
 ```
@@ -432,7 +447,7 @@ curl -s -H "Authorization: Bearer $MGMT" "$CONTROL/api/v1/traffic?range=1h&site=
 ```
 
 Im Dashboard erscheint er unter *Traffic*. Die Status-Seite
-`https://app.<domain>/status` pollt `/healthz` von Decide und Control aus dem
+`https://<domain>/status` pollt `/healthz` von Decide und Control aus dem
 Browser.
 
 ## 10. Datenregion
@@ -573,7 +588,7 @@ Dokument.
 - **Healthchecks:** `https://control.<domain>/healthz`, `https://api.<domain>/healthz`,
   `https://app.<domain>/healthz`. Von außen mit einem Uptime-Dienst (z. B.
   UptimeRobot, Better Stack) alle 1–5 min abfragen; die Status-Seite
-  `https://app.<domain>/status` zeigt dasselbe für Kunden.
+  `https://<domain>/status` zeigt dasselbe für Kunden.
 - **Coolify-Benachrichtigungen:** *Settings → Notifications* (E-Mail,
   Telegram, Discord, Slack) für fehlgeschlagene Deployments und
   unhealthy Container einschalten.
@@ -618,14 +633,15 @@ Build-Pfad aus dem Repo bleibt daneben jederzeit nutzbar.
 
 Die allgemeine Fehlertabelle (welcher Hop ist kaputt: Lizenz-Codes 401/402/503,
 `"reason":"error:…"`, `"demo": true`, Uhren, Cookies über Subdomains) steht auf
-`https://app.<domain>/docs/connectivity`. Hier nur, was an Coolify und dieser
+`https://<domain>/docs/connectivity`. Hier nur, was an Coolify und dieser
 Compose-Datei hängt:
 
 | Symptom | Ursache / Lösung |
 | --- | --- |
-| Browser-Konsole: *CORS … No 'Access-Control-Allow-Origin'*; Dashboard zeigt die eingebauten Demo-Daten | `FENCEPOST_CORS_ORIGINS` (aus `SERVICE_URL_DASHBOARD_80`) passt nicht exakt zum Origin der Seite: `http` vs. `https`, Schrägstrich am Ende, Apex-Domain nicht eingetragen, oder das Dashboard-Image wurde mit einer falschen `PUBLIC_CONTROL_URL` gebaut (dann Redeploy). `curl -s https://control.<domain>/auth/config` muss von jedem Origin aus gehen; `curl -sI -H 'Origin: https://app.<domain>' https://control.<domain>/auth/config` muss `access-control-allow-origin` zurückgeben |
+| Browser-Konsole: *CORS … No 'Access-Control-Allow-Origin'*; Dashboard zeigt die eingebauten Demo-Daten | `FENCEPOST_APP_URL` / `FENCEPOST_SITE_URL` passen nicht exakt zum Origin der Seite: `http` vs. `https`, anderer Host, oder das Dashboard-Image wurde mit einer falschen `PUBLIC_CONTROL_URL` gebaut (dann Redeploy). `curl -s https://control.<domain>/auth/config` muss von jedem Origin aus gehen; `curl -sI -H 'Origin: https://app.<domain>' https://control.<domain>/auth/config` muss `access-control-allow-origin` zurückgeben |
 | Login „klappt“, aber jede Seite wirft zurück auf `/login`; kein Cookie im Browser | Die Cookies heißen `__Host-…` und sind `Secure`: Browser speichern sie nur über https. Die Domain in Coolify mit `https://` eingetragen? Zertifikat gültig (`curl -vI https://control.<domain>`)? App und Control auf **derselben** registrierbaren Domain (`SameSite=Lax`)? |
-| `403 {"code":"csrf"}` bei POST/PUT/DELETE aus dem Dashboard | Der `Origin`-Header ist nicht in `FENCEPOST_CORS_ORIGINS` + `FENCEPOST_DASHBOARD_URL` + `FENCEPOST_BASE_URL` — gleiche Ursache wie CORS. Oder die Uhr des Servers geht so falsch, dass die Session als abgelaufen gilt |
+| Seite springt zwischen `<domain>` und `app.<domain>` hin und her oder bleibt auf dem falschen Host | `FENCEPOST_SITE_URL` / `FENCEPOST_APP_URL` stimmen nicht mit den Domains des `dashboard`-Service überein, oder das Image ist älter als die Variablen (Build-Args: Redeploy). `curl -s https://app.<domain>/_app/env.js` zeigt die eingebackenen Werte |
+| `403 {"code":"csrf"}` bei POST/PUT/DELETE aus dem Dashboard | Der `Origin`-Header ist nicht in `FENCEPOST_CORS_ORIGINS` + `FENCEPOST_DASHBOARD_URL` + `FENCEPOST_SITE_URL` + `FENCEPOST_BASE_URL` — gleiche Ursache wie CORS. Oder die Uhr des Servers geht so falsch, dass die Session als abgelaufen gilt |
 | Magic-Link „abgelaufen“ sofort nach dem Anfordern; `/v1/license` liefert ein JWT, das das SDK sofort als `invalid` meldet; Stripe-Webhooks `400 signature` | Clock Skew. `timedatectl` auf dem Server: `System clock synchronized: yes` muss da stehen; sonst `systemctl restart systemd-timesyncd` |
 | `429 Too many requests` für alle Nutzer gleichzeitig | `FENCEPOST_TRUSTED_PROXY_HOPS` steht nicht auf `1` (dann zählen alle als die Proxy-IP) — in der Compose-Datei gesetzt; bei einem zweiten Proxy davor (Cloudflare) auf `2` |
 | `control` startet nicht: `refusing to start in environment 'production' with the shipped dev value for: FENCEPOST_SECRET_KEY` (Decide: `refusing to start with the shipped dev secrets`) | Secret leer oder Dev-Default. Variable in Coolify füllen, Redeploy |

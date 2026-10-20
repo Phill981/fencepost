@@ -14,6 +14,7 @@ From the repo root:
 ```sh
 pnpm install
 pnpm --filter dashboard dev      # http://localhost:5173
+pnpm dev:split                   # website on localhost:5173, product on app.localhost:5173 + control plane ("Two hosts")
 ```
 
 The typed API client (`src/lib/api/`) calls the control plane at
@@ -154,6 +155,85 @@ the step is kept in `sessionStorage`, so a reload resumes the same card.
   `src/lib/tour/steps.ts`, the placement maths `geometry.ts` (unit-tested in
   `tour.test.ts`), the auto-start rules `persist.ts`.
 
+## Two hosts: website and product
+
+Production serves the website on `fencepost.dev` (landing, docs, pricing,
+radar, bot directory, guides, legal, status, public reports `/r/*`) and the
+product on `app.fencepost.dev` (login, signup, onboarding, invites,
+FakeStripe and every app screen) — **one build** behind one nginx. Two public
+settings switch it on; with either unset (or both equal) the dashboard runs on
+one origin exactly as before, without any redirect:
+
+| Setting           | Example                     | Read                                                                      |
+| ----------------- | --------------------------- | ------------------------------------------------------------------------- |
+| `PUBLIC_SITE_URL` | `https://fencepost.dev`     | at runtime (`$env/dynamic/public`, i.e. `/_app/env.js`) and at build time |
+| `PUBLIC_APP_URL`  | `https://app.fencepost.dev` | the same; the build values also set `SITE_ORIGIN` (canonical/OG, sitemap) |
+
+How a page ends up on its host (`src/lib/hosts/`):
+
+- `routes.ts` classifies a path: the `(app)` and `(auth)` groups, `/invite`
+  and `/fake-stripe` are `app`; the `(marketing)` group (incl. `/r/*`) and
+  `/sitemap.xml` are `site`; anything else (a 404) stays where it is. `/bots`
+  is the product's Bots screen, `/bots/<slug>` a directory page. A test checks
+  the list against the route folders.
+- `hooks.server.ts` puts an inline script into every HTML page the build
+  writes (the SPA shell and each prerendered page): before first paint it
+  hides the page and `location.replace`s it with the same path, query and
+  hash on the right host — no flash, no history entry. It uses the build's
+  values; a unit test runs it against the same cases as `hostRedirect`.
+- The root `+layout.ts` load does the same with the runtime values and
+  blocks rendering until the browser has left; `beforeNavigate` turns a
+  client-side navigation to the other host into a full page load
+  (`location.assign`, so Back works). The app origin's bare `/` opens
+  `/overview`. Only the two configured origins are touched (an IP, a preview
+  host or a health check is left alone).
+- Links that obviously cross are absolute (`appHref`, `siteHref`,
+  `hostHref`): the header and footer "Open dashboard", the landing CTAs and
+  product tour, pricing buttons (`/signup?plan=…`, `/billing?checkout=…`),
+  the docs/pricing/legal links in the app and auth shells, links inside docs
+  text. Signing out lands on the website's `/`.
+- `next=` stays a relative path (`src/lib/auth/next.ts`): it is only ever
+  read on the app host, and an absolute URL — even to the app itself — is
+  refused.
+
+Cookies: in production the control plane stays on `control.<domain>`; site,
+app and control are one _site_ (`<domain>`), so the `SameSite=Lax`
+`__Host-fp_session` cookie travels on the SPA's `credentials: 'include'`
+calls from both hosts (`docs/deploy/coolify.md`).
+
+### Locally: `localhost` + `app.localhost`
+
+```sh
+pnpm dev:split          # repo root: uvicorn :8000 + vite :5173 (scripts/dev-split.sh)
+```
+
+Open **http://localhost:5173** (website) and **http://app.localhost:5173**
+(product; sign up there, the sign-in link is the dashed "dev only" button).
+`FP_DASH_PORT` / `FP_CONTROL_PORT` change the ports.
+
+- `*.localhost` is loopback in Chrome and Firefox without any setup. Safari
+  uses the system resolver; macOS 15 answers `app.localhost` with `::1` and
+  `127.0.0.1` on its own (checked with `dscacheutil -q host -a name
+app.localhost`). On an older macOS that does not, add
+  `127.0.0.1 app.localhost` to `/etc/hosts`.
+- `localhost` and `app.localhost` are different sites, and so is
+  `localhost:8000` for `app.localhost` — a `SameSite=Lax` cookie set by
+  the control plane on :8000 would never reach it. So in this mode the
+  browser does not call :8000: `PUBLIC_CONTROL_URL=/_control`, and Vite
+  proxies `/_control/*` to the control plane (`vite.config.ts`,
+  `FP_DEV_CONTROL_PROXY`) on whichever host the page is on. The session
+  cookie is first-party on `app.localhost`; the prefix keeps clear of the
+  SPA's own `/r` and `/fake-stripe` routes. The website on `localhost` has no
+  session of its own (the pricing page shows the visitor buttons) — in
+  production it shares the app's.
+- `server.allowedHosts: ['.localhost']` lets Vite answer `app.localhost`.
+
+The sim lab does the same with nginx (`sim/nginx.conf`, `/_control/`):
+website http://localhost:8080, product http://app.localhost:8080. The e2e
+`split` project (`tests/e2e/specs/split.spec.ts`) runs the production shape:
+`site.test`, `app.site.test` and `control.site.test`, mapped to 127.0.0.1
+by Chromium's `--host-resolver-rules`.
+
 ## Marketing site: prerendered pages
 
 The app is an SPA (`ssr = false` in the root layout), except for the public
@@ -175,7 +255,8 @@ hydrates into the SPA:
 Notes:
 
 - The public origin for canonical/OG URLs is `SITE_ORIGIN` in
-  `src/lib/marketing/site.ts` (prerendering has no dynamic env).
+  `src/lib/marketing/site.ts`: `PUBLIC_SITE_URL` at build time (prerendering
+  has no dynamic env), else `https://fencepost.dev`.
 - The server renders English. A German visitor gets German after hydration
   (text and attributes are repaired by Svelte), so the HTML a crawler indexes
   is English; there is no separate `/de/` URL yet.
