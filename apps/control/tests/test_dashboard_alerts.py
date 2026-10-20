@@ -91,7 +91,7 @@ async def test_destination_validation_and_masking(ctx):
     assert (await owner.post(f"/api/v1/alerts/destinations{q}",
                              json={"kind": "email", "target": "nope"})).status_code == 422
     assert (await owner.post(f"/api/v1/alerts/destinations{q}",
-                             json={"kind": "webhook", "target": HOOK})).status_code == 422
+                             json={"kind": "sms", "target": HOOK})).status_code == 422
     dup = await owner.post(f"/api/v1/alerts/destinations{q}",
                            json={"kind": "email", "target": "ops@example.com"})
     assert dup.status_code == 409
@@ -166,9 +166,19 @@ async def test_system_rules_are_listed_paused_never_deleted(ctx):
     dup = await owner.post(f"/api/v1/alerts/rules{q}", json={"kind": "anomaly"})
     assert dup.status_code == 409
     dest = await make_dest(ctx)
+    assert system["content_theft"]["destinations"] == ["owner"]
     routed = await owner.patch(f"/api/v1/alerts/rules/sys_content_theft{q}",
                                json={"destinations": [dest["id"]]})
-    assert routed.status_code == 422 and "owner" in routed.json()["detail"]
+    assert routed.status_code == 200 and routed.json()["destinations"] == [dest["id"]]
+    both = await owner.patch(f"/api/v1/alerts/rules/sys_content_theft{q}",
+                             json={"destinations": ["owner", dest["id"]]})
+    assert both.json()["destinations"] == ["owner", dest["id"]]
+    nowhere = await owner.patch(f"/api/v1/alerts/rules/sys_content_theft{q}",
+                                json={"destinations": []})
+    assert nowhere.status_code == 422 and nowhere.json()["code"] == "system_needs_destination"
+    not_for_rules = await owner.post(f"/api/v1/alerts/rules{q}",
+                                     json={"kind": "spike", "destinations": ["owner"]})
+    assert not_for_rules.status_code == 422
     nothresh = await owner.patch(f"/api/v1/alerts/rules/sys_anomaly{q}", json={"threshold": 5})
     assert nothresh.status_code == 422
     lowconf = await owner.patch(f"/api/v1/alerts/rules/sys_low_confidence{q}",

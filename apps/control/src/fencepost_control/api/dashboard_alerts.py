@@ -10,12 +10,18 @@ Rules of the system kinds (low_confidence, weekly_digest, anomaly,
 content_theft) are listed even before a row exists, with the id
 ``sys_<kind>``; a PATCH on that id creates the row. They can be paused and,
 where the scan honours one, given a threshold — never deleted (the scan
-recreates its rule) and never routed to destinations (they email the owner).
+recreates its rule). Their destinations may include ``"owner"`` (email the
+org owner, the default) next to destination ids; at least one is required.
+
+Webhook destinations get a signing secret, returned once on create and on
+rotate (services/webhooks.py); their delivery log is
+``GET /alerts/destinations/{id}/deliveries``.
 
 A test send goes through the real delivery path: email through the alert
 emailer (console-only unless FENCEPOST_RESEND_API_KEY and FENCEPOST_ALERT_FROM
 are both set), Slack through the notifier — a real POST to the webhook URL
-the user entered.
+the user entered —, webhooks through the SSRF-guarded webhook sender (one
+attempt, logged).
 """
 
 from datetime import datetime, timedelta
@@ -36,11 +42,14 @@ from fencepost_control.models import (
     AlertEvent,
     AlertRule,
     Site,
+    WebhookDelivery,
 )
 from fencepost_control.services import alert_config as cfg
 from fencepost_control.services import demo_dashboard as demo
+from fencepost_control.services import webhooks
 from fencepost_control.services.alerts import deliver_one
 from fencepost_control.services.security import audit
+from fencepost_control.services.webhooks import WebhookDeliveryError
 
 router = APIRouter(tags=["dashboard-alerts"])
 
@@ -67,7 +76,7 @@ def _rule_out(rule: AlertRule, settings) -> dict[str, Any]:
         "thresholdValue": rule.threshold,
         "enabled": rule.enabled,
         "system": rule.kind in cfg.SYSTEM_ALERT_KINDS,
-        "destinations": cfg.destination_refs(rule),
+        "destinations": _rule_refs(rule),
         "apiDestinations": len(cfg.inline_destinations(rule)),
         "createdAt": _iso(rule.created_at),
     }
@@ -83,10 +92,17 @@ def _virtual_rule_out(kind: str, settings) -> dict[str, Any]:
         "thresholdValue": None,
         "enabled": True,
         "system": True,
-        "destinations": [],
+        "destinations": [cfg.OWNER],
         "apiDestinations": 0,
         "createdAt": None,
     }
+
+
+def _rule_refs(rule: AlertRule) -> list[str]:
+    refs = cfg.destination_refs(rule)
+    if rule.kind in cfg.SYSTEM_ALERT_KINDS and cfg.includes_owner(rule):
+        return [cfg.OWNER, *refs]
+    return refs
 
 
 def _config_error(exc: cfg.AlertConfigError) -> HTTPException:
@@ -105,10 +121,17 @@ async def _site_rules(db: AsyncSession, site_id: str) -> list[AlertRule]:
     )
 
 
-async def _check_refs(db: AsyncSession, site_id: str, ids: list[str]) -> list[dict[str, str]]:
+async def _check_refs(
+    db: AsyncSession, site_id: str, ids: list[str], system: bool = False
+) -> list[dict[str, Any]]:
+    """Rule entries for the picked ids; ``"owner"`` is one of them for system kinds."""
     ids = list(dict.fromkeys(ids))
+    owner: list[dict[str, Any]] = []
+    if system and cfg.OWNER in ids:
+        owner = [{"owner": True}]
+        ids = [i for i in ids if i != cfg.OWNER]
     if not ids:
-        return []
+        return owner
     known = set(
         (
             await db.scalars(
@@ -121,7 +144,15 @@ async def _check_refs(db: AsyncSession, site_id: str, ids: list[str]) -> list[di
     unknown = [i for i in ids if i not in known]
     if unknown:
         raise HTTPException(status_code=422, detail=f"Unknown destination: {unknown[0]}")
-    return [{"destination_id": i} for i in ids]
+    return owner + [{"destination_id": i} for i in ids]
+
+
+def _system_refs_required(kind: str, refs: list[dict[str, Any]]) -> None:
+    if not refs:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{cfg.LABELS[kind]} needs at least one destination; pause it to stop it.",
+        )
 
 
 # --------------------------------------------------------------------------
@@ -177,21 +208,19 @@ async def create_rule(
             raise HTTPException(
                 status_code=409, detail=f"{cfg.LABELS[kind]} exists once per site; edit it."
             )
-        if body.destinations:
-            raise HTTPException(
-                status_code=422,
-                detail=f"{cfg.LABELS[kind]} always emails the organization owner; "
-                "it takes no destinations.",
-            )
+    system = kind in cfg.SYSTEM_ALERT_KINDS
     try:
         threshold = cfg.check_threshold(kind, body.threshold, settings)
     except cfg.AlertConfigError as exc:
         raise _config_error(exc) from exc
+    refs = await _check_refs(db, site.id, body.destinations, system=system)
+    if system and not refs:
+        refs = [{"owner": True}]
     rule = AlertRule(
         site_id=site.id,
         kind=kind,
         threshold=threshold,
-        destinations=await _check_refs(db, site.id, body.destinations),
+        destinations=refs,
         enabled=body.enabled,
     )
     db.add(rule)
@@ -252,15 +281,14 @@ async def update_rule(
             raise _config_error(exc) from exc
         changes["threshold"] = rule.threshold
     if body.destinations is not None:
-        if rule.kind not in EVALUATED_ALERT_KINDS and body.destinations:
-            raise HTTPException(
-                status_code=422,
-                detail=f"{cfg.LABELS[rule.kind]} always emails the organization owner; "
-                "it takes no destinations.",
-            )
-        refs = await _check_refs(db, site.id, body.destinations)
+        system = rule.kind not in EVALUATED_ALERT_KINDS
+        refs = await _check_refs(db, site.id, body.destinations, system=system)
+        if system:
+            _system_refs_required(rule.kind, refs)
+            if any(r.get("destination_id") for r in refs):
+                require_feature(ctx.org, "alerts")
         rule.destinations = refs + cfg.inline_destinations(rule)
-        changes["destinations"] = [r["destination_id"] for r in refs]
+        changes["destinations"] = [r.get("destination_id") or cfg.OWNER for r in refs]
     if body.enabled is not None:
         rule.enabled = body.enabled
         changes["enabled"] = body.enabled
@@ -308,6 +336,7 @@ def _dest_out(dest: AlertDestination, rules: list[AlertRule]) -> dict[str, Any]:
         "enabled": dest.enabled,
         "createdAt": _iso(dest.created_at),
         "rules": sum(1 for r in rules if dest.id in cfg.destination_refs(r)),
+        "secretRotatedAt": _iso(dest.secret_rotated_at) if dest.kind == "webhook" else None,
     }
 
 
@@ -348,8 +377,15 @@ async def create_destination(
     site = _need_site(ctx)
     _require(actor, "admin", "add alert destinations")
     require_feature(ctx.org, "alerts")
+    settings = request.app.state.settings
     try:
-        target = cfg.check_target(body.kind, body.target, request.app.state.settings)
+        target = cfg.check_target(body.kind, body.target, settings)
+        if body.kind == "webhook":
+            sender = request.app.state.notifier.webhooks
+            try:
+                await webhooks.check_resolves(target, sender.resolver, sender.allow_private)
+            except webhooks.WebhookUrlError as exc:
+                raise cfg.webhook_url_error(exc) from exc
     except cfg.AlertConfigError as exc:
         raise _config_error(exc) from exc
     existing = await cfg.site_destinations(db, site.id)
@@ -360,12 +396,69 @@ async def create_destination(
     dest = AlertDestination(
         site_id=site.id, kind=body.kind, target=target, label=_clean_label(body.label)
     )
+    secret = webhooks.set_secret(dest, settings.secret_key) if body.kind == "webhook" else None
     db.add(dest)
     await db.flush()
     audit(db, site.org_id, actor.label, "alert_destination.created", dest.id,
           {"kind": dest.kind, "target": cfg.mask_target(dest.kind, target), "via": "dashboard"})
     await db.commit()
-    return _dest_out(dest, [])
+    out = _dest_out(dest, [])
+    if secret:
+        out["secret"] = secret  # shown once; only the encrypted form is stored
+    return out
+
+
+@router.post("/alerts/destinations/{dest_id}/rotate-secret")
+async def rotate_destination_secret(
+    dest_id: str,
+    request: Request,
+    ctx: DashCtx = Depends(dash_ctx),
+    db: AsyncSession = Depends(get_db),
+    actor: DashActor = Depends(dash_actor),
+):
+    """A new signing secret (shown once); the old one keeps signing for 24 h."""
+    site = _need_site(ctx)
+    _require(actor, "admin", "change alert destinations")
+    dest = await _site_dest(db, site, dest_id)
+    if dest.kind != "webhook":
+        raise HTTPException(
+            status_code=422, detail="Only webhook destinations have a signing secret."
+        )
+    secret = webhooks.set_secret(dest, request.app.state.settings.secret_key)
+    audit(db, site.org_id, actor.label, "alert_destination.secret_rotated", dest.id,
+          {"via": "dashboard"})
+    await db.commit()
+    return {
+        **_dest_out(dest, await _site_rules(db, site.id)),
+        "secret": secret,
+        "previousValidUntil": _iso(dest.previous_secret_until),
+    }
+
+
+@router.get("/alerts/destinations/{dest_id}/deliveries")
+async def destination_deliveries(
+    dest_id: str,
+    ctx: DashCtx = Depends(dash_ctx),
+    db: AsyncSession = Depends(get_db),
+):
+    """The webhook's delivery log: the last attempts, newest first."""
+    site = _need_site(ctx)
+    dest = await _site_dest(db, site, dest_id)
+    return [
+        {
+            "id": d.id,
+            "at": _iso(d.at),
+            "eventId": d.event_id,
+            "eventType": d.event_type,
+            "kind": cfg.KIND_OUT.get(d.alert_kind, d.alert_kind),
+            "attempt": d.attempt,
+            "ok": d.ok,
+            "statusCode": d.status_code,
+            "error": d.error,
+            "durationMs": d.duration_ms,
+        }
+        for d in await webhooks.recent_deliveries(db, dest.id)
+    ]
 
 
 class DestinationPatch(BaseModel):
@@ -417,6 +510,7 @@ async def delete_destination(
     audit(db, site.org_id, actor.label, "alert_destination.deleted", dest.id,
           {"kind": dest.kind, "target": cfg.mask_target(dest.kind, dest.target),
            "via": "dashboard"})
+    await db.execute(delete(WebhookDelivery).where(WebhookDelivery.destination_id == dest.id))
     await db.delete(dest)
     await db.commit()
     return Response(status_code=204)
@@ -449,9 +543,12 @@ async def test_destination(
             notifier=state.notifier,
             settings=state.settings,
             fired_at=utcnow(),
+            db=db,
         )
     except Exception as exc:  # report the failure; a test send never 500s
         detail = str(exc) or exc.__class__.__name__
+        if isinstance(exc, WebhookDeliveryError):
+            await db.commit()  # keep the attempt in the delivery log
         raise HTTPException(status_code=502, detail=f"Delivery failed: {detail[:200]}") from exc
     console = dest.kind == "email" and not (
         state.settings.resend_api_key and state.settings.alert_from
@@ -464,6 +561,8 @@ async def test_destination(
             "Written to the control plane's console log; email sending is off on this "
             "deployment." if console else f"Sent to {dest.target}."
         )
+    elif dest.kind == "webhook":
+        note = "Your endpoint accepted the signed test event."
     else:
         note = "Posted to the Slack webhook you entered."
     return {

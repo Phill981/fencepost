@@ -668,28 +668,28 @@ export function getAlertRules(): AlertRule[] {
 			'low_confidence',
 			'Low-confidence traffic',
 			'≥ 50 unsure-band (score 20–60) requests/hour from one family on one enforced route',
-			{ system: true }
+			{ system: true, destinations: ['owner'] }
 		),
 		rule(
 			'sys_weekly_digest',
 			'weekly_digest',
 			'Weekly digest',
 			"every Monday: last week's numbers",
-			{ system: true }
+			{ system: true, destinations: ['owner'] }
 		),
 		rule(
 			'sys_anomaly',
 			'anomaly',
 			'Traffic anomaly',
 			'a route or family deviates from its 14-day baseline (robust z ≥ 4 and ≥ 30 requests/hour)',
-			{ system: true }
+			{ system: true, destinations: ['owner'] }
 		),
 		rule(
 			'sys_content_theft',
 			'content_theft',
 			'Fresh content scraped fast',
 			'a page first seen in the last 48 h is fetched within 15 min by ≥ 3 automated families or ≥ 2 unverified networks',
-			{ system: true }
+			{ system: true, destinations: ['owner'] }
 		)
 	];
 }

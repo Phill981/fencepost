@@ -7,6 +7,9 @@
 	import ProfileSection from '$lib/components/settings/ProfileSection.svelte';
 	import CompanySection from '$lib/components/settings/CompanySection.svelte';
 	import MfaSection from '$lib/components/settings/MfaSection.svelte';
+	import OrgMfaSection from '$lib/components/settings/OrgMfaSection.svelte';
+	import IpPrefixPanel from '$lib/components/IpPrefixPanel.svelte';
+	import { ownerDsrApi } from '$lib/api/dsr';
 	import EmailSection from '$lib/components/settings/EmailSection.svelte';
 	import SessionsSection from '$lib/components/settings/SessionsSection.svelte';
 	import NotificationsSection from '$lib/components/settings/NotificationsSection.svelte';
@@ -478,6 +481,16 @@
 			{/if}
 		</section>
 
+		<OrgMfaSection
+			{org}
+			{members}
+			{isOwner}
+			onchange={(o) => {
+				org = o;
+				refreshAudit();
+			}}
+		/>
+
 		<!-- Members -->
 		<section
 			class="col-span-12 panel section anchor"
@@ -499,7 +512,9 @@
 						><tr
 							><th>{t('settings.name')}</th><th>{t('settings.email')}</th><th
 								>{t('settings.role')}</th
-							><th><span class="sr-only">{t('settings.actions')}</span></th></tr
+							><th>{t('orgmfa.column')}</th><th
+								><span class="sr-only">{t('settings.actions')}</span></th
+							></tr
 						></thead
 					>
 					<tbody>
@@ -530,6 +545,11 @@
 											>
 										{/each}
 									</select>
+								</td>
+								<td class="mono" data-testid="member-mfa">
+									{#if m.mfaEnabled === undefined}—{:else if m.mfaEnabled}<span class="mfa-on"
+											>{t('orgmfa.memberOn')}</span
+										>{:else}<span class="mfa-off">{t('orgmfa.memberOff')}</span>{/if}
 								</td>
 								<td class="actions-cell">
 									<button
@@ -775,6 +795,20 @@
 			{/if}
 		</section>
 
+		<!-- Data-subject requests by IP prefix -->
+		<section
+			class="col-span-12 panel section anchor"
+			id="data-requests"
+			aria-labelledby="settings-data-requests"
+		>
+			<h2 id="settings-data-requests">{t('dsr.title')}</h2>
+			{#if isOwner && me?.orgId}
+				<IpPrefixPanel api={ownerDsrApi(me.orgId)} sites={siteList} />
+			{:else if me}
+				<p class="muted small">{t('dsr.ownersOnly')}</p>
+			{/if}
+		</section>
+
 		<!-- Management tokens -->
 		<section class="col-span-12 panel section anchor" id="tokens" aria-labelledby="settings-tokens">
 			<h2 id="settings-tokens">{t('settings.tokens')}</h2>
@@ -1014,6 +1048,12 @@
 	}
 	.role-hint + .role-hint::before {
 		content: ' · ';
+	}
+	.mfa-on {
+		color: var(--accent-text);
+	}
+	.mfa-off {
+		color: var(--warn-text);
 	}
 	.you {
 		display: inline-flex;

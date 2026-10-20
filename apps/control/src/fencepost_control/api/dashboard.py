@@ -34,7 +34,6 @@ from fencepost_control.db import utcnow
 from fencepost_control.models import (
     ApiKey,
     BotFamily,
-    Membership,
     Org,
     Policy,
     RouteRule,
@@ -42,6 +41,7 @@ from fencepost_control.models import (
 )
 from fencepost_control.services import dashboard_stats as stats
 from fencepost_control.services import demo_dashboard as demo
+from fencepost_control.services import org_mfa
 from fencepost_control.services.clickhouse import ClickHouse, RegionalClickHouse, clients_for
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily
 from fencepost_control.services.heartbeat import heartbeat_state, last_seen_by_site
@@ -120,13 +120,7 @@ async def dash_ctx(request: Request, db: AsyncSession = Depends(get_db)) -> Dash
         if actor.mgmt_org_id:
             org_ids = [actor.mgmt_org_id]
         else:
-            org_ids = list(
-                (
-                    await db.scalars(
-                        select(Membership.org_id).where(Membership.user_id == actor.user.id)
-                    )
-                ).all()
-            )
+            org_ids = await org_mfa.usable_org_ids(db, actor.user)
         site = await db.scalar(
             select(Site)
             .where(Site.org_id.in_(org_ids), Site.status == "active")
@@ -242,13 +236,7 @@ async def list_sites(request: Request, db: AsyncSession = Depends(get_db)):
         if actor.mgmt_org_id:
             org_ids = [actor.mgmt_org_id]
         else:
-            org_ids = list(
-                (
-                    await db.scalars(
-                        select(Membership.org_id).where(Membership.user_id == actor.user.id)
-                    )
-                ).all()
-            )
+            org_ids = await org_mfa.usable_org_ids(db, actor.user)
         rows = (
             await db.scalars(
                 select(Site).where(Site.org_id.in_(org_ids)).order_by(Site.created_at, Site.id)

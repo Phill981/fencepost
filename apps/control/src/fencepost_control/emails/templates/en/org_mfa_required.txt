@@ -1,0 +1,22 @@
+{% extends "_layout.txt" %}
+{% block subject %}{{ org_name }} now requires two-factor authentication{% endblock %}
+{% block preheader %}Set up two-factor authentication for Fencepost.{% endblock %}
+{% block content %}
+{{ org_name }} now requires two-factor authentication
+
+{{ owner }} turned on two-factor authentication for every member of the
+organisation {{ org_name }} on Fencepost. Your account ({{ email }}) does not
+use it yet.
+
+{% if deadline %}Set it up by {{ deadline }} UTC. After that, you can only open the
+two-factor setup screen until you have finished it.
+
+{% else %}Until you set it up, you can only open the two-factor setup screen.
+
+{% endif %}You need an authenticator app (for example 1Password, Google Authenticator or
+Aegis). Set it up in Settings:
+
+{{ setup_url }}
+
+Management tokens are not affected.
+{% endblock %}

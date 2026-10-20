@@ -7,7 +7,9 @@
 	import { api } from '$lib/api';
 	import { auth, hasControlPlane, type Me } from '$lib/api/auth';
 	import { controlHealth, resetHealth } from '$lib/api/health.svelte';
-	import { decideGuard } from '$lib/auth/guard';
+	import { decideGuard, mfaDue, mfaLocked } from '$lib/auth/guard';
+	import MfaSection from '$lib/components/settings/MfaSection.svelte';
+	import { fmtDateTime } from '$lib/utils/format';
 	import { loginHref } from '$lib/auth/next';
 	import { session } from '$lib/auth/session.svelte';
 	import { selectedSite, selectSite, switchSite } from '$lib/api/site';
@@ -116,6 +118,33 @@
 		void goto(loginHref(page.url.pathname + page.url.search), { replaceState: true });
 	});
 
+	/* An org requires two-factor and its deadline passed (a data call answered
+	   403 org_mfa_required, or /auth/me says so): only enrolment renders. The
+	   control plane enforces it; this is the screen that goes with it. */
+	// Sticky: activating two-factor flips `mfa_enabled` before the recovery
+	// codes have been shown; the gate closes only once they are acknowledged.
+	let locked = $state(false);
+	$effect(() => {
+		if (mfaLocked(session.me)) locked = true;
+	});
+	const mfaDeadline = $derived(mfaDue(session.me));
+	async function refreshMe() {
+		const me = await auth.me().catch(() => null);
+		if (me) session.me = me;
+	}
+	$effect(() => {
+		if (!ready || !controlHealth.mfaRequired) return;
+		controlHealth.mfaRequired = false;
+		void refreshMe();
+	});
+	async function afterEnrol() {
+		await refreshMe();
+		locked = mfaLocked(session.me);
+		resetHealth();
+		loadSites();
+		refreshData();
+	}
+
 	function retryData() {
 		resetHealth();
 		refreshData();
@@ -205,8 +234,7 @@
 	// and switching to the first site afterwards would remount it (see the
 	// {#key} below) and drop whatever the user clicked in between.
 	let siteResolved = $state(Boolean(remembered));
-	$effect(() => {
-		if (!ready) return;
+	function loadSites() {
 		api
 			.sites()
 			.then((s) => {
@@ -217,6 +245,9 @@
 			})
 			.catch(() => undefined)
 			.finally(() => (siteResolved = true));
+	}
+	$effect(() => {
+		if (ready) loadSites();
 	});
 
 	/* Keyboard: "/" focuses search, "g" then m/o/t/b/p/k/v/e/f jumps, Esc handled by drawers. */
@@ -316,6 +347,18 @@
 		{:else}
 			<p class="muted" role="status">{t('gate.checking')}</p>
 		{/if}
+	</main>
+{:else if locked}
+	<main class="gate mfa-gate" id="main" tabindex="-1" data-testid="mfa-required">
+		<div class="mfa-gate-card">
+			<div class="panel gate-card">
+				<Logo height={22} label="Fencepost" />
+				<h1>{t('orgmfa.gateTitle')}</h1>
+				<p class="muted">{t('orgmfa.gateBody')}</p>
+				<button type="button" class="btn" onclick={signOut}>{t('menu.signOut')}</button>
+			</div>
+			<MfaSection ondone={afterEnrol} />
+		</div>
 	</main>
 {:else}
 	<a class="skip-link" href="#main">{t('a11y.skipToContent')}</a>
@@ -452,6 +495,12 @@
 				<!-- Keyed on refreshTick and the selected site: the refresh button or a
 			     site switch remounts the page, re-creating every data promise (with
 			     the new ?site=) without a full browser reload. -->
+				{#if mfaDeadline}
+					<div class="mfa-due" role="status" data-testid="mfa-due">
+						<span>{t('orgmfa.banner', { date: fmtDateTime(mfaDeadline) })}</span>
+						<a class="btn btn-sm" href="/settings#two-factor">{t('orgmfa.setUpNow')}</a>
+					</div>
+				{/if}
 				{#if controlHealth.failures > 0}
 					<div class="load-error" role="alert" data-testid="load-error">
 						<span>{t('gate.loadFailed')}</span>
@@ -499,6 +548,27 @@
 	.gate-card h1 {
 		font-size: var(--text-xl);
 		letter-spacing: -0.015em;
+	}
+	.mfa-gate-card {
+		width: min(760px, 100%);
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+	}
+	.mfa-gate-card .gate-card {
+		max-width: none;
+	}
+	.mfa-due {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin: 0 0 16px;
+		padding: 10px 14px;
+		border-radius: var(--radius);
+		background: var(--warn-tint);
+		color: var(--warn-text);
+		font-size: var(--text-sm);
 	}
 	.site-pending {
 		min-height: 40vh;

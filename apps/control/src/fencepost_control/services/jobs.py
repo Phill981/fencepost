@@ -399,6 +399,7 @@ async def run_hourly_tasks(
     settings: Settings,
     now: datetime | None = None,
     region: str | None = None,
+    notifier: Notifier | None = None,
 ) -> dict[str, Any]:
     """The hourly job: low-confidence scan, anomaly detection, content-theft radar.
 
@@ -421,7 +422,9 @@ async def run_hourly_tasks(
     )
     for key, scan in scans:
         try:
-            fired = await scan(session, clickhouse, emailer, settings, now, region=region)
+            fired = await scan(
+                session, clickhouse, emailer, settings, now, region=region, notifier=notifier
+            )
             await session.commit()
             report[key] = len(fired)
         except Exception:
@@ -439,8 +442,9 @@ async def run_weekly_digest(
     settings: Settings,
     now: datetime | None = None,
     region: str | None = None,
+    notifier: Notifier | None = None,
 ) -> dict[str, Any]:
-    """The weekly job: the "Your week in bots" owner digest.
+    """The weekly job: the "Your week in bots" digest.
 
     ``region``: as for :func:`run_hourly_tasks` (one call per data region).
 
@@ -461,7 +465,9 @@ async def run_weekly_digest(
     if clickhouse is None:
         log.info("weekly digest skipped: no ClickHouse configured, nothing to report")
         return {"weekly_digests": 0, "skipped": "no clickhouse"}
-    fired = await send_weekly_digests(session, clickhouse, emailer, settings, now, region=region)
+    fired = await send_weekly_digests(
+        session, clickhouse, emailer, settings, now, region=region, notifier=notifier
+    )
     await session.commit()
     report = {"weekly_digests": len(fired)}
     log.info("weekly digest job: %s", report)
@@ -493,6 +499,7 @@ async def hourly_scheduler_loop(
     settings: Settings,
     emailer: EmailSender,
     interval_seconds: int = 3600,
+    notifier: Notifier | None = None,
 ) -> None:
     """Hourly companion to :func:`scheduler_loop` (same FENCEPOST_ENABLE_SCHEDULER flag).
 
@@ -510,9 +517,13 @@ async def hourly_scheduler_loop(
         for region, ch in stores.items():
             try:
                 async with sessionmaker() as session:
-                    await run_hourly_tasks(session, ch, emailer, settings, region=region)
+                    await run_hourly_tasks(
+                        session, ch, emailer, settings, region=region, notifier=notifier
+                    )
                 async with sessionmaker() as session:
-                    await run_weekly_digest(session, ch, emailer, settings, region=region)
+                    await run_weekly_digest(
+                        session, ch, emailer, settings, region=region, notifier=notifier
+                    )
             except Exception:
                 log.exception("hourly job failed (region %s)", region)
         await asyncio.sleep(interval_seconds)
@@ -532,6 +543,11 @@ def start_scheduler(app_state: Any, settings: Settings) -> list[asyncio.Task]:
             )
         ),
         asyncio.create_task(
-            hourly_scheduler_loop(app_state.sessionmaker, settings, app_state.alert_emailer)
+            hourly_scheduler_loop(
+                app_state.sessionmaker,
+                settings,
+                app_state.alert_emailer,
+                notifier=app_state.notifier,
+            )
         ),
     ]

@@ -37,6 +37,7 @@ import * as overview from './messages/overview';
 import * as plans from './messages/plans';
 import * as policies from './messages/policies';
 import * as report from './messages/report';
+import * as security from './messages/security';
 import * as settings from './messages/settings';
 import * as shell from './messages/shell';
 import * as site from './messages/site';
@@ -81,6 +82,7 @@ export const NAMESPACES = {
 	plans,
 	policies,
 	report,
+	security,
 	settings,
 	shell,
 	site,
@@ -127,6 +129,7 @@ export const catalogue = {
 		...plans.en,
 		...policies.en,
 		...report.en,
+		...security.en,
 		...settings.en,
 		...shell.en,
 		...site.en,
@@ -171,6 +174,7 @@ export const catalogue = {
 		...plans.de,
 		...policies.de,
 		...report.de,
+		...security.de,
 		...settings.de,
 		...shell.de,
 		...site.de,

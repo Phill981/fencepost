@@ -1,5 +1,6 @@
 /** The docs site: page registry, sidebar navigation and prev/next ordering. */
 import { slugify } from './inline';
+import { alertWebhooks } from './pages/alert-webhooks';
 import { cli } from './pages/cli';
 import { cloudflareWorker } from './pages/cloudflare-worker';
 import { connectivity } from './pages/connectivity';
@@ -32,6 +33,7 @@ export const PAGES: DocPage[] = [
 	trust,
 	connectivity,
 	managementApi,
+	alertWebhooks,
 	mcp,
 	cli
 ];

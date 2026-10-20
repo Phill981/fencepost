@@ -11,6 +11,7 @@ import { planGateText, serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import { planGateOf, type PlanGate } from '$lib/plans';
 import { csrfHeaders } from './csrf';
+import { controlHealth, ORG_MFA_REQUIRED } from './health.svelte';
 import { withSite } from './site';
 
 const TIMEOUT_MS = 6000;
@@ -83,6 +84,8 @@ export async function call<T>(
 		try {
 			const body = await res.json();
 			detail = detailOf(body);
+			if (res.status === 403 && (body as { code?: unknown })?.code === ORG_MFA_REQUIRED)
+				controlHealth.mfaRequired = true;
 			gate = planGateOf((body as { detail?: unknown })?.detail);
 		} catch {
 			/* not JSON */

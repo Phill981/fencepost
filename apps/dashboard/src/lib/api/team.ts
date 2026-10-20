@@ -10,7 +10,7 @@
  */
 import { i18n } from '$lib/i18n/locale.svelte';
 import { labelMap, t } from '$lib/i18n/translate';
-import type { ApiToken, Member, OrgSettings, Role } from '../types';
+import type { ApiToken, Member, MfaGraceDays, OrgSettings, Role } from '../types';
 import * as mock from './mock';
 import { ApiError, call, controlBase, hasControlPlane } from './request';
 
@@ -396,6 +396,19 @@ const local = {
 	revokeToken(id: string): void {
 		demo.tokens = demo.tokens.filter((t) => t.id !== id);
 	},
+	setMfaRequirement(required: boolean, graceDays: MfaGraceDays): OrgSettings {
+		const now = new Date();
+		const due = new Date(now.getTime() + graceDays * 86_400_000);
+		log(required ? 'org.mfa_required' : 'org.mfa_not_required', 'org_demo', { graceDays });
+		demo.org = {
+			...demo.org,
+			mfaRequired: required,
+			mfaGraceDays: required ? graceDays : 0,
+			mfaRequiredAt: required ? now.toISOString() : null,
+			mfaDeadline: required ? due.toISOString() : null
+		};
+		return { ...demo.org };
+	},
 	renameOrg(name: string): OrgSettings {
 		const clean = cleanName(name);
 		refuse(clean ? null : 'The organization needs a name.', 422);
@@ -473,6 +486,12 @@ export const teamApi = {
 		hasControlPlane()
 			? call('PATCH', '/org/settings', { orgName: cleanName(orgName) })
 			: local.renameOrg(orgName),
+
+	/** Owner-only; the owner needs two-factor on their own account first. */
+	setMfaRequirement: async (required: boolean, graceDays: MfaGraceDays): Promise<OrgSettings> =>
+		hasControlPlane()
+			? call('PUT', '/org/mfa-requirement', { required, graceDays })
+			: local.setMfaRequirement(required, graceDays),
 
 	sites: async (): Promise<OrgSite[]> =>
 		hasControlPlane() ? call('GET', '/org/sites') : demo.sites.map((s) => ({ ...s })),

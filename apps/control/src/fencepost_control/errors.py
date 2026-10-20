@@ -60,6 +60,11 @@ MESSAGES: dict[str, str] = {
     "mfa_signin_expired": "Sign-in expired, start again",
     "mfa_code_required": "Two-factor code required",
     "mfa_enrol_first": "Enrol two-factor authentication first",
+    "org_mfa_required": (
+        "Your organisation requires two-factor authentication. Set it up in Settings first."
+    ),
+    "org_mfa_self_first": "Turn on two-factor authentication for your own account first.",
+    "org_mfa_owner_signed_in": "Only a signed-in owner can change this setting.",
     # --- sign-up fields (services/signup.py) ---
     "terms_required": "Accept the terms and privacy policy",
     "disposable_email": "Please use your work email; throwaway addresses are not accepted.",
@@ -138,6 +143,15 @@ MESSAGES: dict[str, str] = {
     ),
     "owner_needed_dataops": "Data deletion and export need a signed-in owner",
     "confirmation_invalid": "Confirmation token invalid or expired; request a new one",
+    # data-subject requests by IP prefix (services/dsr.py)
+    "ip_prefix_invalid": "Enter an IP address or network.",
+    "ip_prefix_length": (
+        "Only /24 (IPv4) and /48 (IPv6) networks are stored. Enter an address or one of those."
+    ),
+    "confirm_prefix": "Type the network to confirm.",
+    "dsr_no_store": (
+        "No analytics store is configured for these sites' region; there is nothing to delete."
+    ),
     "analytics_unavailable": "Analytics store unavailable",
     "report_unavailable": "Report temporarily unavailable",
     "no_report_share": "No active report share",
@@ -180,7 +194,20 @@ MESSAGES: dict[str, str] = {
     ),
     "slack_not_webhook": "That is not an incoming-webhook URL (it should contain /services/…).",
     "url_too_long": "That URL is too long.",
-    "unknown_destination_kind": "Unknown destination kind '{kind}' (use email or slack).",
+    "unknown_destination_kind": (
+        "Unknown destination kind '{kind}' (use email, slack or webhook)."
+    ),
+    "system_needs_destination": "{label} needs at least one destination; pause it to stop it.",
+    "webhook_https": "Webhook URLs must start with https://.",
+    "webhook_credentials": (
+        "Webhook URLs must not contain a user name or password; Fencepost signs every "
+        "request instead."
+    ),
+    "webhook_private": (
+        "{host} is not a public address; webhooks only go to the public internet."
+    ),
+    "webhook_invalid": "That is not a valid webhook URL.",
+    "webhook_no_secret": "Only webhook destinations have a signing secret.",
     "before_iso": "before must be an ISO timestamp",
     # --- saved views, white-label reports, radar ---
     "view_name_empty": "name must not be empty",
@@ -265,6 +292,7 @@ PARAM_WORDS: tuple[str, ...] = (
     "resend invites",
     "resend an owner invite",
     "revoke invites",
+    "require two-factor authentication",
     # alert kind and threshold labels (services/alert_config.py)
     "New family seen",
     "Traffic spike",

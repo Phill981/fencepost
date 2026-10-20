@@ -5,14 +5,25 @@
  * Evaluated kinds (new family, spike, block-rate change) can exist several
  * times per site and deliver to the destinations they pick. System kinds
  * (low confidence, weekly digest, anomaly, content theft) exist once per site,
- * always email the org owner, and can be paused but not deleted; until they
- * are first changed the server lists them with the id `sys_<kind>`.
+ * go to the org owner by email (the pseudo destination `owner`) and/or the
+ * destinations they pick, and can be paused but not deleted; until they are
+ * first changed the server lists them with the id `sys_<kind>`.
+ *
+ * Webhook destinations get a signing secret that only the create and rotate
+ * answers carry, and a delivery log (`deliveries`).
  *
  * Like `./team.ts`: no mock fallback on a real deployment (errors throw with
  * the server's reason); an in-memory demo store when no control plane is set.
  */
 import { t } from '$lib/i18n/translate';
-import type { AlertDestination, AlertEvent, AlertKind, AlertRule } from '../types';
+import type {
+	AlertDestination,
+	AlertEvent,
+	AlertKind,
+	AlertRule,
+	DestinationKind,
+	WebhookDelivery
+} from '../types';
 import { localizeEvent, localizeRule, localizeSpec, testNote } from './alertText';
 import * as mock from './mock';
 import { ApiError, call, hasControlPlane } from './request';
@@ -39,9 +50,18 @@ export interface KindSpec {
 	threshold: ThresholdSpec | null;
 }
 
+/** The pseudo destination of system rules: email the organization owner. */
+export const OWNER = 'owner';
+
+export interface RotateResult extends AlertDestination {
+	secret: string;
+	/** Until then the previous secret signs too. */
+	previousValidUntil: string | null;
+}
+
 export interface TestResult {
 	ok: boolean;
-	kind: 'email' | 'slack';
+	kind: DestinationKind;
 	/** Email went to the console log (sending is off on this deployment). */
 	console: boolean;
 	note: string;
@@ -89,12 +109,13 @@ const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
  * on which Slack hosts are allowed (FENCEPOST_SLACK_RESPONSE_HOSTS); here we
  * only catch obvious mistakes before the round trip.
  */
-export function destinationError(kind: 'email' | 'slack', raw: string): string | null {
+export function destinationError(kind: DestinationKind, raw: string): string | null {
 	const target = raw.trim();
 	if (kind === 'email') {
 		if (!target) return t('team.enterEmail');
 		return EMAIL.test(target) && target.length <= 320 ? null : t('team.validEmail');
 	}
+	if (kind === 'webhook') return webhookUrlError(target);
 	if (!target) return t('alerts.slackPaste');
 	let url: URL;
 	try {
@@ -108,6 +129,25 @@ export function destinationError(kind: 'email' | 'slack', raw: string): string |
 	return null;
 }
 
+/**
+ * Obvious mistakes in a webhook URL. The control plane decides about the scheme
+ * and the address (https only; it resolves the host and refuses private,
+ * loopback and link-local targets), with a translated refusal.
+ */
+export function webhookUrlError(target: string): string | null {
+	if (!target) return t('alerts.webhookPaste');
+	let url: URL;
+	try {
+		url = new URL(target);
+	} catch {
+		return t('alerts.notUrl');
+	}
+	if (url.protocol !== 'https:' && url.protocol !== 'http:') return t('alerts.notUrl');
+	if (url.username || url.password) return t('alerts.webhookCredentials');
+	if (target.length > 500) return t('apierr.url_too_long');
+	return null;
+}
+
 /** `email:ops@x` / `slack:hooks.slack.com/services/…ABCD` → readable label. */
 export function deliveredLabel(entry: string): string {
 	const i = entry.indexOf(':');
@@ -115,13 +155,33 @@ export function deliveredLabel(entry: string): string {
 	const kind = entry.slice(0, i);
 	const rest = entry.slice(i + 1);
 	if (kind === 'slack') return `Slack ${rest.replace(/^.*\/services\//, '')}`;
+	if (kind === 'webhook') return `Webhook ${rest}`;
 	if (kind === 'email') return rest;
 	return entry;
 }
 
 export function destinationName(d: AlertDestination): string {
 	if (d.kind === 'slack') return d.label ? `Slack ${d.label}` : `Slack ${d.target}`;
+	if (d.kind === 'webhook') return d.label ? `Webhook ${d.label}` : `Webhook ${d.target}`;
 	return d.label ? `${d.label} (${d.target})` : d.target;
+}
+
+/** "Send test" label per destination kind. */
+export function testLabel(kind: DestinationKind): string {
+	if (kind === 'slack') return t('alerts.testSlack');
+	if (kind === 'webhook') return t('alerts.testWebhook');
+	return t('alerts.testConsole');
+}
+
+/** The delivery log entry's outcome in words. */
+export function deliveryOutcome(d: WebhookDelivery): string {
+	if (d.ok) return d.statusCode ? `HTTP ${d.statusCode}` : t('alerts.log.ok');
+	if (d.error === 'timeout') return t('alerts.log.timeout');
+	if (d.error?.startsWith('blocked')) return t('alerts.log.blocked');
+	if (d.statusCode && d.statusCode >= 300 && d.statusCode < 400)
+		return t('alerts.log.redirect', { status: d.statusCode });
+	if (d.statusCode) return `HTTP ${d.statusCode}`;
+	return d.error ?? t('alerts.log.failed');
 }
 
 /** Kinds a new rule may use: evaluated kinds always, system kinds only when absent. */
@@ -189,7 +249,9 @@ function spec(
 				? 'weekly'
 				: 'checked hourly (needs ClickHouse)'
 			: 'checked by the daily job',
-		delivery: system ? 'email to the organization owner' : 'the destinations you pick',
+		delivery: system
+			? 'the organization owner by email and/or the destinations you pick'
+			: 'the destinations you pick',
 		threshold
 	};
 }
@@ -197,11 +259,17 @@ function spec(
 let rules: AlertRule[] = mock.getAlertRules();
 let destinations: AlertDestination[] = mock.getAlertDestinations();
 let events: AlertEvent[] = mock.getAlertEvents();
+let deliveries: Record<string, WebhookDelivery[]> = {};
 
 export function resetDemo(): void {
 	rules = mock.getAlertRules();
 	destinations = mock.getAlertDestinations();
 	events = mock.getAlertEvents();
+	deliveries = {};
+}
+
+function demoSecret(): string {
+	return `whsec_demo_${Math.random().toString(36).slice(2, 14)}`;
 }
 
 function demoId(prefix: string): string {
@@ -249,7 +317,7 @@ const local = {
 			thresholdValue: body.threshold ?? null,
 			enabled: body.enabled ?? true,
 			system: s.system,
-			destinations: body.destinations ?? [],
+			destinations: body.destinations?.length ? body.destinations : s.system ? [OWNER] : [],
 			apiDestinations: 0,
 			createdAt: new Date().toISOString()
 		};
@@ -264,8 +332,10 @@ const local = {
 			r.thresholdValue = patch.threshold;
 		}
 		if (patch.destinations !== undefined) {
-			if (r.system && patch.destinations.length)
-				throw new ApiError(`${r.label} always emails the organization owner.`, 422);
+			if (r.system && !patch.destinations.length)
+				throw new ApiError(`${r.label} needs at least one destination; pause it to stop it.`, 422);
+			if (!r.system && patch.destinations.includes(OWNER))
+				throw new ApiError(`Unknown destination: ${OWNER}`, 422);
 			r.destinations = patch.destinations;
 		}
 		if (patch.enabled !== undefined) r.enabled = patch.enabled;
@@ -279,17 +349,18 @@ const local = {
 		events = events.filter((e) => e.ruleId !== id);
 		countRules();
 	},
-	createDestination(kind: 'email' | 'slack', target: string, label: string | null) {
+	createDestination(kind: DestinationKind, target: string, label: string | null) {
 		const err = destinationError(kind, target);
 		if (err) throw new ApiError(err, 422);
 		const t = target.trim();
+		const masked = (u: URL) =>
+			kind === 'slack'
+				? `${u.hostname}/services/…${u.pathname.replace(/\/$/, '').slice(-4)}`
+				: `${u.host}${u.pathname}${u.search ? '?…' : ''}`;
 		const dest: AlertDestination = {
 			id: demoId('dst'),
 			kind,
-			target:
-				kind === 'slack'
-					? `${new URL(t).hostname}/services/…${new URL(t).pathname.replace(/\/$/, '').slice(-4)}`
-					: t.toLowerCase(),
+			target: kind === 'email' ? t.toLowerCase() : masked(new URL(t)),
 			label: label?.trim() || null,
 			enabled: true,
 			createdAt: new Date().toISOString(),
@@ -298,7 +369,22 @@ const local = {
 		if (destinations.some((d) => d.kind === kind && d.target === dest.target))
 			throw new ApiError('That destination already exists.', 409);
 		destinations = [...destinations, dest];
-		return { ...dest };
+		return kind === 'webhook' ? { ...dest, secret: demoSecret() } : { ...dest };
+	},
+	rotate(id: string): RotateResult {
+		const d = findDest(id);
+		if (d.kind !== 'webhook')
+			throw new ApiError('Only webhook destinations have a signing secret.', 422);
+		d.secretRotatedAt = new Date().toISOString();
+		return {
+			...d,
+			secret: demoSecret(),
+			previousValidUntil: new Date(Date.now() + 86_400_000).toISOString()
+		};
+	},
+	deliveries(id: string): WebhookDelivery[] {
+		findDest(id);
+		return [...(deliveries[id] ?? [])];
 	},
 	updateDestination(id: string, patch: { enabled?: boolean; label?: string | null }) {
 		const d = findDest(id);
@@ -313,6 +399,22 @@ const local = {
 	},
 	test(id: string): TestResult {
 		const d = findDest(id);
+		if (d.kind === 'webhook')
+			deliveries[d.id] = [
+				{
+					id: demoId('whd'),
+					at: new Date().toISOString(),
+					eventId: demoId('evt'),
+					eventType: 'alert.test',
+					kind: 'test',
+					attempt: 1,
+					ok: true,
+					statusCode: 200,
+					error: null,
+					durationMs: 12
+				},
+				...(deliveries[d.id] ?? [])
+			];
 		return {
 			ok: true,
 			kind: d.kind,
@@ -378,7 +480,7 @@ export const alertsApi = {
 	destinations: async (): Promise<AlertDestination[]> =>
 		hasControlPlane() ? call('GET', '/alerts/destinations') : destinations.map((d) => ({ ...d })),
 	createDestination: async (
-		kind: 'email' | 'slack',
+		kind: DestinationKind,
 		target: string,
 		label: string | null
 	): Promise<AlertDestination> =>
@@ -396,6 +498,14 @@ export const alertsApi = {
 		hasControlPlane()
 			? call('DELETE', `/alerts/destinations/${enc(id)}`)
 			: local.deleteDestination(id),
+	rotateSecret: async (id: string): Promise<RotateResult> =>
+		hasControlPlane()
+			? call('POST', `/alerts/destinations/${enc(id)}/rotate-secret`)
+			: local.rotate(id),
+	deliveries: async (id: string): Promise<WebhookDelivery[]> =>
+		hasControlPlane()
+			? call('GET', `/alerts/destinations/${enc(id)}/deliveries`)
+			: local.deliveries(id),
 	testDestination: async (id: string): Promise<TestResult> => {
 		if (!hasControlPlane()) return local.test(id);
 		const r = await call<TestResult>('POST', `/alerts/destinations/${enc(id)}/test`);

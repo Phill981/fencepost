@@ -29,7 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.api.dashboard import EVENT_RETENTION_DAYS, DashCtx, _clickhouses, dash_ctx
 from fencepost_control.api.deps import ROLE_RANK, get_actor, get_db, org_role
 from fencepost_control.db import utcnow
-from fencepost_control.emails.messages import member_invite_email
+from fencepost_control.emails.messages import member_invite_email, org_mfa_required_email
 from fencepost_control.models import (
     AuditLog,
     Membership,
@@ -39,7 +39,7 @@ from fencepost_control.models import (
     Site,
     User,
 )
-from fencepost_control.services import accounts, dataops, team
+from fencepost_control.services import accounts, dataops, org_mfa, team
 from fencepost_control.services import demo_dashboard as demo
 from fencepost_control.services import locale as loc
 from fencepost_control.services.ratelimit import client_ip
@@ -124,6 +124,7 @@ def _member_out(membership: Membership, user: User, actor: DashActor) -> dict:
         "email": user.email,
         "role": membership.role,
         "you": actor.user is not None and actor.user.id == user.id,
+        "mfaEnabled": user.totp_enabled_at is not None,
     }
 
 
@@ -496,6 +497,10 @@ def _settings_out(org: Org) -> dict:
         "orgName": org.name,
         "dataRegion": "eu-central" if org.region == "eu" else "us-east",
         "retentionDays": EVENT_RETENTION_DAYS,
+        "mfaRequired": org.mfa_required_at is not None,
+        "mfaGraceDays": org.mfa_grace_days or 0,
+        "mfaRequiredAt": _iso(org.mfa_required_at),
+        "mfaDeadline": _iso(org_mfa.deadline(org)),
     }
 
 
@@ -526,6 +531,82 @@ async def update_org_settings(
         audit(db, org.id, actor.label, "org.updated", org.id,
               {"name": {"from": org.name, "to": name}, "via": "dashboard"})
         org.name = name
+        await db.commit()
+    return _settings_out(org)
+
+
+class MfaRequirementIn(BaseModel):
+    required: bool
+    graceDays: Literal[0, 7, 14] = 0
+
+
+async def _send_mfa_required_emails(
+    request: Request, db: AsyncSession, org: Org, owner: User
+) -> int:
+    """Tell every member still without TOTP; returns how many were told."""
+    settings = request.app.state.settings
+    rows = (
+        await db.scalars(
+            select(User)
+            .join(Membership, Membership.user_id == User.id)
+            .where(
+                Membership.org_id == org.id,
+                User.totp_enabled_at.is_(None),
+                User.id != owner.id,
+            )
+            .order_by(User.email)
+        )
+    ).all()
+    due = org_mfa.deadline(org)
+    grace = org.mfa_grace_days or 0
+    for user in rows:
+        language = loc.pick(user.locale)
+        mail = org_mfa_required_email(
+            settings, user.email, org.name, owner.email, due if grace else None, language
+        )
+        await request.app.state.emailer.send(user.email, mail.subject, mail.text, html=mail.html)
+    return len(rows)
+
+
+@router.put("/org/mfa-requirement")
+async def set_mfa_requirement(
+    body: MfaRequirementIn,
+    request: Request,
+    ctx: DashCtx = Depends(dash_ctx),
+    db: AsyncSession = Depends(get_db),
+    actor: DashActor = Depends(dash_actor),
+):
+    """Owner-only: require two-factor for every member (services/org_mfa.py)."""
+    org = _need_org(ctx)
+    _require(actor, "owner", "require two-factor authentication")
+    if actor.user is None:
+        raise HTTPException(
+            status_code=403, detail="Only a signed-in owner can change this setting."
+        )
+    if body.required and actor.user.totp_enabled_at is None:
+        raise HTTPException(
+            status_code=409,
+            detail="Turn on two-factor authentication for your own account first.",
+        )
+    was = {"required": org.mfa_required_at is not None, "grace_days": org.mfa_grace_days or 0}
+    if body.required:
+        newly = org.mfa_required_at is None
+        if newly or body.graceDays != (org.mfa_grace_days or 0):
+            org.mfa_required_at = utcnow()
+            org.mfa_grace_days = body.graceDays
+            audit(db, org.id, actor.label, "org.mfa_required", org.id,
+                  {"from": was, "grace_days": body.graceDays,
+                   "deadline": _iso(org_mfa.deadline(org))})
+            await db.commit()
+            if newly:
+                notified = await _send_mfa_required_emails(request, db, org, actor.user)
+                audit(db, org.id, actor.label, "org.mfa_required_notified", org.id,
+                      {"members": notified})
+                await db.commit()
+    elif org.mfa_required_at is not None:
+        org.mfa_required_at = None
+        org.mfa_grace_days = 0
+        audit(db, org.id, actor.label, "org.mfa_not_required", org.id, {"from": was})
         await db.commit()
     return _settings_out(org)
 

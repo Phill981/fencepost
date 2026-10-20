@@ -42,7 +42,7 @@ from fencepost_control.schemas import (
     TourRequest,
     VerifyRequest,
 )
-from fencepost_control.services import accounts, email_change, notify_prefs, sessions
+from fencepost_control.services import accounts, email_change, notify_prefs, org_mfa, sessions
 from fencepost_control.services import locale as loc
 from fencepost_control.services import signup as su
 from fencepost_control.services.emailer import EmailDeliveryError
@@ -702,10 +702,14 @@ async def me(
                 "website": o.website,
                 "company_size": o.company_size,
                 "primary_goals": o.primary_goals or [],
+                # Org-wide two-factor requirement (services/org_mfa.py).
+                **org_mfa.org_status(o, user),
             }
             for o, r in rows
         ],
         mfa_enabled=user.totp_enabled_at is not None,
+        mfa_restricted=any(org_mfa.is_restricted(o, user) for o, _ in rows),
+        mfa_deadline=_earliest_deadline([o for o, _ in rows], user),
         csrf_token=csrf_token_for(request.app.state.settings.secret_key, _session_secret(request)),
         tour_completed_at=_iso(user.tour_completed_at),
         locale=loc.normalize(user.locale),
@@ -716,6 +720,14 @@ async def me(
             else None
         ),
     )
+
+
+def _earliest_deadline(orgs: list[Org], user: User) -> str | None:
+    """When the first org that requires two-factor locks this user out (none: null)."""
+    if user.totp_enabled_at is not None:
+        return None
+    dues = [d for d in (org_mfa.deadline(o) for o in orgs) if d is not None]
+    return _iso(min(dues)) if dues else None
 
 
 @router.patch("/me", response_model=MeOut)

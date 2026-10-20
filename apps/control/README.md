@@ -98,6 +98,7 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_CLICKHOUSE_URL` | unset | ClickHouse HTTP URL (e.g. `http://fencepost:fencepost@clickhouse:8123/?database=fencepost`); unset → events + dashboard stats return demo data |
 | `FENCEPOST_CLICKHOUSE_URL_EU` / `FENCEPOST_CLICKHOUSE_URL_US` | unset | Per-data-region ClickHouse. `_EU` overrides `FENCEPOST_CLICKHOUSE_URL` (which is the eu store); `_US` enables the us region. Each site is read only from its own region's store (`Site.data_region`); a region without a store serves demo data, never another region's. Multi-site views (portfolio, benchmarks, client reports) query each region for its own sites and merge in Python. See `services/regions.py` for when a site's region may change |
 | `FENCEPOST_SEED_MGMT_TOKEN` | empty | with the demo seed only (dev/test by default, `--demo`): `python -m fencepost_control.seed` also creates a management token for the demo org with this secret (`fpm_…`, 20+ chars, hashed at rest, never expires), for the sim lab's install testbed |
+| `FENCEPOST_WEBHOOK_ALLOW_PRIVATE` | `false` | **test fixture only**: webhook destinations may use http:// and private/loopback targets (the e2e receiver); refused outside `dev`/`test` |
 | `FENCEPOST_OPEN_DASHBOARD` | `false` | **test fixture only**: the dashboard-compat API without a session (the pytest suites use it to exercise those endpoints); refused outside `dev`/`test`, set by no lab or deployment |
 | `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed), in addition to `FENCEPOST_DASHBOARD_URL` and `FENCEPOST_SITE_URL` |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
@@ -434,6 +435,22 @@ dashboard has the second sign-in step on `/login/verify` and the enrolment in
 Settings → Two-factor authentication (QR + manual key, recovery codes shown
 once, new codes, turn off). SSO is not built.
 
+**Org-wide requirement** (`services/org_mfa.py`): `PUT /api/v1/org/mfa-requirement
+{required, graceDays: 0|7|14}` (owner only, a signed-in owner who has TOTP; 409
+`org_mfa_self_first` otherwise). Turning it on emails every member without TOTP
+(`org_mfa_required` template, en/de) and is audited (`org.mfa_required`,
+`org.mfa_required_notified`; off: `org.mfa_not_required`). `GET /org/settings`
+returns `mfaRequired`, `mfaGraceDays`, `mfaRequiredAt`, `mfaDeadline`; members
+carry `mfaEnabled`. Once `mfa_required_at + grace` has passed, a member without
+TOTP gets 403 `org_mfa_required` from `org_role` (every `require_org` /
+`get_site_checked`) and from the endpoints that gather the caller's orgs
+themselves (`dash_ctx`, `/sites`, portfolio, billing; `usable_org_ids`).
+`/auth/me` (with `mfa_restricted`, `mfa_deadline` and per-org `mfa_required`,
+`mfa_deadline`, `mfa_restricted`), `/auth/mfa/*`, sessions and logout stay
+open, so enrolment works. The deadline is the same for everybody: someone who
+joins or turns TOTP off afterwards is limited at once. Management tokens are
+never affected.
+
 ### Admin panel (`admin/`)
 
 The operator's panel (the dashboard's `(admin)` group on `FENCEPOST_ADMIN_URL`)
@@ -567,6 +584,25 @@ executes it. The token is bound to the action, the target and the caller.
   `confirm_email`) and, with MFA on, a TOTP or recovery `code`. The email is
   replaced by `deleted-user:<id>` in the audit logs of the orgs that remain.
   The operator CLI keeps `--delete-owned-orgs` for every owned org.
+- `POST /api/v1/orgs/{id}/ip-prefix/search {prefix, site_id?}` and
+  `POST /api/v1/orgs/{id}/ip-prefix/delete {prefix, site_id?, confirm,
+  confirm_text}` — data-subject requests (`services/dsr.py`). The prefix is
+  what the person typed (an address, a /24 or a /48), normalised to the stored
+  spelling (422 `ip_prefix_invalid` / `ip_prefix_length` otherwise). Search is
+  the dry run: per site, in its **own** region only, the `events` rows of that
+  network (count, first/last seen) and the `crawl_ledger` / `features` rows of
+  the same requests (matched by `request_id`; neither table stores the
+  network), plus a `confirm_token` and the `confirm_text` to type. Delete needs
+  both (400 `confirm_prefix`) and runs lightweight `DELETE FROM` (ledger and
+  features first, events last; synchronous on 24.x) and returns the receipt
+  (`fencepost-ip-prefix-deletion/1`, the dashboard's downloadable
+  confirmation), audited as `data.ip_prefix_deleted`. A region without a
+  configured store is reported `not_configured` and never claimed as
+  searched; with none at all the delete answers 409 `dsr_no_store`.
+  `events_hourly` (counts without any network) is not touched; ledger rows
+  older than the events' 30-day TTL cannot be tied to a network. Owners only
+  (signed in); the admin panel has the same pair under
+  `/admin/v1/orgs/{id}/ip-prefix/*` (admin audit `org.ip_prefix_deleted`).
 - `GET /api/v1/orgs/{id}/export?format=json|zip&analytics=0|1` — every Postgres
   row of the org (secret hashes and encrypted TOTP seeds left out), the
   members' accounts and, with `analytics=1`, daily per-family/verdict request
@@ -687,11 +723,15 @@ Endpoints (all `GET` unless noted; `range` ∈ `1h|24h|7d|30d`):
 - Alerts (`api/dashboard_alerts.py`): `GET /alerts/kinds` (every kind with its threshold
   spec), `GET|POST /alerts/rules`, `PATCH|DELETE /alerts/rules/{id}`, `GET|POST
   /alerts/destinations`, `PATCH|DELETE /alerts/destinations/{id}`, `POST
-  /alerts/destinations/{id}/test`, `GET /alerts/events?kind=&days=&undelivered=&before=&limit=`.
+  /alerts/destinations/{id}/test`, `POST /alerts/destinations/{id}/rotate-secret`,
+  `GET /alerts/destinations/{id}/deliveries`,
+  `GET /alerts/events?kind=&days=&undelivered=&before=&limit=`.
   System kinds (low_confidence, weekly_digest, anomaly, content_theft) are listed as
   `sys_<kind>` until first changed; `enabled=false` pauses their scan for the site, they
-  always email the owner and cannot be deleted. Destinations are email or Slack incoming
-  webhooks on `FENCEPOST_SLACK_RESPONSE_HOSTS` (URL masked in responses). A test send uses the
+  cannot be deleted. Their `destinations` hold `"owner"` (email the org owner, the default;
+  a rule without entries means the same) and/or destination ids, at least one. Destinations
+  are email, Slack incoming webhooks on `FENCEPOST_SLACK_RESPONSE_HOSTS` or generic signed
+  webhooks (see "Alert webhooks" below); URLs are masked in responses. A test send uses the
   real path: alert emailer (console unless both Resend vars are set) or a real webhook POST
 - `/billing` (plan, trial end, usage, overage, subscription, invoices, plans,
   `canManage`), `POST /billing/checkout`, `POST /billing/portal`,
@@ -782,7 +822,41 @@ button, is recorded as `slack:<user id>`, and the message is updated in place.
 No bot token is needed. Without the secret the endpoint returns 503.
 `FENCEPOST_SLACK_RESPONSE_HOSTS` (default `hooks.slack.com`) limits where
 message updates go. Nothing is sent to Slack unless a destination is
-configured.
+configured. Slack messages (title, summary, field labels, buttons, the
+outcome line after a click) are in the org owner's language, like the emails.
+
+System alerts to destinations: the four scans (low confidence, weekly digest,
+anomaly, content theft) deliver through `services/alerts.deliver_system_alert`
+to their per-site rule's targets — the org owner by email (default) and/or the
+site's destinations picked on the Alerts page. Configuration is per site,
+like the destinations themselves. Email (owner or any address) goes through
+the alert emailer with the alert's kind, so `notification_preferences` and
+one-click unsubscribe apply per recipient; Slack and webhooks belong to the
+organization and have no per-person switch. Each email destination gets the
+kind's own template in its address's language; Slack and webhooks the
+owner's.
+
+Alert webhooks (`services/webhooks.py`, docs page `/docs/alert-webhooks`):
+one JSON POST per alert, schema `fencepost.alert.v1`, headers
+`X-Fencepost-Event`, `X-Fencepost-Delivery` (event id, stable across
+retries), `X-Fencepost-Timestamp` and `X-Fencepost-Signature: v1=<hex>`
+(HMAC-SHA256 of `<timestamp>.<body>`; receivers refuse > 5 min skew). The
+per-destination secret (`whsec_…`) is Fernet-encrypted under a key derived
+from `FENCEPOST_SECRET_KEY`, returned once on create and on
+`rotate-secret`; after a rotation the previous secret signs too for 24 h.
+SSRF: `https://` only, no credentials in the URL, the host is resolved on
+save and again at connect time by a custom httpcore network backend that
+refuses the connection when any address is non-global (private, loopback,
+link-local, CGNAT, multicast, reserved; IPv4-mapped, 6to4 and NAT64 IPv6
+unwrapped) and then connects to the vetted address (DNS-rebinding safe);
+redirects are never followed, environment proxies are ignored, 5 s connect /
+10 s total timeout. Retries: network errors, timeouts, 408, 429 and 5xx after
+2 s and 10 s, in-process (not durable across restarts); test sends try once.
+Every attempt is a `webhook_deliveries` row; the last 50 per destination are
+kept. Plan-gated like the other destinations (`alerts`, Starter and up).
+`FENCEPOST_WEBHOOK_ALLOW_PRIVATE` (default `false`) is a **test fixture**:
+it allows http:// and private targets (the e2e suite's local receiver) and
+is refused outside `dev`/`test`.
 
 llms.txt: `GET /api/v1/sites/{id}/llms.txt` serves a managed
 [llms.txt](https://llmstxt.org) as `text/markdown`, next to the generated
