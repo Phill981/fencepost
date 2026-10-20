@@ -100,9 +100,9 @@ export const en = {
 	'alerts.ev.spike': '{decisions} decisions in the last hour vs a trailing average of {avg}',
 	'alerts.ev.block_rate_change': 'Block rate {rate} in the last hour vs a trailing {trailing}',
 	'alerts.ev.low_confidence':
-		'{count} unsure-band requests/hour from {family} on {route} (enforced); owner emailed one-click block/allow',
+		'{count} unsure-band requests/hour from {family} on {route} (enforced); one-click block/allow sent',
 	'alerts.ev.weekly_digest':
-		'Weekly digest ({week}): {requests} requests, {pct} automated; owner emailed',
+		'Weekly digest ({week}): {requests} requests, {pct} automated; delivered',
 	'alerts.ev.blockRate': 'Block rate on {key} {observed} vs a usual {expected}',
 	'alerts.ev.blockRateReq':
 		'Block rate on {key} {observed} vs a usual {expected} ({requests} requests in the hour)',
@@ -307,9 +307,9 @@ export const de: Translation<typeof en> = {
 	'alerts.ev.block_rate_change':
 		'Blockierrate {rate} in der letzten Stunde, in den 24 Stunden davor {trailing}',
 	'alerts.ev.low_confidence':
-		'{count} Anfragen pro Stunde im unsicheren Bereich von {family} auf {route} (durchgesetzt); Inhaber per E-Mail benachrichtigt, mit Blockieren/Zulassen per Klick',
+		'{count} Anfragen pro Stunde im unsicheren Bereich von {family} auf {route} (durchgesetzt); Blockieren/Zulassen per Klick gesendet',
 	'alerts.ev.weekly_digest':
-		'Wochenbericht ({week}): {requests} Anfragen, {pct} automatisiert; Inhaber per E-Mail benachrichtigt',
+		'Wochenbericht ({week}): {requests} Anfragen, {pct} automatisiert; zugestellt',
 	'alerts.ev.blockRate': 'Blockierrate auf {key} {observed} statt üblicherweise {expected}',
 	'alerts.ev.blockRateReq':
 		'Blockierrate auf {key} {observed} statt üblicherweise {expected} ({requests} Anfragen in der Stunde)',
