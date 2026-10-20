@@ -281,12 +281,13 @@ it can run:
 
 | work | Go / Ruby / Node | PHP |
 | --- | --- | --- |
-| license fetch on first use | background, requests wait ≤ 500 ms | inline on the first request only, bounded by `readyTimeoutMs`; on failure the request passes and the fetch is retried at the end of that request with the full 10 s budget; other requests back off for 60 s |
+| license fetch on first use | background, requests wait ≤ 500 ms | inline on the first request only, bounded by `readyTimeoutMs`; on failure the request passes and the fetch is retried at the end of that request with the full 10 s budget; other requests back off for 1 min, then 2 and 4, at most 5 min (±20 %) |
 | license refresh (6 h) | background ticker | never inline: at the end of a request (after `fastcgi_finish_request()`), one worker at a time (store lock); a failed refresh retries after 5 min |
 | license storage | memory | APCu (shared by the pool) or a `0600` JSON file in `cacheDir`, so the pool fetches once, not per request. The file holds the license JWT, tables and policy, never the secret key |
 | event batching | background, every 5 s or 50 | buffered during the request and posted at its end, after the response has been sent (batches of ≤ 50, 2 s timeout); long-lived workers call `flush()` (see below) |
 | 1-in-10 allow sampling | process counter (1st, 11th, …) | APCu counter shared by the pool when available; otherwise each allow is kept with probability 1/10, which keeps `sample_rate`-weighted totals unbiased |
 | verdict cache | in-process LRU | in-process LRU, written through to APCu when available (a FPM process forgets its LRU after each request) |
+| idle keep-alive (an idle site must not show "stale") | background, every 5 min when nothing else reached decide | no timer: call `$fp->keepAlive()` from cron or a scheduler, see below |
 | decide connection | kept alive | a new connection per request under FPM (PHP 8.5+ reuses it across requests through a persistent curl share handle); kept alive within a long-lived worker |
 
 The end-of-request work runs from a shutdown function that registers itself
@@ -302,6 +303,26 @@ after each response. It sends a batch only when 50 events are queued or 5 s
 have passed (the Go SDK's rule), so it costs nothing on most requests.
 `$fp->close()` flushes everything. Pass `'store' => 'memory'` if you do not
 want APCu or a file.
+
+**Keep-alive for idle sites.** The dashboard marks a site **stale** when
+decide has heard nothing from its SDK for over 10 minutes, and a PHP site
+without traffic makes no call. `$fp->keepAlive()` loads the license
+(fetching it when there is none or a refresh is due), sends
+`POST /v1/heartbeat` with the license JWT (5 s budget) and returns whether
+decide accepted it; it never throws. Run it every 5 minutes:
+
+```php
+// Laravel (routes/console.php)
+Schedule::call(fn () => app(\Fencepost\Client::class)->keepAlive())->everyFiveMinutes();
+```
+
+```cron
+*/5 * * * * php -r 'require "/srv/app/vendor/autoload.php"; (new Fencepost\Client(["key" => getenv("FENCEPOST_KEY")]))->keepAlive();'
+```
+
+Without it, an idle PHP site shows stale until its next request; a site
+that gets a request at least every 10 minutes does not need it. The CLI has
+no APCu by default, so cron uses the file store and keeps its own license.
 
 **The 25 ms budget** covers DNS, connect and TLS. When each FPM request opens
 a new connection to a distant API, the handshake alone can exceed it and the

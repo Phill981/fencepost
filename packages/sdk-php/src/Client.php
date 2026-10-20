@@ -49,6 +49,7 @@ final class Client
 {
     public const VERSION = '0.1.0';
     public const DECIDE_TIMEOUT = 0.025;
+    public const KEEPALIVE_TIMEOUT = 5.0;
     public const MAX_TARPIT = 5.0;
     public const DEFAULT_TARPIT = 2.0;
     public const DEFAULT_API_URL = 'https://api.fencepost.dev';
@@ -251,6 +252,35 @@ final class Client
         try {
             $this->events?->flush($force);
         } catch (\Throwable) {
+        }
+    }
+
+    /**
+     * Idle keep-alive for cron or a scheduler: PHP has no background timer, so
+     * a site without traffic makes no call and shows "stale" in the
+     * dashboard. Call this every 5 minutes (cron, Laravel's scheduler,
+     * Symfony Scheduler); it loads the license (fetching it if there is none
+     * or a refresh is due), sends POST /v1/heartbeat and returns whether
+     * decide accepted it. Never throws; false without a key, in mode "off",
+     * without a license or when the API is unreachable.
+     */
+    public function keepAlive(): bool
+    {
+        try {
+            if ($this->closed || $this->license === null || $this->transport === null) {
+                return false;
+            }
+            $this->license->ensureLoaded();
+            $this->license->refreshIfDue();
+            $jwt = $this->license->jwt();
+            if ($jwt === null) {
+                return false;
+            }
+            $res = $this->transport->request('POST', $this->apiUrl . '/v1/heartbeat',
+                ['Authorization' => 'Bearer ' . $jwt], null, self::KEEPALIVE_TIMEOUT, 4096);
+            return $res !== null && $res[0] >= 200 && $res[0] <= 299;
+        } catch (\Throwable) {
+            return false;
         }
     }
 

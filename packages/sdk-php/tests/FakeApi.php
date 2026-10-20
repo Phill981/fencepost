@@ -111,6 +111,15 @@ final class FakeApi implements Transport
             }
             return [$status, is_string($doc) ? $doc : (string) json_encode($doc)];
         }
+        if ($method === 'POST' && $path === '/v1/heartbeat') {
+            if ($this->down) {
+                return null;
+            }
+            if (str_starts_with($headers['Authorization'] ?? '', 'Bearer ey')) {
+                $this->counts['heartbeat'] = ($this->counts['heartbeat'] ?? 0) + 1;
+            }
+            return [204, ''];
+        }
         if ($method === 'POST' && $path === '/v1/events') {
             $this->counts['events']++;
             $this->eventBatches[] = json_decode((string) $body, true)['events'];
