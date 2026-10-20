@@ -203,6 +203,11 @@
 		line-height: 1.1;
 		margin: 14px 0 14px;
 	}
+	/* The name is a token, so mono — but at heading size, not the data size. */
+	h1 .mono {
+		font-size: inherit;
+		letter-spacing: -0.02em;
+	}
 	.sub {
 		font-size: var(--text-lg);
 		line-height: 1.55;

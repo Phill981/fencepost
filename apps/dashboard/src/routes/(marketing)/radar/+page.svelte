@@ -390,6 +390,7 @@
 		padding-top: 24px;
 		padding-bottom: 24px;
 		outline: none;
+		scroll-margin-top: 80px;
 	}
 	.verdict {
 		padding: 26px 28px;
