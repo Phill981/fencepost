@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Logo from '$lib/components/Logo.svelte';
 	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { t } from '$lib/i18n';
@@ -11,7 +12,7 @@
 <header class="topnav">
 	<div class="wrap nav-inner">
 		<a class="wordmark" href="/" aria-label={t('site.home')}
-			><span class="mark" aria-hidden="true"></span>Fencepost</a
+			><Logo height={24} label="Fencepost" /></a
 		>
 		<div class="nav-end">
 			<a class="docs" href="/docs">{t('auth.docs')}</a>
@@ -49,29 +50,6 @@
 		letter-spacing: -0.02em;
 		color: var(--ink);
 		text-decoration: none;
-	}
-	.mark {
-		width: 20px;
-		height: 20px;
-		flex: none;
-		border-radius: 6px;
-		background: linear-gradient(
-			135deg,
-			var(--accent),
-			color-mix(in srgb, var(--accent) 70%, var(--cat-4))
-		);
-		position: relative;
-	}
-	.mark::after {
-		content: '';
-		position: absolute;
-		left: 5px;
-		right: 5px;
-		top: 8px;
-		height: 4px;
-		border-radius: 2px;
-		background: var(--on-accent);
-		opacity: 0.9;
 	}
 	.nav-end {
 		display: flex;

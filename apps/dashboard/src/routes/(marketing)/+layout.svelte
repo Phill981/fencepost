@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Logo from '$lib/components/Logo.svelte';
 	import { SHOW_AGENCIES } from '$lib/marketing/site';
 	import { page } from '$app/state';
 	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
@@ -31,7 +32,7 @@
 <header class="topnav">
 	<div class="wrap nav-inner">
 		<a class="wordmark" href="/" aria-label={t('site.home')}
-			><span class="mark" aria-hidden="true"></span>Fencepost</a
+			><Logo height={24} label="Fencepost" /></a
 		>
 		<nav class="nav-links" aria-label={t('site.nav')}>
 			{#each links as link (link.href)}
@@ -54,7 +55,7 @@
 
 <footer class="footer">
 	<div class="wrap footer-inner">
-		<span class="wordmark"><span class="mark" aria-hidden="true"></span>Fencepost</span>
+		<span class="wordmark"><Logo height={22} label="Fencepost" /></span>
 		<span class="muted">{t('site.builtIn')}</span>
 		<nav class="footer-links" aria-label={t('site.footer')}>
 			<a href="/#how">{t('site.howItWorks')}</a>
@@ -118,29 +119,6 @@
 		letter-spacing: -0.02em;
 		color: var(--ink);
 		text-decoration: none;
-	}
-	.mark {
-		width: 20px;
-		height: 20px;
-		flex: none;
-		border-radius: 6px;
-		background: linear-gradient(
-			135deg,
-			var(--accent),
-			color-mix(in srgb, var(--accent) 70%, var(--cat-4))
-		);
-		position: relative;
-	}
-	.mark::after {
-		content: '';
-		position: absolute;
-		left: 5px;
-		right: 5px;
-		top: 8px;
-		height: 4px;
-		border-radius: 2px;
-		background: var(--on-accent);
-		opacity: 0.9;
 	}
 	.nav-links {
 		display: flex;

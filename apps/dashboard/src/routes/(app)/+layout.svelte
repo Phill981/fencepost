@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Logo from '$lib/components/Logo.svelte';
 	import '../../app.css';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -257,8 +258,7 @@
 <div class="shell">
 	<nav class="rail" aria-label={t('nav.primary')}>
 		<a class="brand" href="/overview" aria-label="Fencepost">
-			<span class="mark" aria-hidden="true"></span>
-			<span class="wordmark">Fencepost</span>
+			<Logo height={24} label="Fencepost" />
 		</a>
 
 		<div class="nav-scroll">
@@ -425,35 +425,6 @@
 		text-decoration: none;
 		color: var(--ink);
 		flex: none;
-	}
-	.mark {
-		width: 22px;
-		height: 22px;
-		flex: none;
-		border-radius: 7px;
-		background: linear-gradient(
-			135deg,
-			var(--accent),
-			color-mix(in srgb, var(--accent) 70%, var(--cat-4))
-		);
-		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
-		position: relative;
-	}
-	.mark::after {
-		content: '';
-		position: absolute;
-		left: 6px;
-		right: 6px;
-		top: 9px;
-		height: 4px;
-		border-radius: 2px;
-		background: var(--on-accent);
-		opacity: 0.9;
-	}
-	.wordmark {
-		font-size: var(--text-md);
-		font-weight: 600;
-		letter-spacing: -0.02em;
 	}
 	.nav-scroll {
 		flex: 1;

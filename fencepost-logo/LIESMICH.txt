@@ -1,0 +1,28 @@
+Fencepost – Logo-Paket (Richtung B · Filter)
+
+ORDNER
+svg/lockup    Bildmarke + Schriftzug (Hauptlogo). Transparent; "on-cream"/"on-dark" mit Hintergrund.
+svg/wordmark  Nur Schriftzug "fencepost".
+svg/mark      Nur Bildmarke (Zaun mit Lücke, Punkt passiert).
+svg/icon      App-Icons, abgerundetes Quadrat (Salbei, Dunkel, Creme).
+png/...       Dieselben Varianten als PNG in mehreren Breiten (Pixel im Dateinamen).
+favicon       favicon.ico (16/32/48), favicon.svg, PNGs, apple-touch-icon.png (180).
+
+WELCHE VARIANTE WANN
+fencepost-logo*            auf hellem Grund (Creme/Weiß)
+*-dark-bg                  auf dunklem Grund
+*-black / *-white          einfarbig, z. B. Druck, Stempel, Partnerlogos
+
+FARBEN (aus tokens.css)
+Ink        #2b2b2b   Creme       #f6f4ef
+Salbei     #5c6d5b   Salbei dunkel-Modus  #8fa48d
+Dunkel     #1e1e1c   Creme dunkel-Modus   #ece9e1
+
+SCHRIFT
+Schriftzug: Inter SemiBold, Laufweite -0,03 em, in Pfade umgewandelt
+(keine Schrift-Installation nötig). Inter: SIL Open Font License.
+
+REGELN
+- Schutzzone rundum mindestens eine Lattenhöhe.
+- Bildmarke nicht kleiner als 16 px; unter 24 px lieber das App-Icon verwenden.
+- Farben, Proportionen und Abstand zwischen Marke und Schriftzug nicht verändern.
