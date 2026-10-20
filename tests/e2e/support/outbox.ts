@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { OUTBOX } from './env';
 
-/** HTML of every saved email of `server` ('control' | 'lab') containing all of `needles`. */
+/** HTML of every saved email of `server` ('control' | 'split') containing all of `needles`. */
 export function emailsContaining(needles: string[], server = 'control'): string[] {
 	const dir = join(OUTBOX, server);
 	if (!existsSync(dir)) return [];

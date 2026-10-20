@@ -507,6 +507,15 @@ export const teamApi = {
 	/* Accepting an invite is not scoped to the selected site. */
 	invitePreview: async (token: string): Promise<InvitePreview> =>
 		call('GET', `/invites/${enc(token)}`, undefined, { site: false }),
-	acceptInvite: async (token: string): Promise<{ orgId: string; orgName: string; role: Role }> =>
-		call('POST', `/invites/${enc(token)}/accept`, undefined, { site: false })
+	/** `acceptTerms`: the account has no consent on record yet (a sign-in link created it). */
+	acceptInvite: async (
+		token: string,
+		acceptTerms = false
+	): Promise<{ orgId: string; orgName: string; role: Role }> =>
+		call(
+			'POST',
+			`/invites/${enc(token)}/accept`,
+			acceptTerms ? { accept_terms: true } : undefined,
+			{ site: false }
+		)
 };

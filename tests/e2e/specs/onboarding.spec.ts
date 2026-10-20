@@ -1,30 +1,26 @@
 import { expect, test } from '@playwright/test';
-import { sdkCheckIn, uniqueEmail, uniqueName } from '../support/api';
+import { Api, sdkCheckIn, uniqueEmail, uniqueName } from '../support/api';
 
-test('sign-up through the dev link lands in onboarding and finishes on the first event', async ({
+test('the wizard starts at the site, prefilled from the company step, and finishes on the first event', async ({
 	page
 }) => {
-	const email = uniqueEmail('signup');
-	const org = uniqueName('Signup GmbH');
+	const api = new Api(page.request);
+	const email = uniqueEmail('wizard');
 	const domain = `shop-${Date.now()}.example.com`;
+	await api.verify(await api.signupLink(email));
+	await api.company(uniqueName('Wizard GmbH'), { website: `https://${domain}/` });
+	await api.send('POST', '/auth/tour', { state: 'dismissed' });
 
-	await page.goto('/signup');
-	await page.getByLabel('Work email').fill(email);
-	await page.getByLabel('Your name').fill('Erika Muster');
-	await page.getByLabel('Organisation').fill(org);
-	await page.getByRole('checkbox', { name: /terms of service/ }).check();
-	await page.getByRole('button', { name: 'Email me a confirmation link' }).click();
-
-	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
-	await expect(page.getByText(email)).toBeVisible();
-	await page.getByRole('link', { name: 'Open sign-in link' }).click();
-
-	// Sign-up created the org, so the wizard starts at the site step.
+	await page.goto('/overview');
+	// Signed in with an org but no site yet: the shell sends the user to setup.
 	await expect(page).toHaveURL(/\/onboarding$/);
 	await expect(page.getByRole('heading', { name: 'Add your first site' })).toBeVisible();
-	await expect(page.getByRole('listitem').filter({ hasText: 'Organisation' })).toContainText(org);
-
-	await page.getByLabel('Domain').fill(`https://${domain}/`);
+	const progress = page.getByRole('navigation', { name: 'Sign-up progress' });
+	await expect(progress.getByRole('listitem').filter({ hasText: 'Setup' })).toHaveAttribute(
+		'aria-current',
+		'step'
+	);
+	await expect(page.getByLabel('Domain')).toHaveValue(domain);
 	await expect(page.getByRole('radio', { name: /EU/ })).toBeChecked();
 	await page.getByRole('button', { name: 'Create site' }).click();
 

@@ -20,9 +20,6 @@ const host = (port: number) => `http://127.0.0.1:${port}`;
 /** Regular deployment: sign-in required. */
 export const CONTROL = host(base + 11);
 export const DASHBOARD = host(base + 1);
-/** Open lab mode (FENCEPOST_OPEN_DASHBOARD=1): no sign-in. */
-export const LAB_CONTROL = host(base + 12);
-export const LAB_DASHBOARD = host(base + 2);
 
 /**
  * Website and product on two hosts (PUBLIC_SITE_URL + PUBLIC_APP_URL), shaped
@@ -41,10 +38,8 @@ export const SPLIT_HOST_RULES =
 
 export const PORTS = {
 	control: base + 11,
-	labControl: base + 12,
 	splitControl: base + 13,
 	dashboard: base + 1,
-	labDashboard: base + 2,
 	splitDashboard: base + 3
 };
 

@@ -1,9 +1,9 @@
 // Builds the dashboard once and serves the static SPA on one port per control
 // plane. Each port answers /_app/env.js with its own PUBLIC_CONTROL_URL, so one
-// build serves the session-mode, the open-lab-mode and the two-host setup.
+// build serves the one-host and the two-host setup.
 // An entry may add the two hosts as `|<PUBLIC_SITE_URL>|<PUBLIC_APP_URL>`.
 //
-//   E2E_DASHBOARDS="18601=http://127.0.0.1:18611,18602=http://127.0.0.1:18612"
+//   E2E_DASHBOARDS="18601=http://127.0.0.1:18611,18603=http://127.0.0.1:18613|…|…"
 //   E2E_SKIP_BUILD=1   reuse apps/dashboard/build as it is
 import { spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, statSync } from 'node:fs';

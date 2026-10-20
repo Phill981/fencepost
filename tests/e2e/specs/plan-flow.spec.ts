@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Api, uniqueEmail, uniqueName } from '../support/api';
 import { DASHBOARD } from '../support/env';
+import { fillAccountStep, fillCompanyStep } from '../support/signup';
 
 const CARDS = { ok: '4242 4242 4242 4242', declined: '4000 0000 0000 0002' };
 
@@ -31,21 +32,17 @@ test('pricing → Starter → sign-up → wizard plan step → Checkout → Bill
 	await expect(page).toHaveURL(/\/signup\?plan=starter$/);
 	await expect(page.getByTestId('plan-note')).toContainText('Starter, €29/mo excl. VAT');
 
-	await page.getByLabel('Work email').fill(email);
-	await page.getByLabel('Your name').fill('Erika Muster');
-	await page.getByLabel('Organisation').fill(org);
-	await page.getByRole('checkbox', { name: /terms of service/ }).check();
-	await page.getByRole('button', { name: 'Email me a confirmation link' }).click();
-	await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
+	await fillAccountStep(page, { email });
 
 	// The intent lives in the link (server side), not in this tab's storage:
 	// clear it before the link is opened, as another browser would have.
 	await page.evaluate(() => localStorage.clear());
 	await page.getByRole('link', { name: 'Open sign-in link' }).click();
+	await expect(page).toHaveURL(/\/signup\/company\?plan=starter/);
+	await fillCompanyStep(page, { company: org, website: `shop-${Date.now()}.example.com` });
 	await expect(page).toHaveURL(/\/onboarding$/);
 	await expect(page.getByRole('heading', { name: 'Add your first site' })).toBeVisible();
 
-	await page.getByLabel('Domain').fill(`shop-${Date.now()}.example.com`);
 	await page.getByRole('button', { name: 'Create site' }).click();
 	await page.getByRole('button', { name: 'Create key' }).click();
 	await page.getByRole('button', { name: 'I stored it, continue' }).click();
@@ -55,10 +52,12 @@ test('pricing → Starter → sign-up → wizard plan step → Checkout → Bill
 
 	// The plan step shows the pricing-page choice with price and VAT note.
 	await expect(page.getByRole('heading', { name: 'Choose your plan' })).toBeVisible();
-	await expect(page.getByRole('listitem').filter({ hasText: 'Plan' })).toHaveAttribute(
-		'aria-current',
-		'step'
-	);
+	await expect(
+		page
+			.getByRole('list', { name: 'Setup steps' })
+			.getByRole('listitem')
+			.filter({ hasText: 'Plan' })
+	).toHaveAttribute('aria-current', 'step');
 	const select = page.getByRole('combobox', { name: 'Plan' });
 	await expect(select).toHaveValue('starter');
 	const card = page.getByTestId('plan-card');

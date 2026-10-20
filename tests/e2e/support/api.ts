@@ -64,14 +64,15 @@ export class Api {
 		return (res.status() === 204 ? undefined : await res.json()) as T;
 	}
 
-	/** A sign-in link for `email` (creates the account with org `org` when new). */
-	async signupLink(email: string, org: string, name = 'E2E User', next?: string): Promise<string> {
+	/** Sign-up step 1: a link that creates the account (no org yet) when opened. */
+	async signupLink(email: string, next?: string, plan?: string): Promise<string> {
 		const body = await this.send<{ dev_link?: string }>('POST', '/auth/signup', {
 			email,
-			name,
-			org_name: org,
+			first_name: 'E2E',
+			last_name: 'User',
 			accept_terms: true,
-			next
+			next,
+			...(plan ? { plan } : {})
 		});
 		expect(body.dev_link, 'dev_link (FENCEPOST_ENVIRONMENT=test)').toBeTruthy();
 		return body.dev_link!;
@@ -89,19 +90,39 @@ export class Api {
 		return this.send('POST', '/auth/verify', { token: tokenOf(link) });
 	}
 
-	async me(): Promise<{ id: string; email: string; orgs: { id: string; name: string }[] }> {
+	async me(): Promise<{
+		id: string;
+		email: string;
+		needs_company?: boolean;
+		orgs: { id: string; name: string }[];
+	}> {
 		return this.send('GET', '/auth/me');
 	}
 
+	/** Sign-up step 2: the company (creates the org with the growth trial). */
+	async company(org: string, extra: Record<string, unknown> = {}) {
+		return this.send('POST', '/auth/signup/company', {
+			company_name: org,
+			website: 'e2e.example.com',
+			country: 'AT',
+			job_role: 'developer',
+			company_size: '2-10',
+			primary_goals: ['stop_ai_training'],
+			...extra
+		});
+	}
+
 	/**
-	 * Sign up (user + org with the growth trial), signed in afterwards. The
+	 * Sign up through both steps (user, then org with the growth trial),
+	 * signed in afterwards. The
 	 * first-login tour is marked as seen unless `tour: true`, so specs that are
 	 * not about it find the screens without the overlay (tour.spec.ts opts in).
 	 */
 	async signUp(tag: string, opts: { org?: string; email?: string; tour?: boolean } = {}) {
 		const email = opts.email ?? uniqueEmail(tag);
 		const org = opts.org ?? uniqueName(`${tag} org`);
-		await this.verify(await this.signupLink(email, org));
+		await this.verify(await this.signupLink(email));
+		await this.company(org);
 		if (!opts.tour) await this.send('POST', '/auth/tour', { state: 'dismissed' });
 		const me = await this.me();
 		return { email, org, orgId: me.orgs[0].id, userId: me.id };

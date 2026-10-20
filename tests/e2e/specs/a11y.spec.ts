@@ -42,7 +42,8 @@ const PUBLIC_ROUTES = [
 	'/legal/privacy',
 	'/login',
 	'/signup',
-	'/login/verify?token=not-a-real-token'
+	'/login/verify?token=not-a-real-token',
+	'/unsubscribe?token=not-a-real-token'
 ];
 
 const APP_ROUTES = [
@@ -120,6 +121,37 @@ for (const theme of THEMES) {
 				await page.goto('/radar?d=example.com');
 				await expect(page.locator('#verdict-h')).toBeVisible();
 				await settle(page);
+				await expectNoViolations(page);
+			});
+
+			test('sign-up step 2 and its open states (signed in, no company yet)', async ({ page }) => {
+				await prepare(page, theme, locale);
+				const api = new Api(page.request);
+				await api.verify(await api.signupLink(uniqueEmail('a11y-company')));
+				await check(page, '/signup/company', locale);
+				// Every inline error shown, the country list open, the VAT field in.
+				await page
+					.getByRole('button', { name: /Continue to setup|Weiter zur Einrichtung/ })
+					.click();
+				await page.getByRole('combobox').first().fill('a');
+				await expect(page.getByRole('listbox')).toBeVisible();
+				await expectNoViolations(page);
+				await page.keyboard.press('Enter');
+				await expectNoViolations(page);
+			});
+
+			test('sign-up step 1 errors and check-your-inbox', async ({ page }) => {
+				await prepare(page, theme, locale);
+				await page.goto('/signup');
+				await settle(page);
+				await page.locator('button[type="submit"]').click();
+				await expectNoViolations(page);
+				await page.locator('input[name="email"]').fill(uniqueEmail('a11y-inbox'));
+				await page.locator('input[name="first_name"]').fill('A');
+				await page.locator('input[name="last_name"]').fill('B');
+				await page.locator('input[name="accept_terms"]').check();
+				await page.locator('button[type="submit"]').click();
+				await expect(page.getByTestId('dev-link')).toBeVisible();
 				await expectNoViolations(page);
 			});
 

@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Api } from '../support/api';
-import { DASHBOARD, LAB_DASHBOARD } from '../support/env';
+import { DASHBOARD } from '../support/env';
 
 /**
  * The first-login tour ($lib/tour): shown once per user after onboarding or,
  * for an existing account, on the next sign-in; finished or dismissed is
  * remembered on the account (`users.tour_completed_at`), replay is in the
- * user menu and never recorded; open lab mode never shows it.
+ * user menu and never recorded.
  */
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Dashboard tour' });
@@ -127,19 +127,4 @@ test('a Checkout return shows its banner first; the tour starts on the next page
 	await page.getByRole('link', { name: 'Overview', exact: true }).click();
 	await expect(page).toHaveURL(`${DASHBOARD}/overview`);
 	await expect(dialog(page)).toBeVisible();
-});
-
-test('open lab mode never starts it on its own', async ({ browser }) => {
-	const context = await browser.newContext({ baseURL: LAB_DASHBOARD });
-	const page = await context.newPage();
-	await page.goto('/overview');
-	await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
-	await page.waitForTimeout(500);
-	await expect(dialog(page)).toHaveCount(0);
-	await page
-		.getByRole('group', { name: 'Help' })
-		.getByRole('button', { name: 'Replay tour' })
-		.click();
-	await expect(dialog(page)).toBeVisible();
-	await context.close();
 });

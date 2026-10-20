@@ -21,7 +21,7 @@ test('TOTP: sign-in stops at the code step; wrong code, right code, a recovery c
 	page,
 	request
 }) => {
-	// Enrol through the API (the Settings screen has no enrolment UI yet).
+	// Enrol through the API (the Settings UI has its own test below).
 	const api = new Api(request);
 	const { email } = await api.account('mfa');
 	const { secret } = await api.send<{ secret: string }>('POST', '/auth/mfa/enroll');
@@ -59,4 +59,46 @@ test('TOTP: sign-in stops at the code step; wrong code, right code, a recovery c
 	await page.getByRole('button', { name: 'Sign in' }).click();
 	await expect(page.getByRole('alert')).toHaveText(/That code did not work/);
 	await expect(page).toHaveURL(`${DASHBOARD}/login/verify`);
+});
+
+test('Settings: enrol with the QR/manual key, recovery codes shown once, turn it off', async ({
+	page
+}) => {
+	const api = new Api(page.request);
+	await api.account('mfa-ui');
+	await page.goto('/settings');
+	const section = page.getByTestId('mfa-section');
+	await expect(section.getByRole('heading', { name: 'Two-factor authentication' })).toBeVisible();
+	await expect(section.getByText('Off', { exact: true })).toBeVisible();
+
+	await section.getByRole('button', { name: 'Set up two-factor authentication' }).click();
+	await expect(
+		section.getByRole('img', { name: 'QR code for your authenticator app' })
+	).toBeVisible();
+	const secret = (await section.getByTestId('mfa-secret').textContent())?.trim() ?? '';
+	expect(secret).toMatch(/^[A-Z2-7]{16,}$/);
+
+	const code = section.getByLabel('Six-digit code from the app');
+	await expect(code).toBeFocused();
+	await code.fill(totp(secret) === '000000' ? '111111' : '000000');
+	await section.getByRole('button', { name: 'Verify and turn on' }).click();
+	await expect(section.getByText(/That code did not work/)).toBeVisible();
+	await code.fill(totp(secret));
+	await section.getByRole('button', { name: 'Verify and turn on' }).click();
+
+	const codes = section.getByTestId('mfa-recovery-codes').getByRole('listitem');
+	await expect(codes).toHaveCount(10);
+	const recovery = (await codes.first().textContent())?.trim() ?? '';
+	await section.getByRole('button', { name: 'I have saved them' }).click();
+	await expect(section.getByTestId('mfa-recovery-codes')).toHaveCount(0);
+	await expect(section.getByText('On', { exact: true })).toBeVisible();
+	await expect(section.getByText('10 recovery codes left')).toBeVisible();
+	expect((await api.send<{ enabled: boolean }>('GET', '/auth/mfa')).enabled).toBe(true);
+
+	// A recovery code turns it off (the TOTP code was just used).
+	await section.getByRole('button', { name: 'Turn off' }).click();
+	await section.getByLabel('Code or recovery code').fill(recovery);
+	await section.getByRole('button', { name: 'Turn off two-factor authentication' }).click();
+	await expect(section.getByText('Two-factor authentication is off.')).toBeVisible();
+	expect((await api.send<{ enabled: boolean }>('GET', '/auth/mfa')).enabled).toBe(false);
 });

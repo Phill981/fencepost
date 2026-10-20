@@ -5,7 +5,8 @@
  * Runs in the `split` project only (playwright.config.ts).
  */
 import { expect, test, type Page } from '@playwright/test';
-import { Api } from '../support/api';
+import { Api, uniqueEmail, uniqueName } from '../support/api';
+import { fillAccountStep, fillCompanyStep } from '../support/signup';
 import { SPLIT_APP, SPLIT_CONTROL, SPLIT_CONTROL_LOCAL, SPLIT_SITE } from '../support/env';
 
 async function signIn(page: Page, email: string) {
@@ -15,14 +16,36 @@ async function signIn(page: Page, email: string) {
 	await page.getByRole('link', { name: 'Open sign-in link' }).click();
 }
 
-test('header "Open dashboard" leaves the website for the app host', async ({ page }) => {
+test('header "Sign in" and "Get started" lead to the app host', async ({ page }) => {
 	await page.goto(`${SPLIT_SITE}/`);
-	const cta = page.getByRole('banner').getByRole('link', { name: /Open dashboard/ });
-	await expect(cta).toHaveAttribute('href', `${SPLIT_APP}/overview`);
-	await cta.click();
-	// Signed out: the app's guard sends the visitor to its sign-in page.
+	const banner = page.getByRole('banner');
+	await expect(banner.getByRole('link', { name: /Open dashboard/ })).toHaveCount(0);
+	const signUp = banner.getByRole('link', { name: /Get started/ });
+	await expect(signUp).toHaveAttribute('href', `${SPLIT_APP}/signup`);
+	const signIn = banner.getByRole('link', { name: 'Sign in', exact: true });
+	await expect(signIn).toHaveAttribute('href', `${SPLIT_APP}/login`);
+	await signIn.click();
 	await expect(page).toHaveURL(`${SPLIT_APP}/login`);
-	await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Sign in', level: 1 })).toBeVisible();
+
+	// German: Anmelden / Registrieren.
+	await page.goto(`${SPLIT_SITE}/`);
+	await page.evaluate(() => localStorage.setItem('fencepost-locale', 'de'));
+	await page.reload();
+	await expect(banner.getByRole('link', { name: 'Anmelden', exact: true })).toBeVisible();
+	await expect(banner.getByRole('link', { name: /Registrieren/ })).toBeVisible();
+});
+
+test('two-step sign-up on the app host: the link continues at the company step', async ({
+	page
+}) => {
+	await page.goto(`${SPLIT_APP}/signup`);
+	await fillAccountStep(page, { email: uniqueEmail('split-signup') });
+	await page.getByRole('link', { name: 'Open sign-in link' }).click();
+	await expect(page).toHaveURL(new RegExp(`^${SPLIT_APP}/signup/company`));
+	await fillCompanyStep(page, { company: uniqueName('Split Co'), website: 'split.example.com' });
+	await expect(page).toHaveURL(`${SPLIT_APP}/onboarding`);
+	await expect(page.getByLabel('Domain')).toHaveValue('split.example.com');
 });
 
 test('a pricing CTA opens sign-up on the app host with the plan', async ({ page }) => {

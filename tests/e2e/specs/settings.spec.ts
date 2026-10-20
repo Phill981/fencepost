@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { Api, csrfToken, uniqueEmail } from '../support/api';
 import { CONTROL, DASHBOARD } from '../support/env';
 import { linkFromEmail } from '../support/outbox';
+import { fillAccountStep } from '../support/signup';
 
 test('invite a member by email; they sign up from the link, accept, and get a new role', async ({
 	page,
@@ -37,13 +38,8 @@ test('invite a member by email; they sign up from the link, accept, and get a ne
 	await guest.getByRole('link', { name: 'Sign in to accept' }).click();
 	await expect(guest.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 	await guest.getByRole('link', { name: 'Create an account' }).click();
-	// Both forms label their field "Work email": wait for the sign-up form.
-	await expect(guest.getByRole('heading', { name: 'Create your account' })).toBeVisible();
-	await guest.getByLabel('Work email').fill(invitee);
-	await guest.getByLabel('Your name').fill('Max Invitee');
-	await guest.getByLabel('Organisation').fill('Invitee Own Org');
-	await guest.getByRole('checkbox', { name: /terms of service/ }).check();
-	await guest.getByRole('button', { name: 'Email me a confirmation link' }).click();
+	// An invitee signs up without the company step: they join this org.
+	await fillAccountStep(guest, { email: invitee, first: 'Max', last: 'Invitee' });
 	await guest.getByRole('link', { name: 'Open sign-in link' }).click();
 	await expect(guest).toHaveURL(link);
 	await guest.getByRole('button', { name: 'Accept invite' }).click();

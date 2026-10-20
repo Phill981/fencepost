@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { siteHref } from '$lib/hosts';
+	import { auth } from '$lib/api/auth';
 	import { errorText, hasControlPlane } from '$lib/api/request';
 	import { ROLE_LABEL, loginHref, teamApi, type InvitePreview } from '$lib/api/team';
 	import { t } from '$lib/i18n';
@@ -13,12 +15,19 @@
 		| { state: 'loading' }
 		| { state: 'demo' }
 		| { state: 'error'; message: string }
-		| { state: 'ready'; invite: InvitePreview; signedInAs: string | null }
+		| {
+				state: 'ready';
+				invite: InvitePreview;
+				signedInAs: string | null;
+				/** A sign-in link created this account: the terms are accepted here. */
+				needsConsent: boolean;
+		  }
 		| { state: 'joined'; orgName: string; role: string };
 
 	let view: View = $state({ state: 'loading' });
 	let busy = $state(false);
 	let acceptError = $state('');
+	let acceptTerms = $state(false);
 
 	$effect(() => {
 		const tok = token;
@@ -26,8 +35,16 @@
 			view = { state: 'demo' };
 			return;
 		}
-		Promise.all([teamApi.invitePreview(tok), teamApi.signedInEmail()])
-			.then(([invite, signedInAs]) => (view = { state: 'ready', invite, signedInAs }))
+		Promise.all([teamApi.invitePreview(tok), auth.me()])
+			.then(
+				([invite, me]) =>
+					(view = {
+						state: 'ready',
+						invite,
+						signedInAs: me?.email || null,
+						needsConsent: !!me?.consent_missing
+					})
+			)
 			.catch((e) => (view = { state: 'error', message: errorText(e, t('invite.loadFailed')) }));
 	});
 
@@ -35,7 +52,7 @@
 		busy = true;
 		acceptError = '';
 		try {
-			const joined = await teamApi.acceptInvite(token);
+			const joined = await teamApi.acceptInvite(token, acceptTerms);
 			view = { state: 'joined', orgName: joined.orgName, role: joined.role };
 		} catch (e) {
 			acceptError = errorText(e, t('invite.acceptFailed'));
@@ -105,8 +122,25 @@
 				<p class="muted">
 					{t('invite.expires', { date: fmtDate(inv.expiresAt) })}
 				</p>
-				<button class="btn btn-primary" disabled={busy} onclick={accept}
-					>{t('invite.accept')}</button
+				{#if view.needsConsent}
+					<label class="check">
+						<input type="checkbox" name="accept_terms" bind:checked={acceptTerms} />
+						<span>
+							{t('auth.agree1')}
+							<a href={siteHref('/legal/terms')} target="_blank" rel="noopener"
+								>{t('auth.terms')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
+							>
+							{t('auth.agree2')}
+							<a href={siteHref('/legal/privacy')} target="_blank" rel="noopener"
+								>{t('auth.privacy')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
+							>{t('auth.agree3')}
+						</span>
+					</label>
+				{/if}
+				<button
+					class="btn btn-primary"
+					disabled={busy || (view.needsConsent && !acceptTerms)}
+					onclick={accept}>{t('invite.accept')}</button
 				>
 			{/if}
 			{#if acceptError}<p class="error" role="alert">{acceptError}</p>{/if}
@@ -130,6 +164,17 @@
 		flex-direction: column;
 		gap: 12px;
 		align-items: flex-start;
+	}
+	.check {
+		display: flex;
+		gap: 10px;
+		align-items: flex-start;
+		font-size: var(--text-sm);
+		line-height: 1.5;
+		color: var(--ink-2);
+	}
+	.check input {
+		margin-top: 3px;
 	}
 	.kicker {
 		color: var(--ink-2);

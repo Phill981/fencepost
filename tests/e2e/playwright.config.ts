@@ -5,8 +5,6 @@ import {
 	CONTROL_DIR,
 	DASHBOARD,
 	INTERNAL_TOKEN,
-	LAB_CONTROL,
-	LAB_DASHBOARD,
 	OUTBOX,
 	PORTS,
 	REPO,
@@ -62,7 +60,6 @@ function controlPlane(
 			FENCEPOST_CLICKHOUSE_URL_US: '',
 			FENCEPOST_REDIS_URL: '',
 			FENCEPOST_ENABLE_SCHEDULER: 'false',
-			FENCEPOST_OPEN_DASHBOARD: 'false',
 			...extra
 		}
 	};
@@ -103,7 +100,6 @@ export default defineConfig({
 	],
 	webServer: [
 		controlPlane('control', PORTS.control, DASHBOARD, {}),
-		controlPlane('lab', PORTS.labControl, LAB_DASHBOARD, { FENCEPOST_OPEN_DASHBOARD: '1' }),
 		controlPlane('split', PORTS.splitControl, SPLIT_APP, {
 			FENCEPOST_BASE_URL: SPLIT_CONTROL,
 			FENCEPOST_SITE_URL: SPLIT_SITE,
@@ -119,7 +115,6 @@ export default defineConfig({
 			env: {
 				E2E_DASHBOARDS: [
 					`${PORTS.dashboard}=${CONTROL}`,
-					`${PORTS.labDashboard}=${LAB_CONTROL}`,
 					`${PORTS.splitDashboard}=${SPLIT_CONTROL}|${SPLIT_SITE}|${SPLIT_APP}`
 				].join(','),
 				E2E_SKIP_BUILD: process.env.E2E_SKIP_BUILD ?? ''
