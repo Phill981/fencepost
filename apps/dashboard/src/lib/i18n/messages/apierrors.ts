@@ -12,6 +12,10 @@ export const en = {
 	'apierr.rate_limited': 'Too many requests. Try again later.',
 	'apierr.org_suspended': 'This organisation is suspended.',
 	'apierr.not_a_member': 'You are not a member of this organisation.',
+	'apierr.org_mfa_required':
+		'Your organisation requires two-factor authentication. Set it up in Settings first.',
+	'apierr.org_mfa_self_first': 'Turn on two-factor authentication for your own account first.',
+	'apierr.org_mfa_owner_signed_in': 'Only a signed-in owner can change this setting.',
 	'apierr.requires_role': 'This needs the {role} role.',
 	'apierr.token_other_org': 'Token is scoped to another org',
 	'apierr.mgmt_token_invalid': 'Invalid management token',
@@ -228,6 +232,7 @@ export const en = {
 	'apiparam.invite an owner': 'invite an owner',
 	'apiparam.resend invites': 'resend invites',
 	'apiparam.resend an owner invite': 'resend an owner invite',
+	'apiparam.require two-factor authentication': 'require two-factor authentication',
 	'apiparam.revoke invites': 'revoke invites',
 	'apiparam.New family seen': 'New family seen',
 	'apiparam.Traffic spike': 'Traffic spike',
@@ -247,6 +252,11 @@ export const de: Translation<typeof en> = {
 	'apierr.rate_limited': 'Zu viele Anfragen. Versuchen Sie es später erneut.',
 	'apierr.org_suspended': 'Diese Organisation ist gesperrt.',
 	'apierr.not_a_member': 'Sie sind kein Mitglied dieser Organisation.',
+	'apierr.org_mfa_required':
+		'Ihre Organisation verlangt die Zwei-Faktor-Authentifizierung. Richten Sie sie zuerst in den Einstellungen ein.',
+	'apierr.org_mfa_self_first':
+		'Aktivieren Sie zuerst die Zwei-Faktor-Authentifizierung für Ihr eigenes Konto.',
+	'apierr.org_mfa_owner_signed_in': 'Nur ein angemeldeter Inhaber kann diese Einstellung ändern.',
 	'apierr.requires_role': 'Dafür ist die Rolle {role} nötig.',
 	'apierr.token_other_org': 'Das Token gehört zu einer anderen Organisation.',
 	'apierr.mgmt_token_invalid': 'Ungültiges Management-Token.',
@@ -486,6 +496,7 @@ export const de: Translation<typeof en> = {
 	'apiparam.invite an owner': 'einen Inhaber einladen',
 	'apiparam.resend invites': 'Einladungen erneut senden',
 	'apiparam.resend an owner invite': 'eine Inhaber-Einladung erneut senden',
+	'apiparam.require two-factor authentication': 'die Zwei-Faktor-Authentifizierung verlangen',
 	'apiparam.revoke invites': 'Einladungen widerrufen',
 	'apiparam.New family seen': 'Neue Familie gesehen',
 	'apiparam.Traffic spike': 'Traffic-Spitze',

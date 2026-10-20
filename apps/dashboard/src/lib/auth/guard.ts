@@ -46,3 +46,14 @@ export function decideGuard({ controlConfigured, me, path }: GuardInput): GuardR
 	if (needsOnboarding(me)) return { kind: 'redirect', to: '/onboarding' };
 	return { kind: 'render', mode: 'session' };
 }
+
+/** An org's two-factor deadline has passed and this account has none: enrolment only. */
+export function mfaLocked(me: Me | null): boolean {
+	return Boolean(me?.mfa_restricted) && !me?.mfa_enabled;
+}
+
+/** The deadline to show in the grace-period banner, or null when there is nothing to do. */
+export function mfaDue(me: Me | null): string | null {
+	if (!me || me.mfa_enabled || mfaLocked(me)) return null;
+	return me.mfa_deadline ?? null;
+}

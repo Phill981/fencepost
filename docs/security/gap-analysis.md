@@ -32,7 +32,7 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Role-based access in the product | ✓ | `owner` / `admin` / `member`, `apps/control/.../api/deps.py` |
 | Hashed API keys and tokens, rotation with overlap, revocation | ✓ | `api/keys.py`, `services/security.py` |
 | Audit log of customer-side changes | ✓ | `services/security.py`, `api/orgs.py` |
-| MFA / SSO for dashboard users | ◐ | Optional TOTP per user (`api/mfa.py`); no SSO, no org-wide enforcement |
+| MFA / SSO for dashboard users | ◐ | TOTP per user (`api/mfa.py`), org-wide requirement with grace period (`services/org_mfa.py`); no SSO |
 | Session revocation, management-token expiry | ✓ | `services/sessions.py`, `api/deps.py` |
 | Rate limiting on sign-in endpoints | ✓ | `services/ratelimit.py` (Redis or per-process) |
 | CSRF protection for cookie sessions | ✓ | `middleware.py` |

@@ -37,7 +37,13 @@ The first sign-in of a new email address creates a personal organisation with th
   per management token), 429 with `Retry-After` (`services/ratelimit.py`).
 - **TOTP two-factor authentication**, optional per user: RFC 6238 codes, ten one-time recovery codes (SHA-256),
   secret encrypted at rest; when enabled every sign-in path stops at the second factor (`api/mfa.py`).
-- **Plan:** no SSO/SAML/OIDC; MFA cannot yet be required for a whole organisation.
+- **Org-wide requirement:** an owner who has TOTP can require it for every member (Settings → Organization,
+  grace period none / 7 / 14 days). Members without TOTP are emailed; after the deadline the control plane
+  refuses them (403 `org_mfa_required`) on every org-scoped call until they enrol, and the dashboard shows
+  only the enrolment screen. Management tokens are unaffected. Turning it on or off, the grace period and
+  the notification are in the audit log (`org.mfa_required`, `org.mfa_required_notified`,
+  `org.mfa_not_required`); the members list shows each member's two-factor status.
+- **Plan:** no SSO/SAML/OIDC.
 
 ## Machine credentials
 

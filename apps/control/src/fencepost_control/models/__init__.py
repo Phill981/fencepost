@@ -83,6 +83,11 @@ class Org(Base):
     # org's API refused); the plan was set by an operator, not by Stripe.
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime())
     plan_override_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # Org-wide "require two-factor" (services/org_mfa.py): set by an owner who
+    # has TOTP; members without it are limited to enrolment once
+    # ``mfa_required_at + mfa_grace_days`` has passed.
+    mfa_required_at: Mapped[datetime | None] = mapped_column(DateTime())
+    mfa_grace_days: Mapped[int] = mapped_column(Integer(), default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     sites: Mapped[list["Site"]] = relationship(back_populates="org")

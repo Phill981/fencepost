@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import Membership, MgmtToken, Org, Site, User, UserSession
-from fencepost_control.services import sessions
+from fencepost_control.services import org_mfa, sessions
 from fencepost_control.services.plans import plan_allows, plan_required_detail
 from fencepost_control.services.ratelimit import enforce
 from fencepost_control.services.security import sha256_hex
@@ -97,6 +97,7 @@ async def org_role(db: AsyncSession, actor: Actor, org_id: str) -> str:
     membership = await db.get(Membership, (actor.user.id, org_id))
     if membership is None:
         raise HTTPException(status_code=403, detail="Not a member of this org")
+    org_mfa.check(org, actor.user)
     return membership.role
 
 

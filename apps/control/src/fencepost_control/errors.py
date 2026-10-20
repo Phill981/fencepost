@@ -60,6 +60,11 @@ MESSAGES: dict[str, str] = {
     "mfa_signin_expired": "Sign-in expired, start again",
     "mfa_code_required": "Two-factor code required",
     "mfa_enrol_first": "Enrol two-factor authentication first",
+    "org_mfa_required": (
+        "Your organisation requires two-factor authentication. Set it up in Settings first."
+    ),
+    "org_mfa_self_first": "Turn on two-factor authentication for your own account first.",
+    "org_mfa_owner_signed_in": "Only a signed-in owner can change this setting.",
     # --- sign-up fields (services/signup.py) ---
     "terms_required": "Accept the terms and privacy policy",
     "disposable_email": "Please use your work email; throwaway addresses are not accepted.",
@@ -265,6 +270,7 @@ PARAM_WORDS: tuple[str, ...] = (
     "resend invites",
     "resend an owner invite",
     "revoke invites",
+    "require two-factor authentication",
     # alert kind and threshold labels (services/alert_config.py)
     "New family seen",
     "Traffic spike",

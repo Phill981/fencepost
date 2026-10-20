@@ -46,6 +46,11 @@ EXPECTED: dict[str, dict[str, tuple[str, list[str]]]] = {
             "You've been invited to Example GmbH on Fencepost",
             ["ada@example.com", "grace@example.com", "admin", "http://localhost:5173"],
         ),
+        "org_mfa_required": (
+            "Example GmbH now requires two-factor authentication",
+            ["ada@example.com", "grace@example.com", "12 Oct 2026, 09:00 UTC",
+             "http://localhost:5173/settings#two-factor", "Management tokens"],
+        ),
         "weekly_digest": (
             "[Fencepost] Your week in bots on example.com: 12,400 requests, 59.7% automated",
             [
@@ -191,6 +196,11 @@ EXPECTED: dict[str, dict[str, tuple[str, list[str]]]] = {
         "member_invite": (
             "Einladung zu Example GmbH auf Fencepost",
             ["ada@example.com", "grace@example.com", "Rolle Admin", "http://localhost:5173"],
+        ),
+        "org_mfa_required": (
+            "Example GmbH verlangt jetzt die Zwei-Faktor-Authentifizierung",
+            ["ada@example.com", "grace@example.com", "12.10.2026, 09:00 UTC",
+             "http://localhost:5173/settings#two-factor", "Management-Tokens"],
         ),
         "weekly_digest": (
             "[Fencepost] Ihre Bot-Woche auf example.com: 12.400 Anfragen, "

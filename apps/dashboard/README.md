@@ -144,8 +144,17 @@ Your account (`src/lib/api/account.ts`, apps/control `api/account.py`):
   `/login?deleted=1`.
 
 Organization: Company (validated like step 2; members see it read-only),
-name and data region, members, sites, management tokens, audit log, public
+name and data region, "Require two-factor authentication" (owners with
+two-factor on; grace period none / 7 / 14 days; `#require-mfa`), members (with
+each member's two-factor status), sites, management tokens, audit log, public
 report, benchmarks and white label.
+
+When an org requires two-factor and its deadline has passed, the (app) shell
+renders only the enrolment screen (`mfaLocked` in `$lib/auth/guard.ts`, also
+triggered by a 403 `org_mfa_required` from any data call via
+`controlHealth.mfaRequired`) until two-factor is on; during the grace period a
+banner links to `/settings#two-factor`. The control plane enforces the rule
+itself.
 
 The wizard (site with data region → API key shown once → install
 snippets → "first event" poll of `/sdk/status`, with "skip for now" → plan)

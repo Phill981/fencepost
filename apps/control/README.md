@@ -434,6 +434,22 @@ dashboard has the second sign-in step on `/login/verify` and the enrolment in
 Settings → Two-factor authentication (QR + manual key, recovery codes shown
 once, new codes, turn off). SSO is not built.
 
+**Org-wide requirement** (`services/org_mfa.py`): `PUT /api/v1/org/mfa-requirement
+{required, graceDays: 0|7|14}` (owner only, a signed-in owner who has TOTP; 409
+`org_mfa_self_first` otherwise). Turning it on emails every member without TOTP
+(`org_mfa_required` template, en/de) and is audited (`org.mfa_required`,
+`org.mfa_required_notified`; off: `org.mfa_not_required`). `GET /org/settings`
+returns `mfaRequired`, `mfaGraceDays`, `mfaRequiredAt`, `mfaDeadline`; members
+carry `mfaEnabled`. Once `mfa_required_at + grace` has passed, a member without
+TOTP gets 403 `org_mfa_required` from `org_role` (every `require_org` /
+`get_site_checked`) and from the endpoints that gather the caller's orgs
+themselves (`dash_ctx`, `/sites`, portfolio, billing; `usable_org_ids`).
+`/auth/me` (with `mfa_restricted`, `mfa_deadline` and per-org `mfa_required`,
+`mfa_deadline`, `mfa_restricted`), `/auth/mfa/*`, sessions and logout stay
+open, so enrolment works. The deadline is the same for everybody: someone who
+joins or turns TOTP off afterwards is limited at once. Management tokens are
+never affected.
+
 ### Admin panel (`admin/`)
 
 The operator's panel (the dashboard's `(admin)` group on `FENCEPOST_ADMIN_URL`)

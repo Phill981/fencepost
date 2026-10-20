@@ -100,8 +100,10 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
 - CSRF protection (`apps/control/src/fencepost_control/middleware.py`) relies on a session-bound token plus an
   `Origin`/`Sec-Fetch-Site` check. A request with neither header from a non-browser client is only stopped by
   the token, which is the intended design; it does not protect against an XSS on a trusted origin.
-- Two-factor authentication (TOTP) is optional per user and not enforceable per organisation yet. Enrolment
-  exists only as an API (no Settings screen). The TOTP secret is encrypted with a key derived from
+- Two-factor authentication (TOTP) is optional per user; an owner who has it can require it for the whole
+  organisation (grace period none / 7 / 14 days, `services/org_mfa.py`). After the deadline a member without
+  TOTP is refused with 403 `org_mfa_required` on every org-scoped API call and the dashboard shows only the
+  enrolment screen; management tokens are not affected. The TOTP secret is encrypted with a key derived from
   `FENCEPOST_SECRET_KEY`; rotating that key disables every enrolled authenticator. No SSO/SAML/OIDC.
 - Management tokens created before expiry was introduced have no expiry; there are no scopes (a token acts
   with admin rights in its organisation).

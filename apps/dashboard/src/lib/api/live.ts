@@ -54,7 +54,15 @@ async function request<T>(
 		throw new ControlError(0, 'control plane unreachable');
 	}
 	if (!res.ok) {
-		reportFailure(res.status);
+		const code =
+			res.status === 403
+				? await res
+						.clone()
+						.json()
+						.then((b: { code?: string }) => b?.code ?? null)
+						.catch(() => null)
+				: null;
+		reportFailure(res.status, code);
 		throw new ControlError(res.status, `control plane responded ${res.status}`);
 	}
 	let parsed: unknown;

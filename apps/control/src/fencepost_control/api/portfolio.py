@@ -17,7 +17,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.dashboard import RangeKey, _catalog, _regional_clickhouse
 from fencepost_control.api.deps import get_actor, get_db, require_feature
-from fencepost_control.models import Membership, Org, Site
+from fencepost_control.models import Org, Site
+from fencepost_control.services import org_mfa
 from fencepost_control.services import portfolio as pf
 
 log = logging.getLogger("fencepost.portfolio")
@@ -39,13 +40,7 @@ async def portfolio_sites(request: Request, db: AsyncSession) -> list[Site]:
         if actor.mgmt_org_id:
             org_ids = [actor.mgmt_org_id]
         else:
-            org_ids = list(
-                (
-                    await db.scalars(
-                        select(Membership.org_id).where(Membership.user_id == actor.user.id)
-                    )
-                ).all()
-            )
+            org_ids = await org_mfa.usable_org_ids(db, actor.user)
     if not org_ids:
         return []
     return list(

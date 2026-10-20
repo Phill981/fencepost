@@ -1,0 +1,15 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading(org_name ~ " now requires two-factor authentication") }}
+{% call p() %}{{ owner }} turned on two-factor authentication for every member of the organisation <strong>{{ org_name }}</strong> on Fencepost. Your account (<strong>{{ email }}</strong>) does not use it yet.{% endcall %}
+{% if deadline %}
+{% call p() %}Set it up by <strong>{{ deadline }} UTC</strong>. After that, you can only open the two-factor setup screen until you have finished it.{% endcall %}
+{% else %}
+{% call p() %}Until you set it up, you can only open the two-factor setup screen.{% endcall %}
+{% endif %}
+{% call p() %}You need an authenticator app (for example 1Password, Google Authenticator or Aegis).{% endcall %}
+{{ button(setup_url, "Set up two-factor authentication") }}
+{{ linkline(setup_url) }}
+{% call p(muted=True) %}Management tokens are not affected.{% endcall %}
+{% endblock %}

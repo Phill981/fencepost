@@ -396,6 +396,8 @@ export interface Member {
 	role: Role;
 	/** The signed-in caller. */
 	you: boolean;
+	/** Two-factor authentication is on for this member's account. */
+	mfaEnabled?: boolean;
 }
 
 export interface ApiToken {
@@ -412,4 +414,13 @@ export interface OrgSettings {
 	orgName: string;
 	dataRegion: 'eu-central' | 'us-east';
 	retentionDays: 30 | 90 | 365;
+	/** Org-wide "require two-factor" (apps/control services/org_mfa.py). */
+	mfaRequired?: boolean;
+	mfaGraceDays?: MfaGraceDays;
+	mfaRequiredAt?: string | null;
+	/** When members without two-factor are limited to enrolment. */
+	mfaDeadline?: string | null;
 }
+
+/** The grace periods an owner can choose before the requirement applies. */
+export type MfaGraceDays = 0 | 7 | 14;

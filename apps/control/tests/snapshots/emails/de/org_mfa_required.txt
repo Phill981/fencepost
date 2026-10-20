@@ -1,0 +1,24 @@
+Subject: Example GmbH verlangt jetzt die Zwei-Faktor-Authentifizierung
+
+Example GmbH verlangt jetzt die Zwei-Faktor-Authentifizierung
+
+ada@example.com hat die Zwei-Faktor-Authentifizierung für alle Mitglieder der
+Organisation Example GmbH auf Fencepost verpflichtend gemacht. Ihr Konto
+(grace@example.com) nutzt sie noch nicht.
+
+Richten Sie sie bis 12.10.2026, 09:00 UTC ein. Danach können Sie nur noch die
+Einrichtung der Zwei-Faktor-Authentifizierung öffnen, bis Sie sie abgeschlossen haben.
+
+Sie benötigen eine Authenticator-App (zum Beispiel 1Password, Google
+Authenticator oder Aegis). Richten Sie sie in den Einstellungen ein:
+
+http://localhost:5173/settings#two-factor
+
+Management-Tokens sind davon nicht betroffen.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

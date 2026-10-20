@@ -495,7 +495,7 @@ async def test_alerts_billing_org_shapes(open_client):
     members = (await open_client.get("/api/v1/org/members")).json()
     assert members[0]["email"] == "lab-owner@example.com"
     assert members[0]["role"] == "owner"
-    assert set(members[0]) == {"id", "name", "email", "role", "you"}
+    assert set(members[0]) == {"id", "name", "email", "role", "you", "mfaEnabled"}
     tokens = (await open_client.get("/api/v1/org/tokens")).json()
     assert tokens == []
     settings_out = (await open_client.get("/api/v1/org/settings")).json()

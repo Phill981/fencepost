@@ -24,7 +24,7 @@ from fencepost_control.api.dashboard import DashCtx, dash_ctx
 from fencepost_control.api.deps import Actor, get_actor, get_db, org_role, require_org
 from fencepost_control.config import DEV_ENVIRONMENTS, Settings
 from fencepost_control.db import utcnow
-from fencepost_control.models import Membership, Org, Site
+from fencepost_control.models import Org, Site
 from fencepost_control.schemas import (
     CheckoutRequest,
     DashSpendCapRequest,
@@ -32,6 +32,7 @@ from fencepost_control.schemas import (
     SpendCapRequest,
 )
 from fencepost_control.services import demo_dashboard as demo
+from fencepost_control.services import org_mfa
 from fencepost_control.services.billing import (
     OVERAGE_CENTS_PER_1M,
     PLANS,
@@ -377,9 +378,7 @@ async def billing_ctx(request: Request, db: AsyncSession = Depends(get_db)) -> D
     if actor.mgmt_org_id:
         org_ids = [actor.mgmt_org_id]
     else:
-        org_ids = list((await db.scalars(
-            select(Membership.org_id).where(Membership.user_id == actor.user.id)
-        )).all())
+        org_ids = await org_mfa.usable_org_ids(db, actor.user)
     # Prefer the org whose (suspended) sites the dashboard showed, then any org.
     site = await db.scalar(
         select(Site).where(Site.org_id.in_(org_ids)).order_by(Site.created_at, Site.id).limit(1)

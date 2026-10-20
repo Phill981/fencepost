@@ -5,6 +5,9 @@
 	import FormField, { describedBy } from '$lib/components/auth/FormField.svelte';
 	import { t } from '$lib/i18n';
 
+	/** Called once two-factor is on and the recovery codes were acknowledged. */
+	let { ondone }: { ondone?: () => void } = $props();
+
 	/* Settings → Two-factor authentication over /auth/mfa/*: QR + manual key,
 	   verify a code, the recovery codes shown exactly once, new codes, off. */
 	type View =
@@ -122,6 +125,7 @@
 	function done() {
 		view = { kind: 'idle' };
 		notice = t('mfa.turnedOn');
+		ondone?.();
 	}
 	function cancel() {
 		view = { kind: 'idle' };
