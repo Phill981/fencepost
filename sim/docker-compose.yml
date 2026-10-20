@@ -194,7 +194,10 @@ services:
       FENCEPOST_CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
       # The us region's store: us sites are read ONLY from here.
       FENCEPOST_CLICKHOUSE_URL_US: http://fp:fencepost@clickhouse-us:8123
-      FENCEPOST_DASHBOARD_URL: http://localhost:8080
+      # Two hosts as in production: product on app.localhost:8080, website on
+      # localhost:8080 (both CORS/CSRF origins automatically).
+      FENCEPOST_DASHBOARD_URL: http://app.localhost:8080
+      FENCEPOST_SITE_URL: http://localhost:8080
       FENCEPOST_BOTS_FILE: /data/bots.json
       # Postgres schema comes from Alembic only (see control-entrypoint.sh).
       FENCEPOST_AUTO_CREATE_DB: "0"
@@ -292,8 +295,11 @@ services:
       args:
         # Baked into the static build ($env/dynamic/public is fixed at build
         # time for adapter-static); must be the browser-facing control URL.
-        PUBLIC_CONTROL_URL: http://localhost:8000
+        # /_control is proxied to control by sim/nginx.conf on both hosts.
+        PUBLIC_CONTROL_URL: /_control
         PUBLIC_DECIDE_URL: http://localhost:8100
+        PUBLIC_SITE_URL: http://localhost:8080
+        PUBLIC_APP_URL: http://app.localhost:8080
     ports:
       - "8080:80"
     networks: [simlab]
@@ -317,7 +323,7 @@ services:
       FENCEPOST_MGMT_TOKEN: ${SIM_MGMT_TOKEN:-fpm_simlab_testbed_token_0000000000000000}
       FENCEPOST_MODE: monitor
       # The dashboard's browser origin, for the CORS check.
-      FENCEPOST_DASHBOARD_ORIGIN: http://localhost:8080
+      FENCEPOST_DASHBOARD_ORIGIN: http://app.localhost:8080
     ports:
       - "8090:8090"
     networks: [simlab]

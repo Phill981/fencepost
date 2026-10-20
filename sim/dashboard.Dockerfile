@@ -32,6 +32,10 @@ ENV PUBLIC_CONTROL_URL=${PUBLIC_CONTROL_URL}
 # The status page polls the decision API's /healthz from the browser.
 ARG PUBLIC_DECIDE_URL=http://localhost:8100
 ENV PUBLIC_DECIDE_URL=${PUBLIC_DECIDE_URL}
+# Website and product hosts (empty = one origin, as before the split).
+ARG PUBLIC_SITE_URL=
+ARG PUBLIC_APP_URL=
+ENV PUBLIC_SITE_URL=${PUBLIC_SITE_URL} PUBLIC_APP_URL=${PUBLIC_APP_URL}
 RUN pnpm --filter dashboard build
 
 FROM nginx:alpine
