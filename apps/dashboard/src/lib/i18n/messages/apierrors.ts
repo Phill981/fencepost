@@ -111,6 +111,8 @@ export const en = {
 	'apierr.analytics_unavailable': 'Analytics store unavailable',
 	'apierr.report_unavailable': 'Report temporarily unavailable',
 	'apierr.no_report_share': 'No active report share',
+	'apierr.statement_unavailable': 'The statement is not available: {reason}',
+	'apierr.no_statement': 'There is no statement for this operator and month.',
 	'apierr.owner_only_billing':
 		'Only an org owner can change the plan, payment details or spend cap.',
 	'apierr.already_subscribed':
@@ -348,6 +350,8 @@ export const de: Translation<typeof en> = {
 	'apierr.analytics_unavailable': 'Der Analysespeicher ist nicht erreichbar.',
 	'apierr.report_unavailable': 'Der Bericht ist vorübergehend nicht verfügbar.',
 	'apierr.no_report_share': 'Keine aktive Berichtsfreigabe.',
+	'apierr.statement_unavailable': 'Die Abrechnung ist nicht verfügbar: {reason}',
+	'apierr.no_statement': 'Für diesen Betreiber und Monat gibt es keine Abrechnung.',
 	'apierr.owner_only_billing':
 		'Nur ein Inhaber der Organisation kann Tarif, Zahlungsdaten oder Ausgabenlimit ändern.',
 	'apierr.already_subscribed':

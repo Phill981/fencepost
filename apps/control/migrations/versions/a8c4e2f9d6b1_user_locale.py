@@ -1,7 +1,7 @@
 """Per-user language for the app and emails
 
 Revision ID: a8c4e2f9d6b1
-Revises: f4b9c2d7e1a3
+Revises: b3e7d1a9c4f6
 Create Date: 2026-10-20 18:00:00.000000
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = 'a8c4e2f9d6b1'
-down_revision: str | None = 'f4b9c2d7e1a3'
+down_revision: str | None = 'b3e7d1a9c4f6'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

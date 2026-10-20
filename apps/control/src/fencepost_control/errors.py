@@ -133,6 +133,8 @@ MESSAGES: dict[str, str] = {
     "analytics_unavailable": "Analytics store unavailable",
     "report_unavailable": "Report temporarily unavailable",
     "no_report_share": "No active report share",
+    "statement_unavailable": "statement unavailable: {reason}",
+    "no_statement": "no statement for this operator and month",
     # --- billing ---
     "owner_only_billing": "Only an org owner can change the plan, payment details or spend cap.",
     "already_subscribed": "This org already has a subscription; change plans in Manage billing.",
