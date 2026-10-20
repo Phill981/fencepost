@@ -46,9 +46,8 @@ test('the directory index links every family to its page', async ({ page }) => {
 	await expect(page).toHaveURL(/\/crawlers$/);
 });
 
-test('a prerendered page hydrates into German', async ({ page }) => {
-	await page.addInitScript(() => localStorage.setItem('fencepost-locale', 'de'));
-	await page.goto('/bots/claudebot');
+test('the German directory page is German under /de', async ({ page }) => {
+	await page.goto('/de/bots/claudebot');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 	await expect(
 		page.getByRole('heading', { name: 'Was Fencepost standardmäßig mit ClaudeBot macht' })
@@ -107,8 +106,11 @@ test('guides render in both languages', async ({ page }) => {
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
 		'robots.txt is a request. Enforcement is a decision.'
 	);
-	await page.getByRole('contentinfo').getByRole('button', { name: 'Deutsch' }).click();
+	await page.getByRole('contentinfo').getByRole('link', { name: 'Deutsch' }).click();
+	await expect(page).toHaveURL(/\/de\/resources\/robots-txt-is-a-request$/);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText(
 		'robots.txt ist eine Bitte. Durchsetzung ist eine Entscheidung.'
 	);
+	// The switch stored the choice: the unprefixed page now only suggests German.
+	expect(await page.evaluate(() => localStorage.getItem('fencepost-locale'))).toBe('de');
 });

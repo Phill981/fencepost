@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { Api, uniqueEmail } from '../support/api';
 import { CONTROL, DASHBOARD, REPO } from '../support/env';
+import { inLang } from '../support/lang';
 import { findLeaks, type Lang } from '../support/leaks';
 import { emailsContaining, linkFromEmail } from '../support/outbox';
 
@@ -69,7 +70,8 @@ async function prepare(page: Page, lang: Lang) {
 }
 
 async function sweep(page: Page, path: string, lang: Lang) {
-	await page.goto(path);
+	// The website pages with a German URL are swept under /de/… in German.
+	await page.goto(inLang(path, lang));
 	await page.waitForLoadState('networkidle');
 	await page.waitForTimeout(250);
 	await expect(page.locator('html')).toHaveAttribute('lang', lang);
@@ -100,6 +102,40 @@ for (const lang of LANGS) {
 		});
 	});
 }
+
+test('a German URL is German whatever language is stored, and the other way round', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+	await prepare(page, 'en');
+	for (const path of [
+		'/',
+		'/pricing',
+		'/bots/gptbot',
+		'/resources/bot-free-analytics',
+		'/docs/nextjs'
+	]) {
+		await test.step(`${inLang(path, 'de')} with English stored`, () =>
+			sweep(page, inLang(path, 'de'), 'de'));
+	}
+	await page.addInitScript(() => localStorage.setItem('fencepost-locale', 'de'));
+	for (const path of ['/', '/crawlers', '/docs/getting-started']) {
+		await test.step(`${path} with German stored`, async () => {
+			await page.goto(path);
+			await page.waitForLoadState('networkidle');
+			await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+			// Only a suggestion, never a redirect.
+			await expect(page).toHaveURL(new RegExp(`${path.replace(/\//g, '\\/')}$`));
+			const hint = page.getByRole('complementary', { name: 'Sprachvorschlag' });
+			await expect(hint.getByRole('link', { name: /Auf Deutsch lesen/ })).toHaveAttribute(
+				'href',
+				inLang(path, 'de')
+			);
+			const leaks = await findLeaks(page, 'en');
+			expect.soft(leaks, `${path} (en, German stored)`).toEqual([]);
+		});
+	}
+});
 
 test('invite, public report, FakeStripe checkout and portal in both languages', async ({
 	browser

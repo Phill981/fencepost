@@ -2,6 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { Api, uniqueEmail } from '../support/api';
 import { CONTROL, DASHBOARD } from '../support/env';
+import { inLang } from '../support/lang';
 import { linkFromEmail } from '../support/outbox';
 import { radarFixture } from '../support/radar-fixture';
 
@@ -12,7 +13,8 @@ import { radarFixture } from '../support/radar-fixture';
  * public report and FakeStripe pages get real objects made through the API.
  *
  * The UI language is chosen the way a user does (the `fencepost-locale`
- * localStorage key), so the browser locale stays en-US like the other specs.
+ * localStorage key), so the browser locale stays en-US like the other specs;
+ * the website pages that have a German URL are opened under /de for German.
  */
 
 const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
@@ -98,7 +100,8 @@ async function expectNoViolations(page: Page) {
 }
 
 async function check(page: Page, path: string, locale: Locale) {
-	await page.goto(path);
+	// A localized website page shows the language of its URL (/de/… German).
+	await page.goto(inLang(path, locale));
 	await settle(page);
 	await expect(page.locator('html')).toHaveAttribute('lang', locale);
 	await expectNoViolations(page);
@@ -119,7 +122,7 @@ for (const theme of THEMES) {
 				await page.route(`${CONTROL}/public/radar?*`, (route) =>
 					route.fulfill({ json: radarFixture('example.com') })
 				);
-				await page.goto('/radar?d=example.com');
+				await page.goto(inLang('/radar?d=example.com', locale));
 				await expect(page.locator('#verdict-h')).toBeVisible();
 				await settle(page);
 				await expectNoViolations(page);
@@ -363,6 +366,24 @@ test.describe('keyboard and open states', () => {
 		const toggles = page.getByRole('button', { name: 'Als Tabelle anzeigen' });
 		while ((await toggles.count()) > 0) await toggles.first().click();
 		await expectNoViolations(page);
+	});
+
+	test('the language suggestion on a page in the other language passes axe and dismisses', async ({
+		page
+	}) => {
+		await prepare(page, 'dark', 'en');
+		await page.goto('/de/pricing');
+		await settle(page);
+		await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+		const hint = page.getByRole('complementary', { name: 'Language suggestion' });
+		await expect(hint).toBeVisible();
+		await expect(hint).toHaveAttribute('lang', 'en');
+		await expectNoViolations(page);
+		await hint.getByRole('button', { name: 'Dismiss' }).click();
+		await expect(hint).toBeHidden();
+		await page.reload();
+		await settle(page);
+		await expect(hint).toBeHidden();
 	});
 
 	test('legal pages follow the UI language, ?lang= still wins', async ({ page }) => {

@@ -28,12 +28,13 @@ test('header "Sign in" and "Get started" lead to the app host', async ({ page })
 	await expect(page).toHaveURL(`${SPLIT_APP}/login`);
 	await expect(page.getByRole('heading', { name: 'Sign in', level: 1 })).toBeVisible();
 
-	// German: Anmelden / Registrieren.
-	await page.goto(`${SPLIT_SITE}/`);
-	await page.evaluate(() => localStorage.setItem('fencepost-locale', 'de'));
-	await page.reload();
+	// German (/de): Anmelden / Registrieren, still pointing at the app host.
+	await page.goto(`${SPLIT_SITE}/de`);
 	await expect(banner.getByRole('link', { name: 'Anmelden', exact: true })).toBeVisible();
-	await expect(banner.getByRole('link', { name: /Registrieren/ })).toBeVisible();
+	await expect(banner.getByRole('link', { name: /Registrieren/ })).toHaveAttribute(
+		'href',
+		`${SPLIT_APP}/signup`
+	);
 });
 
 test('two-step sign-up on the app host: the link continues at the company step', async ({
