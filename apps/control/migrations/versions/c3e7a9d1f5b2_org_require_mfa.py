@@ -1,7 +1,7 @@
 """Org-wide "require two-factor authentication" with a grace period
 
 Revision ID: c3e7a9d1f5b2
-Revises: a8c4e2f9d6b1
+Revises: c3e7a9d2f5b8
 Create Date: 2026-10-20 20:00:00.000000
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = 'c3e7a9d1f5b2'
-down_revision: str | None = 'a8c4e2f9d6b1'
+down_revision: str | None = 'c3e7a9d2f5b8'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
