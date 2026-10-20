@@ -130,8 +130,9 @@ export function destinationError(kind: DestinationKind, raw: string): string | n
 }
 
 /**
- * Obvious mistakes in a webhook URL. The control plane decides about addresses
- * (it resolves the host and refuses private, loopback and link-local targets).
+ * Obvious mistakes in a webhook URL. The control plane decides about the scheme
+ * and the address (https only; it resolves the host and refuses private,
+ * loopback and link-local targets), with a translated refusal.
  */
 export function webhookUrlError(target: string): string | null {
 	if (!target) return t('alerts.webhookPaste');
@@ -141,7 +142,7 @@ export function webhookUrlError(target: string): string | null {
 	} catch {
 		return t('alerts.notUrl');
 	}
-	if (url.protocol !== 'https:') return t('alerts.webhookHttps');
+	if (url.protocol !== 'https:' && url.protocol !== 'http:') return t('alerts.notUrl');
 	if (url.username || url.password) return t('alerts.webhookCredentials');
 	if (target.length > 500) return t('apierr.url_too_long');
 	return null;

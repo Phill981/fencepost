@@ -68,7 +68,7 @@ describe('webhook destinations', () => {
 	it('catches obvious URL mistakes; the server judges the address', () => {
 		expect(destinationError('webhook', '')).toMatch(/HTTPS URL/);
 		expect(destinationError('webhook', 'not a url')).toMatch(/not a URL/);
-		expect(destinationError('webhook', 'http://hooks.example.com/x')).toMatch(/https:/);
+		expect(destinationError('webhook', 'ftp://hooks.example.com/x')).toMatch(/not a URL/);
 		expect(destinationError('webhook', 'https://u:p@hooks.example.com/x')).toMatch(/password/);
 		expect(destinationError('webhook', 'https://hooks.example.com/fencepost')).toBeNull();
 	});

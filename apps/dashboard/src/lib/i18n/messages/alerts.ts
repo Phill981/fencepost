@@ -167,7 +167,6 @@ export const en = {
 	'alerts.save': 'Save',
 	'alerts.webhook': 'Webhook (signed JSON)',
 	'alerts.webhookPaste': 'Paste the HTTPS URL of your endpoint.',
-	'alerts.webhookHttps': 'Webhook URLs start with https://.',
 	'alerts.webhookCredentials':
 		'Leave the user name and password out of the URL; Fencepost signs every request instead.',
 	'alerts.testWebhook': 'Send test (signed POST)',
@@ -377,7 +376,6 @@ export const de: Translation<typeof en> = {
 	'alerts.save': 'Speichern',
 	'alerts.webhook': 'Webhook (signiertes JSON)',
 	'alerts.webhookPaste': 'Fügen Sie die HTTPS-URL Ihres Endpunkts ein.',
-	'alerts.webhookHttps': 'Webhook-URLs beginnen mit https://.',
 	'alerts.webhookCredentials':
 		'Lassen Sie Benutzername und Passwort aus der URL weg; Fencepost signiert stattdessen jede Anfrage.',
 	'alerts.testWebhook': 'Test senden (signierter POST)',
