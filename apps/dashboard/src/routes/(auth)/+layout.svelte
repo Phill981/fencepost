@@ -55,7 +55,11 @@
 		height: 20px;
 		flex: none;
 		border-radius: 6px;
-		background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 70%, var(--cat-4)));
+		background: linear-gradient(
+			135deg,
+			var(--accent),
+			color-mix(in srgb, var(--accent) 70%, var(--cat-4))
+		);
 		position: relative;
 	}
 	.mark::after {
