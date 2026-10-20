@@ -264,7 +264,7 @@ final class Client
      * decide accepted it. Never throws; false without a key, in mode "off",
      * without a license or when the API is unreachable.
      */
-    public function keepAlive(): bool
+    public function keepAlive(float $timeout = self::KEEPALIVE_TIMEOUT): bool
     {
         try {
             if ($this->closed || $this->license === null || $this->transport === null) {
@@ -277,7 +277,7 @@ final class Client
                 return false;
             }
             $res = $this->transport->request('POST', $this->apiUrl . '/v1/heartbeat',
-                ['Authorization' => 'Bearer ' . $jwt], null, self::KEEPALIVE_TIMEOUT, 4096);
+                ['Authorization' => 'Bearer ' . $jwt], null, $timeout > 0 ? $timeout : self::KEEPALIVE_TIMEOUT, 4096);
             return $res !== null && $res[0] >= 200 && $res[0] <= 299;
         } catch (\Throwable) {
             return false;

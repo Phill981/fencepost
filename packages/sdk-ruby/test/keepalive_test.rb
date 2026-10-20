@@ -65,4 +65,9 @@ class KeepAliveTest < Minitest::Test
       end
     end
   end
+
+  # The first failing decide call must not pay for loading openssl (30-60 ms).
+  def test_openssl_is_loaded_with_the_sdk
+    assert($LOADED_FEATURES.any? { |f| f.end_with?("/openssl.rb") })
+  end
 end
