@@ -38,7 +38,7 @@ final class Extract
     /**
      * From a PSR-7 server request.
      */
-    public static function fromPsr(ServerRequestInterface $r, bool $trustProxy): Features
+    public static function fromPsr(ServerRequestInterface $r, bool $trustProxy, ?ClientIp $trust = null): Features
     {
         $headers = [];
         foreach ($r->getHeaders() as $name => $values) {
@@ -56,6 +56,7 @@ final class Extract
             query: $uri->getQuery(),
             cookieToken: is_string($cookies[self::TOKEN_COOKIE] ?? null) ? $cookies[self::TOKEN_COOKIE] : null,
             trustProxy: $trustProxy,
+            trust: $trust,
         );
     }
 
@@ -66,7 +67,7 @@ final class Extract
      * @param array<string, mixed> $server
      * @param array<string, mixed> $cookies
      */
-    public static function fromServer(array $server, array $cookies, bool $trustProxy): Features
+    public static function fromServer(array $server, array $cookies, bool $trustProxy, ?ClientIp $trust = null): Features
     {
         $headers = [];
         foreach ($server as $k => $v) {
@@ -98,6 +99,7 @@ final class Extract
             query: $query,
             cookieToken: is_string($cookies[self::TOKEN_COOKIE] ?? null) ? $cookies[self::TOKEN_COOKIE] : null,
             trustProxy: $trustProxy,
+            trust: $trust,
         );
     }
 
@@ -112,6 +114,7 @@ final class Extract
         string $query,
         ?string $cookieToken,
         bool $trustProxy,
+        ?ClientIp $trust = null,
     ): Features {
         $f = new Features();
         foreach (self::SELECTED_HEADERS as $name) {
@@ -119,7 +122,9 @@ final class Extract
                 $f->hdr[] = [$name, $headers[$name]];
             }
         }
-        $f->ip = self::clientIp($headers, $remoteAddr, $trustProxy);
+        $f->ip = $trust !== null
+            ? $trust->resolve($headers, $remoteAddr)
+            : self::clientIp($headers, $remoteAddr, $trustProxy);
         $f->ua = $headers['user-agent'] ?? '';
         $f->path = $path;
         $m = strtoupper($method);
@@ -148,10 +153,10 @@ final class Extract
     }
 
     /**
-     * The socket peer, or the leftmost X-Forwarded-For entry when trustProxy
-     * is set. X-Forwarded-For is client-controlled: trusting it without a
-     * proxy in front lets anyone pick the IP the fast path verifies against a
-     * crawler's published ranges.
+     * Legacy client IP (no trustedProxies): the socket peer, or the leftmost
+     * X-Forwarded-For entry when trustProxy is set. X-Forwarded-For is
+     * client-controlled: trusting its leftmost entry lets anyone pick the IP
+     * the fast path verifies against a crawler's published ranges.
      *
      * @param array<string, string> $headers
      */
