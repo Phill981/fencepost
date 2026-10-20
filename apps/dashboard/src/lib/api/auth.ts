@@ -5,6 +5,7 @@
  * Auth endpoints are JSON POSTs with the session cookie (`credentials:
  * 'include'`).
  */
+import { i18n, isLocale, setLocale, type Locale } from '$lib/i18n/locale.svelte';
 import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import type { PlanId, SdkStatus } from '../types';
@@ -75,6 +76,8 @@ export interface Me {
 	csrf_token?: string | null;
 	/** When the dashboard tour was finished or dismissed; null = not yet ($lib/tour). */
 	tour_completed_at?: string | null;
+	/** App + email language; null = follow the browser ($lib/auth/locale.ts). */
+	locale?: Locale | null;
 }
 
 export interface LinkSent {
@@ -261,14 +264,18 @@ export const auth = {
 	/** The signed-in user, or null when there is no session (401). */
 	me: async (): Promise<Me | null> => {
 		try {
-			return remember(await call<Me>('GET', '/auth/me'));
+			const me = remember(await call<Me>('GET', '/auth/me'));
+			// The account's language wins over the browser's ($lib/auth/locale.ts).
+			if (isLocale(me.locale) && me.locale !== i18n.locale) setLocale(me.locale);
+			return me;
 		} catch (e) {
 			if (e instanceof ApiError && e.status === 401) return null;
 			throw e;
 		}
 	},
+	/** `locale`: the email to an address without an account is in this language. */
 	requestLink: (email: string, next: string) =>
-		call<LinkSent>('POST', '/auth/magic-link', { email, next }),
+		call<LinkSent>('POST', '/auth/magic-link', { email, next, locale: i18n.locale }),
 	/** Sign-up step 1: nothing is stored until the emailed link is opened. */
 	signup: (body: {
 		email: string;
@@ -279,12 +286,15 @@ export const auth = {
 		next: string;
 		/** From `/signup?plan=`; stored on the first org as `intended_plan`. */
 		plan?: PlanId;
-	}) => call<LinkSent>('POST', '/auth/signup', body),
+	}) => call<LinkSent>('POST', '/auth/signup', { ...body, locale: i18n.locale }),
 	/** Sign-up step 2 (signed in, no org yet): creates the org and starts the trial. */
 	company: (body: CompanyBody) =>
 		call<{ org: OrgOut; next: string }>('POST', '/auth/signup/company', body),
 	updateProfile: async (patch: ProfilePatch) =>
 		remember(await call<Me>('PATCH', '/auth/profile', patch)),
+	/** The account's language (app + emails); null = follow the browser. */
+	setLocale: async (locale: Locale | null) =>
+		remember(await call<Me>('PATCH', '/auth/me', { locale })),
 	unsubscribe: (token: string) =>
 		call<{ unsubscribed: true }>('POST', '/email/unsubscribe', { token }),
 	verify: async (token: string) =>

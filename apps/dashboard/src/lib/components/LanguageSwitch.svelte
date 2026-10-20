@@ -1,11 +1,12 @@
 <script lang="ts">
-	import { i18n, LOCALE_NAME, LOCALES, setLocale, t, type Locale } from '$lib/i18n';
+	import { chooseLocale } from '$lib/auth/locale';
+	import { i18n, LOCALE_NAME, LOCALES, t, type Locale } from '$lib/i18n';
 
 	let { compact = false, onchange }: { compact?: boolean; onchange?: (l: Locale) => void } =
 		$props();
 
 	function choose(l: Locale) {
-		setLocale(l);
+		void chooseLocale(l);
 		onchange?.(l);
 	}
 </script>

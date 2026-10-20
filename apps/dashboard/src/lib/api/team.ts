@@ -8,6 +8,7 @@
  * plane configured (standalone demo) an in-memory store seeded from
  * `./mock.ts` applies the same rules.
  */
+import { i18n } from '$lib/i18n/locale.svelte';
 import { labelMap, t } from '$lib/i18n/translate';
 import type { ApiToken, Member, OrgSettings, Role } from '../types';
 import * as mock from './mock';
@@ -448,10 +449,12 @@ export const teamApi = {
 		hasControlPlane() ? call('GET', '/org/invites') : demo.invites.map((i) => ({ ...i })),
 	invite: async (email: string, role: Role): Promise<Invite> =>
 		hasControlPlane()
-			? call('POST', '/org/invites', { email: email.trim(), role })
+			? call('POST', '/org/invites', { email: email.trim(), role, locale: i18n.locale })
 			: local.invite(email, role),
 	resendInvite: async (id: string): Promise<Invite> =>
-		hasControlPlane() ? call('POST', `/org/invites/${enc(id)}/resend`) : local.resend(id),
+		hasControlPlane()
+			? call('POST', `/org/invites/${enc(id)}/resend`, { locale: i18n.locale })
+			: local.resend(id),
 	revokeInvite: async (id: string): Promise<void> =>
 		hasControlPlane() ? call('DELETE', `/org/invites/${enc(id)}`) : local.revoke(id),
 

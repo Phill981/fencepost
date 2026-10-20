@@ -5,6 +5,7 @@ const envMock = vi.hoisted(() => ({
 }));
 vi.mock('$env/dynamic/public', () => ({ env: envMock }));
 
+import { i18n, setLocale } from '$lib/i18n/locale.svelte';
 import { ApiError, auth, parseDetail } from './auth';
 
 const json = (body: unknown, status = 200) =>
@@ -36,7 +37,61 @@ describe('auth client', () => {
 		expect(init.method).toBe('POST');
 		expect(init.credentials).toBe('include');
 		expect(new Headers(init.headers).get('content-type')).toBe('application/json');
-		expect(JSON.parse(String(init.body))).toEqual({ email: 'a@example.com', next: '/bots' });
+		expect(JSON.parse(String(init.body))).toEqual({
+			email: 'a@example.com',
+			next: '/bots',
+			locale: i18n.locale
+		});
+	});
+
+	it('sends the current language with sign-up and sign-in requests', async () => {
+		const fetchFn = vi.fn(async () => json({ sent: true }));
+		vi.stubGlobal('fetch', fetchFn);
+		setLocale('de');
+		await auth.requestLink('a@example.com', '/');
+		await auth.signup({
+			email: 'a@example.com',
+			first_name: 'A',
+			last_name: 'B',
+			accept_terms: true,
+			marketing_opt_in: false,
+			next: '/'
+		});
+		const bodies = fetchFn.mock.calls.map((c) =>
+			JSON.parse(String((c as unknown as [string, RequestInit])[1].body))
+		);
+		expect(bodies.map((b) => b.locale)).toEqual(['de', 'de']);
+		setLocale('en');
+	});
+
+	it("me() switches to the account's language; null leaves the browser's", async () => {
+		setLocale('en');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => json({ id: 'u', email: 'a@example.com', orgs: [], locale: 'de' }))
+		);
+		await auth.me();
+		expect(i18n.locale).toBe('de');
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => json({ id: 'u', email: 'a@example.com', orgs: [], locale: null }))
+		);
+		await auth.me();
+		expect(i18n.locale).toBe('de');
+		setLocale('en');
+	});
+
+	it('setLocale() patches /auth/me', async () => {
+		const fetchFn = vi.fn(async () => json({ id: 'u', email: 'a', orgs: [], locale: 'de' }));
+		vi.stubGlobal('fetch', fetchFn);
+		const me = await auth.setLocale('de');
+		const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+		expect([url, init.method, init.body]).toEqual([
+			'http://control.test/auth/me',
+			'PATCH',
+			'{"locale":"de"}'
+		]);
+		expect(me.locale).toBe('de');
 	});
 
 	it('me() is null without a session and throws on other failures', async () => {

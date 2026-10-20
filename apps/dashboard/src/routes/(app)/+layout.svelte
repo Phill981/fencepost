@@ -18,7 +18,8 @@
 	import TourOverlay from '$lib/tour/TourOverlay.svelte';
 	import ReacceptModal from '$lib/legal/ReacceptModal.svelte';
 	import { autoStart, startTour, tour } from '$lib/tour/tour.svelte';
-	import { i18n, LOCALE_NAME, LOCALES, setLocale, t, type MessageKey } from '$lib/i18n';
+	import { chooseLocale } from '$lib/auth/locale';
+	import { i18n, LOCALE_NAME, LOCALES, t, type MessageKey } from '$lib/i18n';
 	import { focusables } from '$lib/a11y/focusTrap';
 	import { tick } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
@@ -424,7 +425,7 @@
 												aria-checked={i18n.locale === l}
 												lang={l}
 												class="seg-btn"
-												onclick={() => setLocale(l)}>{LOCALE_NAME[l]}</button
+												onclick={() => chooseLocale(l)}>{LOCALE_NAME[l]}</button
 											>
 										{/each}
 									</span>
