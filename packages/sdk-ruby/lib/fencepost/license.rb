@@ -14,19 +14,24 @@ module Fencepost
     JWT_FALLBACK_TTL = 24 * 3600
     WARN_INTERVAL = 3600
     FETCH_TIMEOUT = 10.0
+    # While no license was obtained yet: retry after 5 s, doubling, at most
+    # 5 min apart, each wait +-20 % (the same schedule in every SDK).
+    RETRY_BASE = 5.0
+    RETRY_MAX = 300.0
     MAX_TABLES_BYTES = 16 << 20
 
     State = Struct.new(:jwt, :tables, :policy, :expires_at, keyword_init: true)
 
     attr_reader :refresh
 
-    def initialize(key:, http:, clock:, logger:, refresh: REFRESH_DEFAULT, on_ready: nil)
+    def initialize(key:, http:, clock:, logger:, refresh: REFRESH_DEFAULT, on_ready: nil, retry_base: RETRY_BASE)
       @key = key
       @http = http
       @clock = clock
       @logger = logger
       @refresh = refresh.is_a?(Numeric) && refresh.positive? ? refresh : REFRESH_DEFAULT
       @on_ready = on_ready
+      @retry_base = retry_base.is_a?(Numeric) && retry_base.positive? ? retry_base.to_f : RETRY_BASE
       @state = nil
       @payment_required = false
       @last_warn = nil
@@ -75,6 +80,12 @@ module Fencepost
 
     def ready?
       @ready
+    end
+
+    # Delay before bootstrap retry +attempt+ (0-based): capped doubling, +-20 %.
+    def retry_delay(attempt)
+      delay = [@retry_base * (2**[attempt, 30].min), [RETRY_MAX, @retry_base].max].min
+      delay * (0.8 + (rand * 0.4))
     end
 
     # The current license jwt, or nil when the SDK must no-op.
@@ -126,9 +137,17 @@ module Fencepost
     def run
       refresh_once
       mark_ready
+      attempt = 0
       loop do
         stop_now = @mutex.synchronize do
-          @cond.wait(@mutex, @refresh) unless @stopping
+          if @state.nil? && !@payment_required
+            wait = retry_delay(attempt)
+            attempt += 1
+          else
+            wait = @refresh
+            attempt = 0
+          end
+          @cond.wait(@mutex, wait) unless @stopping
           @stopping
         end
         break if stop_now

@@ -134,6 +134,9 @@ class FakeAPI
       status, doc, delay = decide_fn ? decide_fn.call(req) : [200, { "verdict" => "allow", "ttl" => 0 }, 0]
       sleep(delay) if delay.to_f.positive?
       [status, { "Content-Type" => "application/json" }, doc.is_a?(String) ? doc : JSON.generate(doc)]
+    in ["POST", "/v1/heartbeat"]
+      @mutex.synchronize { @counts[:heartbeat] += 1 } if headers["authorization"].to_s.start_with?("Bearer ey")
+      [204, {}, ""]
     in ["POST", "/v1/events"]
       sleep(0.01) while events_hang
       batch = JSON.parse(body)["events"]
