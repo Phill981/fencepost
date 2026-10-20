@@ -120,10 +120,18 @@
 			<p class="eyebrow">{t('radar.eyebrow')}</p>
 			<h1>{t('radar.h1')}</h1>
 			<p class="sub">{t('radar.sub', { n: FAMILIES.length })}</p>
-			<form class="scan panel" onsubmit={submit} role="search" aria-label={t('radar.h1')}>
+			<form
+				class="scan panel"
+				method="get"
+				action="/radar"
+				onsubmit={submit}
+				role="search"
+				aria-label={t('radar.h1')}
+			>
 				<label class="sr-only" for="radar-domain">{t('radar.label')}</label>
 				<input
 					id="radar-domain"
+					name="d"
 					class="input"
 					type="text"
 					inputmode="url"
