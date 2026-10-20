@@ -62,6 +62,7 @@ container recipe).
 | `FENCEPOST_MODE` | `monitor` | the SDK's configured default mode (`monitor`, `enforce`, `off`); the decision API's per-route mode wins per decision |
 | `FENCEPOST_ROUTES` | all | comma-separated route patterns for the SDK (`/blog/:path*,/docs/*`) |
 | `FENCEPOST_ON_ERROR` | `allow` | `allow` or `allow-flagged` |
+| `FENCEPOST_TRUSTED_PROXIES` | `0.0.0.0/0,::/0` | the SDK's `trustedProxies`; the default trusts every hop so the simulated visitors' spoofed `X-Forwarded-For` wins (see "What is real and what is not") |
 | `FENCEPOST_DASHBOARD_ORIGIN` | `http://localhost:8080` | the origin the CORS check asks the control plane about |
 | `TESTBED_SELF_URL` | `http://127.0.0.1:$PORT` | where the server reaches itself for the simulated visitors |
 | `PORT` | `8090` | listen port |
@@ -111,11 +112,13 @@ in the table tagged with the profile.
 send, so declared identity, impersonation, raw tools, header shape, the rate
 and behaviour layers, the challenge and pay-per-crawl are exercised for
 real. The source address is not: every request comes from this server, and
-each profile sets `X-Forwarded-For`, which the SDK uses when the platform
-gives it no socket address (Next.js middleware does not); the decision API
-verifies the address it is told. There is no trusted-proxy setting in the
-SDK — it takes the leftmost `X-Forwarded-For` — which is exactly why the
-spoof works, and why the lab's TEST-NET fixture ranges
+each profile sets `X-Forwarded-For`, and the decision API verifies the
+address it is told. The spoof is deliberate configuration: the testbed passes
+`trustedProxies: ["0.0.0.0/0", "::/0"]` to the SDK (trust every hop, so the
+leftmost `X-Forwarded-For` entry wins; never do this on a real site), and
+`FENCEPOST_TRUSTED_PROXIES` (comma-separated, e.g. `loopback`) replaces it to
+try a real setting. That is why the spoof works, and why the lab's TEST-NET
+fixture ranges
 (`sim/fixtures/bots-with-ranges.json`: OpenAI 203.0.113.0/26, Anthropic
 203.0.113.64/26, Googlebot 198.51.100.0/25) make "verified GPTBot"
 reproducible in the lab. Against a production decision API the real
