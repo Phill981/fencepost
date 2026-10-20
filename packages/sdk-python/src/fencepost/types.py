@@ -124,6 +124,11 @@ class Config:
     flush_interval: float = 5.0
     flush_batch: int = 50
     license_refresh_interval: float = 6 * 3600.0
+    #: Proxies whose X-Forwarded-For entries are believed: CIDRs, addresses,
+    #: "loopback", "private", or a platform ("cloudflare", "vercel", "fly",
+    #: "netlify"). None keeps the legacy leftmost X-Forwarded-For (warned
+    #: once); [] trusts nothing. README "Client IP and proxies".
+    trusted_proxies: list[str] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:

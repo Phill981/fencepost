@@ -22,6 +22,7 @@ app.add_middleware(
     routes=["/blog/*", "/docs/*"],       # omit to cover every route
     on_error="allow",                    # or "allow-flagged"
     api_url="https://decide.fencepost.dev",
+    trusted_proxies=["loopback"],        # see "Client IP and proxies"
 )
 ```
 
@@ -46,8 +47,8 @@ entirely.
 
 ## What it does
 
-1. **extract** — client IP (leftmost `X-Forwarded-For`, else the socket
-   peer), User-Agent, a small ordered set of headers (`accept*`, `referer`,
+1. **extract** — client IP (see [Client IP and proxies](#client-ip-and-proxies)),
+   User-Agent, a small ordered set of headers (`accept*`, `referer`,
    `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl
    `crawler-max-price` / `crawler-exact-price`), path and method. No bodies, no cookies, no auth headers.
 2. **fast-path** — UA + IP check against cached crawler tables (the
@@ -102,6 +103,60 @@ characters (no CR, LF or NUL), at most 8 entries. Anything else, such as
 used when it is at most 2048 bytes (UTF-8) without NUL, with the request id
 appended; otherwise the 402 carries the default `Access denied by site
 policy.` text. A charge decision is never cached.
+
+## Client IP and proxies
+
+The fast path checks a crawler's IP against its operator's published ranges,
+so the client IP must be one a client cannot pick. `X-Forwarded-For` is
+client-controlled: every proxy appends the address it saw, so only the
+entries your own proxies added are trustworthy, and those are on the right.
+
+`trusted_proxies` lists those proxies. Entries:
+
+| entry | means |
+| --- | --- |
+| `"10.0.0.0/8"`, `"2001:db8::/32"`, `"198.51.100.7"` | a CIDR or a single address |
+| `"loopback"` | `127.0.0.0/8`, `::1/128` |
+| `"private"` | `10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`, `fc00::/7`, `fe80::/10` |
+| `"cloudflare"` | the platform header `CF-Connecting-IP` is the client |
+| `"vercel"` | `X-Vercel-Forwarded-For` is the client |
+| `"fly"` | `Fly-Client-IP` is the client |
+| `"netlify"` | `X-Nf-Client-Connection-Ip` is the client |
+
+Resolution, identical in every Fencepost SDK (shared test vectors in
+[`packages/testdata/client-ip.json`](../testdata/client-ip.json)):
+
+1. A configured platform header that holds one valid address wins (first
+   configured first). Use a platform preset only when the origin is reachable
+   through that platform alone; anyone who can reach it directly can set the
+   header.
+2. A peer (`scope["client"]`) outside the trusted ranges is the client; its
+   `X-Forwarded-For` is ignored.
+3. Otherwise `X-Forwarded-For` (all such headers, in order) is walked from
+   the right: the first address outside the trusted ranges is the client. A
+   malformed or empty entry stops the walk at the nearest trusted hop. When
+   every hop is trusted, the leftmost entry is the client.
+4. An unknown peer (no socket address, or not an address such as a Unix
+   socket) counts as trusted: the walk starts at the rightmost entry.
+
+Addresses lose surrounding blanks, brackets, a port and an IPv6 zone;
+IPv6 is lower-cased and `::ffff:a.b.c.d` becomes `a.b.c.d`. Unknown preset
+names and invalid CIDRs are ignored with a warning at start.
+
+```python
+trusted_proxies=["loopback"]     # uvicorn behind nginx on the same host
+trusted_proxies=["private"]      # a load balancer in your VPC
+trusted_proxies=["cloudflare"]   # origin only reachable via Cloudflare
+trusted_proxies=["fly", "private"]
+trusted_proxies=[]               # trust nothing: always the socket peer
+```
+
+**Unset (`None`, the default) keeps the old rule** for compatibility: the
+leftmost `X-Forwarded-For` entry, else the socket peer, which lets any client
+pick its IP. The middleware logs one warning (logger `fencepost`) when a
+request carries `X-Forwarded-For` and `trusted_proxies` is unset. Uvicorn's
+own `--forwarded-allow-ips` rewrites only `scope["client"]`; with it in front,
+`trusted_proxies=[]` takes that rewritten peer as is.
 
 ## The one rule
 
