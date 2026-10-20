@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -102,6 +103,13 @@ func TestChargeVerifiedWithSufficientMaxPriceIsChargedAllow(t *testing.T) {
 		rows[0].OfferMicros != 10000 || rows[0].Family != "openai:gptbot" || rows[0].Verified != 1 ||
 		rows[0].SiteID != "site_dev" || rows[0].Route != "/blog/a" || rows[0].SampleRate != 1 {
 		t.Errorf("ledger rows = %+v", rows)
+	}
+	// Verified by IP range only: charged as before, but not billable, so no receipt.
+	if _, ok := out.Headers["crawler-receipt"]; ok || out.Charge.Receipt != "" {
+		t.Errorf("an unsigned charge must carry no receipt, got %+v", out)
+	}
+	if rows[0].Signed != 0 || rows[0].ReceiptID != "" || rows[0].Currency != "USD" {
+		t.Errorf("unsigned ledger row = %+v", rows[0])
 	}
 }
 
@@ -223,5 +231,72 @@ func TestChargePrecedenceFamilyOverrideAndAllowlist(t *testing.T) {
 	decide3, _ := chargeServer(t, p2)
 	if out := decide3(gptbot("/blog/a")); out.Status != 402 || !strings.Contains(out.Reason, "family_override:openai:gptbot") {
 		t.Errorf("family override charge: %+v", out)
+	}
+}
+
+var receiptRE = regexp.MustCompile(`^fpr_[a-z2-7]{24}$`)
+
+func TestReceiptIDsAreRandomAndWellFormed(t *testing.T) {
+	seen := map[string]bool{}
+	for range 1000 {
+		id := newReceiptID()
+		if !receiptRE.MatchString(id) {
+			t.Fatalf("receipt %q does not match %s", id, receiptRE)
+		}
+		if seen[id] {
+			t.Fatalf("duplicate receipt %q", id)
+		}
+		seen[id] = true
+	}
+}
+
+func TestChargeSignedAgentGetsReceiptInHeaderAndLedger(t *testing.T) {
+	ts, s, priv, kid, origin := wbaFixture(t, true)
+	s.Ledger = events.NewTableSink("", events.LedgerTable)
+	t.Cleanup(s.Ledger.Close)
+	p := payPolicy("enforce")
+	p.DefaultActions["ai_agent"] = "charge"
+	s.Policies.Seed("site_dev", p, time.Minute)
+	jwt, _ := getLicense(t, ts, "fp_test_dev")
+
+	hdr := append(signedHdr(priv, kid, origin), []string{"crawler-max-price", "USD 0.01"})
+	receipts := map[string]bool{}
+	for range 2 {
+		out, code := postDecide(t, ts, jwt, signedBody("95.216.10.10", "ChatGPT-User/1.0", hdr))
+		if code != http.StatusOK || !out.Charged || out.Status != 200 || out.Family != "openai:chatgpt-user" {
+			t.Fatalf("signed charged allow: http %d %+v", code, out)
+		}
+		rc := out.Headers["crawler-receipt"]
+		if !receiptRE.MatchString(rc) || out.Charge.Receipt != rc {
+			t.Fatalf("receipt header %q / charge.receipt %q", rc, out.Charge.Receipt)
+		}
+		if out.Headers["crawler-charged"] != "USD 0.002" {
+			t.Errorf("crawler-charged = %q", out.Headers["crawler-charged"])
+		}
+		receipts[rc] = true
+	}
+	if len(receipts) != 2 {
+		t.Errorf("each charged request needs its own receipt, got %v", receipts)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	var rows []ledgerRow
+	for time.Now().Before(deadline) && len(rows) < 2 {
+		rows = ledgerRows(t, s)
+		time.Sleep(20 * time.Millisecond)
+	}
+	if len(rows) != 2 {
+		t.Fatalf("ledger rows = %+v", rows)
+	}
+	for _, r := range rows {
+		if !receipts[r.ReceiptID] || r.Signed != 1 || r.Verified != 1 || r.Outcome != "charged" ||
+			r.Currency != "USD" || r.Family != "openai:chatgpt-user" || r.Route != "/articles/1" {
+			t.Errorf("ledger row = %+v (receipts %v)", r, receipts)
+		}
+	}
+
+	// A signed agent without a payment intent gets the 402 and no receipt.
+	out, _ := postDecide(t, ts, jwt, signedBody("95.216.10.10", "ChatGPT-User/1.0", signedHdr(priv, kid, origin)))
+	if out.Status != 402 || out.Headers["crawler-receipt"] != "" || out.Charge.Receipt != "" {
+		t.Errorf("402 must not carry a receipt: %+v", out)
 	}
 }

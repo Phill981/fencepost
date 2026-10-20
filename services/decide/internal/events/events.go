@@ -244,6 +244,12 @@ func (s *Sink) ship(batch []json.RawMessage) {
 	}
 	q := url.Values{}
 	q.Set("query", "INSERT INTO "+s.table+" FORMAT JSONEachRow")
+	if s.table == LedgerTable {
+		// Ledger rows gain columns over time (007 added receipt_id, signed,
+		// currency); a ClickHouse that has not applied the newest migration
+		// yet stores the known columns instead of rejecting the whole batch.
+		q.Set("input_format_skip_unknown_fields", "1")
+	}
 	q.Set("async_insert", "1")
 	q.Set("wait_for_async_insert", "0")
 	u := s.clickhouseURL + "/?" + q.Encode()
