@@ -74,6 +74,11 @@ und bewertet parallel, ändert aber nie ein Urteil (ADR 0003).
 Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTTP/2-Fingerprint
 über Proxy-Header, `onDecision`-Hook und `status()` im Node-SDK.
 
+Client-IP hinter Proxys: jedes SDK nimmt eine Liste vertrauenswürdiger Proxys (`trustedProxies`,
+CIDRs, `loopback`, `private`, Plattformen `cloudflare`/`vercel`/`fly`/`netlify`) und liest
+`X-Forwarded-For` von rechts; dieselben Testvektoren (`packages/testdata/client-ip.json`) in allen
+Sprachen. Ohne Einstellung bleibt die alte Regel, mit einer einmaligen Warnung.
+
 ---
 
 ## 5. Das Dashboard (Produkt)
@@ -81,7 +86,10 @@ Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTT
 **Monitor**
 - **Übersicht:** Requests, Anteil automatisiert, blockiert, unverifiziert, jeweils mit Veränderung;
   Klassifikation über die Zeit, Top-Familien mit Trend und Aktion, Verifikations-Verlauf,
-  Benchmarks, Herkunft (Länder, Netze, TLS-Fingerprints), HTTP- und Entscheidungs-Mix, SDK-Zustand.
+  Benchmarks, Herkunft (Länder, Netze, TLS-Fingerprints), HTTP- und Entscheidungs-Mix, SDK-Zustand
+  mit Status „verbunden“ / „veraltet“ (über 10 Minuten keine Meldung) / „nie gesehen“, der auch in
+  Installation und Portfolio steht (Heartbeat: decide meldet jede SDK-Anfrage je Site minütlich
+  an die Control-Plane).
 - **Traffic:** jede gesampelte Anfrage, filterbar (Familie, Klasse, Aktion, Route, Land, ASN,
   Freitext), gespeicherte Ansichten, Drawer mit allen Signalen und der Regel, die gegriffen hat.
 - **Bots:** eine Zeile pro Betreiber-Familie mit Zweck, Verifikation, Trend, Aktion; darüber
@@ -295,6 +303,5 @@ neue Farbtöne werden nicht eingeführt.
 - E-Mail-Vorlagen nur auf Englisch; Abmelden schaltet alle Benachrichtigungen auf einmal ab.
 - Support-Übernahme eines Nutzerkontos im Admin-Panel.
 - Firmendaten in den Rechtsvorlagen, anwaltliche Prüfung, externer Penetrationstest.
-- SDK-Option für vertrauenswürdige Proxys; SDK-Status „stale“ nach 10 Minuten.
 - Produkt-Screenshots der Landing Page im neuen Design neu aufnehmen.
 - Marketplace-Listings (Vercel, Netlify, WordPress, Shopify).
