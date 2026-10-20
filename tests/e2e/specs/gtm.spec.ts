@@ -3,14 +3,22 @@ import { CONTROL } from '../support/env';
 import { emailsContaining } from '../support/outbox';
 import { radarFixture } from '../support/radar-fixture';
 
-test('the header links to Radar and the agency page', async ({ page }) => {
+// The agency channel is hidden (SHOW_AGENCIES = false in
+// apps/dashboard/src/lib/marketing/site.ts); flip the skips when it goes public.
+test('the header links to Radar and not (yet) to the agency page', async ({ page }) => {
 	await page.goto('/');
 	const nav = page.getByRole('navigation', { name: 'Site' });
 	await nav.getByRole('link', { name: 'Radar' }).click();
 	await expect(page).toHaveURL(/\/radar$/);
 	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Scraper Radar');
-	await nav.getByRole('link', { name: 'For agencies' }).click();
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('The Agency Engine');
+	await expect(nav.getByRole('link', { name: 'For agencies' })).toHaveCount(0);
+});
+
+test('the hidden agency page renders the not-found page', async ({ page }) => {
+	// A static SPA answers 200 for any path; the 404 comes from the route's load.
+	await page.goto('/agencies');
+	await expect(page.getByText('404').first()).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'The Agency Engine' })).toHaveCount(0);
 });
 
 test('directory pages are prerendered HTML with their own meta tags', async ({ request }) => {
@@ -81,7 +89,7 @@ test('a radar result shows the verdict, the table and a shareable URL', async ({
 	await expect(page.getByRole('heading', { name: 'Verdict for example.com' })).toBeVisible();
 });
 
-test('the agency form is delivered through the console emailer', async ({ page }) => {
+test.skip('the agency form is delivered through the console emailer', async ({ page }) => {
 	const email = `lead-${Date.now()}@agency.example`;
 	await page.goto('/agencies');
 	await page.getByRole('link', { name: 'Join the agency waitlist' }).click();

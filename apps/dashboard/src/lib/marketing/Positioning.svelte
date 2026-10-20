@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SHOW_AGENCIES } from './site';
 	import { t } from '$lib/i18n';
 
 	const REACTIONS = ['cache', 'delay', 'toll'] as const;
@@ -28,30 +29,33 @@
 	</div>
 </section>
 
-<section id="audiences" class="section wrap" aria-labelledby="aud-h">
-	<h2 id="aud-h">{t('pos.audTitle')}</h2>
-	<p class="lead">{t('pos.audLead')}</p>
-	<div class="aud">
-		<article class="panel pitch">
-			<p class="eyebrow">{t('pos.dev.eyebrow')}</p>
-			<h3>{t('pos.dev.title')}</h3>
-			<p class="body">{t('pos.dev.body')}</p>
-			<ul class="points">
-				{#each POINTS as n (n)}<li>{t(`pos.dev.p${n}`)}</li>{/each}
-			</ul>
-			<a class="btn btn-primary" href="/docs/getting-started">{t('pos.dev.cta')} &rarr;</a>
-		</article>
-		<article class="panel pitch">
-			<p class="eyebrow">{t('pos.ag.eyebrow')}</p>
-			<h3>{t('pos.ag.title')}</h3>
-			<p class="body">{t('pos.ag.body')}</p>
-			<ul class="points">
-				{#each POINTS as n (n)}<li>{t(`pos.ag.p${n}`)}</li>{/each}
-			</ul>
-			<a class="btn" href="/agencies">{t('pos.ag.cta')} &rarr;</a>
-		</article>
-	</div>
-</section>
+<!-- The two-audience section returns together with the agency channel. -->
+{#if SHOW_AGENCIES}
+	<section id="audiences" class="section wrap" aria-labelledby="aud-h">
+		<h2 id="aud-h">{t('pos.audTitle')}</h2>
+		<p class="lead">{t('pos.audLead')}</p>
+		<div class="aud">
+			<article class="panel pitch">
+				<p class="eyebrow">{t('pos.dev.eyebrow')}</p>
+				<h3>{t('pos.dev.title')}</h3>
+				<p class="body">{t('pos.dev.body')}</p>
+				<ul class="points">
+					{#each POINTS as n (n)}<li>{t(`pos.dev.p${n}`)}</li>{/each}
+				</ul>
+				<a class="btn btn-primary" href="/docs/getting-started">{t('pos.dev.cta')} &rarr;</a>
+			</article>
+			<article class="panel pitch">
+				<p class="eyebrow">{t('pos.ag.eyebrow')}</p>
+				<h3>{t('pos.ag.title')}</h3>
+				<p class="body">{t('pos.ag.body')}</p>
+				<ul class="points">
+					{#each POINTS as n (n)}<li>{t(`pos.ag.p${n}`)}</li>{/each}
+				</ul>
+				<a class="btn" href="/agencies">{t('pos.ag.cta')} &rarr;</a>
+			</article>
+		</div>
+	</section>
+{/if}
 
 <style>
 	.wrap {

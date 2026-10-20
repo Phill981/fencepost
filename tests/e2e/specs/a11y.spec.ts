@@ -28,7 +28,6 @@ const PUBLIC_ROUTES = [
 	'/bots/gptbot',
 	'/bots/chatgpt-user',
 	'/radar',
-	'/agencies',
 	'/gdpr',
 	'/resources',
 	'/resources/robots-txt-is-a-request',

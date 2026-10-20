@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SHOW_AGENCIES } from '$lib/marketing/site';
 	import { page } from '$app/state';
 	import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
@@ -12,7 +13,9 @@
 		{ href: '/radar', label: 'site.radar', path: '/radar' },
 		{ href: '/pricing', label: 'site.pricing', path: '/pricing' },
 		{ href: '/docs', label: 'site.docs', path: '/docs' },
-		{ href: '/agencies', label: 'site.agencies', path: '/agencies' }
+		...(SHOW_AGENCIES
+			? [{ href: '/agencies', label: 'site.agencies' as MessageKey, path: '/agencies' }]
+			: [])
 	];
 
 	// The directory pages (/bots/<slug>) belong to the Bots section.
@@ -57,7 +60,7 @@
 			<a href="/#how">{t('site.howItWorks')}</a>
 			<a href="/crawlers">{t('site.botDirectory')}</a>
 			<a href="/radar">{t('site.radar')}</a>
-			<a href="/agencies">{t('site.agencies')}</a>
+			{#if SHOW_AGENCIES}<a href="/agencies">{t('site.agencies')}</a>{/if}
 			<a href="/gdpr">{t('site.gdpr')}</a>
 			<a href="/resources">{t('site.resources')}</a>
 			<a href="/pricing">{t('site.pricing')}</a>

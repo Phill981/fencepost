@@ -9,6 +9,7 @@ import type { Locale } from '$lib/i18n/locale.svelte';
 import type { DocSection } from '$lib/docs/types';
 import { FAMILIES, SEARCH_ENGINES, RAW_TOOLS } from '$lib/marketing/bots-data';
 import { countByVerify } from '$lib/marketing/directory';
+import { SHOW_AGENCIES } from '$lib/marketing/site';
 
 export interface GuideBody {
 	title: string;
@@ -61,7 +62,7 @@ gtag("config", "G-XXXX", { fp_traffic: window.fencepostTraffic || "unclassified"
 
 const EXPORT_CALL = `GET /api/v1/export/human-traffic?range=7d&granularity=day&format=csv`;
 
-export const GUIDES: Guide[] = [
+const ALL_GUIDES: Guide[] = [
 	{
 		slug: 'verify-ai-crawlers',
 		minutes: 7,
@@ -667,6 +668,17 @@ export const GUIDES: Guide[] = [
 		}
 	}
 ];
+
+/** The agency sections stay in the source; they show once the agency page is public. */
+export const GUIDES: Guide[] = ALL_GUIDES.map((g) => ({
+	...g,
+	body: Object.fromEntries(
+		Object.entries(g.body).map(([lang, b]) => [
+			lang,
+			{ ...b, sections: b.sections.filter((s) => SHOW_AGENCIES || s.id !== 'agencies') }
+		])
+	) as Guide['body']
+}));
 
 export function guideBySlug(slug: string): Guide | undefined {
 	return GUIDES.find((g) => g.slug === slug);

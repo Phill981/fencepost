@@ -2,14 +2,14 @@
 import { PAGES } from '$lib/docs/content';
 import { GUIDES } from '$lib/resources/guides';
 import { DIRECTORY_SLUGS } from './directory';
-import { absoluteUrl } from './site';
+import { SHOW_AGENCIES, absoluteUrl } from './site';
 
 export const STATIC_PATHS = [
 	'/',
 	'/pricing',
 	'/radar',
 	'/crawlers',
-	'/agencies',
+	...(SHOW_AGENCIES ? ['/agencies'] : []),
 	'/gdpr',
 	'/resources',
 	'/docs',

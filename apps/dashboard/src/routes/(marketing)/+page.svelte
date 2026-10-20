@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { SHOW_AGENCIES } from '$lib/marketing/site';
 	import BotMarquee from '$lib/marketing/BotMarquee.svelte';
 	import CountUp from '$lib/marketing/CountUp.svelte';
 	import DecisionStream from '$lib/marketing/DecisionStream.svelte';
@@ -60,7 +61,9 @@ export default fencepost({
 		'company'
 	] as const;
 
-	const WHO = ['publishers', 'docs', 'shop', 'agencies'] as const;
+	const WHO = (['publishers', 'docs', 'shop', 'agencies'] as const).filter(
+		(id) => SHOW_AGENCIES || id !== 'agencies'
+	);
 
 	const CMP_ROWS = [
 		'see',

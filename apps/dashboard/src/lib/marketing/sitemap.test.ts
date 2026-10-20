@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FAMILIES } from './bots-data';
+import { SHOW_AGENCIES } from './site';
 import { sitemapPaths, sitemapXml } from './sitemap';
 
 describe('sitemap', () => {
@@ -7,9 +8,11 @@ describe('sitemap', () => {
 		const paths = sitemapPaths();
 		expect(new Set(paths).size).toBe(paths.length);
 		expect(paths.filter((p) => p.startsWith('/bots/'))).toHaveLength(FAMILIES.length);
-		for (const p of ['/radar', '/agencies', '/gdpr', '/resources', '/crawlers', '/bots/gptbot']) {
+		for (const p of ['/radar', '/gdpr', '/resources', '/crawlers', '/bots/gptbot']) {
 			expect(paths).toContain(p);
 		}
+		// The agency page is listed only while it is public.
+		expect(paths.includes('/agencies')).toBe(SHOW_AGENCIES);
 		// Product screens never go into the sitemap.
 		expect(paths).not.toContain('/overview');
 	});

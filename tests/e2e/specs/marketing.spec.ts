@@ -24,7 +24,6 @@ const PAGES: [string, RegExp][] = [
 	['/bots/gptbot', /GPTBot/],
 	['/bots/google-extended', /Google-Extended/],
 	['/radar', /Scraper Radar/],
-	['/agencies', /Agency Engine/],
 	['/gdpr', /DPO/],
 	['/resources', /Guides/],
 	['/resources/verify-ai-crawlers', /verify/i],
