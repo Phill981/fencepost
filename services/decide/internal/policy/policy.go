@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -240,6 +241,11 @@ type Provider struct {
 	mu         sync.Mutex
 	cache      map[string]*cacheEntry
 	refreshing map[string]bool
+
+	// published holds the policies of the last table-publisher bundle
+	// (internal/tablesync). A site listed there is served from it and never
+	// fetched; any other site keeps the per-site control-plane path.
+	published atomic.Pointer[map[string]*Policy]
 }
 
 type cacheEntry struct {
@@ -270,8 +276,26 @@ func (pr *Provider) Seed(site string, p *Policy, ttl time.Duration) {
 	pr.cache[site] = &cacheEntry{p: p, expires: time.Now().Add(ttl)}
 }
 
+// SetPublished replaces the published policy set (one bundle's sites).
+func (pr *Provider) SetPublished(policies map[string]*Policy) {
+	pr.published.Store(&policies)
+}
+
+// PublishedSites is the number of sites in the published set.
+func (pr *Provider) PublishedSites() int {
+	if m := pr.published.Load(); m != nil {
+		return len(*m)
+	}
+	return 0
+}
+
 // Get returns the policy for a site without ever blocking the hot path.
 func (pr *Provider) Get(site string) *Policy {
+	if m := pr.published.Load(); m != nil {
+		if p := (*m)[site]; p != nil {
+			return p
+		}
+	}
 	pr.mu.Lock()
 	e := pr.cache[site]
 	var stale *Policy

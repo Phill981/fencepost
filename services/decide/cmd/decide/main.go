@@ -28,6 +28,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/redisx"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/tablesync"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/telemetry"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/wba"
 )
@@ -68,9 +69,21 @@ func main() {
 		wbaDisabled   = env("WBA_DISABLED", "") != ""
 	)
 
+	// Table publisher (multi-PoP): TABLES_S3_BUCKET switches it on; without
+	// it the tables come from disk exactly as before.
+	syncCfg, syncOn, err := tablesync.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		slog.Error("tables: bad publisher configuration", "err", err)
+		os.Exit(1)
+	}
 	if environment := env("FENCEPOST_ENVIRONMENT", "dev"); !devEnvironments[environment] {
 		if insecure := insecureDefaults(jwtSecret, internalToken); len(insecure) > 0 {
 			slog.Error("refusing to start with the shipped dev secrets", "environment", environment, "set", insecure)
+			os.Exit(1)
+		}
+		if syncOn && syncCfg.PublicKey == nil {
+			slog.Error("refusing to start: TABLES_S3_BUCKET is set but TABLES_PUBLIC_KEY is not (unsigned bundles are for dev/test only)",
+				"environment", environment)
 			os.Exit(1)
 		}
 	}
@@ -137,11 +150,15 @@ func main() {
 		ja4Tracker = ja4.NewRedis(rdb)
 	}
 	reputations := regionalReputation(ctx, rdb)
+	policies := policy.NewProvider(controlURL, internalToken)
+	if syncOn {
+		startTableSync(ctx, syncCfg, store, policies)
+	}
 
 	srv := &api.Server{
 		JWTSecret:    []byte(jwtSecret),
 		Tables:       store,
-		Policies:     policy.NewProvider(controlURL, internalToken),
+		Policies:     policies,
 		Keys:         license.NewKeyValidator(controlURL, internalToken),
 		Limiter:      limiter,
 		Sink:         sink,
@@ -199,6 +216,55 @@ func main() {
 // hotPathRedis applies the request-path client timeouts
 // (redisx.HotPathOptions).
 func hotPathRedis(o *redis.Options) *redis.Options { return redisx.HotPathOptions(o) }
+
+// startTableSync loads the latest published bundle (bounded, falling back to
+// TABLES_CACHE_DIR and then to the local tables) and keeps following it: a
+// Redis subscription to TABLES_CHANNEL on TABLES_REDIS_URL (else REDIS_URL)
+// plus a poll every TABLES_POLL_INTERVAL for missed notifications.
+func startTableSync(ctx context.Context, cfg tablesync.Config, store *tables.Store, policies *policy.Provider) {
+	cfg.S3.HTTP = &http.Client{Timeout: 30 * time.Second}
+	syncer := tablesync.New(cfg, store, policies)
+	syncer.Boot(ctx, 5*time.Second)
+	var notify <-chan string
+	if u := env("TABLES_REDIS_URL", env("REDIS_URL", "")); u != "" {
+		if opts, err := redis.ParseURL(u); err != nil {
+			slog.Warn("tables: bad Redis URL for notifications, polling only", "err", err)
+		} else {
+			// Its own client with go-redis defaults: a subscription is a
+			// long-lived read, not a hot-path call.
+			notify = subscribe(ctx, redis.NewClient(opts), cfg.Channel)
+		}
+	}
+	slog.Info("tables: following the table publisher", "bucket", cfg.S3.Bucket, "prefix", cfg.Prefix,
+		"signed", cfg.PublicKey != nil, "notifications", notify != nil, "poll", cfg.Poll.String(), "seq", syncer.Seq())
+	go syncer.Run(ctx, notify)
+}
+
+// subscribe forwards the channel's payloads; go-redis resubscribes after a
+// dropped connection by itself, and a burst collapses into one pending sync.
+func subscribe(ctx context.Context, rdb *redis.Client, channel string) <-chan string {
+	ps := rdb.Subscribe(ctx, channel)
+	out := make(chan string, 1)
+	go func() {
+		defer ps.Close()
+		ch := ps.Channel()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case msg, ok := <-ch:
+				if !ok {
+					return
+				}
+				select {
+				case out <- msg.Payload:
+				default:
+				}
+			}
+		}
+	}()
+	return out
+}
 
 // withBreaker adds the fail-fast breaker (redisx.Breaker) to a hot-path
 // client. REDIS_BREAKER_FAILURES sets how many consecutive network failures
