@@ -419,3 +419,18 @@ async def test_agency_inquiry_is_rate_limited(client, app):
     ).status_code == 202
     res = await client.post("/public/agency-inquiry", json={"email": "a@b.co"})
     assert res.status_code == 429
+
+
+async def test_agency_inquiry_refuses_untrusted_origins(client):
+    res = await client.post(
+        "/public/agency-inquiry",
+        json={"email": "a@b.co"},
+        headers={"Origin": "https://evil.example"},
+    )
+    assert res.status_code == 403
+    ok = await client.post(
+        "/public/agency-inquiry",
+        json={"email": "a@b.co"},
+        headers={"Origin": "http://localhost:5173"},
+    )
+    assert ok.status_code == 202

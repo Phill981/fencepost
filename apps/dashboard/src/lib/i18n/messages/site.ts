@@ -15,7 +15,14 @@ export const en = {
 	'site.imprint': 'Impressum',
 	'site.terms': 'Terms',
 	'site.privacy': 'Privacy',
-	'site.home': 'Fencepost home'
+	'site.home': 'Fencepost home',
+	'site.product': 'Product',
+	'site.radar': 'Radar',
+	'site.agencies': 'For agencies',
+	'site.gdpr': 'GDPR',
+	'site.resources': 'Guides',
+	'site.botDirectory': 'Bot directory',
+	'site.freeTools': 'Free tools'
 };
 
 export const de: Translation<typeof en> = {
@@ -32,5 +39,12 @@ export const de: Translation<typeof en> = {
 	'site.imprint': 'Impressum',
 	'site.terms': 'AGB',
 	'site.privacy': 'Datenschutz',
-	'site.home': 'Fencepost Startseite'
+	'site.home': 'Fencepost Startseite',
+	'site.product': 'Produkt',
+	'site.radar': 'Radar',
+	'site.agencies': 'Für Agenturen',
+	'site.gdpr': 'DSGVO',
+	'site.resources': 'Leitfäden',
+	'site.botDirectory': 'Bot-Verzeichnis',
+	'site.freeTools': 'Kostenlose Werkzeuge'
 };

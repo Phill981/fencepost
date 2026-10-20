@@ -2,14 +2,14 @@ import type { Translation } from '../types';
 
 /** Landing page (/) and the pricing page chrome. */
 export const en = {
-	'home.title': "Fencepost — Know what's crawling you. Then decide.",
+	'home.title': 'Fencepost — The 1-line EU-native AI bot defender',
 	'home.description':
-		'See every AI crawler and scraper on your site by name, decide per family and per route, enforce from one middleware line. Fail-open, monitor first, EU data region, no DNS change.',
-	'home.eyebrow': 'AI scraper control for teams without a security department',
+		'Fencepost: the 1-line EU-native AI bot defender. Zero DNS friction, zero GDPR headaches, total control over how AI models consume your site — allow, cache, delay, block or charge per crawler and per route.',
+	'home.eyebrow': 'The 1-line EU-native AI bot defender',
 	'home.h1a': "Know what's crawling you.",
 	'home.h1b': 'Then decide.',
 	'home.sub':
-		'Fencepost shows every bot on your site by name, lets you decide per family and per route, and enforces it from one middleware line — fail-open, monitor first, no DNS change.',
+		'Zero DNS friction. Zero GDPR headaches. Total control over how AI models consume your site — every bot by name, a decision per family and per route, enforced from one middleware line that fails open.',
 	'home.problem.take.title': 'They take',
 	'home.problem.take.body':
 		'AI training crawlers copy your articles, docs and prices into models that never send a visitor back.',
@@ -445,14 +445,14 @@ export const en = {
 };
 
 export const de: Translation<typeof en> = {
-	'home.title': 'Fencepost – Wissen, wer Sie crawlt. Dann entscheiden.',
+	'home.title': 'Fencepost – Der EU-native KI-Bot-Schutz in einer Zeile',
 	'home.description':
-		'Sehen Sie jeden KI-Crawler und Scraper auf Ihrer Website mit Namen, entscheiden Sie je Bot-Familie und je Route, setzen Sie es mit einer Middleware-Zeile durch. Fail-open, erst überwachen, EU-Datenregion, keine DNS-Änderung.',
-	'home.eyebrow': 'KI-Scraper-Kontrolle für Teams ohne Sicherheitsabteilung',
+		'Fencepost: der EU-native KI-Bot-Schutz in einer Zeile. Keine DNS-Umstellung, kein DSGVO-Kopfzerbrechen, volle Kontrolle darüber, wie KI-Modelle Ihre Website nutzen – zulassen, cachen, bremsen, blockieren oder kassieren, je Crawler und je Route.',
+	'home.eyebrow': 'Der EU-native KI-Bot-Schutz in einer Zeile',
 	'home.h1a': 'Wissen, wer Sie crawlt.',
 	'home.h1b': 'Dann entscheiden.',
 	'home.sub':
-		'Fencepost zeigt jeden Bot auf Ihrer Website mit Namen, lässt Sie je Bot-Familie und je Route entscheiden und setzt es mit einer Middleware-Zeile durch – fail-open, erst überwachen, keine DNS-Änderung.',
+		'Keine DNS-Umstellung. Kein DSGVO-Kopfzerbrechen. Volle Kontrolle darüber, wie KI-Modelle Ihre Website nutzen – jeder Bot mit Namen, eine Entscheidung je Familie und je Route, durchgesetzt mit einer Middleware-Zeile, die im Zweifel durchlässt.',
 	'home.problem.take.title': 'Sie nehmen',
 	'home.problem.take.body':
 		'KI-Trainings-Crawler kopieren Ihre Artikel, Doku und Preise in Modelle, die nie einen Besucher zurückschicken.',

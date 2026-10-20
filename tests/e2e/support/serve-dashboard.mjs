@@ -36,7 +36,8 @@ const TYPES = {
 	'.png': 'image/png',
 	'.woff2': 'font/woff2',
 	'.woff': 'font/woff',
-	'.txt': 'text/plain; charset=utf-8'
+	'.txt': 'text/plain; charset=utf-8',
+	'.xml': 'application/xml; charset=utf-8'
 };
 
 function serve(port, controlUrl) {
@@ -49,6 +50,10 @@ function serve(port, controlUrl) {
 			return;
 		}
 		let file = normalize(join(root, path));
+		// Prerendered pages are <path>.html, as nginx's `try_files $uri.html`.
+		if (file.startsWith(root) && !existsSync(file) && existsSync(`${file}.html`)) {
+			file = `${file}.html`;
+		}
 		if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) {
 			// SPA fallback (adapter-static `fallback: 'index.html'`).
 			file = join(root, 'index.html');

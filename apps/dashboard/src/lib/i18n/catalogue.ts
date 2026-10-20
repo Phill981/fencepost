@@ -5,6 +5,11 @@
  * Terminology: GLOSSARY.md next to this file.
  */
 import * as common from './messages/common';
+import * as agencies from './messages/agencies';
+import * as directory from './messages/directory';
+import * as gdpr from './messages/gdpr';
+import * as positioning from './messages/positioning';
+import * as radar from './messages/radar';
 import * as alerts from './messages/alerts';
 import * as analytics from './messages/analytics';
 import * as auth from './messages/auth';
@@ -38,6 +43,11 @@ import * as wizard from './messages/wizard';
 
 export const NAMESPACES = {
 	common,
+	agencies,
+	directory,
+	gdpr,
+	positioning,
+	radar,
 	alerts,
 	analytics,
 	auth,
@@ -73,6 +83,11 @@ export const NAMESPACES = {
 export const catalogue = {
 	en: {
 		...common.en,
+		...agencies.en,
+		...directory.en,
+		...gdpr.en,
+		...positioning.en,
+		...radar.en,
 		...alerts.en,
 		...analytics.en,
 		...auth.en,
@@ -106,6 +121,11 @@ export const catalogue = {
 	},
 	de: {
 		...common.de,
+		...agencies.de,
+		...directory.de,
+		...gdpr.de,
+		...positioning.de,
+		...radar.de,
 		...alerts.de,
 		...analytics.de,
 		...auth.de,

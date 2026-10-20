@@ -239,7 +239,7 @@ No session, rate limited per client IP, CORS like everything else.
   per domain for 10 minutes (`cached: true`). File states: `ok`, `missing`
   (404/410), `not_text` (an HTML page), `too_large`, `unreachable`, `error`.
 - `POST /public/agency-inquiry` `{email, company?, sites?, message?}` — the
-  `/agencies` waitlist form. `202`; the message goes through the configured
+  `/agencies` waitlist form. Trusted origins only (`403` otherwise). `202`; the message goes through the configured
   emailer to `FENCEPOST_AGENCY_INQUIRY_TO` (console emailer: logged, never
   sent). A filled hidden `website` field is a bot: `202`, nothing delivered.
   Nothing is stored.

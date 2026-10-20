@@ -3,6 +3,9 @@
 	import CountUp from '$lib/marketing/CountUp.svelte';
 	import DecisionStream from '$lib/marketing/DecisionStream.svelte';
 	import DetectionStack from '$lib/marketing/DetectionStack.svelte';
+	import Ecosystem from '$lib/marketing/Ecosystem.svelte';
+	import FreeTools from '$lib/marketing/FreeTools.svelte';
+	import Positioning from '$lib/marketing/Positioning.svelte';
 	import IntegrationTabs from '$lib/marketing/IntegrationTabs.svelte';
 	import PolicyFlip from '$lib/marketing/PolicyFlip.svelte';
 	import ProductTour from '$lib/marketing/ProductTour.svelte';
@@ -119,6 +122,9 @@ export default fencepost({
 					<a class="btn btn-primary btn-lg" href="/overview">{t('home.openDashboard')}</a>
 					<a class="btn btn-lg" href="#detection">{t('home.seeDetection')}</a>
 				</div>
+				<p class="radar-line">
+					<a href="/radar">{t('pos.tool.radar.title')}</a> — {t('pos.tool.radar.body')}
+				</p>
 			</div>
 			<div class="hero-visual">
 				<div class="hero-window">
@@ -148,6 +154,9 @@ export default fencepost({
 			</Reveal>
 		{/each}
 	</section>
+
+	<!-- ===================== Category + two audiences ===================== -->
+	<Positioning />
 
 	<VerdictStrip />
 
@@ -306,6 +315,19 @@ export default fencepost({
 				</div>
 			</div>
 		</Reveal>
+	</section>
+
+	<!-- ============================ Ecosystem ============================ -->
+	<section id="ecosystem" class="section wrap-wide">
+		<h2>{t('pos.eco.title')}</h2>
+		<p class="lead">{t('pos.eco.lead')}</p>
+		<Ecosystem />
+	</section>
+
+	<!-- ============================ Free tools ============================ -->
+	<section id="tools" class="section wrap">
+		<h2>{t('pos.toolsTitle')}</h2>
+		<FreeTools />
 	</section>
 
 	<!-- ========================= Beyond blocking ========================= -->
@@ -555,6 +577,15 @@ export default fencepost({
 		display: flex;
 		flex-wrap: wrap;
 		gap: 12px;
+	}
+	.radar-line {
+		margin: 18px 0 0;
+		font-size: var(--text-sm);
+		color: var(--ink-2);
+		max-width: 52ch;
+	}
+	.radar-line a {
+		font-weight: 600;
 	}
 	.ctas.center {
 		justify-content: center;

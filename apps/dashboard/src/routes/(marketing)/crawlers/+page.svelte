@@ -10,6 +10,8 @@
 		type BotFamily,
 		type Purpose
 	} from '$lib/marketing/bots-data';
+	import { slugOf } from '$lib/marketing/directory';
+	import SeoHead from '$lib/marketing/SeoHead.svelte';
 	import { t } from '$lib/i18n';
 
 	let query = $state('');
@@ -30,10 +32,7 @@
 	const PURPOSES: Purpose[] = ['training', 'search', 'agent'];
 </script>
 
-<svelte:head>
-	<title>{t('crawl.title')}</title>
-	<meta name="description" content={t('crawl.description')} />
-</svelte:head>
+<SeoHead title={t('crawl.title')} description={t('crawl.description')} path="/crawlers" />
 
 <main class="wrap" id="main" tabindex="-1">
 	<header class="head">
@@ -82,7 +81,7 @@
 				{#each families as f (f.id)}
 					<article class="panel family">
 						<div class="family-head">
-							<h3>{f.name}</h3>
+							<h3><a href="/bots/{slugOf(f.id)}">{f.name}</a></h3>
 							<span class="badge">{PURPOSE_INFO[f.purpose].label}</span>
 						</div>
 						<dl>
@@ -236,6 +235,14 @@
 		font-weight: 600;
 		margin: 0;
 		font-family: var(--font-mono);
+	}
+	.family h3 a {
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.family h3 a:hover {
+		color: var(--accent);
+		text-decoration: underline;
 	}
 	dl {
 		display: grid;

@@ -7,15 +7,20 @@
 	let { children } = $props();
 
 	const links: { href: string; label: MessageKey; path: string | null }[] = [
-		{ href: '/#how', label: 'site.howItWorks', path: null },
+		{ href: '/#how', label: 'site.product', path: null },
 		{ href: '/crawlers', label: 'site.bots', path: '/crawlers' },
+		{ href: '/radar', label: 'site.radar', path: '/radar' },
 		{ href: '/pricing', label: 'site.pricing', path: '/pricing' },
-		{ href: '/docs', label: 'site.docs', path: '/docs' }
+		{ href: '/docs', label: 'site.docs', path: '/docs' },
+		{ href: '/agencies', label: 'site.agencies', path: '/agencies' }
 	];
 
-	// A section is current on its index and every page below it (/docs/nextjs).
+	// The directory pages (/bots/<slug>) belong to the Bots section.
 	const isCurrent = (path: string | null) =>
-		path !== null && (page.url.pathname === path || page.url.pathname.startsWith(path + '/'));
+		path !== null &&
+		(page.url.pathname === path ||
+			page.url.pathname.startsWith(path + '/') ||
+			(path === '/crawlers' && page.url.pathname.startsWith('/bots/')));
 </script>
 
 <a class="skip-link" href="#main">{t('a11y.skipToContent')}</a>
@@ -50,7 +55,11 @@
 		<span class="muted">{t('site.builtIn')}</span>
 		<nav class="footer-links" aria-label={t('site.footer')}>
 			<a href="/#how">{t('site.howItWorks')}</a>
-			<a href="/crawlers">{t('site.bots')}</a>
+			<a href="/crawlers">{t('site.botDirectory')}</a>
+			<a href="/radar">{t('site.radar')}</a>
+			<a href="/agencies">{t('site.agencies')}</a>
+			<a href="/gdpr">{t('site.gdpr')}</a>
+			<a href="/resources">{t('site.resources')}</a>
 			<a href="/pricing">{t('site.pricing')}</a>
 			<a href="/docs">{t('site.docs')}</a>
 			<a href="/status">{t('site.status')}</a>

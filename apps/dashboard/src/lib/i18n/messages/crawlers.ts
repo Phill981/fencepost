@@ -15,10 +15,11 @@ export const en = {
 	'crawl.verify.ip': 'published IP ranges',
 	'crawl.verify.wba': 'Web Bot Auth signature',
 	'crawl.verify.none': 'user-agent string only (spoofable)',
-	'crawl.title': 'The operator table — Fencepost',
+	'crawl.title':
+		'AI bot directory: every AI crawler, its operator and how to verify it — Fencepost',
 	'crawl.description':
 		'Every AI crawler family Fencepost identifies: operator, user-agent token, purpose, and how its identity is verified. Versioned, refreshed daily, open source.',
-	'crawl.h1': 'The operator table',
+	'crawl.h1': 'The AI bot directory',
 	'crawl.sub':
 		'Every request to your site is classified against this table — {families} AI crawler families, {search} verified search engines and {raw} raw tools. It is versioned, refreshed daily, and open source.',
 	'crawl.version': 'table version {v}',
@@ -52,10 +53,11 @@ export const de: Translation<typeof en> = {
 	'crawl.verify.ip': 'veröffentlichte IP-Bereiche',
 	'crawl.verify.wba': 'Web-Bot-Auth-Signatur',
 	'crawl.verify.none': 'nur User-Agent-String (fälschbar)',
-	'crawl.title': 'Die Betreiber-Tabelle – Fencepost',
+	'crawl.title':
+		'KI-Bot-Verzeichnis: jeder KI-Crawler, sein Betreiber und seine Verifizierung – Fencepost',
 	'crawl.description':
 		'Jede KI-Crawler-Familie, die Fencepost erkennt: Betreiber, User-Agent-Token, Zweck und wie ihre Identität verifiziert wird. Versioniert, täglich aktualisiert, Open Source.',
-	'crawl.h1': 'Die Betreiber-Tabelle',
+	'crawl.h1': 'Das KI-Bot-Verzeichnis',
 	'crawl.sub':
 		'Jede Anfrage an Ihre Website wird anhand dieser Tabelle klassifiziert – {families} KI-Crawler-Familien, {search} verifizierte Suchmaschinen und {raw} Roh-Tools. Sie ist versioniert, wird täglich aktualisiert und ist Open Source.',
 	'crawl.version': 'Tabellenversion {v}',

@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, EmailStr, Field
 
 from fencepost_control.config import Settings
+from fencepost_control.middleware import SessionCsrfMiddleware
 from fencepost_control.seed import _bots_file
 from fencepost_control.services import radar
 from fencepost_control.services.ratelimit import client_ip, enforce
@@ -96,6 +97,10 @@ class AgencyInquiry(BaseModel):
 @router.post("/agency-inquiry", status_code=202)
 async def agency_inquiry(request: Request, body: AgencyInquiry):
     settings: Settings = request.app.state.settings
+    # No session to bind a CSRF token to, but a form on someone else's page
+    # must still not be able to post here.
+    if SessionCsrfMiddleware._check_origin(request, settings) is not None:
+        raise HTTPException(status_code=403, detail="Cross-origin request refused")
     await enforce(request, "inquiry", client_ip(request), settings.rate_limit_inquiry_per_ip, 3600)
     if body.website:
         # Honeypot tripped: answer like a success, deliver nothing.
