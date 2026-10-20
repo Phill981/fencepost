@@ -69,7 +69,7 @@ def magic_link_email(
     email: str,
     link: str,
     new_user: bool = False,
-    org_name: str | None = None,
+    first_name: str | None = None,
     already_registered: bool = False,
 ) -> RenderedEmail:
     """Sign-in link; sign-up wording when opening it creates the account."""
@@ -81,7 +81,7 @@ def magic_link_email(
             email=email,
             link=link,
             minutes=minutes,
-            org_name=org_name,
+            first_name=first_name,
             trial_days=settings.trial_days,
             trial_plan="Growth",
             preheader=f"Confirm your email to start a {settings.trial_days}-day trial.",

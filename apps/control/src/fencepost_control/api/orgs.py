@@ -21,6 +21,7 @@ from fencepost_control.schemas import (
     OrgUpdate,
 )
 from fencepost_control.services import regions as rg
+from fencepost_control.services import signup as su
 from fencepost_control.services import team
 from fencepost_control.services.accounts import create_org_with_owner
 from fencepost_control.services.security import audit
@@ -77,6 +78,21 @@ async def update_org(
     await require_org(db, actor, org_id, min_role="admin")
     org = await db.get(Org, org_id)
     changes = body.model_dump(exclude_none=True)
+    try:
+        if "name" in changes:
+            changes["name"] = su.clean_name("name", changes["name"], 200)
+        if "website" in changes:
+            changes["website"] = su.normalize_website(changes["website"])
+        if "country" in changes:
+            changes["country"] = su.check_country(changes["country"])
+        if "vat_id" in changes or "country" in changes:
+            # A new country re-checks the stored VAT ID against its format.
+            raw = changes["vat_id"] if "vat_id" in changes else org.vat_id
+            changes["vat_id"] = su.normalize_vat(changes.get("country") or org.country or "", raw)
+        if "primary_goals" in changes:
+            changes["primary_goals"] = su.check_goals(changes["primary_goals"])
+    except su.SignupError as exc:
+        raise HTTPException(status_code=422, detail=exc.detail()) from exc
     if "region" in changes:  # the default for NEW sites only; existing sites keep theirs
         if not rg.is_known(changes["region"]):
             raise HTTPException(

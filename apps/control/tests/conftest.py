@@ -1,17 +1,22 @@
-import httpx
-import pytest
-from sqlalchemy.ext.asyncio import create_async_engine
-from sqlalchemy.pool import StaticPool
+import os
 
-from fencepost_control.config import Settings
-from fencepost_control.db import Base
-from fencepost_control.main import create_app
-from fencepost_control.seed import seed_bot_families
-from fencepost_control.services import emailer as emailer_module
-from fencepost_control.services.alerts import RecordingNotifier
-from fencepost_control.services.billing import FakeStripe
-from fencepost_control.services.clickhouse import reset_weight_probe
-from fencepost_control.services.emailer import ConsoleEmailer
+# Never read the operator's apps/control/.env (a real Resend key would send mail).
+os.environ["FENCEPOST_ENV_FILE"] = ""
+
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+from sqlalchemy.ext.asyncio import create_async_engine  # noqa: E402
+from sqlalchemy.pool import StaticPool  # noqa: E402
+
+from fencepost_control.config import Settings  # noqa: E402
+from fencepost_control.db import Base  # noqa: E402
+from fencepost_control.main import create_app  # noqa: E402
+from fencepost_control.seed import seed_bot_families  # noqa: E402
+from fencepost_control.services import emailer as emailer_module  # noqa: E402
+from fencepost_control.services.alerts import RecordingNotifier  # noqa: E402
+from fencepost_control.services.billing import FakeStripe  # noqa: E402
+from fencepost_control.services.clickhouse import reset_weight_probe  # noqa: E402
+from fencepost_control.services.emailer import ConsoleEmailer  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -73,8 +78,23 @@ async def client(app):
         yield c
 
 
-async def login(client: httpx.AsyncClient, app, email: str = "owner@example.com") -> dict:
-    """Run the magic-link flow and return /auth/me."""
+COMPANY = {
+    "company_name": "Acme GmbH",
+    "website": "acme.example",
+    "country": "AT",
+    "job_role": "developer",
+    "company_size": "2-10",
+    "primary_goals": ["stop_ai_training"],
+    "first_name": "Ada",
+    "last_name": "Owner",
+    "accept_terms": True,
+}
+
+
+async def login(
+    client: httpx.AsyncClient, app, email: str = "owner@example.com", company: bool = True
+) -> dict:
+    """Run the magic-link flow (+ sign-up step 2 for a new account) and return /auth/me."""
     resp = await client.post("/auth/magic-link", json={"email": email})
     assert resp.status_code == 200, resp.text
     body = app.state.emailer.sent[-1]["body"]
@@ -85,6 +105,10 @@ async def login(client: httpx.AsyncClient, app, email: str = "owner@example.com"
     client.headers["X-CSRF-Token"] = resp.cookies[app.state.settings.csrf_cookie_name]
     me = await client.get("/auth/me")
     assert me.status_code == 200, me.text
+    if company and me.json()["needs_company"]:
+        done = await client.post("/auth/signup/company", json=COMPANY)
+        assert done.status_code == 201, done.text
+        me = await client.get("/auth/me")
     return me.json()
 
 

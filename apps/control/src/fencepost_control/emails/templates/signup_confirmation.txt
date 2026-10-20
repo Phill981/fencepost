@@ -2,15 +2,20 @@
 {% block subject %}Confirm your Fencepost account{% endblock %}
 {% block content %}
 Confirm your email
+{% if first_name %}
+
+Hi {{ first_name }},
+{% endif %}
 
 Open this link to confirm {{ email }} and create your Fencepost account.
 It is valid for {{ minutes }} minutes and works once:
 
 {{ link }}
 
-Confirming creates your account and {% if org_name %}the organisation {{ org_name }}{% else %}an organisation{% endif %} with a
-{{ trial_days }}-day {{ trial_plan }} trial. No payment details are needed for the trial; when
-it ends without a paid plan, the organisation moves to the Free plan.
+Confirming creates your account. Next you add your company and website, and
+your organisation starts a {{ trial_days }}-day {{ trial_plan }} trial. No payment details
+are needed for the trial; when it ends without a paid plan, the organisation
+moves to the Free plan.
 
 If you did not sign up for Fencepost, ignore this email: no account is created
 until the link is opened.

@@ -2,14 +2,17 @@ Subject: Confirm your Fencepost account
 
 Confirm your email
 
+Hi Ada,
+
 Open this link to confirm ada@example.com and create your Fencepost account.
 It is valid for 15 minutes and works once:
 
 http://localhost:5173/login/verify?token=SAMPLE.TOKEN.signature
 
-Confirming creates your account and the organisation Example GmbH with a
-14-day Growth trial. No payment details are needed for the trial; when
-it ends without a paid plan, the organisation moves to the Free plan.
+Confirming creates your account. Next you add your company and website, and
+your organisation starts a 14-day Growth trial. No payment details
+are needed for the trial; when it ends without a paid plan, the organisation
+moves to the Free plan.
 
 If you did not sign up for Fencepost, ignore this email: no account is created
 until the link is opened.

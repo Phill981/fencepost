@@ -76,7 +76,7 @@ async def app():
     application.state.notifier = RecordingNotifier()
     async with application.state.sessionmaker() as session:
         await seed_bot_families(session)
-        info = await seed_demo(session)
+        info = await seed_demo(session, "lab-owner@example.com")
         await session.commit()
     application.state.demo_site_id = info["site"]
     yield application
@@ -328,7 +328,7 @@ async def test_scan_bundles_one_email_and_records_events(app):
     assert len(fired) == 2  # route + family spikes
     assert len(emailer.sent) == 1
     msg = emailer.sent[0]
-    assert msg["to"] == "dev@fencepost.dev"
+    assert msg["to"] == "lab-owner@example.com"
     assert msg["subject"] == "[Fencepost] 2 traffic anomalies on Demo Site"
     assert "GPTBot traffic 1,240/h vs a usual 85/h (14× normal) on /docs/*" in msg["body"]
     assert "https://app.example.com/traffic?family=openai%3Agptbot" in msg["body"]
@@ -348,7 +348,7 @@ async def test_scan_bundles_one_email_and_records_events(app):
         assert {(e.payload["dimension"], e.payload["direction"]) for e in events} == {
             ("route", "spike"), ("family", "spike"),
         }
-        assert all(e.payload["delivered"] == ["email:dev@fencepost.dev"] for e in events)
+        assert all(e.payload["delivered"] == ["email:lab-owner@example.com"] for e in events)
         rule = await session.get(AlertRule, events[0].rule_id)
         assert rule.kind == "anomaly" and rule.enabled is True
 

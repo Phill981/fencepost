@@ -76,7 +76,7 @@ async def app():
     application.state.notifier = RecordingNotifier()
     async with application.state.sessionmaker() as session:
         await seed_bot_families(session)
-        demo_info = await seed_demo(session)
+        demo_info = await seed_demo(session, "lab-owner@example.com")
         await session.commit()
     application.state.demo_site_id = demo_info["site"]
     yield application
@@ -385,7 +385,7 @@ async def test_run_weekly_digest_sends_and_records(app):
 
     assert len(emailer.sent) == 1
     msg = emailer.sent[0]
-    assert msg["to"] == "dev@fencepost.dev"  # the seeded org owner
+    assert msg["to"] == "lab-owner@example.com"  # the seeded org owner
     assert "Your week in bots" in msg["subject"]
     assert "12,400" in msg["body"]
     assert "Recommendation:" in msg["body"]
@@ -398,7 +398,7 @@ async def test_run_weekly_digest_sends_and_records(app):
         event = events[0]
         assert event.payload["week"] == week_key(NOW)
         assert re.fullmatch(r"2026-W\d{2}", event.payload["week"])
-        assert event.payload["delivered"] == ["email:dev@fencepost.dev"]
+        assert event.payload["delivered"] == ["email:lab-owner@example.com"]
         assert event.payload["requests"] == 12400
         rule = await session.get(AlertRule, event.rule_id)
         assert rule.kind == "weekly_digest"

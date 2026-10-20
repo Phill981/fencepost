@@ -41,6 +41,8 @@ CSRF_EXEMPT_PREFIXES = (
     "/webhooks/stripe",
     "/slack/interactions",
     "/slack/action",
+    # One-click unsubscribe: the signed address in the URL is the credential.
+    "/email/unsubscribe",
     # FakeStripe's hosted pages (dev/test only): the session id in the path is
     # the credential, like Stripe's own pages; the session cookie is never read.
     "/fake-stripe/",

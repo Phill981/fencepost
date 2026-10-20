@@ -75,7 +75,7 @@ async def app():
     application.state.notifier = RecordingNotifier()
     async with application.state.sessionmaker() as session:
         await seed_bot_families(session)
-        demo_info = await seed_demo(session)
+        demo_info = await seed_demo(session, "lab-owner@example.com")
         await session.commit()
     application.state.demo_site_id = demo_info["site"]
     yield application
@@ -175,7 +175,7 @@ async def test_scan_threshold_gating_and_email_capture(app):
     assert len(fired) == 1
     assert len(emailer.sent) == 1
     msg = emailer.sent[0]
-    assert msg["to"] == "dev@fencepost.dev"  # the seeded org owner
+    assert msg["to"] == "lab-owner@example.com"  # the seeded org owner
     assert "anthropic:claudebot" in msg["subject"]
     body = msg["body"]
     assert "80" in body and "/blog/*" in body and "req_123" in body

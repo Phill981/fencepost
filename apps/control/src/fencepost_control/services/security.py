@@ -35,6 +35,14 @@ def magic_link_serializer(secret_key: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(secret_key, salt="fencepost.magic-link")
 
 
+def github_signup_serializer(secret_key: str) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(secret_key, salt="fencepost.github-signup")
+
+
+def unsubscribe_serializer(secret_key: str) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(secret_key, salt="fencepost.unsubscribe")
+
+
 def session_serializer(secret_key: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(secret_key, salt="fencepost.session")
 

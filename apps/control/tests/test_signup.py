@@ -19,7 +19,7 @@ from fencepost_control.services.accounts import (
     safe_next,
 )
 from fencepost_control.services.emailer import ConsoleEmailer
-from tests.conftest import login
+from tests.conftest import COMPANY, login
 
 
 def _token(app) -> str:
@@ -116,7 +116,7 @@ async def test_dev_link_never_returned_outside_dev(settings, environment):
                 ("/auth/magic-link", {"email": "p@example.com"}),
                 (
                     "/auth/signup",
-                    {"email": "q@example.com", "name": "Q", "org_name": "Q Co",
+                    {"email": "q@example.com", "first_name": "Q", "last_name": "R",
                      "accept_terms": True},
                 ),
             ):
@@ -136,17 +136,16 @@ async def test_auth_config_defaults(client):
     resp = await client.get("/auth/config")
     assert resp.status_code == 200
     assert resp.json() == {
-        "open_dashboard": False,
         "github": False,
         "environment": "test",
         "dev_links": True,
+        "block_disposable_emails": True,
     }
 
 
-async def test_auth_config_reports_github_and_open_mode_without_secrets(settings):
+async def test_auth_config_reports_github_without_secrets(settings):
     app, engine = await _app_with(
         settings,
-        open_dashboard=True,
         github_client_id="gh-client-id",
         github_client_secret="gh-client-secret-value",
     )
@@ -155,7 +154,7 @@ async def test_auth_config_reports_github_and_open_mode_without_secrets(settings
             transport=httpx.ASGITransport(app=app), base_url="http://test"
         ) as c:
             resp = await c.get("/auth/config")
-            assert resp.json()["open_dashboard"] is True
+            assert "open_dashboard" not in resp.json()
             assert resp.json()["github"] is True
             for secret in ("gh-client-id", "gh-client-secret-value", "test-secret"):
                 assert secret not in resp.text
@@ -174,6 +173,8 @@ async def test_auth_config_reports_github_and_open_mode_without_secrets(settings
 
 
 async def test_verify_sets_session_and_returns_next(client, app):
+    await login(client, app, "v@example.com")
+    client.cookies.clear()
     await client.post(
         "/auth/magic-link", json={"email": "v@example.com", "next": "/traffic?range=7d"}
     )
@@ -181,13 +182,14 @@ async def test_verify_sets_session_and_returns_next(client, app):
     assert resp.status_code == 200, resp.text
     body = resp.json()
     assert body.pop("csrf_token")  # for a dashboard on another origin
-    assert body == {"ok": True, "next": "/traffic?range=7d", "created": True}
+    assert body == {"ok": True, "next": "/traffic?range=7d", "created": False}
     assert "fp_session" in resp.cookies
     me = await client.get("/auth/me")
     assert me.json()["email"] == "v@example.com"
 
 
 async def test_verify_never_returns_an_off_origin_next(client, app):
+    await login(client, app, "o@example.com")
     await client.post("/auth/magic-link", json={"email": "o@example.com", "next": "//evil.example"})
     resp = await client.post("/auth/verify", json={"token": _token(app)})
     assert resp.json()["next"] == DEFAULT_NEXT
@@ -226,6 +228,7 @@ async def test_token_without_nonce_is_invalid(client, app):
 
 
 async def test_callback_redirects_to_dashboard_next(client, app):
+    await login(client, app, "cb@example.com")
     await client.post("/auth/magic-link", json={"email": "cb@example.com", "next": "/bots"})
     resp = await client.get("/auth/callback", params={"token": _token(app)}, follow_redirects=False)
     assert resp.status_code == 302
@@ -238,11 +241,12 @@ async def test_callback_redirects_to_dashboard_next(client, app):
 async def test_signup_creates_user_org_owner_and_trial(client, app):
     resp = await client.post(
         "/auth/signup",
-        json={"email": "Founder@Example.com", "name": "Ada Founder", "org_name": "Acme Labs",
+        json={"email": " Founder@Example.com ", "first_name": "Ada", "last_name": "Founder",
               "accept_terms": True, "next": "/onboarding"},
     )
     assert resp.status_code == 200, resp.text
     assert app.state.emailer.sent[-1]["subject"] == "Confirm your Fencepost account"
+    assert app.state.emailer.sent[-1]["to"] == "founder@example.com"
     # nothing exists before the address is proven
     async with app.state.sessionmaker() as db:
         from sqlalchemy import select
@@ -250,17 +254,35 @@ async def test_signup_creates_user_org_owner_and_trial(client, app):
         assert await db.scalar(select(User).where(User.email == "founder@example.com")) is None
 
     verified = await client.post("/auth/verify", json={"token": _token(app)})
+    # The account exists now, the org does not: step 2 comes first.
     assert {k: v for k, v in verified.json().items() if k != "csrf_token"} == {
-        "ok": True, "next": "/onboarding", "created": True
+        "ok": True, "next": "/signup/company?next=%2Fonboarding", "created": True
     }
+    client.headers["X-CSRF-Token"] = verified.json()["csrf_token"]
     me = (await client.get("/auth/me")).json()
     assert me["email"] == "founder@example.com"
     assert me["name"] == "Ada Founder"
+    assert (me["first_name"], me["last_name"]) == ("Ada", "Founder")
+    assert me["needs_company"] is True and me["consent_missing"] is False
+    assert me["email_verified_at"] and me["orgs"] == []
+
+    done = await client.post(
+        "/auth/signup/company",
+        json={"company_name": "Acme Labs", "website": "https://www.Acme.example/en",
+              "country": "DE", "vat_id": "DE 123 456 789", "job_role": "cto",
+              "company_size": "11-50", "primary_goals": ["stop_ai_training", "monetize"]},
+    )
+    assert done.status_code == 201, done.text
+    assert done.json()["next"] == "/onboarding"
+    me = (await client.get("/auth/me")).json()
+    assert me["needs_company"] is False and me["job_role"] == "cto"
     assert me["orgs"] == [
         {"id": me["orgs"][0]["id"], "name": "Acme Labs", "plan": "growth",
          "features": plans.entitlements("growth"), "role": "owner",
          "sites": 0, "intended_plan": None, "trial_ends_at": me["orgs"][0]["trial_ends_at"],
-         "subscribed": False}
+         "subscribed": False, "region": "eu", "country": "DE", "vat_id": "DE123456789",
+         "website": "www.acme.example", "company_size": "11-50",
+         "primary_goals": ["stop_ai_training", "monetize"]}
     ]
     assert me["orgs"][0]["trial_ends_at"].endswith("Z")
     org = (await client.get(f"/api/v1/orgs/{me['orgs'][0]['id']}")).json()
@@ -274,15 +296,18 @@ async def test_signup_creates_user_org_owner_and_trial(client, app):
 async def test_signup_carries_the_chosen_plan_to_the_first_org(client, app):
     resp = await client.post(
         "/auth/signup",
-        json={"email": "starter@example.com", "name": "S", "org_name": "Starter Co",
+        json={"email": "starter@example.com", "first_name": "S", "last_name": "T",
               "accept_terms": True, "plan": "starter", "next": "/onboarding"},
     )
     assert resp.status_code == 200, resp.text
     # The intent lives in the signed link, not in this browser: the link may be
     # opened elsewhere and must still end in the Starter checkout.
     verified = await client.post("/auth/verify", json={"token": _token(app)})
-    assert verified.json()["next"] == "/onboarding"
+    assert verified.json()["next"] == "/signup/company?plan=starter&next=%2Fonboarding"
     client.headers["X-CSRF-Token"] = verified.json()["csrf_token"]
+    company = {k: v for k, v in COMPANY.items() if k not in ("accept_terms",)}
+    done = await client.post("/auth/signup/company", json={**company, "plan": "starter"})
+    assert done.status_code == 201, done.text
     me = (await client.get("/auth/me")).json()
     assert me["orgs"][0]["intended_plan"] == "starter"
     assert me["orgs"][0]["plan"] == "growth"  # the trial still applies, the intent is separate
@@ -301,8 +326,8 @@ async def test_signup_carries_the_chosen_plan_to_the_first_org(client, app):
 async def test_signup_refuses_unknown_plans(client):
     resp = await client.post(
         "/auth/signup",
-        json={"email": "p@example.com", "name": "P", "org_name": "P Co", "accept_terms": True,
-              "plan": "enterprise"},
+        json={"email": "p@example.com", "first_name": "P", "last_name": "Q",
+              "accept_terms": True, "plan": "enterprise"},
     )
     assert resp.status_code == 422
 
@@ -311,7 +336,7 @@ async def test_signup_with_a_plan_for_an_existing_account_lands_in_its_checkout(
     me = await login(client, app, "returning@example.com")
     resp = await client.post(
         "/auth/signup",
-        json={"email": "returning@example.com", "name": "R", "org_name": "Another",
+        json={"email": "returning@example.com", "first_name": "R", "last_name": "S",
               "accept_terms": True, "plan": "agency", "next": "/onboarding"},
     )
     assert resp.status_code == 200
@@ -328,7 +353,7 @@ async def test_signup_with_a_plan_for_an_existing_account_lands_in_its_checkout(
     # Free carries no checkout: the plain sign-in path applies.
     await client.post(
         "/auth/signup",
-        json={"email": "returning@example.com", "name": "R", "org_name": "Another",
+        json={"email": "returning@example.com", "first_name": "R", "last_name": "S",
               "accept_terms": True, "plan": "free", "next": "/onboarding"},
     )
     assert (await client.post("/auth/verify", json={"token": _token(app)})).json()["next"] == (
@@ -337,8 +362,14 @@ async def test_signup_with_a_plan_for_an_existing_account_lands_in_its_checkout(
 
 
 async def test_signup_requires_terms_and_names(client):
-    base = {"email": "t@example.com", "name": "T", "org_name": "T Co", "accept_terms": True}
-    for bad in ({"accept_terms": False}, {"name": "   "}, {"org_name": ""}, {"email": "nope"}):
+    base = {"email": "t@example.com", "first_name": "T", "last_name": "U", "accept_terms": True}
+    for bad in (
+        {"accept_terms": False},
+        {"first_name": "   "},
+        {"last_name": ""},
+        {"email": "nope"},
+        {"email": "x@mailinator.com"},
+    ):
         resp = await client.post("/auth/signup", json={**base, **bad})
         assert resp.status_code == 422, bad
 
@@ -347,7 +378,7 @@ async def test_signup_for_existing_account_only_signs_in(client, app):
     me = await login(client, app, "known@example.com")
     resp = await client.post(
         "/auth/signup",
-        json={"email": "known@example.com", "name": "K", "org_name": "Second Org",
+        json={"email": "known@example.com", "first_name": "K", "last_name": "L",
               "accept_terms": True},
     )
     assert resp.status_code == 200

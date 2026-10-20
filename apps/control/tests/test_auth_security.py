@@ -300,7 +300,10 @@ async def test_management_api_rate_limited_per_token(client, app, session_user):
 
 
 async def test_session_api_rate_limited_per_session(client, app, session_user):
-    app.state.settings.rate_limit_api_per_minute = 2  # login's /auth/me was the first
+    from fencepost_control.services.ratelimit import RateLimiter
+
+    app.state.rate_limiter = RateLimiter("", enabled=True)  # forget the sign-in's calls
+    app.state.settings.rate_limit_api_per_minute = 1
     assert (await client.get("/api/v1/orgs")).status_code == 200
     assert (await client.get("/api/v1/orgs")).status_code == 429
 
@@ -483,7 +486,7 @@ async def test_sign_in_steps_refuse_foreign_origins(app):
 
 
 async def test_signup_rate_limited_per_email(app):
-    body = {"email": "s@example.com", "name": "S", "org_name": "S", "accept_terms": True}
+    body = {"email": "s@example.com", "first_name": "S", "last_name": "T", "accept_terms": True}
     async with _anon(app) as c:
         for _ in range(app.state.settings.rate_limit_login_per_email):
             assert (await c.post("/auth/signup", json=body)).status_code == 200

@@ -123,13 +123,17 @@ async def test_seed_main_never_creates_tables_when_alembic_owns_the_schema(monke
     async def no_families(_session):
         return 0
 
-    async def no_demo(_session):
+    async def no_demo(_session, _owner=None):
         return {"skipped": True}
+
+    async def no_admins(_session, _emails):
+        return []
 
     monkeypatch.setattr(seed, "make_engine", lambda _url: FakeEngine())
     monkeypatch.setattr(seed, "make_sessionmaker", lambda _engine: FakeSession)
     monkeypatch.setattr(seed, "seed_bot_families", no_families)
     monkeypatch.setattr(seed, "seed_demo", no_demo)
+    monkeypatch.setattr(seed, "seed_admins", no_admins)
 
     monkeypatch.setattr(
         seed,

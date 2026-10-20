@@ -150,7 +150,7 @@ def _content_theft(settings: Settings) -> RenderedEmail:
 SAMPLES: dict[str, Callable[[Settings], RenderedEmail]] = {
     "magic_link": lambda s: magic_link_email(s, "ada@example.com", SAMPLE_LINK),
     "signup_confirmation": lambda s: magic_link_email(
-        s, "ada@example.com", SAMPLE_LINK, new_user=True, org_name="Example GmbH"
+        s, "ada@example.com", SAMPLE_LINK, new_user=True, first_name="Ada"
     ),
     "member_invite": lambda s: member_invite_email(
         s, "grace@example.com", "Example GmbH", "ada@example.com", "admin"

@@ -66,7 +66,7 @@ async def app():
     application.state.notifier = RecordingNotifier()
     async with application.state.sessionmaker() as session:
         await seed_bot_families(session)
-        await seed_demo(session)
+        await seed_demo(session, "lab-owner@example.com")
         await session.commit()
     yield application
     await engine.dispose()
@@ -221,7 +221,7 @@ async def test_scan_alerts_once_per_route_forever(app):
         await session.commit()
     assert len(fired) == 1
     msg = emailer.sent[0]
-    assert msg["to"] == "dev@fencepost.dev"
+    assert msg["to"] == "lab-owner@example.com"
     assert msg["subject"] == "[Fencepost] Fresh page scraped fast on Demo Site: /blog/new-post"
     assert "(GPTBot, Bytespider, python-requests, unknown)" in msg["body"]
     assert "https://app.example.com/traffic?route=%2Fblog%2Fnew-post" in msg["body"]

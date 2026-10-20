@@ -1,4 +1,4 @@
-"""Seed: bot family catalog, plus the demo org/user/site/key/policy in dev.
+"""Seed: bot family catalog, the lab org/site/key/policy in dev, admin flags.
 
 Run with:  uv run python -m fencepost_control.seed [--demo | --no-demo]
 
@@ -230,22 +230,56 @@ async def seed_bot_families(session: AsyncSession) -> int:
     return added
 
 
-async def seed_demo(session: AsyncSession) -> dict:
-    """Create demo user/org/site/key/policy (idempotent)."""
-    email = "dev@fencepost.dev"
+DEMO_ORG = "Demo Org"
+
+
+async def seed_admins(session: AsyncSession, admin_emails) -> list[str]:
+    """``is_admin`` for the FENCEPOST_ADMIN_EMAILS that already have an account."""
+    granted = []
+    for email in sorted(admin_emails):
+        user = await session.scalar(select(User).where(User.email == email))
+        if user is not None and not user.is_admin:
+            user.is_admin = True
+            granted.append(email)
+    return granted
+
+
+async def _owner(session: AsyncSession, email: str) -> User:
     user = await session.scalar(select(User).where(User.email == email))
-    if user:
-        return {"skipped": True, "reason": "demo user already exists"}
+    if user is None:
+        # Proven on the first sign-in link; the account has no consent rows
+        # until then, so the legal re-acceptance asks for them.
+        user = User(email=email, is_admin=True)
+        session.add(user)
+        await session.flush()
+    return user
 
-    user = User(email=email)
-    session.add(user)
-    await session.flush()
 
-    # Agency: the lab (sim, open dashboard, e2e lab specs) demonstrates every feature.
-    org = Org(name="Demo Org", plan="agency")
+async def seed_demo(session: AsyncSession, owner_email: str | None = None) -> dict:
+    """The lab's org/site/key/policy for the simulator's traffic (idempotent).
+
+    No demo login exists: the org's owner is ``owner_email`` (the first of
+    FENCEPOST_ADMIN_EMAILS in the seed CLI) when given, else nobody until an
+    owner is added. Re-running only adds a missing owner.
+    """
+    org = await session.scalar(select(Org).where(Org.name == DEMO_ORG))
+    if org is not None:
+        added = None
+        if owner_email:
+            user = await _owner(session, owner_email)
+            if await session.get(Membership, (user.id, org.id)) is None:
+                session.add(Membership(user_id=user.id, org_id=org.id, role="owner"))
+                added = owner_email
+        return {"skipped": True, "reason": "demo org already exists", "owner_added": added}
+
+    # Agency: the lab (sim, e2e) demonstrates every feature.
+    org = Org(name=DEMO_ORG, plan="agency", country="AT", website="demo.fencepost.dev")
     session.add(org)
     await session.flush()
-    session.add(Membership(user_id=user.id, org_id=org.id, role="owner"))
+    user = None
+    if owner_email:
+        user = await _owner(session, owner_email)
+        session.add(Membership(user_id=user.id, org_id=org.id, role="owner"))
 
     site = Site(org_id=org.id, name="Demo Site", domains=["demo.fencepost.dev"])
     session.add(site)
@@ -272,9 +306,21 @@ async def seed_demo(session: AsyncSession) -> dict:
             "allowlist": [],
         },
     )
-    session.add(Policy(site_id=site.id, version=1, compiled_json=compiled, created_by=user.id))
+    session.add(
+        Policy(
+            site_id=site.id,
+            version=1,
+            compiled_json=compiled,
+            created_by=user.id if user else "seed",
+        )
+    )
 
-    return {"org": org.id, "user": user.id, "site": site.id, "key": DEMO_KEY_SECRET}
+    return {
+        "org": org.id,
+        "owner": user.email if user else None,
+        "site": site.id,
+        "key": DEMO_KEY_SECRET,
+    }
 
 
 async def seed_mgmt_token(session: AsyncSession, secret: str) -> dict:
@@ -287,7 +333,7 @@ async def seed_mgmt_token(session: AsyncSession, secret: str) -> dict:
         return {"skipped": True, "reason": "secret must look like fpm_<16+ chars>"}
     if await session.scalar(select(MgmtToken).where(MgmtToken.hash == sha256_hex(secret))):
         return {"skipped": True, "reason": "token already exists"}
-    org = await session.scalar(select(Org).where(Org.name == "Demo Org"))
+    org = await session.scalar(select(Org).where(Org.name == DEMO_ORG))
     if org is None:
         return {"skipped": True, "reason": "no demo org"}
     token = MgmtToken(
@@ -345,17 +391,22 @@ async def main(argv: list[str] = ()) -> None:
     sessionmaker = make_sessionmaker(engine)
     async with sessionmaker() as session:
         families = await seed_bot_families(session)
+        admins = sorted(getattr(settings, "admin_email_set", frozenset()))
         if with_demo:
-            demo = await seed_demo(session)
+            demo = await seed_demo(session, admins[0] if admins else None)
             # getattr: tests stub the settings with a bare namespace.
             wanted = getattr(settings, "seed_mgmt_token", "")
             token = await seed_mgmt_token(session, wanted) if wanted else None
         else:
             demo = {"skipped": True, "reason": "demo seed off"}
             token = None
+        granted = await seed_admins(session, admins)
         await session.commit()
     await engine.dispose()
-    print(f"Seeded {families} bot families; demo: {demo}; mgmt token: {token}")
+    print(
+        f"Seeded {families} bot families; demo: {demo}; mgmt token: {token}; "
+        f"admins granted: {len(granted)}"
+    )
 
 
 if __name__ == "__main__":

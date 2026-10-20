@@ -32,7 +32,7 @@ EXPECTED: dict[str, tuple[str, list[str]]] = {
     ),
     "signup_confirmation": (
         "Confirm your Fencepost account",
-        ["ada@example.com", "Example GmbH", "14-day", "Growth", "Free plan", "login/verify?token="],
+        ["ada@example.com", "Hi Ada", "14-day", "Growth", "Free plan", "login/verify?token="],
     ),
     "member_invite": (
         "You've been invited to Example GmbH on Fencepost",

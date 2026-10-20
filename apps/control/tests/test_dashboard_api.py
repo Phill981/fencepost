@@ -69,7 +69,7 @@ async def open_app(open_settings):
     application.state.notifier = RecordingNotifier()
     async with application.state.sessionmaker() as session:
         await seed_bot_families(session)
-        demo_info = await seed_demo(session)
+        demo_info = await seed_demo(session, "lab-owner@example.com")
         await session.commit()
     application.state.demo_site_id = demo_info["site"]
     yield application
@@ -441,7 +441,7 @@ async def test_alerts_billing_org_shapes(open_client):
     assert isinstance(billing["invoices"], list)
 
     members = (await open_client.get("/api/v1/org/members")).json()
-    assert members[0]["email"] == "dev@fencepost.dev"
+    assert members[0]["email"] == "lab-owner@example.com"
     assert members[0]["role"] == "owner"
     assert set(members[0]) == {"id", "name", "email", "role", "you"}
     tokens = (await open_client.get("/api/v1/org/tokens")).json()

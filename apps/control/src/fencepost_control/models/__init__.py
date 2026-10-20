@@ -42,6 +42,12 @@ ALERT_KINDS = (
 #: (one rule per site, owner email); there ``enabled`` pauses the scan.
 EVALUATED_ALERT_KINDS = ("new_family", "spike", "block_rate")
 ALERT_DESTINATION_KINDS = ("email", "slack")
+# Sign-up step 2 (services/signup.py validates against these).
+COMPANY_SIZES = ("1", "2-10", "11-50", "51-200", "200+")
+JOB_ROLES = ("developer", "cto", "marketing", "agency", "founder", "other")
+PRIMARY_GOALS = ("stop_ai_training", "cut_server_costs", "clean_analytics", "monetize", "exploring")
+LEGAL_DOCUMENTS = ("terms", "privacy")
+CONSENT_SOURCES = ("signup", "reaccept", "github")
 
 
 class Org(Base):
@@ -68,6 +74,13 @@ class Org(Base):
     # The plan chosen on the pricing page before sign-up (services/accounts.py),
     # shown by the onboarding wizard's plan step; never the billed plan.
     intended_plan: Mapped[str | None] = mapped_column(String(20))
+    # Company details from sign-up step 2 (editable in Settings → Company).
+    # Billing address and tax details are collected at checkout, not here.
+    country: Mapped[str | None] = mapped_column(String(2))  # ISO 3166-1 alpha-2
+    vat_id: Mapped[str | None] = mapped_column(String(20))  # normalised, pattern-checked only
+    website: Mapped[str | None] = mapped_column(String(255))  # bare domain
+    company_size: Mapped[str | None] = mapped_column(String(10))  # COMPANY_SIZES
+    primary_goals: Mapped[list[str] | None] = mapped_column(JSON)  # PRIMARY_GOALS
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     sites: Mapped[list["Site"]] = relationship(back_populates="org")
@@ -79,7 +92,19 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("usr"))
     email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    # Display name, kept as "first last" for everything that predates the split.
     name: Mapped[str | None] = mapped_column(String(200))
+    first_name: Mapped[str | None] = mapped_column(String(100))
+    last_name: Mapped[str | None] = mapped_column(String(100))
+    job_role: Mapped[str | None] = mapped_column(String(20))  # JOB_ROLES
+    heard_about: Mapped[str | None] = mapped_column(Text())
+    # Set when the address was proven (a sign-in link opened, GitHub's verified email).
+    email_verified_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # Newsletter / product updates: separate from the terms, off by default.
+    marketing_opt_in: Mapped[bool] = mapped_column(default=False, server_default=false())
+    marketing_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # Operator access (the admin host); granted from FENCEPOST_ADMIN_EMAILS.
+    is_admin: Mapped[bool] = mapped_column(default=False, server_default=false())
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
     # TOTP (services/mfa.py): the secret is Fernet-encrypted with a key derived
     # from FENCEPOST_SECRET_KEY. Set but not enabled = enrollment in progress.
@@ -92,6 +117,34 @@ class User(Base):
     tour_completed_at: Mapped[datetime | None] = mapped_column(DateTime())
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
+
+
+class LegalConsent(Base):
+    """One acceptance of one legal document version (terms or privacy).
+
+    ``ip_prefix`` is the /24 (IPv4) or /48 (IPv6) network, never the address;
+    ``user_agent_hash`` is a sha256. Rows are append-only evidence.
+    """
+
+    __tablename__ = "legal_consents"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("lc"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    document: Mapped[str] = mapped_column(String(20))  # LEGAL_DOCUMENTS
+    version: Mapped[str] = mapped_column(String(40))
+    accepted_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    ip_prefix: Mapped[str | None] = mapped_column(String(64))
+    user_agent_hash: Mapped[str | None] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(20))  # CONSENT_SOURCES
+
+
+class EmailSuppression(Base):
+    """An address that unsubscribed from notification emails (one-click or Settings)."""
+
+    __tablename__ = "email_suppressions"
+
+    email: Mapped[str] = mapped_column(String(320), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
 
 class UserSession(Base):

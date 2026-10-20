@@ -1,5 +1,12 @@
-"""Application settings (env-prefixed FENCEPOST_)."""
+"""Application settings (env-prefixed FENCEPOST_).
 
+Values come from the environment, then from ``.env`` in the working directory
+(``apps/control/.env`` for ``uv run``/``pnpm dev:split``; Docker Compose passes
+the same file through ``env_file``). ``FENCEPOST_ENV_FILE`` points elsewhere;
+an empty value reads no file at all (the test suites do that).
+"""
+
+import os
 from functools import lru_cache
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -95,12 +102,21 @@ class Settings(BaseSettings):
         """The website's origin (Impressum links, public report URLs)."""
         return (self.site_url or self.dashboard_url).rstrip("/")
 
+    # Email (services/emailer.py). Without a Resend key every message goes to
+    # the console emailer. With a key, FENCEPOST_EMAIL_FROM is required (sign-in
+    # links, invites, billing), e.g. "Fencepost <login@mail.example.com>" on a
+    # domain verified in Resend.
     resend_api_key: str | None = None
-    email_from: str = "Fencepost <login@fencepost.dev>"
-    # Low-confidence notifications. Real sending needs BOTH resend_api_key and
-    # alert_from to be set; while either stays empty ("" is the shipped default
-    # everywhere), alert emails go through the console-logging email path.
+    email_from: str = ""
+    # Notifications (alerts, low-confidence, digest). Real sending needs BOTH
+    # resend_api_key and alert_from; while either stays empty, notifications
+    # go through the console-logging email path.
     alert_from: str = ""
+    # Optional Reply-To on every message (a monitored inbox).
+    email_reply_to: str = ""
+    resend_api_url: str = "https://api.resend.com"
+    email_timeout_seconds: float = 10.0
+    email_max_attempts: int = 3
     # Minimum unsure-band (score 20–60) events per family×route per hour on
     # enforced traffic before a low-confidence email is composed.
     lowconf_min: int = 50
@@ -140,6 +156,16 @@ class Settings(BaseSettings):
     def slack_response_host_list(self) -> list[str]:
         return [h.strip().lower() for h in self.slack_response_hosts.split(",") if h.strip()]
 
+    # Comma-separated addresses that get ``users.is_admin`` on sign-in, on
+    # account creation and in the seed. Lives in the operator's .env only.
+    admin_emails: str = ""
+    # Refuse sign-ups from throwaway-mail domains (services/signup.py).
+    block_disposable_emails: bool = True
+
+    @property
+    def admin_email_set(self) -> frozenset[str]:
+        return frozenset(e.strip().lower() for e in self.admin_emails.split(",") if e.strip())
+
     github_client_id: str | None = None
     github_client_secret: str | None = None
 
@@ -178,8 +204,11 @@ class Settings(BaseSettings):
     # by default, `--demo` explicitly).
     seed_mgmt_token: str = ""
 
-    # Dashboard-compat API (/api/v1 as the SvelteKit dashboard calls it)
-    open_dashboard: bool = False  # 1 → no auth; resolve to the first active site (lab mode)
+    # Test fixture only: the dashboard-compat API without a session, resolving
+    # to the first active site. The pytest suites use it to exercise those
+    # endpoints without sign-in plumbing; the app refuses to start with it
+    # outside dev/test, and no lab or deployment sets it any more.
+    open_dashboard: bool = False
     cors_origins: str = "http://localhost:5173,http://localhost:8080"
 
     @property
@@ -202,6 +231,10 @@ class Settings(BaseSettings):
     key_rotation_overlap_hours: int = 24
 
 
+def env_file() -> str | None:
+    return os.environ.get("FENCEPOST_ENV_FILE", ".env") or None
+
+
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    return Settings(_env_file=env_file())

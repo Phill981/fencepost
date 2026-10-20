@@ -20,6 +20,7 @@ from urllib.parse import quote, unquote
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
+from itsdangerous import BadSignature
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -28,19 +29,24 @@ from fencepost_control.api.deps import Actor, get_actor, get_db
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.emails.messages import magic_link_email
-from fencepost_control.models import Membership, Org, Site, User
+from fencepost_control.models import EmailSuppression, Membership, Org, Site, User
 from fencepost_control.schemas import (
+    CompanyRequest,
     MagicLinkRequest,
     MeOut,
+    ProfileUpdate,
     SignupRequest,
     TourRequest,
     VerifyRequest,
 )
 from fencepost_control.services import accounts, sessions
+from fencepost_control.services import signup as su
+from fencepost_control.services.emailer import EmailDeliveryError
 from fencepost_control.services.plans import entitlements, normalize_plan
 from fencepost_control.services.ratelimit import client_ip, enforce
 from fencepost_control.services.security import (
     csrf_token_for,
+    github_signup_serializer,
     mfa_challenge_serializer,
     sha256_hex,
     sign_session,
@@ -51,6 +57,9 @@ log = logging.getLogger("fencepost.auth")
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 NEXT_COOKIE = "fp_next"  # where to land after the GitHub round trip
+# Sign-up's "Continue with GitHub" carries the consent + newsletter choice
+# through the round trip (signed, 10 minutes).
+GITHUB_SIGNUP_COOKIE = "fp_gh_signup"
 LOGIN_WINDOW_S = 10 * 60
 EMAIL_WINDOW_S = 15 * 60
 
@@ -73,7 +82,7 @@ async def _email_rate_limit(request: Request, email: str) -> None:
     await enforce(
         request,
         "login-email",
-        sha256_hex(email.strip().lower()),
+        sha256_hex(email),
         settings.rate_limit_login_per_email,
         EMAIL_WINDOW_S,
     )
@@ -168,11 +177,45 @@ async def auth_config(request: Request):
     """What the dashboard needs before anyone signs in. Public: holds no secrets."""
     settings = request.app.state.settings
     return {
-        "open_dashboard": settings.open_dashboard,
         "github": bool(settings.github_client_id and settings.github_client_secret),
         "environment": settings.environment,
         "dev_links": accounts.dev_links_enabled(settings),
+        "block_disposable_emails": settings.block_disposable_emails,
     }
+
+
+def _field_error(exc: su.SignupError) -> HTTPException:
+    return HTTPException(status_code=422, detail=exc.detail())
+
+
+def _checked_email(settings: Settings, raw: str) -> str:
+    """Normalised address; 422 for a malformed one or a throwaway-mail domain."""
+    try:
+        email = su.normalize_email(raw)
+    except su.SignupError as exc:
+        raise _field_error(exc) from exc
+    if settings.block_disposable_emails and su.is_disposable(email):
+        raise _field_error(
+            su.SignupError(
+                "email",
+                "disposable_email",
+                "Please use your work email; throwaway addresses are not accepted.",
+            )
+        )
+    return email
+
+
+async def _deliver(request: Request, email: str, mail) -> None:
+    try:
+        await request.app.state.emailer.send(email, mail.subject, mail.text, html=mail.html)
+    except EmailDeliveryError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "code": "email_failed",
+                "message": "We could not send the email just now. Try again in a minute.",
+            },
+        ) from exc
 
 
 def _link_response(settings, token: str) -> dict:
@@ -187,33 +230,40 @@ async def request_magic_link(
     body: MagicLinkRequest, request: Request, db: AsyncSession = Depends(get_db)
 ):
     settings = request.app.state.settings
-    email = body.email.strip().lower()
+    email = _checked_email(settings, body.email)
     await _email_rate_limit(request, email)
     token = accounts.issue_link_token(settings, email, body.next)
     link = accounts.link_url(settings, token)
-    # Opening a sign-in link for an unknown address creates the account, so
-    # those get the sign-up wording; the response is the same either way.
+    # Opening a sign-in link for an unknown address creates the account (no
+    # org: sign-up step 2 follows), so those get the sign-up wording; the
+    # response is the same either way.
     new_user = await db.scalar(select(User.id).where(User.email == email)) is None
     mail = magic_link_email(settings, email, link, new_user=new_user)
-    await request.app.state.emailer.send(body.email, mail.subject, mail.text, html=mail.html)
+    await _deliver(request, email, mail)
     return _link_response(settings, token)
 
 
 @router.post("/signup", dependencies=[Depends(login_rate_limit)])
 async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depends(get_db)):
-    """Email a link that creates the account (user + org + trial) when opened.
+    """Sign-up step 1: email a link that creates the account when opened.
 
-    Nothing is created before the address is proven. An address that already
-    has an account gets a plain sign-in link; the response is the same either
-    way, so sign-up cannot be used to probe for accounts.
+    Nothing is created before the address is proven. The link carries the
+    names, the consent (time, IP prefix, UA hash — written as consent rows
+    when the account is created) and the newsletter choice. An address that
+    already has an account gets a plain sign-in link; the response is the
+    same either way, so sign-up cannot be used to probe for accounts.
     """
     settings = request.app.state.settings
     if not body.accept_terms:
-        raise HTTPException(status_code=422, detail="Accept the terms and privacy policy")
-    name, org_name = body.name.strip(), body.org_name.strip()
-    if not name or not org_name:
-        raise HTTPException(status_code=422, detail="Name and organisation are required")
-    email = body.email.strip().lower()
+        raise _field_error(
+            su.SignupError("accept_terms", "terms_required", "Accept the terms and privacy policy")
+        )
+    try:
+        first = su.clean_name("first_name", body.first_name)
+        last = su.clean_name("last_name", body.last_name)
+    except su.SignupError as exc:
+        raise _field_error(exc) from exc
+    email = _checked_email(settings, body.email)
     await _email_rate_limit(request, email)
     exists = await db.scalar(select(User.id).where(User.email == email))
     if exists:
@@ -227,15 +277,96 @@ async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depen
             settings, email, accounts.link_url(settings, token), already_registered=True
         )
     else:
-        signup = {"name": name, "org": org_name}
+        signup_data = {
+            "first_name": first,
+            "last_name": last,
+            "consent": True,
+            "consent_at": utcnow().isoformat(),
+            "consent_meta": accounts.consent_meta(
+                client_ip(request), request.headers.get("user-agent")
+            ),
+            "marketing": body.marketing_opt_in,
+        }
         if body.plan:
-            signup["plan"] = body.plan
-        token = accounts.issue_link_token(settings, email, body.next, signup=signup)
+            signup_data["plan"] = body.plan
+        token = accounts.issue_link_token(settings, email, body.next, signup=signup_data)
         mail = magic_link_email(
-            settings, email, accounts.link_url(settings, token), new_user=True, org_name=org_name
+            settings, email, accounts.link_url(settings, token), new_user=True, first_name=first
         )
-    await request.app.state.emailer.send(email, mail.subject, mail.text, html=mail.html)
+    await _deliver(request, email, mail)
     return _link_response(settings, token)
+
+
+@router.post("/signup/company", status_code=201)
+async def signup_company(
+    body: CompanyRequest,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    """Sign-up step 2: the company. Creates the first org and starts the trial.
+
+    Only for a signed-in user without an org (409 otherwise). Accounts that a
+    sign-in link or GitHub created also send their names and the consent here.
+    """
+    settings: Settings = request.app.state.settings
+    user = _users_only(actor)
+    if await accounts.has_org(db, user.id):
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "has_org", "message": "This account already has an organisation."},
+        )
+    consent_missing = not await accounts.has_consent(db, user.id)
+    try:
+        if consent_missing and not body.accept_terms:
+            raise su.SignupError(
+                "accept_terms", "terms_required", "Accept the terms and privacy policy"
+            )
+        first = su.clean_name("first_name", body.first_name or user.first_name)
+        last = su.clean_name("last_name", body.last_name or user.last_name)
+        company_name = su.clean_name("company_name", body.company_name, 200)
+        website = su.normalize_website(body.website)
+        country = su.check_country(body.country)
+        vat_id = su.normalize_vat(country, body.vat_id)
+        goals = su.check_goals(list(body.primary_goals))
+    except su.SignupError as exc:
+        raise _field_error(exc) from exc
+    user.first_name, user.last_name = first, last
+    user.name = su.display_name(first, last)
+    if consent_missing:
+        accounts.record_consents(
+            db,
+            user,
+            "signup",
+            accounts.consent_meta(client_ip(request), request.headers.get("user-agent")),
+        )
+    if body.marketing_opt_in is not None:
+        accounts.set_marketing(user, body.marketing_opt_in)
+    org = await accounts.complete_company(
+        db,
+        settings,
+        user,
+        company_name=company_name,
+        website=website,
+        country=country,
+        vat_id=vat_id,
+        company_size=body.company_size,
+        primary_goals=goals,
+        job_role=body.job_role,
+        heard_about=(body.heard_about or "").strip() or None,
+        intended_plan=body.plan,
+    )
+    return {
+        "org": {
+            "id": org.id,
+            "name": org.name,
+            "plan": org.plan,
+            "intended_plan": org.intended_plan,
+            "region": org.region,
+            "website": org.website,
+        },
+        "next": "/onboarding",
+    }
 
 
 def _link_error(exc: accounts.LinkError) -> HTTPException:
@@ -280,7 +411,15 @@ async def magic_link_callback(token: str, request: Request, db: AsyncSession = D
 
 
 @router.get("/github", dependencies=[Depends(login_rate_limit)])
-async def github_login(request: Request, next: str | None = None):
+async def github_login(
+    request: Request,
+    next: str | None = None,
+    accept_terms: bool = False,
+    marketing: bool = False,
+):
+    """Start the GitHub round trip. From sign-up, ``accept_terms=1`` (the form's
+    checkbox) and ``marketing`` travel in a signed cookie; a new account then
+    gets consent rows with ``source='github'``. Without them, step 2 asks."""
     settings = request.app.state.settings
     if not (settings.github_client_id and settings.github_client_secret):
         raise HTTPException(
@@ -295,15 +434,32 @@ async def github_login(request: Request, next: str | None = None):
         "https://github.com/login/oauth/authorize"
         f"?client_id={settings.github_client_id}&redirect_uri={redirect_uri}&scope=user:email"
     )
-    response.set_cookie(
-        NEXT_COOKIE,
-        quote(accounts.safe_next(next), safe=""),
-        max_age=600,
-        httponly=True,
-        samesite="lax",
-        secure=settings.secure_cookies,
-    )
+    cookie = {
+        "max_age": 600,
+        "httponly": True,
+        "samesite": "lax",
+        "secure": settings.secure_cookies,
+    }
+    response.set_cookie(NEXT_COOKIE, quote(accounts.safe_next(next), safe=""), **cookie)
+    if accept_terms:
+        meta = accounts.consent_meta(client_ip(request), request.headers.get("user-agent"))
+        payload = {"consent_at": utcnow().isoformat(), "meta": meta, "marketing": marketing}
+        signed = github_signup_serializer(settings.secret_key).dumps(payload)
+        response.set_cookie(GITHUB_SIGNUP_COOKIE, signed, **cookie)
+    else:
+        response.delete_cookie(GITHUB_SIGNUP_COOKIE)
     return response
+
+
+def _github_signup(request: Request, settings: Settings) -> dict | None:
+    raw = request.cookies.get(GITHUB_SIGNUP_COOKIE)
+    if not raw:
+        return None
+    try:
+        data = github_signup_serializer(settings.secret_key).loads(raw, max_age=600)
+    except BadSignature:  # expired or tampered: step 2 asks again
+        return None
+    return data if isinstance(data, dict) else None
 
 
 @router.get("/github/callback", dependencies=[Depends(login_rate_limit)])
@@ -325,21 +481,50 @@ async def github_callback(code: str, request: Request, db: AsyncSession = Depend
         access_token = token_resp.json().get("access_token")
         if not access_token:
             raise HTTPException(status_code=400, detail="GitHub code exchange failed")
-        emails_resp = await client.get(
-            "https://api.github.com/user/emails",
-            headers={"Authorization": f"Bearer {access_token}"},
-        )
+        gh_headers = {"Authorization": f"Bearer {access_token}"}
+        emails_resp = await client.get("https://api.github.com/user/emails", headers=gh_headers)
         emails_resp.raise_for_status()
         primary = next(
             (e["email"] for e in emails_resp.json() if e.get("primary") and e.get("verified")),
             None,
         )
+        full_name = None
+        try:
+            profile_resp = await client.get("https://api.github.com/user", headers=gh_headers)
+            if profile_resp.status_code == 200:
+                full_name = profile_resp.json().get("name")
+        except httpx.HTTPError:
+            log.info("GitHub profile unavailable; names are asked in step 2")
     if not primary:
         raise HTTPException(status_code=400, detail="No verified primary email on GitHub account")
-    user, _ = await accounts.login_or_create(db, settings, primary)
+    try:
+        email = su.normalize_email(primary)
+    except su.SignupError as exc:
+        raise HTTPException(status_code=400, detail="GitHub email is not usable") from exc
+    first, last = su.split_name(full_name)
+    gh = _github_signup(request, settings)
+    signup_data = None
+    if gh:
+        signup_data = {
+            "consent": True,
+            "consent_at": gh.get("consent_at"),
+            "consent_meta": gh.get("meta"),
+            "marketing": bool(gh.get("marketing")),
+        }
+    user, _ = await accounts.login_or_create(
+        db,
+        settings,
+        email,
+        signup_data,
+        consent_source="github",
+        profile={"first_name": first, "last_name": last},
+    )
     next_path = unquote(request.cookies.get(NEXT_COOKIE, ""))
+    if not await accounts.has_org(db, user.id):
+        next_path = accounts.company_path(next_path)
     response = await _finish_redirect(request, db, user, next_path)
     response.delete_cookie(NEXT_COOKIE)
+    response.delete_cookie(GITHUB_SIGNUP_COOKIE)
     return response
 
 
@@ -420,11 +605,12 @@ async def me(
             email="",
             orgs=[{"id": org.id, "name": org.name, "role": "admin"}] if org else [],
         )
+    user = actor.user
     rows = (
         await db.execute(
             select(Org, Membership.role)
             .join(Membership, Membership.org_id == Org.id)
-            .where(Membership.user_id == actor.user.id)
+            .where(Membership.user_id == user.id)
         )
     ).all()
     counts = dict(
@@ -436,10 +622,22 @@ async def me(
             )
         ).all()
     )
+    suppressed = await db.get(EmailSuppression, user.email) is not None
     return MeOut(
-        id=actor.user.id,
-        email=actor.user.email,
-        name=actor.user.name,
+        id=user.id,
+        email=user.email,
+        name=user.name,
+        first_name=user.first_name,
+        last_name=user.last_name,
+        job_role=user.job_role,
+        heard_about=user.heard_about,
+        email_verified_at=_iso(user.email_verified_at),
+        marketing_opt_in=bool(user.marketing_opt_in),
+        marketing_opt_in_at=_iso(user.marketing_opt_in_at),
+        notification_emails=not suppressed,
+        is_admin=bool(user.is_admin),
+        needs_company=not rows,
+        consent_missing=not await accounts.has_consent(db, user.id),
         orgs=[
             {
                 "id": o.id,
@@ -452,13 +650,57 @@ async def me(
                 "intended_plan": o.intended_plan,
                 "trial_ends_at": o.trial_ends_at.isoformat() + "Z" if o.trial_ends_at else None,
                 "subscribed": has_live_subscription(o),
+                # Company details (sign-up step 2, Settings → Company).
+                "region": o.region,
+                "country": o.country,
+                "vat_id": o.vat_id,
+                "website": o.website,
+                "company_size": o.company_size,
+                "primary_goals": o.primary_goals or [],
             }
             for o, r in rows
         ],
-        mfa_enabled=actor.user.totp_enabled_at is not None,
+        mfa_enabled=user.totp_enabled_at is not None,
         csrf_token=csrf_token_for(request.app.state.settings.secret_key, _session_secret(request)),
-        tour_completed_at=_iso(actor.user.tour_completed_at),
+        tour_completed_at=_iso(user.tour_completed_at),
     )
+
+
+@router.patch("/profile", response_model=MeOut)
+async def update_profile(
+    body: ProfileUpdate,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    """Settings → Profile: names, role, newsletter, notification emails."""
+    user = _users_only(actor)
+    try:
+        if body.first_name is not None:
+            user.first_name = su.clean_name("first_name", body.first_name)
+        if body.last_name is not None:
+            user.last_name = su.clean_name("last_name", body.last_name)
+    except su.SignupError as exc:
+        raise _field_error(exc) from exc
+    user.name = su.display_name(user.first_name, user.last_name) or user.name
+    if body.job_role is not None:
+        user.job_role = body.job_role
+    if body.heard_about is not None:
+        user.heard_about = body.heard_about.strip() or None
+    if body.marketing_opt_in is not None:
+        accounts.set_marketing(user, body.marketing_opt_in)
+    if body.notification_emails is not None:
+        await set_notification_emails(db, user.email, body.notification_emails)
+    await db.commit()
+    return await me(request, actor, db)
+
+
+async def set_notification_emails(db: AsyncSession, email: str, enabled: bool) -> None:
+    row = await db.get(EmailSuppression, email)
+    if enabled and row is not None:
+        await db.delete(row)
+    elif not enabled and row is None:
+        db.add(EmailSuppression(email=email))
 
 
 def _iso(value) -> str | None:

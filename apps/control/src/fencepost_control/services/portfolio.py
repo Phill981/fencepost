@@ -23,7 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.db import utcnow
-from fencepost_control.models import AlertEvent, Membership, Org, Policy, Site, User
+from fencepost_control.models import AlertEvent, Org, Policy, Site
 from fencepost_control.services.classification import HUMAN_SCORE_MAX, is_automated
 from fencepost_control.services.clickhouse import (
     ClickHouse,
@@ -343,13 +343,9 @@ DEMO_PORTFOLIO_SITES = [
 
 
 async def _demo_org(session: AsyncSession) -> Org | None:
-    user = await session.scalar(select(User).where(User.email == "dev@fencepost.dev"))
-    if user is not None:
-        org_id = await session.scalar(
-            select(Membership.org_id).where(Membership.user_id == user.id).limit(1)
-        )
-        if org_id:
-            return await session.get(Org, org_id)
+    org = await session.scalar(select(Org).where(Org.name == "Demo Org"))
+    if org is not None:
+        return org
     first = await session.scalar(
         select(Site).where(Site.status == "active").order_by(Site.created_at, Site.id).limit(1)
     )

@@ -579,7 +579,7 @@ def billing(now: datetime | None = None) -> dict:
 
 def members() -> list[dict]:
     return [
-        {"id": "u_1", "name": "Demo Owner", "email": "dev@fencepost.dev", "role": "owner",
+        {"id": "u_1", "name": "Demo Owner", "email": "owner@example.com", "role": "owner",
          "you": False},
     ]
 

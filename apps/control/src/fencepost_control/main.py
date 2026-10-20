@@ -39,6 +39,7 @@ from fencepost_control.api import (
     saved_filters,
     sites,
     slack,
+    unsubscribe,
     usage,
     visibility,
     whitelabel,
@@ -48,7 +49,11 @@ from fencepost_control.db import Base, make_engine, make_sessionmaker
 from fencepost_control.middleware import SessionCsrfMiddleware
 from fencepost_control.services.alerts import HttpxNotifier
 from fencepost_control.services.billing import make_stripe
-from fencepost_control.services.emailer import make_alert_emailer, make_emailer
+from fencepost_control.services.emailer import (
+    NotificationEmailer,
+    make_alert_emailer,
+    make_emailer,
+)
 from fencepost_control.services.jobs import start_scheduler
 from fencepost_control.services.ratelimit import RateLimiter
 from fencepost_control.services.telemetry import setup_tracing
@@ -63,6 +68,13 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         raise RuntimeError(
             f"refusing to start in environment {settings.environment!r} with the "
             f"shipped dev value for: {', '.join(insecure)}"
+        )
+    if settings.open_dashboard and settings.environment not in DEV_ENVIRONMENTS:
+        raise RuntimeError("FENCEPOST_OPEN_DASHBOARD is a test fixture; refusing to start with it")
+    if settings.resend_api_key and not settings.email_from:
+        raise RuntimeError(
+            "FENCEPOST_RESEND_API_KEY is set but FENCEPOST_EMAIL_FROM is empty: set the "
+            'sender, e.g. "Fencepost <login@mail.example.com>" on a domain verified in Resend'
         )
     engine = engine or make_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
@@ -84,8 +96,13 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
     app.state.emailer = make_emailer(settings)
-    # Low-confidence notifications: console unless BOTH resend key + alert_from set.
-    app.state.alert_emailer = make_alert_emailer(settings)
+    # Notifications: console unless BOTH resend key + alert_from are set; always
+    # with one-click unsubscribe and the suppression list (api/unsubscribe.py).
+    app.state.alert_emailer = NotificationEmailer(
+        make_alert_emailer(settings),
+        lambda email: unsubscribe.unsubscribe_url(settings, email),
+        unsubscribe.suppression_check(sessionmaker),
+    )
     app.state.stripe = make_stripe(settings)
     billing.bind_gateway(app)  # FakeStripe: DB persistence + webhook delivery
     app.state.notifier = HttpxNotifier(settings=settings)
@@ -118,6 +135,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(actions.router)
     app.include_router(slack.router)
     app.include_router(metrics.router)
+    app.include_router(unsubscribe.router)  # one-click unsubscribe (signed token)
     app.include_router(public.router)  # website: Scraper Radar, agency inquiry (rate limited)
 
     api_v1_routers = (

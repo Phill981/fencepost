@@ -24,14 +24,61 @@ class MagicLinkRequest(BaseModel):
 
 
 class SignupRequest(BaseModel):
-    email: EmailStr
-    name: str = Field(min_length=1, max_length=200)
-    org_name: str = Field(min_length=1, max_length=200)
+    """Sign-up step 1: the account. Nothing is stored until the link is opened."""
+
+    email: str = Field(min_length=3, max_length=320)
+    first_name: str = Field(min_length=1, max_length=100)
+    last_name: str = Field(min_length=1, max_length=100)
     accept_terms: bool
+    # Newsletter / product updates: optional, separate, off by default.
+    marketing_opt_in: bool = False
     next: str | None = Field(default=None, max_length=2000)
     # The plan picked on the pricing page: stored on the first org as
     # ``intended_plan`` so the onboarding wizard can finish with its checkout.
     plan: Plan | None = None
+
+
+JobRole = Literal["developer", "cto", "marketing", "agency", "founder", "other"]
+CompanySize = Literal["1", "2-10", "11-50", "51-200", "200+"]
+Goal = Literal["stop_ai_training", "cut_server_costs", "clean_analytics", "monetize", "exploring"]
+
+
+class CompanyRequest(BaseModel):
+    """Sign-up step 2: the company (after the address is proven).
+
+    ``first_name``/``last_name`` and ``accept_terms`` are only required from
+    accounts that do not have them yet (a sign-in link or GitHub created them).
+    """
+
+    company_name: str = Field(min_length=1, max_length=200)
+    website: str = Field(min_length=1, max_length=255)
+    country: str = Field(min_length=2, max_length=2)
+    vat_id: str | None = Field(default=None, max_length=32)
+    job_role: JobRole
+    company_size: CompanySize
+    primary_goals: list[Goal] = Field(default_factory=list, max_length=5)
+    heard_about: str | None = Field(default=None, max_length=500)
+    plan: Plan | None = None
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=100)
+    accept_terms: bool | None = None
+    marketing_opt_in: bool | None = None
+
+
+class ProfileUpdate(BaseModel):
+    """Settings → Profile. Omitted fields stay as they are."""
+
+    first_name: str | None = Field(default=None, max_length=100)
+    last_name: str | None = Field(default=None, max_length=100)
+    job_role: JobRole | None = None
+    heard_about: str | None = Field(default=None, max_length=500)
+    marketing_opt_in: bool | None = None
+    # Notification emails (alerts, digests): false = unsubscribed.
+    notification_emails: bool | None = None
+
+
+class UnsubscribeRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=2000)
 
 
 class VerifyRequest(BaseModel):
@@ -42,6 +89,20 @@ class MeOut(BaseModel):
     id: str
     email: str
     name: str | None = None
+    first_name: str | None = None
+    last_name: str | None = None
+    job_role: str | None = None
+    heard_about: str | None = None
+    email_verified_at: str | None = None
+    marketing_opt_in: bool = False
+    marketing_opt_in_at: str | None = None
+    notification_emails: bool = True
+    is_admin: bool = False
+    # Sign-up step 2 is still open: no org yet (the dashboard stays on it).
+    needs_company: bool = False
+    # No terms/privacy acceptance on record (sign-in link or GitHub created
+    # the account); step 2 asks for it.
+    consent_missing: bool = False
     orgs: list[dict[str, Any]]
     mfa_enabled: bool = False
     # The session's CSRF token, for a dashboard on another origin (middleware.py).
@@ -67,10 +128,16 @@ class OrgCreate(BaseModel):
 
 
 class OrgUpdate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=200)
     region: str | None = None
     # The onboarding wizard's plan step lets the user change their mind.
     intended_plan: Plan | None = None
+    # Settings → Company (validated like sign-up step 2; "" clears vat_id).
+    website: str | None = Field(default=None, max_length=255)
+    country: str | None = Field(default=None, min_length=2, max_length=2)
+    vat_id: str | None = Field(default=None, max_length=32)
+    company_size: CompanySize | None = None
+    primary_goals: list[Goal] | None = Field(default=None, max_length=5)
 
 
 class OrgOut(BaseModel):
@@ -79,6 +146,11 @@ class OrgOut(BaseModel):
     plan: str
     intended_plan: str | None = None
     region: str
+    country: str | None = None
+    vat_id: str | None = None
+    website: str | None = None
+    company_size: str | None = None
+    primary_goals: list[str] | None = None
     trial_ends_at: datetime | None
     grace_until: datetime | None
     spend_cap_cents: int | None
