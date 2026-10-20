@@ -1,14 +1,22 @@
 name: CI
 
+# Not on every push: the private repo has 2,000 Actions minutes a month and a
+# full run is ~29 jobs. Every change is gated locally before it is pushed
+# (see CLAUDE.md); run this workflow by hand (Actions → CI → Run workflow) or
+# through a pull request.
 on:
-  push:
-    branches: [main]
+  workflow_dispatch:
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   node:
     name: Node (dashboard + sdk-node)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       # The pnpm version comes from package.json "packageManager"; giving it
@@ -55,6 +63,7 @@ jobs:
   go:
     name: Go ${{ matrix.go }} (${{ matrix.project }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -84,6 +93,7 @@ jobs:
   audit-python:
     name: pip-audit (${{ matrix.project }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -103,6 +113,7 @@ jobs:
   audit-node:
     name: pnpm audit (prod, high+)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -116,6 +127,7 @@ jobs:
   audit-go:
     name: govulncheck (${{ matrix.project }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -136,6 +148,7 @@ jobs:
   python:
     name: Python (${{ matrix.project }})
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -160,6 +173,7 @@ jobs:
   ruby:
     name: Ruby ${{ matrix.ruby }} (sdk-ruby)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -180,6 +194,7 @@ jobs:
   php:
     name: PHP ${{ matrix.php }} (sdk-php)
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
