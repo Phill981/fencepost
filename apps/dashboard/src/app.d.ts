@@ -8,8 +8,8 @@ declare global {
 		// interface Platform {}
 	}
 
-	/** vite.config.ts: PUBLIC_SITE_URL / PUBLIC_APP_URL as they were at build time. */
-	const __FP_BUILD_HOSTS__: { site: string; app: string };
+	/** vite.config.ts: PUBLIC_SITE_URL / PUBLIC_APP_URL / PUBLIC_ADMIN_URL at build time. */
+	const __FP_BUILD_HOSTS__: { site: string; app: string; admin: string };
 }
 
 export {};

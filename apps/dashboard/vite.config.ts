@@ -13,12 +13,14 @@ export default defineConfig(({ mode }) => {
 		define: {
 			__FP_BUILD_HOSTS__: JSON.stringify({
 				site: env.PUBLIC_SITE_URL ?? '',
-				app: env.PUBLIC_APP_URL ?? ''
+				app: env.PUBLIC_APP_URL ?? '',
+				admin: env.PUBLIC_ADMIN_URL ?? ''
 			})
 		},
 		server: {
-			// `pnpm dev:split` serves the website on localhost and the product on
-			// app.localhost (any *.localhost resolves to loopback).
+			// `pnpm dev:split` serves the website on localhost, the product on
+			// app.localhost and the admin panel on admin.localhost (any
+			// *.localhost resolves to loopback).
 			allowedHosts: ['.localhost'],
 			// Same-origin control plane for the two-host dev setup: the browser
 			// calls /_control/* on whichever host it is on, so the session cookie

@@ -5,13 +5,22 @@
 	import { LEGAL_PAGES, TEMPLATE_NOTICE } from './index';
 	import type { Lang, LegalPageContent } from './types';
 
-	let { content }: { content: LegalPageContent } = $props();
+	let {
+		content,
+		preview = false,
+		previewLang = 'de'
+	}: {
+		content: LegalPageContent;
+		/** The admin panel's live preview: no head tags, no page nav, `previewLang` only. */
+		preview?: boolean;
+		previewLang?: Lang;
+	} = $props();
 
 	// The German text is authoritative. The page follows the UI language; an
 	// explicit ?lang=de|en (shareable links) wins and switches the site chrome
 	// for this view too, without storing it.
-	const query = $derived(page.url.searchParams.get('lang'));
-	const lang = $derived<Lang>(isLocale(query) ? query : i18n.locale);
+	const query = $derived(preview ? null : page.url.searchParams.get('lang'));
+	const lang = $derived<Lang>(preview ? previewLang : isLocale(query) ? query : i18n.locale);
 	$effect(() => {
 		if (isLocale(query) && query !== i18n.locale) useLocaleForView(query);
 	});
@@ -21,36 +30,47 @@
 </script>
 
 <svelte:head>
-	<title>{doc.title} — Fencepost</title>
-	<meta name="robots" content="noindex" />
+	{#if !preview}
+		<title>{doc.title} — Fencepost</title>
+		<meta name="robots" content="noindex" />
+	{/if}
 </svelte:head>
 
-<main class="wrap" id="main" tabindex="-1" {lang}>
-	<nav class="legal-nav" aria-label={t('site.legal')}>
-		<div class="pages">
-			{#each LEGAL_PAGES as p (p.slug)}
-				<a href={href(p.slug, lang)} aria-current={p.slug === content.slug ? 'page' : undefined}
-					>{p.nav[lang]}</a
+<svelte:element
+	this={preview ? 'article' : 'main'}
+	class="wrap"
+	class:preview
+	id={preview ? undefined : 'main'}
+	tabindex={preview ? undefined : -1}
+	{lang}
+>
+	{#if !preview}
+		<nav class="legal-nav" aria-label={t('site.legal')}>
+			<div class="pages">
+				{#each LEGAL_PAGES as p (p.slug)}
+					<a href={href(p.slug, lang)} aria-current={p.slug === content.slug ? 'page' : undefined}
+						>{p.nav[lang]}</a
+					>
+				{/each}
+			</div>
+			<div class="langs" role="group" aria-label="Sprache / Language">
+				<a
+					href={langHref('de')}
+					lang="de"
+					hreflang="de"
+					aria-current={lang === 'de' ? 'true' : undefined}
+					onclick={() => setLocale('de')}>Deutsch</a
 				>
-			{/each}
-		</div>
-		<div class="langs" role="group" aria-label="Sprache / Language">
-			<a
-				href={langHref('de')}
-				lang="de"
-				hreflang="de"
-				aria-current={lang === 'de' ? 'true' : undefined}
-				onclick={() => setLocale('de')}>Deutsch</a
-			>
-			<a
-				href={langHref('en')}
-				lang="en"
-				hreflang="en"
-				aria-current={lang === 'en' ? 'true' : undefined}
-				onclick={() => setLocale('en')}>English</a
-			>
-		</div>
-	</nav>
+				<a
+					href={langHref('en')}
+					lang="en"
+					hreflang="en"
+					aria-current={lang === 'en' ? 'true' : undefined}
+					onclick={() => setLocale('en')}>English</a
+				>
+			</div>
+		</nav>
+	{/if}
 
 	<header class="head">
 		<h1>{doc.title}</h1>
@@ -95,7 +115,7 @@
 			{/each}
 		</ul>
 	</section>
-</main>
+</svelte:element>
 
 <style>
 	.wrap {
@@ -104,6 +124,9 @@
 		padding-left: 24px;
 		padding-right: 24px;
 		padding-bottom: 96px;
+	}
+	.wrap.preview {
+		padding: 0 8px 24px;
 	}
 	.legal-nav {
 		display: flex;

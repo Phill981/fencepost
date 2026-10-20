@@ -14,6 +14,7 @@
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { flags } from '$lib/flags.svelte';
 	import TourOverlay from '$lib/tour/TourOverlay.svelte';
+	import ReacceptModal from '$lib/legal/ReacceptModal.svelte';
 	import { autoStart, startTour, tour } from '$lib/tour/tour.svelte';
 	import { i18n, LOCALE_NAME, LOCALES, setLocale, t, type MessageKey } from '$lib/i18n';
 	import { focusables } from '$lib/a11y/focusTrap';
@@ -400,6 +401,10 @@
 <!-- One shared instance; opened from flag menus/pickers via flagUi. -->
 <NewFlagModal />
 <TourOverlay />
+<!-- A material change to the terms or the privacy policy: accept before using the app. -->
+{#if ready && session.mode === 'session'}
+	<ReacceptModal onsignout={signOut} />
+{/if}
 
 <style>
 	.shell {
