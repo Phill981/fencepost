@@ -132,7 +132,7 @@ export const en = {
 
 	// Settings → Profile
 	'profile.title': 'Profile',
-	'profile.lede': 'Your name and role, and which emails you get.',
+	'profile.lede': 'Your name and role, as your team sees them.',
 	'profile.email': 'Email',
 	'profile.verified': 'verified',
 	'profile.save': 'Save profile',
@@ -193,7 +193,8 @@ export const en = {
 		'Alerts and weekly digests stop for this address. Sign-in links, invites and billing emails still arrive.',
 	'unsub.confirm': 'Unsubscribe',
 	'unsub.done': 'You are unsubscribed.',
-	'unsub.doneBody': 'Turn notifications back on any time in Settings → Profile.',
+	'unsub.doneBody':
+		'Turn them back on, or choose single kinds, any time in Settings → Notifications.',
 	'unsub.invalid': 'This unsubscribe link is not valid.',
 	'unsub.pageTitle': 'Unsubscribe · Fencepost'
 };
@@ -325,7 +326,7 @@ export const de: Translation<typeof en> = {
 	'gate.loadFailed': 'Einige Daten konnten nicht von Fencepost geladen werden.',
 
 	'profile.title': 'Profil',
-	'profile.lede': 'Ihr Name, Ihre Rolle und welche E-Mails Sie bekommen.',
+	'profile.lede': 'Ihr Name und Ihre Rolle, wie Ihr Team sie sieht.',
 	'profile.email': 'E-Mail',
 	'profile.verified': 'bestätigt',
 	'profile.save': 'Profil speichern',
@@ -390,7 +391,7 @@ export const de: Translation<typeof en> = {
 	'unsub.confirm': 'Abbestellen',
 	'unsub.done': 'Sie haben abbestellt.',
 	'unsub.doneBody':
-		'Unter Einstellungen → Profil können Sie Benachrichtigungen jederzeit wieder einschalten.',
+		'Unter Einstellungen → Benachrichtigungen schalten Sie sie jederzeit wieder ein oder wählen einzelne Arten.',
 	'unsub.invalid': 'Dieser Abmeldelink ist ungültig.',
 	'unsub.pageTitle': 'Abbestellen · Fencepost'
 };

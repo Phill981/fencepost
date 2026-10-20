@@ -25,6 +25,8 @@
 	import type { Site } from '$lib/types';
 	import { refreshData, ui } from '$lib/ui.svelte';
 	import { loadPlan } from '$lib/plans/store.svelte';
+	import { initials as initialsOf } from '$lib/account/initials';
+	import { setDisplayTimeZone } from '$lib/utils/format';
 
 	let { children } = $props();
 
@@ -66,12 +68,8 @@
 		}
 	];
 
-	/* Two letters for the avatar: the user's name, else the email's local part. */
-	const initials = $derived.by(() => {
-		const src = session.me?.name?.trim() || session.me?.email || 'Acme Dev';
-		const parts = src.split(/[\s@._-]+/).filter(Boolean);
-		return (parts.length > 1 ? parts[0][0] + parts[1][0] : src.slice(0, 2)).toUpperCase();
-	});
+	/* Two letters for the avatar ($lib/account/initials; Settings shows the same). */
+	const initials = $derived(initialsOf(session.me));
 
 	/* Guard ($lib/auth/guard): nothing of the product renders — not even the
 	   shell — until /auth/me says who is here; without a session the visitor
@@ -98,6 +96,7 @@
 		}
 		session.mode = result.mode;
 		session.me = me && me !== 'error' ? me : null;
+		setDisplayTimeZone(session.me?.timezone);
 		resetHealth();
 		ready = true;
 		void loadPlan(true);

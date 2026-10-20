@@ -75,6 +75,12 @@ export interface Me {
 	csrf_token?: string | null;
 	/** When the dashboard tour was finished or dismissed; null = not yet ($lib/tour). */
 	tour_completed_at?: string | null;
+	/** IANA zone for dates; null = the browser's zone (Settings → Language and region). */
+	timezone?: string | null;
+	/** "Language (emails and app)"; absent until the control plane stores it. */
+	locale?: 'en' | 'de' | null;
+	/** An email change waiting for the link sent to the new address. */
+	pending_email?: { email: string; expires_at: string | null } | null;
 }
 
 export interface LinkSent {
@@ -139,6 +145,8 @@ export interface ProfilePatch {
 	heard_about?: string;
 	marketing_opt_in?: boolean;
 	notification_emails?: boolean;
+	/** IANA zone name; '' clears it. */
+	timezone?: string;
 }
 
 export interface OrgPatch {
@@ -219,7 +227,8 @@ export function parseDetail(status: number, body: unknown): ApiError {
 	return new ApiError(status, t('auth.requestFailed', { status: String(status) }));
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** A JSON call to the control plane with the session cookie and CSRF header; throws ApiError. */
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
 	let res: Response;
 	try {
 		res = await fetch(`${controlBase()}${path}`, {
