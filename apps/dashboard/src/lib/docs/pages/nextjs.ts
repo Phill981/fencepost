@@ -88,6 +88,11 @@ export const NODE_CONFIG = {
 			'Proxies whose `x-forwarded-for` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies).'
 		],
 		[
+			'`keepAlive`',
+			'auto',
+			'Idle keep-alive (README "Keep-alive (idle sites)"): on in a long-lived Node.js process, off in edge runtimes, Cloudflare Workers and serverless functions. `true` forces it on, `false` switches it off.'
+		],
+		[
 			'`onDecision`',
 			'—',
 			'`(decision, context) => void`, called after every decision (bypassed, no-op and kill-switch ones too) with the request facts it was made from. See [Status and the decision hook](#status-and-the-decision-hook).'

@@ -24,6 +24,12 @@ are refused). Every destructive call is two-step:
 * ``GET /api/v1/orgs/{id}/export?format=json|zip&analytics=0|1`` — all of the
   org's Postgres records (secret hashes left out) and optionally daily
   per-family/verdict counts per site. Audit: ``org.exported``.
+* ``POST /api/v1/orgs/{id}/ip-prefix/search {prefix, site_id?}`` — data-subject
+  requests (services/dsr.py): the rows a /24 or /48 has in each site's own
+  region, with ``confirm_token`` and the ``confirm_text`` to type;
+  ``POST /api/v1/orgs/{id}/ip-prefix/delete {prefix, site_id?, confirm,
+  confirm_text}`` deletes them and returns the receipt (downloadable
+  confirmation). Audit: ``data.ip_prefix_deleted`` (the receipt).
 
 Operators use the same service from the CLI: ``fencepost-control admin …``.
 """
@@ -41,7 +47,7 @@ from fencepost_control.api.dashboard import _clickhouses
 from fencepost_control.api.deps import Actor, get_actor, get_db, get_site_checked, require_org
 from fencepost_control.api.mfa import check_second_factor
 from fencepost_control.models import Org, User
-from fencepost_control.services import dataops
+from fencepost_control.services import dataops, dsr
 from fencepost_control.services.dataops import CONFIRM_MAX_AGE_S, DataOpsError
 from fencepost_control.services.security import audit
 
@@ -214,6 +220,91 @@ async def delete_account(
     response = JSONResponse(receipt)
     clear_auth_cookies(response, request.app.state.settings)
     return response
+
+
+class IpPrefixRequest(BaseModel):
+    prefix: str = Field(max_length=100)
+    site_id: str | None = Field(default=None, max_length=40)
+    confirm: str | None = Field(default=None, max_length=1000)
+    # The typed confirmation: the normalised prefix the search answered with.
+    confirm_text: str | None = Field(default=None, max_length=100)
+
+
+def _prefix(body: IpPrefixRequest) -> str:
+    try:
+        return dsr.normalize_prefix(body.prefix)
+    except dsr.PrefixError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _dsr_action(prefix: str, site_id: str | None) -> str:
+    return f"ip_prefix_delete:{prefix}:{site_id or '*'}"
+
+
+async def ip_prefix_request(
+    request: Request,
+    db: AsyncSession,
+    org: Org,
+    body: IpPrefixRequest,
+    user: User,
+    delete: bool,
+) -> dict:
+    """Search (with a confirmation token) or delete; shared with the admin panel."""
+    prefix = _prefix(body)
+    clients = _clickhouses(request)
+    try:
+        sites = await dsr.scope_sites(db, org, body.site_id)
+        if not delete:
+            found = await dsr.search(clients, sites, prefix)
+            token = dataops.issue_confirmation(
+                request.app.state.settings.secret_key, _dsr_action(prefix, body.site_id),
+                org.id, user.id,
+            )
+            return {**found, "confirm_token": token, "expires_in": CONFIRM_MAX_AGE_S,
+                    "confirm_text": prefix}
+        _confirmed(request, body.confirm or "", _dsr_action(prefix, body.site_id), org.id, user)
+        if (body.confirm_text or "").strip().lower() != prefix.lower():
+            raise HTTPException(status_code=400, detail="Type the network to confirm.")
+        if not any(dsr.site_region(s) in clients for s in sites):
+            raise HTTPException(
+                status_code=409,
+                detail="No analytics store is configured for these sites' region; "
+                "there is nothing to delete.",
+            )
+        receipt = await dsr.delete(clients, org, sites, prefix, user.email, body.site_id)
+    except DataOpsError as exc:
+        raise _http(exc) from exc
+    audit(db, org.id, user.email, "data.ip_prefix_deleted", body.site_id or org.id, receipt)
+    await db.commit()
+    return receipt
+
+
+@router.post("/orgs/{org_id}/ip-prefix/search")
+async def ip_prefix_search(
+    org_id: str,
+    body: IpPrefixRequest,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    user = _human(actor)
+    await require_org(db, actor, org_id, min_role="owner")
+    org = await db.get(Org, org_id)
+    return await ip_prefix_request(request, db, org, body, user, delete=False)
+
+
+@router.post("/orgs/{org_id}/ip-prefix/delete")
+async def ip_prefix_delete(
+    org_id: str,
+    body: IpPrefixRequest,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    user = _human(actor)
+    await require_org(db, actor, org_id, min_role="owner")
+    org = await db.get(Org, org_id)
+    return await ip_prefix_request(request, db, org, body, user, delete=True)
 
 
 @router.get("/orgs/{org_id}/export")

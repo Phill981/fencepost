@@ -31,6 +31,7 @@ ERROR_CLASSES = {
     "DataOpsError",
     "EmailChangeError",
     "_refuse",
+    "PrefixError",
 }
 
 #: Refusals left without a code on purpose: machine callers (decide, metrics,
@@ -58,6 +59,7 @@ UNCODED = {
     "No such invoice: '{}'",
     "Stripe refused to cancel the subscription: {}",
     "ClickHouse ({}) refused the purge of {}: {}",
+    "ClickHouse ({}) refused the request: {}",
     "unknown range {}",
     "unknown granularity {}",
     "granularity {} is coarser than range {}; use granularity=hour",

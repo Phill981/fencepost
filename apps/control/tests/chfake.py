@@ -265,3 +265,42 @@ class EventStore:
             col = m[1]
             return lambda rows: rows[0][col] if rows else ""
         raise Unsupported(expr)
+
+
+#: ClickHouse's error for a table the store does not have (code 60).
+UNKNOWN_TABLE = "Code: 60. DB::Exception: Table fencepost.{table} does not exist. (UNKNOWN_TABLE)"
+
+
+class TableStore(EventStore):
+    """Several raw tables plus lightweight ``DELETE FROM t WHERE …``.
+
+    ``TableStore({"events": [...], "crawl_ledger": [...], "features": [...]})``;
+    a table left out answers like a store that never created it. SELECTs use
+    the same narrow dialect as :class:`EventStore`, on whichever table they name.
+    """
+
+    def __init__(self, tables: dict[str, list[dict]]):
+        super().__init__(tables.get("events", []))
+        self.tables = tables
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        sql = request.content.decode().strip()
+        self.queries.append(sql)
+        params = {
+            k[len("param_"):]: v for k, v in request.url.params.items() if k.startswith("param_")
+        }
+        m = re.match(r"(?:SELECT .+? FROM|DELETE FROM) (\w+) WHERE ", sql, re.S)
+        if not m:
+            raise Unsupported(sql)
+        table = m[1]
+        if table not in self.tables:
+            return httpx.Response(404, text=UNKNOWN_TABLE.format(table=table))
+        rows = self.tables[table]
+        if sql.startswith("DELETE FROM"):
+            where = sql[m.end():]
+            conds = [self._cond(c, params) for c in _split_top(where, " AND ")]
+            rows[:] = [r for r in rows if not all(c(r) for c in conds)]
+            return httpx.Response(200, text="")
+        self.events = rows
+        out = self.query(sql.replace(f" FROM {table} ", " FROM events ", 1), params)
+        return httpx.Response(200, content=json.dumps({"data": out}))

@@ -1,4 +1,5 @@
 /** German words of every docs page but getting-started (which ../../de.ts holds in full). */
+import { alertWebhooksDe } from './alert-webhooks';
 import { cliDe } from './cli';
 import { cloudflareWorkerDe } from './cloudflare-worker';
 import { connectivityDe } from './connectivity';
@@ -28,6 +29,7 @@ export const DE_TEXT: Record<string, PageText> = {
 	trust: trustDe,
 	connectivity: connectivityDe,
 	'management-api': managementApiDe,
+	'alert-webhooks': alertWebhooksDe,
 	mcp: mcpDe,
 	cli: cliDe
 };

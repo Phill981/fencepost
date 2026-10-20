@@ -196,7 +196,7 @@ export const phpDe: PageText = [
 					[
 						'Lizenzabruf beim ersten Einsatz',
 						'im Hintergrund, Anfragen warten ≤ 500 ms',
-						'nur bei der ersten Anfrage im Request, begrenzt durch `readyTimeoutMs`; schlägt er fehl, geht die Anfrage durch, und der Abruf wird am Ende dieser Anfrage mit dem vollen Budget von 10 s wiederholt; andere Anfragen warten 60 s'
+						'nur bei der ersten Anfrage im Request, begrenzt durch `readyTimeoutMs`; schlägt er fehl, geht die Anfrage durch, und der Abruf wird am Ende dieser Anfrage mit dem vollen Budget von 10 s wiederholt; andere Anfragen warten 1 min, dann 2 und 4, höchstens 5 min (±20 %)'
 					],
 					[
 						'Lizenz erneuern (6 h)',
@@ -222,6 +222,11 @@ export const phpDe: PageText = [
 						'Entscheidungs-Cache',
 						'LRU im Prozess',
 						'LRU im Prozess, zusätzlich in APCu geschrieben, wenn verfügbar (ein FPM-Prozess vergisst seinen LRU nach jeder Anfrage)'
+					],
+					[
+						'Keep-alive ohne Traffic (eine Website ohne Anfragen soll nicht als veraltet gelten)',
+						'im Hintergrund, alle 5 min, wenn sonst nichts Decide erreicht hat',
+						'kein Timer: Rufen Sie `$fp->keepAlive()` per Cronjob oder Scheduler auf, siehe unten'
 					],
 					[
 						'Verbindung zu Decide',

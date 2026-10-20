@@ -4,6 +4,7 @@
  * `code` (`not_admin`, `mfa_not_enrolled`, `mfa_required`) the shell
  * branches on.
  */
+import type { DsrApi, DsrReceipt, DsrSearch } from '$lib/api/dsr';
 import { controlBase, hasControlPlane } from '$lib/api/request';
 import { csrfHeaders, setCsrfToken } from '$lib/api/csrf';
 import { serverErrorText } from '$lib/i18n/server';
@@ -395,6 +396,15 @@ export interface DeletePreview {
 }
 
 const enc = encodeURIComponent;
+
+/** Data-subject requests for one org from the admin panel (same shapes as the owner API). */
+export function adminDsrApi(orgId: string): DsrApi {
+	const base = `/admin/v1/orgs/${enc(orgId)}/ip-prefix`;
+	return {
+		search: (body) => adminCall<DsrSearch>('POST', `${base}/search`, body),
+		remove: (body) => adminCall<DsrReceipt>('POST', `${base}/delete`, body)
+	};
+}
 
 export const admin = {
 	session: async () => {

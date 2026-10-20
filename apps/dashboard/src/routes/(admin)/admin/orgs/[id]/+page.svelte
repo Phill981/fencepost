@@ -3,7 +3,8 @@
 	import { page } from '$app/state';
 	import AuditTable from '$lib/admin/AuditTable.svelte';
 	import DeleteFlow from '$lib/admin/DeleteFlow.svelte';
-	import { AdminError, admin } from '$lib/admin/api';
+	import IpPrefixPanel from '$lib/components/IpPrefixPanel.svelte';
+	import { AdminError, admin, adminDsrApi } from '$lib/admin/api';
 	import { eur } from '$lib/admin/format';
 	import { load, reload } from '$lib/admin/state.svelte';
 	import { t } from '$lib/i18n';
@@ -178,6 +179,15 @@
 			</table>
 		</section>
 	</div>
+
+	<section class="panel section" data-testid="admin-dsr">
+		<h2>{t('dsr.title')}</h2>
+		<IpPrefixPanel
+			api={adminDsrApi(id)}
+			sites={o.sites.map((s) => ({ id: s.id, name: s.name }))}
+			idPrefix="admin-dsr"
+		/>
+	</section>
 
 	<section class="panel section">
 		<h2>{t('admin.invoices')}</h2>

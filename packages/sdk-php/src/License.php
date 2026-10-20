@@ -13,7 +13,8 @@ use Fencepost\Store\Store;
  *
  * - On first use with no stored license the request fetches it inline,
  *   bounded by readyTimeout (500 ms, like the Go SDK's boot wait). A failure
- *   passes the request and is retried at most once a minute.
+ *   passes the request and is retried after 1 min, then 2 and 4, at most
+ *   5 min apart (±20 %), so a down API costs an inline wait that rarely.
  * - A due refresh (6 h, or 5 min after a failed one) never runs inline: it
  *   is scheduled for the end of the request (after fastcgi_finish_request
  *   when available), and only one worker at a time does it (store lock).
@@ -32,6 +33,7 @@ final class License
     public const FETCH_TIMEOUT = 10.0;
     public const RETRY_AFTER_FAILURE = 300;
     public const RETRY_WITHOUT_LICENSE = 60;
+    public const RETRY_WITHOUT_LICENSE_MAX = 300;
     public const MAX_TABLES_BYTES = 16777216;
 
     /** @var array<string, mixed>|null */
@@ -141,11 +143,20 @@ final class License
             $this->log("[fencepost] license refresh failed: {$err} (keeping cached license)");
             $r = is_array($this->record) ? $this->record : [];
             $hasJwt = is_string($r['jwt'] ?? null) && $r['jwt'] !== '';
-            $r['nextRefreshAt'] = $this->now() + ($hasJwt ? self::RETRY_AFTER_FAILURE : self::RETRY_WITHOUT_LICENSE);
+            $failures = (int) ($r['failures'] ?? 0);
+            $r['failures'] = $failures + 1;
+            $r['nextRefreshAt'] = $this->now() + ($hasJwt ? self::RETRY_AFTER_FAILURE : self::retryDelay($failures));
             $this->save($r);
             return false;
         }
         return true;
+    }
+
+    /** Wait before inline retry number $failures (0-based) without a license: capped doubling, ±20 %. */
+    public static function retryDelay(int $failures): float
+    {
+        $delay = min(self::RETRY_WITHOUT_LICENSE * 2 ** min($failures, 10), self::RETRY_WITHOUT_LICENSE_MAX);
+        return $delay * (0.8 + mt_rand() / mt_getrandmax() * 0.4);
     }
 
     /** The current license jwt, or null when the SDK must no-op. */
@@ -221,6 +232,7 @@ final class License
         $r = is_array($this->record) ? $this->record : [];
         if ($status === 402) {
             $r['paymentRequired'] = true;
+            $r['failures'] = 0;
             $r['fetchedAt'] = $this->now();
             $r['nextRefreshAt'] = $this->now() + $this->refresh;
             $this->save($r);
@@ -254,6 +266,7 @@ final class License
         $r['policy'] = is_array($body['policy'] ?? null) ? $body['policy'] : null;
         $r['expiresAt'] = $exp;
         $r['paymentRequired'] = false;
+        $r['failures'] = 0;
         $r['fetchedAt'] = $this->now();
         $r['nextRefreshAt'] = $this->now() + $this->refresh;
         $this->save($r);

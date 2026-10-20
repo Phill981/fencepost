@@ -78,6 +78,9 @@ module Fencepost
       nil
     end
 
+    # Monotonic time of the last batch sent with a license, or nil.
+    attr_reader :last_post_at
+
     def pending
       @mutex.synchronize { @queue.size }
     end
@@ -115,6 +118,8 @@ module Fencepost
     def post(batch)
       jwt = @jwt.call
       return if jwt.nil? || jwt.empty? # no license: drop silently
+
+      @last_post_at = monotonic
 
       @http.request("POST", "/v1/events",
                     headers: { "Authorization" => "Bearer #{jwt}", "Content-Type" => "application/json" },

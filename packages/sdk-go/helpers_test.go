@@ -40,6 +40,7 @@ type fakeAPI struct {
 	licenseCalls atomic.Int32
 	decideCalls  atomic.Int32
 	tablesCalls  atomic.Int32
+	heartbeats   atomic.Int32
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -104,6 +105,12 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(body)
+	})
+	mux.HandleFunc("POST /v1/heartbeat", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer ey") {
+			a.heartbeats.Add(1)
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /v1/events", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()

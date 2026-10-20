@@ -61,6 +61,9 @@ type reporter struct {
 	stop     chan struct{}
 	done     chan struct{}
 	stopOnce sync.Once
+
+	// lastContact (shared with the Client) is stamped on every batch sent.
+	lastContact *atomic.Int64
 }
 
 func newReporter(apiURL string, client *http.Client, jwt func() string, interval time.Duration) *reporter {
@@ -157,6 +160,9 @@ func (r *reporter) post(batch []Event) {
 	}
 	req.Header.Set("Authorization", "Bearer "+jwt)
 	req.Header.Set("Content-Type", "application/json")
+	if r.lastContact != nil {
+		r.lastContact.Store(time.Now().UnixNano())
+	}
 	res, err := r.client.Do(req)
 	if err != nil {
 		return

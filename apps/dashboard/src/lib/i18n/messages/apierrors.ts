@@ -12,6 +12,16 @@ export const en = {
 	'apierr.rate_limited': 'Too many requests. Try again later.',
 	'apierr.org_suspended': 'This organisation is suspended.',
 	'apierr.not_a_member': 'You are not a member of this organisation.',
+	'apierr.org_mfa_required':
+		'Your organisation requires two-factor authentication. Set it up in Settings first.',
+	'apierr.org_mfa_self_first': 'Turn on two-factor authentication for your own account first.',
+	'apierr.org_mfa_owner_signed_in': 'Only a signed-in owner can change this setting.',
+	'apierr.ip_prefix_invalid': 'Enter an IP address or network.',
+	'apierr.ip_prefix_length':
+		'Only /24 (IPv4) and /48 (IPv6) networks are stored. Enter an address or one of those.',
+	'apierr.confirm_prefix': 'Type the network to confirm.',
+	'apierr.dsr_no_store':
+		"No analytics store is configured for these sites' region; there is nothing to delete.",
 	'apierr.requires_role': 'This needs the {role} role.',
 	'apierr.token_other_org': 'Token is scoped to another org',
 	'apierr.mgmt_token_invalid': 'Invalid management token',
@@ -156,7 +166,16 @@ export const en = {
 	'apierr.slack_not_webhook':
 		'That is not an incoming-webhook URL (it should contain /services/…).',
 	'apierr.url_too_long': 'That URL is too long.',
-	'apierr.unknown_destination_kind': "Unknown destination kind '{kind}' (use email or slack).",
+	'apierr.unknown_destination_kind':
+		"Unknown destination kind '{kind}' (use email, slack or webhook).",
+	'apierr.system_needs_destination': '{label} needs at least one destination; pause it to stop it.',
+	'apierr.webhook_https': 'Webhook URLs must start with https://.',
+	'apierr.webhook_credentials':
+		'Webhook URLs must not contain a user name or password; Fencepost signs every request instead.',
+	'apierr.webhook_private':
+		'{host} is not a public address; webhooks only go to the public internet.',
+	'apierr.webhook_invalid': 'That is not a valid webhook URL.',
+	'apierr.webhook_no_secret': 'Only webhook destinations have a signing secret.',
 	'apierr.before_iso': 'before must be an ISO timestamp',
 	'apierr.view_name_empty': 'name must not be empty',
 	'apierr.view_name_long': 'name is limited to {max} characters',
@@ -228,6 +247,7 @@ export const en = {
 	'apiparam.invite an owner': 'invite an owner',
 	'apiparam.resend invites': 'resend invites',
 	'apiparam.resend an owner invite': 'resend an owner invite',
+	'apiparam.require two-factor authentication': 'require two-factor authentication',
 	'apiparam.revoke invites': 'revoke invites',
 	'apiparam.New family seen': 'New family seen',
 	'apiparam.Traffic spike': 'Traffic spike',
@@ -247,6 +267,17 @@ export const de: Translation<typeof en> = {
 	'apierr.rate_limited': 'Zu viele Anfragen. Versuchen Sie es später erneut.',
 	'apierr.org_suspended': 'Diese Organisation ist gesperrt.',
 	'apierr.not_a_member': 'Sie sind kein Mitglied dieser Organisation.',
+	'apierr.org_mfa_required':
+		'Ihre Organisation verlangt die Zwei-Faktor-Authentifizierung. Richten Sie sie zuerst in den Einstellungen ein.',
+	'apierr.org_mfa_self_first':
+		'Aktivieren Sie zuerst die Zwei-Faktor-Authentifizierung für Ihr eigenes Konto.',
+	'apierr.org_mfa_owner_signed_in': 'Nur ein angemeldeter Inhaber kann diese Einstellung ändern.',
+	'apierr.ip_prefix_invalid': 'Geben Sie eine IP-Adresse oder ein Netz ein.',
+	'apierr.ip_prefix_length':
+		'Gespeichert werden nur /24- (IPv4) und /48-Netze (IPv6). Geben Sie eine Adresse oder eines dieser Netze ein.',
+	'apierr.confirm_prefix': 'Geben Sie zur Bestätigung das Netz ein.',
+	'apierr.dsr_no_store':
+		'Für die Region dieser Websites ist kein Analysespeicher eingerichtet; es gibt nichts zu löschen.',
 	'apierr.requires_role': 'Dafür ist die Rolle {role} nötig.',
 	'apierr.token_other_org': 'Das Token gehört zu einer anderen Organisation.',
 	'apierr.mgmt_token_invalid': 'Ungültiges Management-Token.',
@@ -406,7 +437,17 @@ export const de: Translation<typeof en> = {
 	'apierr.slack_not_webhook':
 		'Das ist keine Incoming-Webhook-URL (sie sollte /services/… enthalten).',
 	'apierr.url_too_long': 'Diese URL ist zu lang.',
-	'apierr.unknown_destination_kind': 'Unbekannte Zielart „{kind}“ (möglich: email oder slack).',
+	'apierr.unknown_destination_kind':
+		'Unbekannte Zielart „{kind}“ (möglich: email, slack oder webhook).',
+	'apierr.system_needs_destination':
+		'{label} braucht mindestens ein Ziel; pausieren Sie den Alarm, um ihn zu stoppen.',
+	'apierr.webhook_https': 'Webhook-URLs müssen mit https:// beginnen.',
+	'apierr.webhook_credentials':
+		'Webhook-URLs dürfen keinen Benutzernamen und kein Passwort enthalten; Fencepost signiert stattdessen jede Anfrage.',
+	'apierr.webhook_private':
+		'{host} ist keine öffentliche Adresse; Webhooks gehen nur ins öffentliche Internet.',
+	'apierr.webhook_invalid': 'Das ist keine gültige Webhook-URL.',
+	'apierr.webhook_no_secret': 'Nur Webhook-Ziele haben einen Signaturschlüssel.',
 	'apierr.before_iso': 'before muss ein ISO-Zeitstempel sein.',
 	'apierr.view_name_empty': 'Der Name darf nicht leer sein.',
 	'apierr.view_name_long': 'Der Name ist auf {max} Zeichen begrenzt.',
@@ -486,6 +527,7 @@ export const de: Translation<typeof en> = {
 	'apiparam.invite an owner': 'einen Inhaber einladen',
 	'apiparam.resend invites': 'Einladungen erneut senden',
 	'apiparam.resend an owner invite': 'eine Inhaber-Einladung erneut senden',
+	'apiparam.require two-factor authentication': 'die Zwei-Faktor-Authentifizierung verlangen',
 	'apiparam.revoke invites': 'Einladungen widerrufen',
 	'apiparam.New family seen': 'Neue Familie gesehen',
 	'apiparam.Traffic spike': 'Traffic-Spitze',

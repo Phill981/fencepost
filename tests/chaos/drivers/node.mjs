@@ -6,11 +6,15 @@ import { pathToFileURL } from "node:url";
 
 const [, , sdkPath, apiUrl] = process.argv;
 const { createFencepost } = await import(pathToFileURL(sdkPath).href);
+const envMs = (name) => (process.env[name] ? Number(process.env[name]) : undefined);
 const fp = createFencepost({
   key: "fp_test_chaos",
   apiUrl,
   mode: "enforce",
   onError: "allow",
+  keepAliveMs: envMs("CHAOS_KEEPALIVE_MS"),
+  licenseRetryMs: envMs("CHAOS_LICENSE_RETRY_MS"),
+  licenseTimeoutMs: envMs("CHAOS_LICENSE_TIMEOUT_MS"),
 });
 const out = (o) => process.stdout.write(JSON.stringify(o) + "\n");
 out({ ready: true });

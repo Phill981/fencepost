@@ -6,12 +6,16 @@ Two families of kinds share the ``alert_rules`` table:
   site; :func:`services.alerts.evaluate_alerts` checks each enabled rule and
   delivers to the rule's destinations;
 - *system* kinds (low_confidence, weekly_digest, anomaly, content_theft): one
-  rule per site, fired by their own scheduled scans, always emailed to the
-  org owner. A missing rule means "on with defaults"; ``enabled = False``
-  pauses the scan for that site (:func:`system_rule_state`).
+  rule per site, fired by their own scheduled scans. They go to the org owner
+  by email (an ``{"owner": true}`` entry) and/or to destinations the rule
+  picks; a rule without any entry (every rule written before destinations
+  existed for them) means the owner only. A missing rule means "on with
+  defaults"; ``enabled = False`` pauses the scan for that site
+  (:func:`system_rule_state`).
 
-Destinations are rows of ``alert_destinations`` (email or Slack incoming
-webhook); a rule points at them with ``{"destination_id": ...}`` entries.
+Destinations are rows of ``alert_destinations`` (email, Slack incoming
+webhook or a generic signed webhook, services/webhooks.py); a rule points at
+them with ``{"destination_id": ...}`` entries.
 Inline ``{"type": "email", "to": ...}`` / ``{"type": "slack", "url": ...}``
 entries written through the management API keep working unchanged.
 """
@@ -35,8 +39,12 @@ from fencepost_control.models import (
     User,
 )
 from fencepost_control.services import locale as loc
+from fencepost_control.services import webhooks
 
 SYSTEM_ALERT_KINDS = tuple(k for k in ALERT_KINDS if k not in EVALUATED_ALERT_KINDS)
+
+#: The pseudo destination id of "email the organization owner" (system kinds).
+OWNER = "owner"
 
 #: Dashboard spelling of kinds that differ from the stored one.
 KIND_OUT = {"block_rate": "block_rate_change"}
@@ -165,7 +173,7 @@ def kind_specs(settings: Settings) -> list[dict[str, Any]]:
                 "delivery": (
                     "the destinations you pick"
                     if kind in EVALUATED_ALERT_KINDS
-                    else "email to the organization owner"
+                    else "the organization owner by email and/or the destinations you pick"
                 ),
                 "threshold": None
                 if spec is None
@@ -251,11 +259,39 @@ def check_target(kind: str, target: str, settings: Settings) -> str:
         if len(target) > 500:
             raise AlertConfigError(422, "That URL is too long.")
         return target
-    raise AlertConfigError(422, f"Unknown destination kind '{kind}' (use email or slack).")
+    if kind == "webhook":
+        try:
+            return webhooks.check_url(target, settings.webhook_allow_private)
+        except webhooks.WebhookUrlError as exc:
+            raise webhook_url_error(exc) from exc
+    raise AlertConfigError(
+        422, f"Unknown destination kind '{kind}' (use email, slack or webhook)."
+    )
+
+
+def webhook_url_error(exc: "webhooks.WebhookUrlError") -> AlertConfigError:
+    if exc.reason == "long":
+        return AlertConfigError(422, "That URL is too long.")
+    if exc.reason == "scheme":
+        return AlertConfigError(422, "Webhook URLs must start with https://.")
+    if exc.reason == "credentials":
+        return AlertConfigError(
+            422, "Webhook URLs must not contain a user name or password; Fencepost signs "
+            "every request instead."
+        )
+    if exc.reason == "private":
+        return AlertConfigError(
+            422, f"{exc.host} is not a public address; webhooks only go to the public internet."
+        )
+    if exc.reason == "unresolvable":
+        return AlertConfigError(422, f"{exc.host} does not resolve to any address.")
+    return AlertConfigError(422, "That is not a valid webhook URL.")
 
 
 def mask_target(kind: str, target: str) -> str:
     """What the dashboard shows: Slack webhook URLs are secrets, keep only a hint."""
+    if kind == "webhook":
+        return webhooks.mask_url(target)
     if kind != "slack":
         return target
     parts = urlsplit(target)
@@ -285,13 +321,25 @@ def destination_refs(rule: AlertRule) -> list[str]:
 
 def inline_destinations(rule: AlertRule) -> list[dict[str, Any]]:
     return [
-        d for d in rule.destinations or [] if isinstance(d, dict) and not d.get("destination_id")
+        d
+        for d in rule.destinations or []
+        if isinstance(d, dict) and not d.get("destination_id") and not d.get("owner")
     ]
+
+
+def includes_owner(rule: AlertRule | None) -> bool:
+    """System rules: whether the org owner is emailed (no entries at all = yes)."""
+    if rule is None:
+        return True
+    entries = [d for d in rule.destinations or [] if isinstance(d, dict)]
+    return not entries or any(d.get("owner") for d in entries)
 
 
 def as_inline(dest: AlertDestination) -> dict[str, Any]:
     if dest.kind == "slack":
         return {"type": "slack", "url": dest.target, "destination_id": dest.id}
+    if dest.kind == "webhook":
+        return {"type": "webhook", "url": dest.target, "destination_id": dest.id}
     return {"type": "email", "to": dest.target, "destination_id": dest.id}
 
 
@@ -310,26 +358,51 @@ async def expand_destinations(session: AsyncSession, rule: AlertRule) -> list[di
     return await with_locales(session, rule.site_id, out + inline_destinations(rule))
 
 
+async def owner_of_site(session: AsyncSession, site_id: str) -> tuple[str | None, str | None]:
+    """(email, stored locale) of the site's org owner (the first one)."""
+    row = (
+        await session.execute(
+            select(User.email, User.locale)
+            .join(Membership, Membership.user_id == User.id)
+            .join(Site, Site.org_id == Membership.org_id)
+            .where(Site.id == site_id, Membership.role == "owner")
+            .order_by(User.created_at, User.id)
+            .limit(1)
+        )
+    ).first()
+    return (row[0], row[1]) if row else (None, None)
+
+
 async def with_locales(
     session: AsyncSession, site_id: str, dests: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    """Email destinations get the language of the address's account, else the org owner's."""
-    if not any(d.get("type") == "email" for d in dests):
+    """Every destination gets a language: an email address its account's, else the
+    org owner's; Slack and webhooks the org owner's (like the emails)."""
+    if not dests:
         return dests
-    owner_locale = await session.scalar(
-        select(User.locale)
-        .join(Membership, Membership.user_id == User.id)
-        .join(Site, Site.org_id == Membership.org_id)
-        .where(Site.id == site_id, Membership.role == "owner")
-        .order_by(User.created_at, User.id)
-        .limit(1)
-    )
+    _, owner_locale = await owner_of_site(session, site_id)
     out = []
     for d in dests:
         if d.get("type") == "email" and d.get("to"):
             d = {**d, "locale": await loc.for_email(session, str(d["to"]), owner_locale)}
+        else:
+            d = {**d, "locale": loc.pick(owner_locale)}
         out.append(d)
     return out
+
+
+async def system_targets(
+    session: AsyncSession, site: Site, rule: AlertRule | None
+) -> list[dict[str, Any]]:
+    """Where a system alert of ``rule`` goes: the owner (email) and/or enabled destinations."""
+    out: list[dict[str, Any]] = []
+    if includes_owner(rule):
+        owner, _ = await owner_of_site(session, site.id)
+        if owner:
+            out = await with_locales(session, site.id, [{"type": "email", "to": owner}])
+    picked = await expand_destinations(session, rule) if rule is not None else []
+    emailed = {d.get("to") for d in out}
+    return out + [d for d in picked if d.get("type") != "email" or d.get("to") not in emailed]
 
 
 def delivered_label(dest: dict[str, Any]) -> str:
@@ -337,4 +410,6 @@ def delivered_label(dest: dict[str, Any]) -> str:
         return f"email:{dest.get('to')}"
     if dest.get("type") == "slack":
         return "slack:" + mask_target("slack", str(dest.get("url", "")))
+    if dest.get("type") == "webhook":
+        return "webhook:" + mask_target("webhook", str(dest.get("url", "")))
     return str(dest.get("type"))

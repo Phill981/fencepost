@@ -23,7 +23,19 @@ const (
 	decideTimeout = 25 * time.Millisecond  // every SDK's hard decide budget
 	readyTimeout  = 500 * time.Millisecond // every SDK's boot wait for the license
 	requestsPer   = 10
+
+	// Shortened for the test (production: 5 min, 5 s first retry, 10 s budget).
+	keepAliveEvery = 200 * time.Millisecond
+	licenseRetry   = 100 * time.Millisecond
+	licenseTimeout = 300 * time.Millisecond // Node and Python only; Go and Ruby keep their 10 s
 )
+
+// driverEnv tells every driver the shortened keep-alive and license timings.
+var driverEnv = []string{
+	"CHAOS_KEEPALIVE_MS=" + strconv.Itoa(int(keepAliveEvery/time.Millisecond)),
+	"CHAOS_LICENSE_RETRY_MS=" + strconv.Itoa(int(licenseRetry/time.Millisecond)),
+	"CHAOS_LICENSE_TIMEOUT_MS=" + strconv.Itoa(int(licenseTimeout/time.Millisecond)),
+}
 
 var (
 	repo   = filepath.Join("..", "..")
@@ -192,6 +204,7 @@ func startDriver(t *testing.T, s sdk, api string) *driver {
 	t.Helper()
 	argv := s.argv(api)
 	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = append(os.Environ(), driverEnv...)
 	in, _ := cmd.StdinPipe()
 	stdout, _ := cmd.StdoutPipe()
 	cmd.Stderr = io.Discard
@@ -244,6 +257,30 @@ func (d *driver) do(t *testing.T) result {
 			}
 		case <-timeout:
 			return result{ID: id, Err: "no answer within 10 s", MS: 10000}
+		}
+	}
+}
+
+// keepAlive asks the PHP driver to run its keepAlive() once, the way cron
+// would (PHP has no timer of its own). Passed = decide accepted it.
+func (d *driver) keepAlive(t *testing.T) result {
+	t.Helper()
+	d.next++
+	id := d.next
+	fmt.Fprintf(d.in, `{"id":%d,"keepalive":true}`+"\n", id)
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case l, ok := <-d.lines:
+			if !ok {
+				return result{ID: id, Err: "driver exited"}
+			}
+			var r result
+			if json.Unmarshal([]byte(l), &r) == nil && r.ID == id {
+				return r
+			}
+		case <-timeout:
+			return result{ID: id, Err: "keepAlive() did not return within 10 s", MS: 10000}
 		}
 	}
 }
@@ -412,6 +449,8 @@ func runSDK(t *testing.T, s sdk) {
 	rec := waitHealthy("restart")
 	record(t, s.name, "kill mid-request, then refused", killed, budget,
 		fmt.Sprintf("back on decide %.0f ms after the restart", ms(rec)))
+
+	p = keepAliveModes(t, s, p, d, budget, waitHealthy)
 	p.stop()
 
 	// Boot without a PoP, and with a PoP whose license endpoint hangs: the
@@ -431,6 +470,169 @@ func runSDK(t *testing.T, s sdk) {
 		rs = append(rs, hung.do(t))
 	}
 	recordBoot(t, s.name, "boot: license hangs", rs, bootBudget)
+	hp.stop()
+
+	// A failed boot license fetch is retried with a capped backoff, not only
+	// at the 6 h refresh (PHP retries inline after 1 min and is left out).
+	if s.name != "php" {
+		licenseRecovers(t, s, "503", "boot: license 503 for 1 s, then recovers", 5*time.Second)
+		// The license fetch has a budget of its own: 300 ms in the Node and
+		// Python drivers, the built-in 10 s in Go and Ruby.
+		hangFor := licenseTimeout
+		if s.name == "go" || s.name == "ruby" {
+			hangFor = 10 * time.Second
+		}
+		licenseRecovers(t, s, "hang", "boot: license hangs for 1 s, then recovers", hangFor+3*time.Second)
+	}
+}
+
+// keepAliveModes: the idle keep-alive reaches decide, and a heartbeat that
+// hangs or kills the PoP never costs a request anything or crashes the SDK.
+// Returns the PoP that is running afterwards.
+func keepAliveModes(t *testing.T, s sdk, p *pop, d *driver, budget time.Duration,
+	waitHealthy func(string) time.Duration) *pop {
+	php := s.name == "php"
+	// idle lets the keep-alive run for dur; for PHP the harness is the cron job.
+	idle := func(dur time.Duration) (calls []result) {
+		end := time.Now().Add(dur)
+		for time.Now().Before(end) {
+			if php {
+				calls = append(calls, d.keepAlive(t))
+			}
+			time.Sleep(keepAliveEvery)
+		}
+		return calls
+	}
+	beats := func(p *pop) int64 { return p.control(t, "")["/v1/heartbeat"] }
+	requests := func() []result {
+		var rs []result
+		for range requestsPer {
+			rs = append(rs, d.do(t))
+		}
+		return rs
+	}
+	check := func(mode string, rs []result, ok bool, note string) {
+		record(t, s.name, mode, rs, budget, note)
+		if !ok {
+			t.Errorf("%s/%s: %s", s.name, mode, note)
+			repMu.Lock()
+			report[len(report)-1].OK = false
+			repMu.Unlock()
+		}
+	}
+
+	before := beats(p)
+	calls := idle(6 * keepAliveEvery)
+	n := beats(p) - before
+	note := fmt.Sprintf("%d heartbeats in %d ms idle", n, (6 * keepAliveEvery).Milliseconds())
+	if php {
+		note += fmt.Sprintf(" (%d keepAlive() calls, as from cron)", len(calls))
+	}
+	check("keep-alive: idle site", requests(), n >= 2, note)
+
+	// Heartbeats hang: requests in between go to decide as usual.
+	p.control(t, "hb="+ModeHang)
+	idle(3 * keepAliveEvery)
+	decided := p.decideHits(t)
+	rs := requests()
+	used := p.decideHits(t) - decided
+	p.control(t, "hb="+ModeOK)
+	// A heartbeat holding a shared connection or lock would keep every
+	// request from decide for its 5 s budget. A single miss is no such sign:
+	// on a loaded machine a decide call sometimes misses its 25 ms with a
+	// healthy heartbeat too (and fails open, which record checks).
+	check("keep-alive: heartbeat hangs", rs, used >= requestsPer/2,
+		fmt.Sprintf("%d of %d requests decided by the PoP meanwhile", used, requestsPer))
+
+	// A heartbeat kills the PoP: requests fail open, the SDK keeps running
+	// and keeps sending heartbeats to the restarted PoP.
+	p.control(t, "hb="+ModeKill)
+	// A heartbeat still hanging from the step before holds the next one back
+	// until its own 5 s budget ends.
+	deadline := time.Now().Add(5*time.Second + 10*keepAliveEvery)
+	died := false
+	for !died && time.Now().Before(deadline) {
+		if php {
+			d.keepAlive(t)
+		}
+		select {
+		case <-p.done:
+			died = true
+		case <-time.After(keepAliveEvery / 4):
+		}
+	}
+	if !died {
+		t.Errorf("%s: no heartbeat reached the PoP to kill it", s.name)
+		p.stop()
+	}
+	rs = requests()
+	p = startPoP(t, p.addr, ModeOK, "ok")
+	rec := waitHealthy("heartbeat kill")
+	before = beats(p)
+	idle(6 * keepAliveEvery)
+	n = beats(p) - before
+	check("keep-alive: a heartbeat kills the PoP", rs, died && n >= 1,
+		fmt.Sprintf("back on decide %.0f ms after the restart, then %d heartbeats", ms(rec), n))
+	return p
+}
+
+// licenseRecovers boots the SDK against a PoP whose license endpoint answers
+// licMode for 1 s, then recovers: requests pass meanwhile, and the SDK must
+// reach decide within budget of the recovery.
+func licenseRecovers(t *testing.T, s sdk, licMode, mode string, budget time.Duration) {
+	p := startPoP(t, freeAddr(t), ModeOK, licMode)
+	d := startDriver(t, s, p.url())
+	start := time.Now()
+	var rs []result
+	for time.Since(start) < time.Second {
+		rs = append(rs, d.do(t))
+		time.Sleep(50 * time.Millisecond)
+	}
+	p.control(t, "license=ok")
+	recovered := time.Now()
+	reached := time.Duration(-1)
+	for time.Since(recovered) < budget {
+		rs = append(rs, d.do(t))
+		if p.decideHits(t) > 0 {
+			reached = time.Since(recovered)
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	note := fmt.Sprintf("on decide %.0f ms after the license API recovered", ms(reached))
+	if reached < 0 {
+		note = fmt.Sprintf("never reached decide within %v of the recovery", budget)
+	}
+	// The contract: the ready timeout is paid once, by the first requests (as
+	// in "boot: license hangs"); every later one is a no-op or a decide call
+	// within the decide budget. Summing ~170 requests over 10 s would add up
+	// scheduling noise, not SDK waits.
+	const first = 5
+	var boot float64
+	later := 0.0
+	for i, x := range rs {
+		if i < first {
+			boot += x.MS
+		} else {
+			later = max(later, x.MS)
+		}
+	}
+	decideBudget := decideTimeout + slack
+	note += fmt.Sprintf("; first %d requests waited %.0f ms in total, the later ones at most %.1f ms", first, boot, later)
+	recordWith(t, s.name, mode, rs, readyTimeout+2*slack, note, time.Duration(boot*float64(time.Millisecond)))
+	bad := ""
+	if reached < 0 {
+		bad = "never reached decide"
+	} else if later > ms(decideBudget) {
+		bad = fmt.Sprintf("a later request waited %.1f ms (budget %v)", later, decideBudget)
+	}
+	if bad != "" {
+		repMu.Lock()
+		report[len(report)-1].OK = false
+		repMu.Unlock()
+		t.Errorf("%s/%s: %s", s.name, mode, bad)
+	}
+	p.stop()
 }
 
 func ms(d time.Duration) float64 { return float64(d) / float64(time.Millisecond) }

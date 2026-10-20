@@ -3,8 +3,10 @@
 Hourly scan: ClickHouse events with automation score in the unsure band
 (20–60) on ENFORCED traffic over the last hour, grouped by family×route. Each
 group with at least ``FENCEPOST_LOWCONF_MIN`` events (default 50/hour) gets an
-email to the org owner with the signals and two one-click links (block /
-allow). The links carry an itsdangerous-signed token (7-day expiry) and apply
+alert with the signals and two one-click links (block / allow): by email to
+the org owner and/or to the destinations the site's rule picks (Slack gets
+Block/Allow buttons, webhooks the JSON event; services/alerts.py
+deliver_system_alert). The links carry an itsdangerous-signed token (7-day expiry) and apply
 the action through the same ``family_actions`` override mechanism as the
 Blocked view, so the decision API picks it up on its next policy refresh.
 
@@ -30,8 +32,8 @@ from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
 from fencepost_control.emails import RenderedEmail, fmt, render_email
 from fencepost_control.models import AlertEvent, AlertRule, Membership, Site, User
-from fencepost_control.services import locale as loc
-from fencepost_control.services.alert_config import system_rule_state
+from fencepost_control.services.alert_config import system_rule_state, system_targets
+from fencepost_control.services.alerts import AlertNotice, Notifier, deliver_system_alert
 from fencepost_control.services.clickhouse import ClickHouse, format_ch_datetime, weighted
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.regions import in_region
@@ -152,6 +154,18 @@ def compose_email(
 # Scan
 # --------------------------------------------------------------------------
 
+def group_summary(group: dict, locale: str = "en") -> str:
+    if locale == "de":
+        return (
+            f"{fmt.number(group['count'], 'de')} Anfragen pro Stunde im unsicheren Bereich "
+            f"von {group['family']} auf {group['route']} (durchgesetzt)"
+        )
+    return (
+        f"{group['count']:,} unsure-band requests/hour from {group['family']} "
+        f"on {group['route']} (enforced)"
+    )
+
+
 async def _owner_email(session: AsyncSession, org_id: str) -> str | None:
     return await session.scalar(
         select(User.email)
@@ -187,6 +201,7 @@ async def scan_low_confidence(
     settings: Settings,
     now: datetime | None = None,
     region: str | None = None,
+    notifier: Notifier | None = None,
 ) -> list[AlertEvent]:
     """Scan every active site and notify owners of qualifying unsure-band groups.
 
@@ -215,12 +230,11 @@ async def scan_low_confidence(
         ]
         if not qualifying:
             continue
-        owner = await _owner_email(session, site.org_id)
-        if not owner:
-            log.warning("low-confidence: no owner email for org %s; skipping", site.org_id)
-            continue
         rule = await _lowconf_rule(session, site.id)
-        locale = await loc.for_email(session, owner)
+        targets = await system_targets(session, site, rule)
+        if not targets:
+            log.warning("low-confidence: nowhere to deliver for site %s; skipping", site.id)
+            continue
         for group in qualifying:
             block_url = action_link(
                 settings.base_url,
@@ -230,22 +244,41 @@ async def scan_low_confidence(
                 settings.base_url,
                 sign_action_token(settings.secret_key, site.id, group["family"], "allow"),
             )
-            mail = compose_email(site, group, now, block_url, allow_url, settings, locale)
-            try:
-                await emailer.send(
-                    owner, mail.subject, mail.text, html=mail.html, kind="low_confidence"
-                )
-                delivered = [f"email:{owner}"]
-            except Exception:  # notification failures never take the job down
-                log.exception("low-confidence email failed for %s", site.id)
-                delivered = []
+
+            async def email(
+                locale: str, site=site, group=group, block_url=block_url, allow_url=allow_url
+            ):
+                return compose_email(site, group, now, block_url, allow_url, settings, locale)
+
+            facts = {
+                "family": group["family"],
+                "route": group["route"],
+                "count": group["count"],
+                "threshold": min_count,
+            }
+            notice = AlertNotice(
+                kind="low_confidence",
+                site_id=site.id,
+                site_name=site.name,
+                message=group_summary(group, "en"),
+                payload=facts,
+                fired_at=now,
+                summary=lambda locale, group=group: group_summary(group, locale),
+                email=email,
+                data={**facts, "sample_request_id": group["sample"]},
+                link=f"{settings.dashboard_url.rstrip('/')}/blocked",
+            )
+            delivered = await deliver_system_alert(
+                session, site, targets, notice,
+                emailer=emailer, notifier=notifier, settings=settings,
+            )
             event = AlertEvent(
                 rule_id=rule.id,
                 site_id=site.id,
                 kind="low_confidence",
                 message=(
                     f"{group['count']} unsure-band requests/hour from {group['family']} "
-                    f"on {group['route']} (enforced); owner emailed one-click block/allow"
+                    f"on {group['route']} (enforced); one-click block/allow sent"
                 ),
                 payload={
                     "family": group["family"],

@@ -24,8 +24,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [ ] Agency SLA and dedicated EU compute exist as copy only; define and provision them before selling Agency
 - [x] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
 - [x] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
-  - [ ] System alerts (low confidence, digest, anomaly, content theft) to Slack/destinations — today owner email only
-  - [ ] Generic webhook destination
+  - [x] System alerts (low confidence, digest, anomaly, content theft) to Slack/destinations: per site on the Alerts page, the owner email and/or any destination; email keeps the per-user notification preferences (apps/control/README.md "System alerts to destinations")
+  - [x] Generic webhook destination: signed JSON (`fencepost.alert.v1`, HMAC-SHA256 + timestamp), secret shown once + rotate (24 h overlap), retries with backoff, delivery log, test send, SSRF guard at connect time (docs `/docs/alert-webhooks`, apps/control/README.md "Alert webhooks")
+    - [ ] Durable retry queue (retries are in-process today, lost on a restart)
+  - [x] Slack messages in the org owner's language (de/en), like the emails
 - [ ] Security hardening: CSRF protection for the session cookie, rate limits on login/magic-link and the management API, secure cookie flags, dependency scanning in CI, an external pen test
   - [x] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
   - [x] Constant-time comparison for the internal token
@@ -38,17 +40,18 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [x] Management tokens expire (90-day default, "never" explicit), enforced on every request
   - [x] TOTP MFA for users (enroll + QR, recovery codes, required at every sign-in path); dashboard has the sign-in code step
   - [x] MFA enrolment screen in Settings: QR + manual key, verify, recovery codes shown once (copy/download), new codes, turn off
-  - [ ] Org-wide "require MFA"
+  - [x] Org-wide "require MFA": owner with TOTP turns it on (grace none / 7 / 14 days), members without TOTP emailed (en/de), after the deadline the control plane refuses them (403 `org_mfa_required`) on every org-scoped call and the dashboard shows only enrolment; management tokens unaffected; audited; MFA status in the members list (apps/control/README.md "Two-factor authentication")
   - [ ] SSO (SAML/OIDC) — out of scope so far
   - [x] Deletion/export tooling: site purge (ClickHouse in its own region + Postgres), delete org (Stripe cancelled) / user, org export (JSON/ZIP), two-step confirmation, audit, `fencepost-control admin` CLI
-  - [ ] Search/delete of event rows by IP prefix for data-subject requests (manual today)
+  - [x] Search/delete of event rows by IP prefix for data-subject requests: /24 or /48 (address normalised), owner (Settings) + admin panel, per site in its own region, dry-run counts, typed confirmation, lightweight DELETE on events + linked crawl_ledger/features rows, audit + downloadable receipt; honest "no store configured" (apps/control/README.md "Data deletion and export (DPA)")
   - [x] Dependency scanning in CI: pip-audit (all Python projects), `pnpm audit --prod` (high+), govulncheck (Go bumped to 1.26 + fixed modules)
-  - [ ] `bundle audit` / `composer audit` for the Ruby and PHP SDKs, container image scan
+  - [x] `bundle audit` / `composer audit` for the Ruby and PHP SDKs (`scripts/audit-ruby.sh`, `scripts/audit-php.sh`; bundler-audit is a dev dependency), container image scan of every Dockerfile with the official Trivy container (`scripts/scan-images.sh`); CI jobs `audit-ruby`, `audit-php`, `image-scan` (PR/manual only) (docs/security/vulnerability-management.md)
   - [ ] External penetration test (cannot be done in code)
 - [x] Install testbed (`apps/testbed`): a Next.js site with the middleware installed that shows every step live — status lights (license, tables, decide, control, events, policy, last error) with a fix per red light, the last 50 decisions via the SDK's new `onDecision` hook, simulated visitors (browser, declared/spoofed GPTBot, ClaudeBot, Googlebot, raw tools, headless-ish, 50-burst, honeypot, asset-starved, paying crawler), `/troubleshoot` with license / decide health + clock skew / decide call / control health / CORS / policy / event round-trip checks; `testbed` service in the sim lab on :8090 (apps/testbed/README.md)
   - [x] A trusted-proxy option in the SDKs: `trustedProxies` (CIDRs, `loopback`, `private`, platform presets `cloudflare`/`vercel`/`fly`/`netlify`) in Node/Next.js, Python, Go, Ruby and PHP, `X-Forwarded-For` walked from the right, one set of test vectors for all (`packages/testdata/client-ip.json`); unset keeps the old rule with a one-time warning; the testbed spoofs through an explicit trust-everything setting; the Worker template reads `cf-connecting-ip` only (connectivity docs "Proxies and forwarded headers")
   - [x] SDK status "stale" (no report for over 10 minutes) next to "connected" and "never seen" on Install, Overview and Portfolio; decide reports every authenticated SDK call per site to `POST /internal/v1/heartbeats` once a minute (`sites.sdk_last_seen_at`)
-  - [ ] SDK keep-alive: an SDK without traffic makes no calls, so an idle site shows stale; a periodic ping from the SDKs would tell "idle" from "gone"
+  - [x] SDK keep-alive: decide `POST /v1/heartbeat` (license JWT, 204); every long-lived SDK pings about every 5 min (±10 %) when nothing else reached decide — unref'd timer / goroutine / asyncio task / thread, 5 s budget, silent failures, opt-out (`keepAlive: false`, `keepalive=False`, `DisableKeepAlive`, `keep_alive: false`); off on its own in edge runtimes, Cloudflare Workers, AWS Lambda / Cloud Functions (Node `status().keepAlive` says why; `keepAlive: true` for edge-sandboxed middleware under a self-hosted `next start`); PHP: `Client::keepAlive()` from cron or a scheduler; install-page hint explains stale on idle serverless/edge sites (SDK READMEs "Keep-alive (idle sites)")
+  - [x] Node license fetch budget (10 s, tables included) and a capped backoff for a failed boot license fetch in Node, Python, Go and Ruby (5 s doubling to 5 min, ±20 %; PHP inline 1/2/4/5 min); Python reloads the tables after every successful refresh; chaos test covers the keep-alive and license recovery (docs/perf/README.md "Chaos test")
 - [ ] End-to-end browser tests (Playwright) across marketing, dashboard and the sim lab
   - [x] Marketing + dashboard against a real control plane (`tests/e2e`, no Docker): sign-up/onboarding, sign-in states, logout, CSRF, MFA, fake Checkout/portal/dunning, Settings, Alerts, open lab mode; CI job `e2e`
   - [ ] Sim lab (decide + ClickHouse + real SDK traffic) in the browser suite

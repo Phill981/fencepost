@@ -51,6 +51,11 @@ export interface MeOrg {
 	website?: string | null;
 	company_size?: string | null;
 	primary_goals?: string[];
+	/** The org requires two-factor for every member (Settings → Organization). */
+	mfa_required?: boolean;
+	mfa_deadline?: string | null;
+	/** Past the deadline without two-factor: only enrolment works for this org. */
+	mfa_restricted?: boolean;
 }
 
 export interface Me {
@@ -73,6 +78,10 @@ export interface Me {
 	consent_missing?: boolean;
 	orgs: MeOrg[];
 	mfa_enabled?: boolean;
+	/** An org requires two-factor and its grace period is over: enrolment only. */
+	mfa_restricted?: boolean;
+	/** While two-factor is off: the earliest deadline an org set (null: none). */
+	mfa_deadline?: string | null;
 	/** The session's CSRF token (sent back on every mutating call). */
 	csrf_token?: string | null;
 	/** When the dashboard tour was finished or dismissed; null = not yet ($lib/tour). */

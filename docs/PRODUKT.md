@@ -223,7 +223,7 @@ sind bisher nur Text.
 - AVV-Vorlage (Art. 28 DSGVO) und SOC-2-lite-Dokumente (keine Zertifizierung).
 - CSRF-Schutz, serverseitige Sessions, `__Host-`-Cookies, Rate-Limits beim Login, Management-Tokens
   mit Ablauf, TOTP, Löschen und Export auf Org-, Site- und Nutzer-Ebene.
-- Abhängigkeits-Scans in CI (pip-audit, pnpm audit, govulncheck).
+- Abhängigkeits-Scans in CI (pip-audit, pnpm audit, govulncheck, bundler-audit, composer audit) und ein Container-Image-Scan mit Trivy.
 
 ---
 

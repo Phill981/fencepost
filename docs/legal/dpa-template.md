@@ -177,9 +177,9 @@ and does not respond itself except on the Controller's instruction.
 
 Note for the Controller: stored event rows hold only an IP prefix and a User-Agent hash, so a request about an
 individual visitor can usually not be matched to specific rows (Art. 11 GDPR). Raw request events expire after
-30 days in any case. **[to be confirmed before signing: there is no self-service tool to search or delete
-event rows by IP prefix; such requests are handled manually by the Processor's engineering team. Whole sites
-can be purged (Section 11.2).]**
+30 days in any case. The Controller's owners can search and delete the rows of one /24 (IPv4) or /48 (IPv6)
+network themselves (Settings → Data-subject requests): a dry-run count per site in its own data region, a typed
+confirmation, and a downloadable confirmation of what was deleted. Whole sites can be purged (Section 11.2).
 
 10.2 **Personal data breaches.** The Processor notifies the Controller without undue delay, and in any event
 within **[48] hours** after becoming aware of a personal data breach affecting the Controller's data, so that the

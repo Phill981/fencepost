@@ -27,6 +27,8 @@ from fencepost_control.api.actions import _page
 from fencepost_control.api.deps import get_db
 from fencepost_control.config import Settings
 from fencepost_control.models import Site
+from fencepost_control.services.alert_config import owner_of_site
+from fencepost_control.services.locale import pick
 from fencepost_control.services.overrides import UnknownFamilyError, apply_family_action
 from fencepost_control.services.slack import (
     ACTION_ID_PREFIX,
@@ -196,14 +198,18 @@ async def slack_interactions(request: Request, db: AsyncSession = Depends(get_db
     response_url = str(payload.get("response_url") or "")
     original = (payload.get("message") or {}).get("blocks")
 
+    _, owner_locale = await owner_of_site(db, site.id)
+    lang = pick(owner_locale)
+    except_family = escape_mrkdwn(data["family"])
     try:
         result = await apply_family_action(
             db, site, data["family"], data["action"], actor=f"slack:{user_id}", via="slack"
         )
     except UnknownFamilyError:
         outcome = (
-            f"⚠ `{escape_mrkdwn(data['family'])}` is no longer in the bot catalog; "
-            "nothing changed."
+            f"⚠ `{except_family}` ist nicht mehr im Bot-Katalog; nichts wurde geändert."
+            if lang == "de"
+            else f"⚠ `{except_family}` is no longer in the bot catalog; nothing changed."
         )
         if _response_url_ok(response_url, settings):
             await _post_response(
@@ -211,10 +217,18 @@ async def slack_interactions(request: Request, db: AsyncSession = Depends(get_db
             )
         return Response(status_code=200)
 
-    outcome = (
-        f"✓ {_VERB[data['action']]} {escape_mrkdwn(result['family'])} — by @"
-        f"{escape_mrkdwn(handle)} (policy v{result['version']}, live within ~60 s)"
-    )
+    fam, who = escape_mrkdwn(result["family"]), escape_mrkdwn(handle)
+    if lang == "de":
+        verb = "blockiert" if data["action"] == "block" else "zugelassen"
+        outcome = (
+            f"✓ {fam} {verb} – von @{who} (Richtlinie v{result['version']}, "
+            "aktiv in ca. 60 s)"
+        )
+    else:
+        outcome = (
+            f"✓ {_VERB[data['action']]} {fam} — by @{who} "
+            f"(policy v{result['version']}, live within ~60 s)"
+        )
     if _response_url_ok(response_url, settings):
         await _post_response(request, response_url, result_message(original, outcome))
     elif response_url:

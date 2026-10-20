@@ -128,6 +128,17 @@ export const rubyDe: PageText = [
 						'Intervall in Sekunden für das Erneuern der Lizenz (6 h).'
 					],
 					[
+						'`license_retry`',
+						'`5`',
+						'Erste Wartezeit (Sekunden) bis zum erneuten Versuch, solange noch keine Lizenz vorliegt; sie verdoppelt sich je Versuch, höchstens 5 min, ±20 %.'
+					],
+					[
+						'`keep_alive`',
+						'`nil`',
+						'Keep-alive ohne Traffic (README „Keep-alive (idle sites)“): `nil` = an, außer in einer Serverless-Funktion; `true` schaltet es fest ein, `false` aus.'
+					],
+					['`keep_alive_interval`', '`300`', 'Sekunden zwischen zwei Keep-alives.'],
+					[
 						'`logger`',
 						'`Kernel#warn`',
 						'Ein `Logger` (bekommt `#warn`) oder ein beliebiges Callable mit einem String.'

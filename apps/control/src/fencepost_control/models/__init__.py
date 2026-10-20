@@ -41,7 +41,7 @@ ALERT_KINDS = (
 #: rule's destinations. The other kinds are fired by their own scheduled scans
 #: (one rule per site, owner email); there ``enabled`` pauses the scan.
 EVALUATED_ALERT_KINDS = ("new_family", "spike", "block_rate")
-ALERT_DESTINATION_KINDS = ("email", "slack")
+ALERT_DESTINATION_KINDS = ("email", "slack", "webhook")
 # Sign-up step 2 (services/signup.py validates against these).
 COMPANY_SIZES = ("1", "2-10", "11-50", "51-200", "200+")
 JOB_ROLES = ("developer", "cto", "marketing", "agency", "founder", "other")
@@ -83,6 +83,11 @@ class Org(Base):
     # org's API refused); the plan was set by an operator, not by Stripe.
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime())
     plan_override_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # Org-wide "require two-factor" (services/org_mfa.py): set by an owner who
+    # has TOTP; members without it are limited to enrolment once
+    # ``mfa_required_at + mfa_grace_days`` has passed.
+    mfa_required_at: Mapped[datetime | None] = mapped_column(DateTime())
+    mfa_grace_days: Mapped[int] = mapped_column(Integer(), default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
     sites: Mapped[list["Site"]] = relationship(back_populates="org")
@@ -423,7 +428,8 @@ class OrgInvite(Base):
 
 
 class AlertDestination(Base):
-    """Where a site's alerts can go: an email address or a Slack incoming webhook.
+    """Where a site's alerts can go: an email address, a Slack incoming webhook
+    or a generic HTTPS webhook (services/webhooks.py).
 
     Rules reference destinations as ``{"destination_id": ...}`` entries in
     ``AlertRule.destinations`` (services/alert_destinations.py); inline
@@ -439,6 +445,34 @@ class AlertDestination(Base):
     label: Mapped[str | None] = mapped_column(String(80))
     enabled: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    # Webhooks only: the signing secret, Fernet-encrypted under a key derived
+    # from FENCEPOST_SECRET_KEY. After a rotation the previous secret keeps
+    # signing too (a second ``v1=``) until ``previous_secret_until``.
+    secret_enc: Mapped[str | None] = mapped_column(String(300))
+    previous_secret_enc: Mapped[str | None] = mapped_column(String(300))
+    previous_secret_until: Mapped[datetime | None] = mapped_column(DateTime())
+    secret_rotated_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+
+class WebhookDelivery(Base):
+    """One attempt to POST an alert to a webhook destination (the delivery log).
+
+    Only the last ``webhooks.LOG_KEEP`` attempts per destination are kept.
+    """
+
+    __tablename__ = "webhook_deliveries"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("whd"))
+    destination_id: Mapped[str] = mapped_column(ForeignKey("alert_destinations.id"), index=True)
+    event_id: Mapped[str] = mapped_column(String(40))  # the payload's id, same on every retry
+    event_type: Mapped[str] = mapped_column(String(30))  # alert.fired | alert.test
+    alert_kind: Mapped[str] = mapped_column(String(20))
+    attempt: Mapped[int] = mapped_column(Integer(), default=1)
+    ok: Mapped[bool] = mapped_column(default=False)
+    status_code: Mapped[int | None] = mapped_column(Integer())
+    error: Mapped[str | None] = mapped_column(String(300))
+    duration_ms: Mapped[int] = mapped_column(Integer(), default=0)
+    at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
 
 class ReportShare(Base):
@@ -718,4 +752,5 @@ __all__ = [
     "UsageHourly",
     "User",
     "UserSession",
+    "WebhookDelivery",
 ]

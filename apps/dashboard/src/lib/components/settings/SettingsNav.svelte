@@ -24,8 +24,10 @@
 			items: [
 				{ id: 'company', label: 'acct.nav.company' },
 				{ id: 'organization', label: 'acct.nav.organization' },
+				{ id: 'require-mfa', label: 'orgmfa.nav' },
 				{ id: 'members', label: 'acct.nav.members' },
 				{ id: 'sites', label: 'acct.nav.sites' },
+				{ id: 'data-requests', label: 'dsr.nav' },
 				{ id: 'tokens', label: 'acct.nav.tokens' },
 				{ id: 'audit', label: 'acct.nav.audit' },
 				{ id: 'sharing', label: 'acct.nav.sharing' }

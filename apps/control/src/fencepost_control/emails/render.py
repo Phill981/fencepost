@@ -26,6 +26,8 @@ TRANSACTIONAL = frozenset(
         "test_email",
         # A material change to the terms or the privacy policy (services/broadcast.py).
         "legal_update",
+        # An owner required two-factor for the org (services/org_mfa.py).
+        "org_mfa_required",
         # Settings → Email address (services/email_change.py).
         "email_change_verify",
         "email_change_notice",

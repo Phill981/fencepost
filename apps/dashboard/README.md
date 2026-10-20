@@ -49,7 +49,7 @@ Other scripts (run with `pnpm --filter dashboard <script>`):
 | `/bots`           | Bots     | one row per operator family: purpose, verified badge, requests, trend, per-family action dropdown, operator docs link                                                                                                                                                                                                                                            |
 | `/policies`       | Policies | site default action matrix (6 family groups × 5 actions) · ordered route rules with monitor/enforce toggles · allowlist tab · plain-language diff preview before publish                                                                                                                                                                                         |
 | `/install`        | Install  | framework tabs (Next.js, FastAPI/ASGI, Cloudflare Worker) with copyable snippets · masked site key with reveal/rotate · SDK heartbeat (connected · stale after 10 min without a report · never seen; also on Overview and Portfolio), version, fast-path table version                                                                                           |
-| `/alerts`         | Alerts   | rule CRUD for every kind (system alerts paused, not deleted) · email/Slack destinations with test sends · filtered, paged history                                                                                                                                                                                                                                |
+| `/alerts`         | Alerts   | rule CRUD for every kind (system alerts paused, not deleted, routed to the owner and/or destinations) · email/Slack/signed-webhook destinations with test sends, webhook secret shown once + rotate, delivery log · filtered, paged history                                                                                                                      |
 | `/monetize`       | Monetize | pay-per-crawl (beta, Growth+): pricing, ledger by family · monthly statements per crawler operator (`src/lib/api/statements.ts`): billable = Web Bot Auth signed + verified + charged, informational 15 % commission, not-billable counts, receipts paged 100 at a time, CSV (every receipt) and PDF links straight to the control plane in the current language |
 | `/billing`        | Billing  | plan card, monthly usage meter, spend cap, invoices (Stripe portal), trial countdown                                                                                                                                                                                                                                                                             |
 | `/settings`       | Settings | left section nav · your account: profile, email address, 2FA, sessions, notifications, language and region, your data · organization: company, name + data region, members, sites, mgmt tokens, audit log, sharing                                                                                                                                               |
@@ -144,8 +144,21 @@ Your account (`src/lib/api/account.ts`, apps/control `api/account.py`):
   `/login?deleted=1`.
 
 Organization: Company (validated like step 2; members see it read-only),
-name and data region, members, sites, management tokens, audit log, public
-report, benchmarks and white label.
+name and data region, "Require two-factor authentication" (owners with
+two-factor on; grace period none / 7 / 14 days; `#require-mfa`), members (with
+each member's two-factor status), sites, management tokens, audit log, public
+report, benchmarks and white label. "Data-subject requests by IP address"
+(`#data-requests`, owners; `$lib/components/IpPrefixPanel.svelte`, also on the
+admin panel's org page): an address or /24 / /48 → dry-run counts per site in
+its own region (or "no analytics store configured" — never a fake zero) → type
+the network → delete → download the JSON confirmation.
+
+When an org requires two-factor and its deadline has passed, the (app) shell
+renders only the enrolment screen (`mfaLocked` in `$lib/auth/guard.ts`, also
+triggered by a 403 `org_mfa_required` from any data call via
+`controlHealth.mfaRequired`) until two-factor is on; during the grace period a
+banner links to `/settings#two-factor`. The control plane enforces the rule
+itself.
 
 The wizard (site with data region → API key shown once → install
 snippets → "first event" poll of `/sdk/status`, with "skip for now" → plan)

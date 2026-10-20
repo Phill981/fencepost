@@ -98,6 +98,17 @@ export const RB_CONFIG = {
 		['`ready_timeout`', '`0.5`', 'Seconds the first requests wait for the boot license.'],
 		['`flush_interval`', '`5`', 'Event batch flush interval in seconds.'],
 		['`license_refresh`', '`21600`', 'License refresh interval in seconds (6 h).'],
+		[
+			'`license_retry`',
+			'`5`',
+			'First retry delay (seconds) while no license was obtained yet; doubles per try, at most 5 min apart, ±20 %.'
+		],
+		[
+			'`keep_alive`',
+			'`nil`',
+			'Idle keep-alive (README "Keep-alive (idle sites)"): `nil` = on, except in a serverless function; `true` forces it on, `false` switches it off.'
+		],
+		['`keep_alive_interval`', '`300`', 'Seconds between keep-alives.'],
 		['`logger`', '`Kernel#warn`', 'A `Logger` (gets `#warn`) or any callable taking one string.']
 	]
 };

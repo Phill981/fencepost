@@ -81,6 +81,17 @@ export const GO_CONFIG = {
 		],
 		['`FlushInterval`', '`5s`', 'Event batch flush interval.'],
 		['`LicenseRefresh`', '`6h`', 'License refresh interval.'],
+		[
+			'`LicenseRetry`',
+			'`5s`',
+			'First retry delay while no license was obtained yet; doubles per try, at most 5 min apart, ±20 %.'
+		],
+		[
+			'`DisableKeepAlive`',
+			'`false`',
+			'Switch off the idle keep-alive (README "Keep-alive (idle sites)").'
+		],
+		['`KeepAliveInterval`', '`5m`', 'Interval of the idle keep-alive.'],
 		['`HTTPClient`', 'pooled client', 'Client for API calls. Each call carries its own deadline.'],
 		['`Logf`', '`log.Printf`', 'Where warnings go.']
 	]

@@ -100,8 +100,10 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
 - CSRF protection (`apps/control/src/fencepost_control/middleware.py`) relies on a session-bound token plus an
   `Origin`/`Sec-Fetch-Site` check. A request with neither header from a non-browser client is only stopped by
   the token, which is the intended design; it does not protect against an XSS on a trusted origin.
-- Two-factor authentication (TOTP) is optional per user and not enforceable per organisation yet. Enrolment
-  exists only as an API (no Settings screen). The TOTP secret is encrypted with a key derived from
+- Two-factor authentication (TOTP) is optional per user; an owner who has it can require it for the whole
+  organisation (grace period none / 7 / 14 days, `services/org_mfa.py`). After the deadline a member without
+  TOTP is refused with 403 `org_mfa_required` on every org-scoped API call and the dashboard shows only the
+  enrolment screen; management tokens are not affected. The TOTP secret is encrypted with a key derived from
   `FENCEPOST_SECRET_KEY`; rotating that key disables every enrolled authenticator. No SSO/SAML/OIDC.
 - Management tokens created before expiry was introduced have no expiry; there are no scopes (a token acts
   with admin rights in its organisation).
@@ -109,6 +111,11 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
   asynchronous mutations; completion is not tracked by the control plane (check `system.mutations`). Backups
   are not covered because none are configured in the repository. Short-lived Redis counters are not purged;
   they expire within minutes to 6 hours.
+- Data-subject requests (`services/dsr.py`) can only match a visitor by network (/24 or /48), the only form
+  stored, so a request may also hit other visitors behind the same network; the owner sees the counts first.
+  Rows are removed with ClickHouse lightweight `DELETE` in the site's own region; `crawl_ledger` and
+  `features` rows are matched through the request ids of the matching events, so ledger rows older than the
+  30-day event TTL cannot be found. The receipt is kept in the org's audit log and holds the network.
 - No external penetration test has been done.
 - `FENCEPOST_OPEN_DASHBOARD=1` (dashboard-compat API without a session) exists only as a pytest fixture; the
   control plane refuses to start with it outside `dev`/`test`, and no lab or deployment sets it.

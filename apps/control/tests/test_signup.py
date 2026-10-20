@@ -282,7 +282,8 @@ async def test_signup_creates_user_org_owner_and_trial(client, app):
          "sites": 0, "intended_plan": None, "trial_ends_at": me["orgs"][0]["trial_ends_at"],
          "subscribed": False, "region": "eu", "country": "DE", "vat_id": "DE123456789",
          "website": "www.acme.example", "company_size": "11-50",
-         "primary_goals": ["stop_ai_training", "monetize"]}
+         "primary_goals": ["stop_ai_training", "monetize"],
+         "mfa_required": False, "mfa_deadline": None, "mfa_restricted": False}
     ]
     assert me["orgs"][0]["trial_ends_at"].endswith("Z")
     org = (await client.get(f"/api/v1/orgs/{me['orgs'][0]['id']}")).json()

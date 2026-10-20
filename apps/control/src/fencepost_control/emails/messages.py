@@ -543,3 +543,25 @@ def legal_update_email(
         url_de=f"{site}/legal/{document}?lang=de",
         url_en=f"{site}/legal/{document}?lang=en",
     )
+
+
+def org_mfa_required_email(
+    settings: Settings,
+    email: str,
+    org_name: str,
+    owner: str,
+    deadline: datetime | None,
+    locale: str = "en",
+) -> RenderedEmail:
+    """An owner required two-factor for the org; ``deadline`` None = at once."""
+    lang = _lang(locale)
+    return render_email(
+        "org_mfa_required",
+        settings,
+        lang,
+        email=email,
+        org_name=org_name,
+        owner=owner,
+        deadline=fmt.moment(deadline, lang) if deadline else None,
+        setup_url=settings.dashboard_url.rstrip("/") + "/settings#two-factor",
+    )

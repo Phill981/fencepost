@@ -32,7 +32,7 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Role-based access in the product | ✓ | `owner` / `admin` / `member`, `apps/control/.../api/deps.py` |
 | Hashed API keys and tokens, rotation with overlap, revocation | ✓ | `api/keys.py`, `services/security.py` |
 | Audit log of customer-side changes | ✓ | `services/security.py`, `api/orgs.py` |
-| MFA / SSO for dashboard users | ◐ | Optional TOTP per user (`api/mfa.py`); no SSO, no org-wide enforcement |
+| MFA / SSO for dashboard users | ◐ | TOTP per user (`api/mfa.py`), org-wide requirement with grace period (`services/org_mfa.py`); no SSO |
 | Session revocation, management-token expiry | ✓ | `services/sessions.py`, `api/deps.py` |
 | Rate limiting on sign-in endpoints | ✓ | `services/ratelimit.py` (Redis or per-process) |
 | CSRF protection for cookie sessions | ✓ | `middleware.py` |
@@ -64,7 +64,7 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Item | Status | Notes |
 | --- | --- | --- |
 | Automated dependency updates | ✗ | No Dependabot/Renovate config |
-| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck in CI; no Ruby/PHP audit, no image scan |
+| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck, bundler-audit, composer audit, Trivy image scan in CI (PR/manual runs only); no automated dependency-update PRs |
 | External penetration test | ✗ | Planned before general availability |
 | Published responsible-disclosure policy / `security.txt` | ✗ | Text drafted in `vulnerability-management.md` |
 
@@ -97,7 +97,7 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | DPA | ◐ | Template in `docs/legal/dpa-template.md`; needs legal review |
 | Sub-processor list with signed DPAs | ✗ | Intended vendors listed; no contracts reviewed |
 | Vendor security reviews (annual) | ✗ | |
-| Data-subject request and deletion tooling (purge by site, export, account deletion) | ◐ | Site purge, org/user deletion, org export (API + CLI, `services/dataops.py`); no search/delete of event rows by IP prefix, backups not covered |
+| Data-subject request and deletion tooling (purge by site, export, account deletion) | ◐ | Site purge, org/user deletion, org export (API + CLI, `services/dataops.py`); search/delete of event rows by /24 or /48 with receipt (owner + admin panel, `services/dsr.py`); backups not covered |
 | Records of processing activities (Art. 30) | ✗ | |
 
 ## Suggested order

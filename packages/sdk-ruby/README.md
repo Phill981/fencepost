@@ -129,6 +129,9 @@ accepts it; HTTP header names are case-insensitive).
 | `ready_timeout` | `0.5` | Seconds the first requests wait for the boot license. |
 | `flush_interval` | `5` | Event batch flush interval in seconds. |
 | `license_refresh` | `21600` | License refresh interval in seconds (6 h). |
+| `license_retry` | `5` | First retry delay (seconds) while no license was obtained yet; doubles per try, at most 5 min apart, ±20 %. |
+| `keep_alive` | `nil` | Idle keep-alive (README "Keep-alive (idle sites)"): `nil` = on, except in a serverless function; `true` forces it on, `false` switches it off. |
+| `keep_alive_interval` | `300` | Seconds between keep-alives. |
 | `logger` | `Kernel#warn` | A `Logger` (gets `#warn`) or any callable taking one string. |
 
 ### Mode precedence and the kill switch
@@ -212,8 +215,8 @@ carries `X-Forwarded-For` and `trusted_proxies` is nil.
 
 ### Threads and forking servers
 
-`Fencepost::Client` is thread-safe (Puma, Falcon threads, Sidekiq). Its two
-background threads (license refresh, event flushing) start lazily on the
+`Fencepost::Client` is thread-safe (Puma, Falcon threads, Sidekiq). Its
+background threads (license refresh, event flushing, keep-alive) start lazily on the
 first request **in each process**: the client remembers the pid, so a
 preloading server (Puma cluster with `preload_app!`, Unicorn, Passenger)
 needs no `on_worker_boot` hook. Call `fp.start` yourself to fetch the
@@ -269,7 +272,25 @@ at most 2 s); `fp.close` does the same explicitly.
    `GET /v1/tables/{version}` (gzip). A **402** makes the SDK a no-op: it
    fails open and warns at most once per hour. If the API is unreachable,
    the cached jwt and tables keep working until the jwt expires (its `exp`,
-   or 24 h), and then the SDK becomes a no-op.
+   or 24 h), and then the SDK becomes a no-op. One fetch gets 10 s. While no
+   license has been obtained at all (the API was down at start), the fetch
+   is retried after 5 s, doubling, at most 5 min apart, each wait ±20 %,
+   instead of waiting for the 6 h refresh.
+
+### Keep-alive (idle sites)
+
+The dashboard marks a site **stale** when decide has heard nothing from its
+SDK for over 10 minutes. A site without traffic makes no decide calls, so a
+background thread sends `POST /v1/heartbeat` (license jwt, no body) about
+every 5 minutes (±10 %), only when no decide call or event batch went out in
+that time. It has a 5 s budget, never touches the request path, fails
+silently, stops with `fp.close` and never holds the process at exit. Like the
+other threads it starts on the first request in each process; call
+`fp.start` at boot (e.g. Puma `on_worker_boot`) so a worker that has not
+served a request yet reports too. `keep_alive: false` switches it off; it is
+off on its own in a serverless function (`AWS_LAMBDA_FUNCTION_NAME` /
+`FUNCTION_TARGET`, frozen between invocations: an idle site shows stale
+there, which is expected). `fp.keep_alive_reason` says why it is off.
 
 ## Fail-open guarantees
 
@@ -364,4 +385,5 @@ query strings can carry personal data.
 bundle install
 bundle exec rake test      # Minitest against a stub HTTP server, stdlib only
 ruby -wc lib/fencepost/*.rb
+../../scripts/audit-ruby.sh   # bundler-audit on freshly resolved dependencies (CI job audit-ruby)
 ```

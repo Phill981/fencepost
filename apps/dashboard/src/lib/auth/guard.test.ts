@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Me } from '../api/auth';
-import { decideGuard, needsCompany, needsOnboarding } from './guard';
+import { decideGuard, mfaDue, mfaLocked, needsCompany, needsOnboarding } from './guard';
 
 const ME: Me = {
 	id: 'usr_1',
@@ -73,5 +73,24 @@ describe('needsOnboarding', () => {
 		expect(
 			needsOnboarding({ ...ME, orgs: [{ id: 'o', name: 'x', role: 'owner', sites: 0 }] })
 		).toBe(true);
+	});
+});
+
+describe('org-wide two-factor', () => {
+	const base = { id: 'u', email: 'a@b.c', orgs: [] } as Me;
+
+	it('locks only an account without two-factor past the deadline', () => {
+		expect(mfaLocked({ ...base, mfa_restricted: true })).toBe(true);
+		expect(mfaLocked({ ...base, mfa_restricted: true, mfa_enabled: true })).toBe(false);
+		expect(mfaLocked({ ...base, mfa_restricted: false })).toBe(false);
+		expect(mfaLocked(null)).toBe(false);
+	});
+
+	it('shows the deadline during the grace period only', () => {
+		const due = '2026-11-01T00:00:00Z';
+		expect(mfaDue({ ...base, mfa_deadline: due })).toBe(due);
+		expect(mfaDue({ ...base, mfa_deadline: due, mfa_restricted: true })).toBeNull();
+		expect(mfaDue({ ...base, mfa_deadline: due, mfa_enabled: true })).toBeNull();
+		expect(mfaDue(base)).toBeNull();
 	});
 });

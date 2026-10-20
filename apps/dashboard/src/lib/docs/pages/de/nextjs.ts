@@ -66,6 +66,11 @@ export const nextjsDe: PageText = [
 						'Proxys, deren `x-forwarded-for`-Einträgen geglaubt wird: CIDRs, Adressen, `"loopback"`, `"private"` oder eine Plattform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). Siehe [Client-IP und Proxys](#client-ip-and-proxies).'
 					],
 					[
+						'`keepAlive`',
+						'automatisch',
+						'Keep-alive ohne Traffic (README „Keep-alive (idle sites)“): an in einem langlebigen Node.js-Prozess, aus in Edge-Runtimes, Cloudflare Workers und Serverless-Funktionen. `true` schaltet es fest ein, `false` aus.'
+					],
+					[
 						'`onDecision`',
 						'—',
 						'`(decision, context) => void`, aufgerufen nach jeder Entscheidung (auch übergangene, wirkungslose und die des Notschalters) mit den Fakten der Anfrage, aus denen sie entstand. Siehe [Status und Entscheidungs-Hook](#status-and-the-decision-hook).'

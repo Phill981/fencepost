@@ -75,6 +75,10 @@ export const META_DE: Record<string, { title: string; lead: string }> = {
 		title: 'Management-API',
 		lead: 'Alles, was das Dashboard tut, läuft über die `/api/v1`-API der Control Plane – Websites, Schlüssel, Richtlinien, Zulassungslisten, Nutzung und Events –, skriptbar mit einem organisationsweiten Management-Token.'
 	},
+	'alert-webhooks': {
+		title: 'Alarm-Webhooks',
+		lead: 'Senden Sie jeden Alarm – Regelalarme und die Systemalarme (unsicherer Traffic, Wochenbericht, Anomalien, Inhaltsdiebstahl) – als signierten JSON-POST an Ihren eigenen HTTPS-Endpunkt.'
+	},
 	mcp: {
 		title: 'MCP-Server',
 		lead: 'Lassen Sie einen KI-Assistenten – Claude Desktop, Claude Code oder einen anderen MCP-Client – Ihren Bot-Traffic ansehen und Ihre Bot-Richtlinie verwalten, mit Vorschau und ausdrücklicher Bestätigung vor jeder Änderung.'

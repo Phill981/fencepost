@@ -174,5 +174,6 @@ async def test_alert_destinations_get_the_owners_language(app, session_user, cli
                 {"type": "slack", "url": "https://hooks.slack.com/services/x"},
             ],
         )
-    # No account, or an account without a choice of its own: the owner's language.
-    assert [d.get("locale") for d in dests] == ["de", "de", None]
+    # No account, or an account without a choice of its own: the owner's language;
+    # Slack (and webhooks) always the owner's.
+    assert [d.get("locale") for d in dests] == ["de", "de", "de"]

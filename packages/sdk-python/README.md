@@ -80,7 +80,29 @@ entirely.
    exchanged for a short-lived JWT and a tables version
    (`GET /v1/license`). On `402` the SDK becomes a no-op with an hourly
    warning log; if the API is unreachable, the cached JWT is used until it
-   expires.
+   expires. One fetch gets 5 s (`license_timeout`). When the startup fetch
+   failed and there is no license at all, it is retried after 5 s
+   (`license_retry`), doubling, at most 5 minutes apart, each wait ±20 %,
+   instead of waiting for the 6-hour refresh; after every successful fetch
+   the tables it names are loaded again.
+
+### Keep-alive (idle sites)
+
+The dashboard marks a site **stale** when decide has heard nothing from its
+SDK for over 10 minutes. A site without traffic makes no decide calls, so a
+background task sends `POST /v1/heartbeat` (license JWT, no body) about every
+5 minutes (`keepalive_interval`, ±10 % jitter) — only when no decide call or
+event batch went out in that time. It has its own 5 s budget, runs off the
+request path, fails silently and is cancelled with the other tasks on
+shutdown (an asyncio task never keeps the process alive).
+
+- `keepalive=None` (default): on, except in a serverless function
+  (`AWS_LAMBDA_FUNCTION_NAME` or `FUNCTION_TARGET` set, e.g. Mangum on
+  Lambda): the process is frozen between invocations, so an idle site shows
+  stale there; that is expected. `core.keepalive_reason` says why it is off.
+- `keepalive=True` forces it on, `keepalive=False` switches it off.
+- The task starts with the other background tasks: on `lifespan.startup`, or
+  on the first request if the server sends no lifespan events.
 
 ## Pay-per-crawl (beta)
 

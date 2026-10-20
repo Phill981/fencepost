@@ -1,0 +1,24 @@
+Subject: Example GmbH now requires two-factor authentication
+
+Example GmbH now requires two-factor authentication
+
+ada@example.com turned on two-factor authentication for every member of the
+organisation Example GmbH on Fencepost. Your account (grace@example.com) does not
+use it yet.
+
+Set it up by 12 Oct 2026, 09:00 UTC. After that, you can only open the
+two-factor setup screen until you have finished it.
+
+You need an authenticator app (for example 1Password, Google Authenticator or
+Aegis). Set it up in Settings:
+
+http://localhost:5173/settings#two-factor
+
+Management tokens are not affected.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]
+Imprint: http://localhost:5173/legal/imprint?lang=en
+Privacy: http://localhost:5173/legal/privacy?lang=en

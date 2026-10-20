@@ -5,6 +5,7 @@
 
 import asyncio
 import json
+import os
 import sys
 import time
 
@@ -19,7 +20,26 @@ async def main(api_url: str) -> None:
         await send({"type": "http.response.start", "status": 200, "headers": []})
         await send({"type": "http.response.body", "body": b"ok"})
 
-    mw = FencepostMiddleware(app, key="fp_test_chaos", api_url=api_url, mode="enforce", on_error="allow")
+    def seconds(name: str) -> dict[str, float]:
+        value = os.environ.get(f"CHAOS_{name.upper()}_MS")
+        return {name: float(value) / 1000} if value else {}
+
+    mw = FencepostMiddleware(
+        app,
+        key="fp_test_chaos",
+        api_url=api_url,
+        mode="enforce",
+        on_error="allow",
+        **{
+            **seconds("license_retry"),
+            **seconds("license_timeout"),
+            **(
+                {"keepalive_interval": float(os.environ["CHAOS_KEEPALIVE_MS"]) / 1000}
+                if os.environ.get("CHAOS_KEEPALIVE_MS")
+                else {}
+            ),
+        },
+    )
     out = sys.stdout
     out.write(json.dumps({"ready": True}) + "\n")
     out.flush()

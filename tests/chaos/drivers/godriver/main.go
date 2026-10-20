@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"time"
 
 	fencepost "github.com/fencepost-dev/fencepost/packages/sdk-go"
@@ -22,7 +23,12 @@ type request struct {
 }
 
 func main() {
-	fp := fencepost.New(fencepost.Config{Key: "fp_test_chaos", APIURL: os.Args[1], Mode: "enforce", OnError: "allow"})
+	envMs := func(name string) time.Duration {
+		n, _ := strconv.Atoi(os.Getenv(name))
+		return time.Duration(n) * time.Millisecond
+	}
+	fp := fencepost.New(fencepost.Config{Key: "fp_test_chaos", APIURL: os.Args[1], Mode: "enforce", OnError: "allow",
+		KeepAliveInterval: envMs("CHAOS_KEEPALIVE_MS"), LicenseRetry: envMs("CHAOS_LICENSE_RETRY_MS")})
 	defer fp.Close()
 	reached := false
 	h := fp.Middleware(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

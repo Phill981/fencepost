@@ -104,6 +104,10 @@ func (s *Server) Router() http.Handler {
 		r.Use(s.licenseAuth)
 		r.Get("/v1/tables/{version}", s.handleTables)
 		r.Post("/v1/events", s.handleEvents)
+		// SDK keep-alive: licenseAuth already recorded the heartbeat.
+		r.Post("/v1/heartbeat", func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})
 	})
 	return r
 }

@@ -3,6 +3,15 @@
 require "net/http"
 require "uri"
 require "timeout"
+begin
+  # Net::HTTP's error handling names OpenSSL::SSL::SSLError, and naming it
+  # loads openssl on the spot: 30-60 ms (measured, Ruby 4.0) inside the first
+  # failing decide call, e.g. the first one after the PoP died between
+  # requests. Load it with the SDK instead.
+  require "openssl"
+rescue LoadError
+  nil
+end
 
 module Fencepost
   # A minimal stdlib HTTP client for the Fencepost API. Every call has its

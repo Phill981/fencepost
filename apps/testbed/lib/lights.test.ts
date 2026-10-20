@@ -21,6 +21,7 @@ function status(over: Partial<FencepostStatus> = {}, license: Partial<FencepostS
     policySnapshot: false,
     decide: { url: "http://decide:8080/v1/decide", calls: 3, errors: 0, timeouts: 0, lastLatencyMs: 4, lastOkAt: 5000, lastError: null, lastErrorAt: null },
     events: { queued: 1, recorded: 4, sent: 3, batches: 1, failed: 0, dropped: 0, lastFlushAt: 4000, lastError: null },
+    keepAlive: { state: "on", reason: null, intervalMs: 300_000, sent: 0, failed: 0, lastSentAt: null, lastOkAt: null, lastError: null },
     decisions: { fastpath: 0, cache: 0, api: 3, error: 0, noop: 0, bypass: 1, off: 0 },
     lastError: null,
     ...over,

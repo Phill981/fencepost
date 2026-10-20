@@ -117,6 +117,11 @@ class MeOut(BaseModel):
     consent_missing: bool = False
     orgs: list[dict[str, Any]]
     mfa_enabled: bool = False
+    # An org requires two-factor and its deadline has passed: only enrolment
+    # works until TOTP is on (services/org_mfa.py). ``mfa_deadline`` is the
+    # earliest such deadline while TOTP is off (null otherwise).
+    mfa_restricted: bool = False
+    mfa_deadline: str | None = None
     # The session's CSRF token, for a dashboard on another origin (middleware.py).
     csrf_token: str | None = None
     # When the dashboard tour was finished or dismissed; null = show it.

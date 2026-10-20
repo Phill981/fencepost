@@ -31,6 +31,19 @@ fwrite(STDOUT, json_encode(['ready' => true]) . "\n");
 
 while (($line = fgets(STDIN)) !== false) {
     $req = json_decode($line, true);
+    if (($req['keepalive'] ?? false) === true) {
+        // PHP has no timer: the harness plays the cron job that calls keepAlive().
+        $t = hrtime(true);
+        try {
+            $res = ['passed' => $fp->keepAlive(0.2)];
+        } catch (Throwable $e) {
+            $res = ['passed' => false, 'err' => get_class($e) . ': ' . $e->getMessage()];
+        }
+        $res['ms'] = (hrtime(true) - $t) / 1e6;
+        $res['id'] = $req['id'];
+        fwrite(STDOUT, json_encode($res) . "\n");
+        continue;
+    }
     $server = [
         'REQUEST_METHOD' => 'GET', 'REQUEST_URI' => '/blog/post', 'HTTPS' => 'on',
         'HTTP_HOST' => 'shop.example', 'REMOTE_ADDR' => $req['ip'],

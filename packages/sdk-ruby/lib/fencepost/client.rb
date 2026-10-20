@@ -12,6 +12,7 @@ require_relative "paycrawl"
 require_relative "challenge"
 require_relative "license"
 require_relative "events"
+require_relative "keepalive"
 
 module Fencepost
   # The enforcement plan for one request. +kind+ is "pass" (forward the
@@ -97,10 +98,16 @@ module Fencepost
     # ready_timeout:: seconds the first requests wait for the license (0.5).
     # flush_interval:: event flush interval in seconds (5).
     # license_refresh:: license refresh interval in seconds (6 h).
+    # license_retry:: first retry delay while no license was obtained yet
+    #                 (5 s; doubles per try, at most 5 min apart).
+    # keep_alive:: idle keep-alive (README "Keep-alive"): nil = on, except in
+    #              a serverless function; true forces it on, false switches it off.
+    # keep_alive_interval:: seconds between keep-alives (300).
     # logger:: a Logger (gets #warn) or a callable; default Kernel#warn.
     def initialize(key: nil, api_url: nil, site: nil, mode: nil, routes: nil, on_error: nil,
                    tarpit_delay: nil, trust_proxy: false, trusted_proxies: nil, max_cache_entries: nil,
                    ready_timeout: nil, flush_interval: nil, license_refresh: nil,
+                   license_retry: nil, keep_alive: nil, keep_alive_interval: nil,
                    logger: nil, clock: nil, hook: nil)
       @clock = clock || -> { Time.now.to_f }
       @hook = hook
@@ -146,8 +153,18 @@ module Fencepost
 
       @http = Http.new(@api_url)
       @license = License.new(key: key.to_s, http: @http, clock: @clock, logger: @logger,
-                             refresh: license_refresh, on_ready: -> { @http.warm })
+                             refresh: license_refresh, on_ready: -> { @http.warm },
+                             retry_base: license_retry)
       @events = Events.new(http: @http, jwt: -> { @license.jwt }, interval: flush_interval)
+      @last_decide_at = nil
+      @keep_alive_reason = if keep_alive == false then "keep_alive: false"
+                           elsif keep_alive == true then nil
+                           else KeepAlive.unavailable_reason
+                           end
+      if @keep_alive_reason.nil?
+        @keep_alive = KeepAlive.new(http: @http, jwt: -> { @license.jwt }, interval: keep_alive_interval,
+                                    last_contact: -> { [@last_decide_at, @events.last_post_at].compact.max })
+      end
       at_exit { close }
     rescue Exception => e # rubocop:disable Lint/RescueException
       raise if Fencepost.fatal?(e)
@@ -162,6 +179,10 @@ module Fencepost
       @off
     end
 
+    # Why the idle keep-alive does not run ("keep_alive: false", a serverless
+    # function), or nil while it runs (or there is no key).
+    attr_reader :keep_alive_reason
+
     # Stops background work and flushes pending events (waiting at most
     # 2 s). Safe to call more than once; the client then passes everything.
     def close
@@ -169,6 +190,7 @@ module Fencepost
 
       @closed = true
       @license&.stop
+      @keep_alive&.stop
       @events&.stop(CLOSE_WAIT) if @pid == Process.pid
       @http&.close
     rescue StandardError
@@ -192,6 +214,7 @@ module Fencepost
         # of it, never every request a full one.
         @ready_by = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @ready_timeout
         @events.start
+        @keep_alive&.start
         @pid = Process.pid
       end
       self
@@ -383,6 +406,7 @@ module Fencepost
       body["ja4"] = nil
       body["tok"] = f.tok.empty? ? nil : utf8(f.tok)
 
+      @last_decide_at = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       res = @http.request("POST", "/v1/decide",
                           headers: { "Authorization" => "Bearer #{jwt}", "Content-Type" => "application/json" },
                           body: JSON.generate(body), timeout: DECIDE_TIMEOUT, pooled: true)

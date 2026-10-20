@@ -124,6 +124,15 @@ class Config:
     flush_interval: float = 5.0
     flush_batch: int = 50
     license_refresh_interval: float = 6 * 3600.0
+    #: First retry delay while no license was obtained yet (doubles up to 5 min).
+    license_retry: float = 5.0
+    #: Budget of one license fetch.
+    license_timeout: float = 5.0
+    #: Idle keep-alive (README "Keep-alive"): None = on, except in a serverless
+    #: function (AWS Lambda, Cloud Functions); True forces it on, False off.
+    keepalive: bool | None = None
+    #: Seconds between keep-alives (only sent when nothing else reached decide).
+    keepalive_interval: float = 300.0
     #: Proxies whose X-Forwarded-For entries are believed: CIDRs, addresses,
     #: "loopback", "private", or a platform ("cloudflare", "vercel", "fly",
     #: "netlify"). None keeps the legacy leftmost X-Forwarded-For (warned

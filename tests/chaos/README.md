@@ -29,7 +29,8 @@ CHAOS_VERBOSE=1 scripts/chaos/run.sh      # log every request
 - **The drivers** (`drivers/`) wrap each SDK's real entry point and speak one
   JSON line per request on stdin/stdout: Node `fp.handle()`, the Python ASGI
   middleware, the Go `net/http` middleware, the Ruby Rack middleware and PHP
-  `Client::decideServer()` (a long-lived worker). The client IP is passed the
+  `Client::decideServer()` (a long-lived worker; `{"keepalive":true}` runs
+  `Client::keepAlive()`). The client IP is passed the
   way a server would (`ip`, ASGI `client`, `RemoteAddr`, `REMOTE_ADDR`), never
   through `X-Forwarded-For`.
 - **The harness** (`chaos_test.go`) warms each SDK until it reaches decide,
@@ -48,8 +49,17 @@ CHAOS_VERBOSE=1 scripts/chaos/run.sh      # log every request
 | `kill mid-request, then refused` | `SIGKILL`s itself with the request in flight; later calls hit a closed port; then a new PoP starts on the same port | fail open at once, then reconnect |
 | `boot: PoP down` | nothing listens when the SDK starts | pass through (no-op) at once |
 | `boot: license hangs` | `/v1/license` never answers | wait at most the ready timeout **in total** |
+| `keep-alive: idle site` | healthy; the harness sends nothing for 1.2 s | send `POST /v1/heartbeat` on its own (≥ 2 at the test's 200 ms interval; PHP: the harness calls `keepAlive()` like cron) |
+| `keep-alive: heartbeat hangs` | `/v1/heartbeat` never answers, decide is healthy | requests stay within 25 ms and at least half of them reach decide (a heartbeat holding a shared connection or lock would block all of them for 5 s; a single miss also happens with healthy heartbeats on a loaded machine) |
+| `keep-alive: a heartbeat kills the PoP` | `SIGKILL`s itself on a heartbeat, then a new PoP starts | requests fail open at once, nothing crashes, heartbeats reach the new PoP |
+| `boot: license 503 for 1 s, then recovers` | `/v1/license` answers 503, then a license | pass meanwhile, retry with backoff (not only at the 6 h refresh), reach decide within 5 s of the recovery (not PHP: it retries inline after 1 min); the first 5 requests wait at most the ready timeout in total, every later one at most the decide budget |
+| `boot: license hangs for 1 s, then recovers` | `/v1/license` hangs, then answers | the hung fetch ends after its own budget (300 ms in the Node and Python drivers; Go and Ruby: 10 s), then retry and reach decide (not PHP) |
 
 `CHAOS_SLACK_MS` (default 50) is added to every budget for scheduling noise.
+The drivers get shortened timings through `CHAOS_KEEPALIVE_MS` (200),
+`CHAOS_LICENSE_RETRY_MS` (100) and `CHAOS_LICENSE_TIMEOUT_MS` (300, Node and
+Python); `GET /_chaos?hb=…` sets the behaviour of `/v1/heartbeat` apart from
+decide's, `?license=503` makes the license endpoint refuse.
 
 ## Results
 

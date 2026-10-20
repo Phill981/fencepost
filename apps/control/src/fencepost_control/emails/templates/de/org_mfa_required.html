@@ -1,0 +1,15 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading(org_name ~ " verlangt jetzt die Zwei-Faktor-Authentifizierung") }}
+{% call p() %}{{ owner }} hat die Zwei-Faktor-Authentifizierung für alle Mitglieder der Organisation <strong>{{ org_name }}</strong> auf Fencepost verpflichtend gemacht. Ihr Konto (<strong>{{ email }}</strong>) nutzt sie noch nicht.{% endcall %}
+{% if deadline %}
+{% call p() %}Richten Sie sie bis <strong>{{ deadline }} UTC</strong> ein. Danach können Sie nur noch die Einrichtung der Zwei-Faktor-Authentifizierung öffnen, bis Sie sie abgeschlossen haben.{% endcall %}
+{% else %}
+{% call p() %}Bis Sie sie eingerichtet haben, können Sie nur die Einrichtung der Zwei-Faktor-Authentifizierung öffnen.{% endcall %}
+{% endif %}
+{% call p() %}Sie benötigen eine Authenticator-App (zum Beispiel 1Password, Google Authenticator oder Aegis).{% endcall %}
+{{ button(setup_url, "Zwei-Faktor-Authentifizierung einrichten") }}
+{{ linkline(setup_url) }}
+{% call p(muted=True) %}Management-Tokens sind davon nicht betroffen.{% endcall %}
+{% endblock %}
