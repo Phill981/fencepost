@@ -9,7 +9,7 @@ name: Images
 # is specific to one deployment: set the repository variables
 # PUBLIC_CONTROL_URL and PUBLIC_DECIDE_URL (Settings → Secrets and variables →
 # Actions → Variables) to the public https origins before tagging, plus
-# PUBLIC_SITE_URL / PUBLIC_APP_URL for the two-host setup (empty = one origin).
+# PUBLIC_SITE_URL / PUBLIC_APP_URL / PUBLIC_ADMIN_URL for the multi-host setup (empty = one origin).
 
 on:
   push:
@@ -75,3 +75,4 @@ jobs:
             PUBLIC_DECIDE_URL=${{ vars.PUBLIC_DECIDE_URL }}
             PUBLIC_SITE_URL=${{ vars.PUBLIC_SITE_URL }}
             PUBLIC_APP_URL=${{ vars.PUBLIC_APP_URL }}
+            PUBLIC_ADMIN_URL=${{ vars.PUBLIC_ADMIN_URL }}

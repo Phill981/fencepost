@@ -3,7 +3,7 @@
 
 up: ## build + start the whole lab
 	docker compose up --build -d
-	@echo "website: http://localhost:8080   dashboard: http://app.localhost:8080   control: http://localhost:8000   decide: http://localhost:8100"
+	@echo "website: http://localhost:8080   dashboard: http://app.localhost:8080   admin: http://admin.localhost:8080/admin   control: http://localhost:8000   decide: http://localhost:8100"
 
 up-login: ## like up, but with the real sign-in flow instead of open lab mode
 	FENCEPOST_OPEN_DASHBOARD=0 docker compose up --build -d

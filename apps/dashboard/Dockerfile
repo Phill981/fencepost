@@ -7,7 +7,8 @@
 #     --build-arg PUBLIC_CONTROL_URL=https://control.example.com \
 #     --build-arg PUBLIC_DECIDE_URL=https://api.example.com \
 #     --build-arg PUBLIC_SITE_URL=https://example.com \
-#     --build-arg PUBLIC_APP_URL=https://app.example.com .
+#     --build-arg PUBLIC_APP_URL=https://app.example.com \
+#     --build-arg PUBLIC_ADMIN_URL=https://admin.example.com .
 # The last two are optional: without them website and product share one origin.
 # apps/dashboard/Dockerfile.dockerignore trims the context (BuildKit).
 #
@@ -36,8 +37,9 @@ ARG PUBLIC_CONTROL_URL
 ARG PUBLIC_DECIDE_URL
 ARG PUBLIC_SITE_URL=
 ARG PUBLIC_APP_URL=
+ARG PUBLIC_ADMIN_URL=
 ENV PUBLIC_CONTROL_URL=${PUBLIC_CONTROL_URL} PUBLIC_DECIDE_URL=${PUBLIC_DECIDE_URL} \
-    PUBLIC_SITE_URL=${PUBLIC_SITE_URL} PUBLIC_APP_URL=${PUBLIC_APP_URL}
+    PUBLIC_SITE_URL=${PUBLIC_SITE_URL} PUBLIC_APP_URL=${PUBLIC_APP_URL} PUBLIC_ADMIN_URL=${PUBLIC_ADMIN_URL}
 RUN test -n "$PUBLIC_CONTROL_URL" || { echo "PUBLIC_CONTROL_URL build arg is required" >&2; exit 1; }
 RUN test -n "$PUBLIC_DECIDE_URL" || { echo "PUBLIC_DECIDE_URL build arg is required" >&2; exit 1; }
 RUN pnpm --filter dashboard build

@@ -1,6 +1,6 @@
 # Fencepost — PRODUCTION stack for one Coolify "Docker Compose" resource.
 #
-#   dashboard (nginx, SPA: <domain> website + app.<domain> product)
+#   dashboard (nginx, SPA: <domain> website + app.<domain> product + admin.<domain>)
 #        ──/api/v1──▶ control (FastAPI) ──▶ postgres · redis · clickhouse
 #   customer SDKs ──/v1/*──▶ decide (Go)  ──events──▶ redpanda ──▶ scorer ──▶ clickhouse + redis fp:rep:*
 #
@@ -191,6 +191,13 @@ services:
       # value twice serves website and product from one origin.
       FENCEPOST_DASHBOARD_URL: ${FENCEPOST_APP_URL:?}
       FENCEPOST_SITE_URL: ${FENCEPOST_SITE_URL:?}
+      # The admin panel (admin.<domain>): CORS + CSRF origin and the target of
+      # admin sign-in links. Admins: FENCEPOST_ADMIN_EMAILS (comma-separated,
+      # set in Coolify only) plus users flagged in the panel; TOTP required.
+      FENCEPOST_ADMIN_URL: ${FENCEPOST_ADMIN_URL:-}
+      FENCEPOST_ADMIN_EMAILS: ${FENCEPOST_ADMIN_EMAILS:-}
+      # Optional: the decision API's health in the admin panel's System view.
+      FENCEPOST_DECIDE_URL: http://decide:8080
       # Further browser origins allowed to call /api/v1 with cookies (rare).
       FENCEPOST_CORS_ORIGINS: ${FENCEPOST_CORS_ORIGINS:-}
       FENCEPOST_DATABASE_URL: postgresql+psycopg://fencepost:${POSTGRES_PASSWORD:?}@postgres:5432/fencepost
@@ -310,12 +317,14 @@ services:
         # Website and product hosts: the build sends each page to its host.
         PUBLIC_SITE_URL: ${FENCEPOST_SITE_URL:?}
         PUBLIC_APP_URL: ${FENCEPOST_APP_URL:?}
+        PUBLIC_ADMIN_URL: ${FENCEPOST_ADMIN_URL:-}
     # prebuilt: image: ghcr.io/${GHCR_OWNER}/fencepost-dashboard:${IMAGE_TAG}
     restart: unless-stopped
     environment:
-      # Coolify: the dashboard service carries both hosts (Domains → dashboard:
-      # https://<domain>:80,https://www.<domain>:80,https://app.<domain>:80);
-      # nginx serves the same build for each and sends www. to the apex.
+      # Coolify: the dashboard service carries every host (Domains → dashboard:
+      # https://<domain>:80,https://www.<domain>:80,https://app.<domain>:80,
+      # https://admin.<domain>:80); nginx serves the same build for each and
+      # sends www. to the apex.
       SERVICE_URL_DASHBOARD_80:
     expose:
       - "80"

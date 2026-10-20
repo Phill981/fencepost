@@ -74,13 +74,14 @@ wiederholt das nicht; sie beschreibt, was an der Coolify-Installation hängt.
 
 ## 2. Hostnamen und DNS
 
-Sechs A-Records (plus AAAA, wenn der Server IPv6 hat) auf die Server-IP:
+Sieben A-Records (plus AAAA, wenn der Server IPv6 hat) auf die Server-IP:
 
 | Host | Service | Wer ruft ihn auf |
 | --- | --- | --- |
 | `<domain>` (Apex) | `dashboard` | Browser: Website — Landing, Docs, Pricing, Radar, Bot-Verzeichnis, Guides, Rechtliches, Status-Seite, öffentliche Reports `/r/*` |
 | `www.<domain>` | `dashboard` | leitet per 301 auf `<domain>` um (nginx) |
 | `app.<domain>` | `dashboard` | Browser: das Produkt — Login, Signup, Onboarding, Einladungen, alle App-Screens |
+| `admin.<domain>` | `dashboard` | Browser: das Admin-Panel (`/admin`) — nur Admins mit TOTP ([Abschnitt 5a](#5a-admin-panel)) |
 | `control.<domain>` | `control` | Browser (`/api/v1`, `/auth`), Stripe-/Slack-Webhooks |
 | `api.<domain>` | `decide` | Kunden-SDKs (`/v1/license`, `/v1/decide`, `/v1/events`) |
 | `decide.<domain>` | `decide` | zweiter Name für dasselbe (Python-SDK-Default) |
@@ -170,7 +171,7 @@ Container-Port**:
 
 | Service | Domain (so eintragen) |
 | --- | --- |
-| `dashboard` | `https://<domain>:80,https://www.<domain>:80,https://app.<domain>:80` |
+| `dashboard` | `https://<domain>:80,https://www.<domain>:80,https://app.<domain>:80,https://admin.<domain>:80` |
 | `control` | `https://control.<domain>:8000` |
 | `decide` | `https://api.<domain>:8080,https://decide.<domain>:8080` |
 
@@ -214,6 +215,8 @@ openssl rand -hex 32     # einmal pro Secret ausführen
 | `FENCEPOST_SITE_URL` | `https://<domain>` | Website-Origin: Build-Arg `PUBLIC_SITE_URL` (Canonical/OG, Host-Weiche), Mail-Footer, Report-Links; CORS/CSRF |
 | `FENCEPOST_APP_URL` | `https://app.<domain>` | Produkt-Origin: Build-Arg `PUBLIC_APP_URL`, `FENCEPOST_DASHBOARD_URL` (Sign-in-, Einladungs-, Checkout-Links, Mail-Buttons); CORS/CSRF. Beide gleich = Website und Produkt auf einem Origin |
 
+| `FENCEPOST_ADMIN_URL` | `https://admin.<domain>` | Admin-Panel-Origin (empfohlen; [5a](#5a-admin-panel)): Build-Arg `PUBLIC_ADMIN_URL`, Ziel der Admin-Anmeldelinks; CORS/CSRF. Leer = `/admin` auf `app.<domain>` |
+
 Die Control-Plane und Decide **verweigern den Start**, wenn eines ihrer Secrets
 leer ist oder dem Dev-Default entspricht (`refusing to start … with the shipped
 dev value`), sobald `FENCEPOST_ENVIRONMENT` nicht `dev`/`test` ist — und die
@@ -228,7 +231,8 @@ Compose-Datei setzt `production` fest.
 | `FENCEPOST_STRIPE_SECRET_KEY`, `FENCEPOST_STRIPE_WEBHOOK_SECRET`, `FENCEPOST_STRIPE_AUTOMATIC_TAX` | Live-Billing; die Schritte stehen in `apps/control/README.md` → „Going live with Stripe“. Webhook-URL: `https://control.<domain>/webhooks/stripe`. Ohne Key läuft FakeStripe, dessen Checkout-Seiten in `production` 404 liefern — niemand kauft versehentlich mit einer Testkarte |
 | `FENCEPOST_METRICS_TOKEN` | `openssl rand -hex 32`; `/metrics` auf `control.<domain>` ist sonst für jeden lesbar |
 | `FENCEPOST_CORS_ORIGINS` | nur für einen weiteren Browser-Origin außer Website und Produkt (die beiden sind automatisch erlaubt) |
-| `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | Impressum im Mail-Footer (synchron zu `apps/dashboard/src/lib/legal/company.ts` halten) |
+| `FENCEPOST_ADMIN_EMAILS` | kommagetrennte Adressen der Admins (nur hier in Coolify, nie im Repo); siehe [5a](#5a-admin-panel) |
+| `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | Rückfall für das Impressum im Mail-Footer; das im Admin-Panel gepflegte Firmenprofil hat Vorrang |
 | `FENCEPOST_GITHUB_CLIENT_ID`, `FENCEPOST_GITHUB_CLIENT_SECRET` | Login mit GitHub; OAuth-Callback `https://control.<domain>/auth/github/callback` |
 | `FENCEPOST_SLACK_SIGNING_SECRET` | interaktive Slack-Alert-Buttons |
 | `FENCEPOST_OTEL_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_ARG` | Tracing (Abschnitt 14) |
@@ -251,6 +255,34 @@ Secrets gehören außerdem in den Passwort-Manager (Business-Continuity-Liste in
 `docs/security/business-continuity.md`): wer `FENCEPOST_SECRET_KEY` verliert,
 loggt alle aus; wer `FENCEPOST_JWT_SECRET` verliert, invalidiert alle Lizenzen
 (SDKs holen nach spätestens 24 h eine neue).
+
+## 5a. Admin-Panel
+
+`https://admin.<domain>/admin` ist das Admin-Panel des Betreibers: Nutzer und
+Organisationen (sperren, Tarif setzen, Testphase verlängern, Sitzungen beenden,
+löschen), Live-Kennzahlen (Registrierungen, Aktivierungstrichter, MRR/ARR,
+Testphasen, Nutzung, Pay-per-Crawl, Systemzustand), die Rechtstexte
+(Impressum, Nutzungsbedingungen, Datenschutz in DE/EN, versioniert) samt
+Firmenprofil und die Rundmails bei wesentlichen Änderungen.
+
+1. Domain `https://admin.<domain>:80` beim `dashboard`-Service ergänzen
+   (Abschnitt 4) und den DNS-Eintrag anlegen.
+2. `FENCEPOST_ADMIN_URL=https://admin.<domain>` und `FENCEPOST_ADMIN_EMAILS=<deine
+   Adresse>` setzen, **Redeploy** (die URL wird ins Dashboard-Image gebacken).
+3. Mit dieser Adresse auf `https://app.<domain>` anmelden und unter
+   *Einstellungen* die Zwei-Faktor-Authentifizierung (TOTP) einrichten — ohne
+   sie zeigt das Panel nur den Hinweis „Zuerst Zwei-Faktor einrichten“.
+4. `https://admin.<domain>/admin` öffnen, Anmeldelink anfordern, Code aus der
+   Authenticator-App eingeben. Der Admin-Zugang gilt 8 Stunden ab der letzten
+   TOTP-Prüfung (`FENCEPOST_ADMIN_SESSION_MAX_AGE`, Sekunden), danach fragt das
+   Panel erneut nach einem Code.
+
+Jede Änderung im Panel landet mit Vorher/Nachher im Admin-Audit-Log. Rundmails
+gehen über denselben Emailer wie die Anmeldelinks (Resend, wenn
+`FENCEPOST_RESEND_API_KEY` gesetzt ist), gedrosselt auf
+`FENCEPOST_BROADCAST_PER_SECOND` (Default 2) und nach einem Neustart
+automatisch fortgesetzt. Das Panel zeigt den Zustand von Decide über
+`FENCEPOST_DECIDE_URL` (in der Compose-Datei `http://decide:8080`).
 
 ## 6. Erstes Deployment
 
@@ -660,7 +692,8 @@ Compose-Datei hängt:
 ## 17. Checkliste
 
 - [ ] Server: Firewall (22/80/443, Coolify-UI nur eigene IP), `timedatectl` synchron
-- [ ] DNS: `app.`, `control.`, `api.`, `decide.` → Server-IP; Zertifikate ausgestellt
+- [ ] DNS: `app.`, `admin.`, `control.`, `api.`, `decide.` → Server-IP; Zertifikate ausgestellt
+- [ ] `FENCEPOST_ADMIN_URL` + `FENCEPOST_ADMIN_EMAILS` gesetzt, TOTP für den Admin eingerichtet, `https://admin.<domain>/admin` lädt
 - [ ] Ressource: Build Pack Docker Compose, Base Directory `/deploy/coolify`, Compose Location `/docker-compose.yml`, *Connect to predefined network* aus
 - [ ] Domains pro Service mit `https://` und Container-Port; `SERVICE_URL_*` gefüllt
 - [ ] Fünf Secrets mit `openssl rand -hex 32`, im Passwort-Manager gesichert

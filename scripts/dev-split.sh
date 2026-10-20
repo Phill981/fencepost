@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Local two-host setup: the website on http://localhost:5173 and the product
-# on http://app.localhost:5173, against a real control plane on :8000.
+# Local multi-host setup: the website on http://localhost:5173, the product
+# on http://app.localhost:5173 and the admin panel on
+# http://admin.localhost:5173, against a real control plane on :8000.
 #
 #   pnpm dev:split                                  # from the repo root
 #   FP_DASH_PORT=5273 FP_CONTROL_PORT=8100 pnpm dev:split
@@ -17,6 +18,7 @@ dash_port="${FP_DASH_PORT:-5173}"
 control_port="${FP_CONTROL_PORT:-8000}"
 site="http://localhost:${dash_port}"
 app="http://app.localhost:${dash_port}"
+admin="http://admin.localhost:${dash_port}"
 
 pids=()
 cleanup() {
@@ -29,6 +31,7 @@ trap cleanup EXIT INT TERM
 	cd "$repo/apps/control"
 	FENCEPOST_DASHBOARD_URL="$app" \
 		FENCEPOST_SITE_URL="$site" \
+		FENCEPOST_ADMIN_URL="$admin" \
 		FENCEPOST_BASE_URL="$app/_control" \
 		FENCEPOST_CORS_ORIGINS="" \
 		exec uv run uvicorn fencepost_control.main:app --reload --host 127.0.0.1 --port "$control_port"
@@ -40,6 +43,7 @@ pids+=($!)
 	PUBLIC_CONTROL_URL=/_control \
 		PUBLIC_SITE_URL="$site" \
 		PUBLIC_APP_URL="$app" \
+		PUBLIC_ADMIN_URL="$admin" \
 		FP_DEV_CONTROL_PROXY="http://127.0.0.1:${control_port}" \
 		exec pnpm exec vite dev --port "$dash_port" --strictPort
 ) &
@@ -48,6 +52,7 @@ pids+=($!)
 echo
 echo "  website:  $site"
 echo "  product:  $app/login   (control plane on 127.0.0.1:${control_port}, via /_control)"
+echo "  admin:    $admin/admin   (admins: FENCEPOST_ADMIN_EMAILS in apps/control/.env, TOTP required)"
 echo
 # Stop both when either exits (bash 3.2 on macOS has no `wait -n`).
 while kill -0 "${pids[0]}" 2>/dev/null && kill -0 "${pids[1]}" 2>/dev/null; do sleep 1; done
