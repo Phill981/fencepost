@@ -13,7 +13,7 @@
 		type StatementsView
 	} from '$lib/api/statements';
 	import { i18n, intlTag, t } from '$lib/i18n';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtInt } from '$lib/utils/format';
 	import StatementDetail from './StatementDetail.svelte';
 
 	let month = $state<string | undefined>(undefined);
@@ -45,7 +45,12 @@
 
 <section class="panel section" aria-labelledby="stmt-title" data-testid="statements">
 	<div class="head">
-		<h2 id="stmt-title">{t('stmt.title')}</h2>
+		<h2 id="stmt-title">
+			{t('stmt.title')}
+			{#if view?.demo}<span class="demo mono" data-testid="statements-demo"
+					>{t('ppc.demoData')}</span
+				>{/if}
+		</h2>
 		{#if view}
 			<label class="month">
 				<span>{t('stmt.month')}</span>
@@ -87,11 +92,11 @@
 						{@const pdf = exportUrl(view.month, op.operator, 'pdf', i18n.locale)}
 						<tr class:selected={selected === op.operator} data-testid="statement-row">
 							<td>{op.name}</td>
-							<td class="num mono">{fmtNum(op.requests)}</td>
+							<td class="num mono">{fmtInt(op.requests)}</td>
 							<td class="num mono">{fmtMicros(op.gross.micros)}</td>
 							<td class="num mono informational">{fmtMicros(op.commission.micros)}</td>
 							<td class="num mono">{fmtMicros(op.net.micros)}</td>
-							<td class="num mono muted">{fmtNum(op.unsigned.requests)}</td>
+							<td class="num mono muted">{fmtInt(op.unsigned.requests)}</td>
 							<td class="actions">
 								<button
 									type="button"
@@ -122,11 +127,11 @@
 				<tfoot>
 					<tr>
 						<th scope="row">{t('stmt.total')}</th>
-						<td class="num mono">{fmtNum(view.totals.requests)}</td>
+						<td class="num mono">{fmtInt(view.totals.requests)}</td>
 						<td class="num mono">{fmtMicros(view.totals.gross.micros)}</td>
 						<td class="num mono informational">{fmtMicros(view.totals.commission.micros)}</td>
 						<td class="num mono">{fmtMicros(view.totals.net.micros)}</td>
-						<td class="num mono muted">{fmtNum(view.notBillable.unsigned.requests)}</td>
+						<td class="num mono muted">{fmtInt(view.notBillable.unsigned.requests)}</td>
 						<td></td>
 					</tr>
 				</tfoot>
@@ -140,13 +145,13 @@
 			<h3>{t('stmt.notBillableTitle')}</h3>
 			<dl class="facts" data-testid="not-billable">
 				<dt>{t('stmt.unsigned')}</dt>
-				<dd class="mono">{fmtNum(nb.unsigned.requests)} · {fmtMicros(nb.unsigned.micros)}</dd>
+				<dd class="mono">{fmtInt(nb.unsigned.requests)} · {fmtMicros(nb.unsigned.micros)}</dd>
 				<dt>{t('stmt.unverified')}</dt>
-				<dd class="mono">{fmtNum(unverifiedTotal)}</dd>
+				<dd class="mono">{fmtInt(unverifiedTotal)}</dd>
 				<dt>{t('stmt.declined')}</dt>
-				<dd class="mono">{fmtNum(nb.declined402)}</dd>
+				<dd class="mono">{fmtInt(nb.declined402)}</dd>
 				<dt>{t('stmt.monitor')}</dt>
-				<dd class="mono">{fmtNum(nb.wouldCharge)}</dd>
+				<dd class="mono">{fmtInt(nb.wouldCharge)}</dd>
 			</dl>
 		{/if}
 
@@ -170,6 +175,17 @@
 		justify-content: space-between;
 		gap: 16px;
 		margin-bottom: 8px;
+	}
+	.demo {
+		margin-left: 8px;
+		padding: 0 7px;
+		font-size: 11px;
+		font-weight: 600;
+		font-family: var(--font-ui);
+		color: var(--ink-2);
+		background: var(--ink-soft);
+		border-radius: var(--radius-pill);
+		vertical-align: middle;
 	}
 	.month {
 		display: inline-flex;

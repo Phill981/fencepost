@@ -10,7 +10,7 @@
 		type StatementDetail
 	} from '$lib/api/statements';
 	import { t } from '$lib/i18n';
-	import { fmtNum } from '$lib/utils/format';
+	import { fmtInt } from '$lib/utils/format';
 
 	let {
 		month,
@@ -78,7 +78,7 @@
 					<tr>
 						<td><span class="mono">{li.name}</span> <span class="fam mono">{li.family}</span></td>
 						<td class="num mono">{fmtMicros(li.priceMicros)}</td>
-						<td class="num mono">{fmtNum(li.requests)}</td>
+						<td class="num mono">{fmtInt(li.requests)}</td>
 						<td class="num mono">{fmtMicros(li.amount.micros)}</td>
 					</tr>
 				{/each}
@@ -103,13 +103,13 @@
 
 		<dl class="facts">
 			<dt>{t('stmt.unsigned')}</dt>
-			<dd class="mono">{fmtNum(op.unsigned.requests)} · {fmtMicros(op.unsigned.micros)}</dd>
+			<dd class="mono">{fmtInt(op.unsigned.requests)} · {fmtMicros(op.unsigned.micros)}</dd>
 			<dt>{t('stmt.unverified')}</dt>
-			<dd class="mono">{fmtNum(op.unverified)}</dd>
+			<dd class="mono">{fmtInt(op.unverified)}</dd>
 			<dt>{t('stmt.declined')}</dt>
-			<dd class="mono">{fmtNum(op.declined402)}</dd>
+			<dd class="mono">{fmtInt(op.declined402)}</dd>
 			<dt>{t('stmt.monitor')}</dt>
-			<dd class="mono">{fmtNum(op.wouldCharge)}</dd>
+			<dd class="mono">{fmtInt(op.wouldCharge)}</dd>
 		</dl>
 
 		<h4>{t('stmt.receipts')}</h4>
@@ -118,8 +118,8 @@
 		{:else}
 			<p class="muted small" role="status">
 				{t('stmt.receiptsCount', {
-					shown: fmtNum(receipts.length),
-					n: fmtNum(detail.receiptCount)
+					shown: fmtInt(receipts.length),
+					n: fmtInt(detail.receiptCount)
 				})}
 			</p>
 			<div class="table-wrap" use:scrollRegion>
