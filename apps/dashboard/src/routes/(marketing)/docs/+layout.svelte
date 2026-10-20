@@ -15,7 +15,7 @@
 <div class="docs wrap" id="main" tabindex="-1">
 	<aside class="sidebar" aria-label={t('docs.nav')}>
 		<div class="sidebar-inner">
-			<a class="docs-home mono" href="/docs" aria-current={current === '/docs' ? 'page' : undefined}
+			<a class="docs-home" href="/docs" aria-current={current === '/docs' ? 'page' : undefined}
 				>{t('docs.home')}</a
 			>
 			<DocsSearch />
@@ -48,70 +48,90 @@
 
 <style>
 	.wrap {
-		max-width: 1240px;
+		max-width: 1280px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
 	}
 	.docs {
 		display: grid;
-		grid-template-columns: 220px minmax(0, 1fr);
-		gap: 40px;
+		grid-template-columns: 240px minmax(0, 1fr);
+		gap: 56px;
+		min-height: calc(100vh - 64px);
 	}
 	.sidebar {
 		border-right: 1px solid var(--border);
 	}
 	.sidebar-inner {
 		position: sticky;
-		top: 52px;
-		max-height: calc(100vh - 52px);
+		top: 64px;
+		max-height: calc(100vh - 64px);
 		overflow-y: auto;
-		padding: 28px 20px 28px 0;
+		padding: 32px 20px 32px 0;
 		display: flex;
 		flex-direction: column;
-		gap: 16px;
+		gap: 14px;
 	}
 	.docs-home {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
 		font-weight: 600;
+		font-size: var(--text-md);
+		letter-spacing: -0.01em;
 		text-decoration: none;
 		color: var(--ink);
+	}
+	.docs-home::before {
+		content: '';
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: var(--accent);
 	}
 	nav {
 		display: flex;
 		flex-direction: column;
 	}
 	.group {
-		margin: 14px 0 6px;
-		font-size: var(--text-xs);
-		font-weight: 500;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		margin: 18px 0 6px;
+		padding: 0 10px;
+		font-size: 11px;
+		font-weight: 600;
 		color: var(--ink-2);
+		opacity: 0.85;
 	}
 	nav ul {
 		margin: 0;
 		padding: 0;
 		list-style: none;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
 	}
 	nav a {
 		display: block;
-		padding: 4px 8px;
-		margin-left: -8px;
+		padding: 6px 10px;
 		font-size: var(--text-sm);
+		font-weight: 500;
 		color: var(--ink-2);
 		text-decoration: none;
-		border-radius: var(--radius);
+		border-radius: 8px;
+		transition:
+			background var(--dur-fast) var(--ease),
+			color var(--dur-fast) var(--ease);
 	}
 	nav a:hover {
 		color: var(--ink);
+		background: var(--ink-soft);
 	}
 	nav a[aria-current='page'] {
-		color: var(--ink);
-		background: var(--bg-panel);
-		box-shadow: inset 2px 0 0 var(--accent);
+		color: var(--accent);
+		font-weight: 600;
+		background: var(--accent-soft);
 	}
 	.main {
 		min-width: 0;
-		padding: 32px 0 0;
+		padding: 40px 0 96px;
 	}
 </style>

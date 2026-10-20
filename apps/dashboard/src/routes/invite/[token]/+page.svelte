@@ -125,7 +125,7 @@
 	}
 	.card {
 		width: 460px;
-		padding: 24px;
+		padding: 32px;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;

@@ -30,12 +30,12 @@
 <div class="page">
 	<article>
 		<header class="head">
-			<p class="eyebrow mono">{head.group}</p>
+			<p class="eyebrow">{head.group}</p>
 			<h1>{head.title}</h1>
 			<p class="lead"><Inline text={head.lead} /></p>
 			{#if local.englishOnly}
 				<p class="en-only" role="note">
-					<span class="mono tag">{t('common.englishOnly')}</span>
+					<span class="tag tag-warn">{t('common.englishOnly')}</span>
 					{t('docs.englishOnlyNote')}
 				</p>
 			{/if}
@@ -94,84 +94,84 @@
 
 <style>
 	.en-only {
-		margin-top: 12px;
-		padding: 8px 12px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-top: 16px;
+		padding: 10px 14px;
 		border: 1px solid var(--border);
 		border-left: 3px solid var(--warn);
 		border-radius: var(--radius);
-		background: var(--bg-panel);
+		background: var(--surface);
 		font-size: var(--text-sm);
-	}
-	.en-only .tag {
-		font-size: var(--text-xs);
-		color: var(--warn);
-		margin-right: 6px;
 	}
 	.page {
 		display: grid;
-		grid-template-columns: minmax(0, 1fr) 200px;
-		gap: 40px;
+		grid-template-columns: minmax(0, 1fr) 220px;
+		gap: 56px;
 	}
 	article {
 		min-width: 0;
-		max-width: 780px;
+		max-width: 760px;
 	}
 	.head {
-		padding: 16px 0 12px;
+		padding: 8px 0 24px;
 		border-bottom: 1px solid var(--border);
 		margin-bottom: 8px;
 	}
-	.eyebrow {
-		margin: 0 0 6px;
-		font-size: var(--text-xs);
-		color: var(--ink-2);
+	.head .eyebrow {
+		margin: 0 0 12px;
 	}
 	h1 {
-		font-size: var(--text-xl);
+		font-size: var(--text-3xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		margin: 0 0 10px;
+		letter-spacing: -0.025em;
+		line-height: 1.1;
+		margin: 0 0 14px;
 	}
 	.lead {
-		margin: 0 0 12px;
-		max-width: 68ch;
-		font-size: var(--text-md);
+		margin: 0;
+		max-width: 64ch;
+		font-size: var(--text-lg);
 		color: var(--ink-2);
 		line-height: 1.55;
 	}
 	.lead :global(code) {
-		font-size: 0.92em;
+		font-size: 0.9em;
+	}
+	.body {
+		font-size: var(--text-md);
 	}
 	section {
-		padding-top: 20px;
-		scroll-margin-top: 68px;
+		padding-top: 36px;
+		scroll-margin-top: 84px;
 	}
 	h2 {
 		position: relative;
-		margin: 0 0 10px;
-		font-size: var(--text-lg);
+		margin: 0 0 14px;
+		font-size: var(--text-xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
+		letter-spacing: -0.02em;
 	}
 	.anchor {
 		position: absolute;
-		left: -18px;
-		color: var(--ink-2);
+		left: -22px;
+		color: var(--accent);
 		text-decoration: none;
 		opacity: 0;
-		transition: opacity 0.1s ease;
+		transition: opacity var(--dur-fast) var(--ease);
 	}
 	h2:hover .anchor,
 	.anchor:focus-visible {
 		opacity: 1;
 	}
 	.foot {
-		margin-top: 40px;
-		padding-top: 16px;
+		margin-top: 56px;
+		padding-top: 24px;
 		border-top: 1px solid var(--border);
 	}
 	.sources {
-		margin: 0 0 16px;
+		margin: 0 0 20px;
 	}
 	.sources .mono {
 		font-size: var(--text-xs);
@@ -179,18 +179,28 @@
 	.prevnext {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 12px;
+		gap: 16px;
 	}
 	.pn {
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
-		padding: 12px 14px;
+		gap: 4px;
+		padding: 16px 18px;
 		text-decoration: none;
-		transition: border-color 0.15s ease;
+		font-weight: 600;
+		transition:
+			box-shadow var(--dur) var(--ease),
+			transform var(--dur) var(--ease),
+			border-color var(--dur) var(--ease);
+	}
+	.pn .muted {
+		font-weight: 400;
+		font-size: var(--text-xs);
 	}
 	.pn:hover {
-		border-color: var(--ink-2);
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-md);
+		border-color: var(--border-strong);
 	}
 	.next {
 		text-align: right;
@@ -198,33 +208,45 @@
 	}
 	.toc-inner {
 		position: sticky;
-		top: 68px;
-		padding-top: 16px;
+		top: 84px;
+		padding-top: 12px;
 	}
 	.toc-title {
-		margin: 0 0 8px;
-		font-size: var(--text-xs);
-		font-weight: 500;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		margin: 0 0 10px;
+		font-size: 11px;
+		font-weight: 600;
 		color: var(--ink-2);
 	}
 	.toc ul {
 		margin: 0;
-		padding: 0 0 0 10px;
+		padding: 0;
 		list-style: none;
 		border-left: 1px solid var(--border);
 	}
 	.toc li {
-		margin: 0 0 6px;
+		margin: 0;
 	}
 	.toc a {
+		display: block;
+		padding: 5px 0 5px 14px;
+		margin-left: -1px;
+		border-left: 2px solid transparent;
 		font-size: var(--text-sm);
+		line-height: 1.4;
 		color: var(--ink-2);
 		text-decoration: none;
+		transition:
+			color var(--dur-fast) var(--ease),
+			border-color var(--dur-fast) var(--ease);
 	}
 	.toc a:hover {
 		color: var(--ink);
+		border-left-color: var(--border-strong);
+	}
+	.toc a:focus-visible,
+	.toc a:target {
+		color: var(--accent);
+		border-left-color: var(--accent);
 	}
 	@media (max-width: 1100px) {
 		.page {

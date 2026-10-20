@@ -160,26 +160,20 @@
 {/if}
 
 <style>
-	.note {
-		font-size: var(--text-sm);
-		color: var(--ink-2);
-		padding: 10px 12px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--bg-inset);
-	}
 	.plan-note {
-		margin: -8px 0 16px;
+		margin: -8px 0 20px;
+		border-left: 3px solid var(--accent);
 	}
 	.terms {
 		display: flex;
-		gap: 8px;
+		gap: 10px;
 		align-items: flex-start;
 		font-size: var(--text-sm);
+		line-height: 1.5;
 		color: var(--ink-2);
-		margin: 4px 0 16px;
+		margin: 4px 0 20px;
 	}
 	.terms input {
-		margin-top: 3px;
+		margin-top: 1px;
 	}
 </style>

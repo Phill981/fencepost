@@ -34,8 +34,8 @@
 
 <figure class="code panel">
 	<figcaption>
-		<span class="mono label">{title ?? lang}</span>
-		<button type="button" class="btn copy" onclick={copy}>
+		<span class="label" class:mono={Boolean(title)}>{title ?? lang}</span>
+		<button type="button" class="btn btn-sm copy" onclick={copy}>
 			{copied ? t('docs.copied') : t('docs.copy')}<span class="sr-only">
 				({t('docs.copyCode')})</span
 			>
@@ -51,32 +51,41 @@
 
 <style>
 	.code {
-		margin: 12px 0 16px;
+		margin: 16px 0 20px;
 		overflow: hidden;
+		border-radius: var(--radius);
+		border-color: transparent;
+		box-shadow: none;
+		background: var(--bg-panel);
 	}
 	figcaption {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 12px;
-		padding: 4px 6px 4px 12px;
+		padding: 6px 8px 6px 16px;
 		border-bottom: 1px solid var(--border);
 	}
 	.label {
 		font-size: var(--text-xs);
+		font-weight: 500;
 		color: var(--ink-2);
 	}
+	.label.mono {
+		font-weight: 400;
+	}
 	.copy {
-		height: 22px;
-		padding: 0 8px;
+		height: 26px;
+		padding: 0 10px;
 		font-size: var(--text-xs);
+		background: var(--surface);
 	}
 	pre {
 		margin: 0;
-		padding: 12px 14px;
+		padding: 14px 16px;
 		overflow-x: auto;
 		font-size: var(--text-sm);
-		line-height: 1.65;
+		line-height: 1.7;
 		white-space: pre;
 	}
 	pre :global(.tok-comment) {

@@ -36,55 +36,61 @@
 
 <style>
 	.head {
-		padding: 16px 0 24px;
+		padding: 8px 0 40px;
 	}
 	h1 {
-		font-size: var(--text-xl);
+		font-size: var(--text-3xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		margin: 0 0 10px;
+		letter-spacing: -0.025em;
+		line-height: 1.1;
+		margin: 0 0 14px;
 	}
 	.lead {
 		margin: 0;
-		max-width: 64ch;
+		max-width: 60ch;
+		font-size: var(--text-lg);
 		color: var(--ink-2);
 		line-height: 1.55;
 	}
 	.group {
-		margin-bottom: 28px;
+		margin-bottom: 40px;
 	}
 	h2 {
-		margin: 0 0 10px;
-		font-size: var(--text-xs);
-		font-weight: 500;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		color: var(--ink-2);
+		margin: 0 0 14px;
+		font-size: var(--text-md);
+		font-weight: 600;
+		color: var(--ink);
 	}
 	.cards {
 		display: grid;
 		grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-		gap: 12px;
+		gap: 16px;
 	}
 	.card {
 		display: flex;
 		flex-direction: column;
-		gap: 6px;
-		padding: 16px;
+		gap: 8px;
+		padding: 20px 22px;
 		text-decoration: none;
-		transition: border-color 0.15s ease;
+		transition:
+			box-shadow var(--dur) var(--ease),
+			transform var(--dur) var(--ease),
+			border-color var(--dur) var(--ease);
 	}
 	.card:hover {
-		border-color: var(--ink-2);
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-md);
+		border-color: var(--border-strong);
 	}
 	.card-title {
 		font-weight: 600;
 		font-size: var(--text-md);
+		letter-spacing: -0.01em;
 	}
 	.card-lead {
 		font-size: var(--text-sm);
 		color: var(--ink-2);
-		line-height: 1.5;
+		line-height: 1.55;
 	}
 	.card-lead :global(code) {
 		font-size: 0.92em;

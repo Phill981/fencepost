@@ -90,30 +90,39 @@
 	.results {
 		position: absolute;
 		z-index: 5;
-		top: 32px;
+		top: 42px;
 		left: 0;
-		width: 280px;
+		width: 300px;
 		max-height: 360px;
 		overflow-y: auto;
 		margin: 0;
-		padding: 4px;
+		padding: 6px;
 		list-style: none;
-		background: var(--bg-inset);
+		background: var(--surface);
+		border-radius: 12px;
+		box-shadow:
+			inset 0 1px 0 var(--highlight),
+			var(--shadow-md);
+		animation: pop-in var(--dur-fast) var(--ease) both;
 	}
 	.results a {
 		display: flex;
 		flex-direction: column;
 		gap: 1px;
-		padding: 6px 8px;
-		border-radius: var(--radius);
+		padding: 8px 10px;
+		border-radius: 8px;
 		text-decoration: none;
 	}
 	.results a.active,
 	.results a:hover {
-		background: var(--bg-panel);
+		background: var(--ink-soft);
 	}
 	.hit-title {
 		font-size: var(--text-sm);
+		font-weight: 500;
+	}
+	.results .muted {
+		font-size: var(--text-xs);
 	}
 	.empty {
 		padding: 6px 8px;

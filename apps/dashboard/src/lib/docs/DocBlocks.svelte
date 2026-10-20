@@ -58,13 +58,13 @@
 	p,
 	ul,
 	ol {
-		margin: 0 0 12px;
-		line-height: 1.6;
-		max-width: 72ch;
+		margin: 0 0 14px;
+		line-height: 1.65;
+		max-width: 70ch;
 	}
 	ul,
 	ol {
-		padding-left: 20px;
+		padding-left: 22px;
 	}
 	ul {
 		list-style: disc;
@@ -82,23 +82,22 @@
 	li :global(code),
 	td :global(code),
 	.note :global(code) {
-		font-size: 0.92em;
-		padding: 0 3px;
+		font-size: 0.88em;
+		padding: 1px 5px;
 		background: var(--bg-panel);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
+		border-radius: 5px;
 		white-space: nowrap;
 	}
 	.table-wrap {
-		margin: 12px 0 16px;
+		margin: 16px 0 20px;
 		overflow-x: auto;
-		background: var(--bg-inset);
+		border-radius: var(--radius);
 	}
 	.doc-table td {
 		white-space: normal;
 		height: auto;
-		padding-top: 7px;
-		padding-bottom: 7px;
+		padding-top: 9px;
+		padding-bottom: 9px;
 		vertical-align: top;
 		line-height: 1.5;
 	}
@@ -106,22 +105,22 @@
 		white-space: nowrap;
 	}
 	.note {
-		margin: 12px 0 16px;
-		padding: 10px 14px;
-		max-width: 72ch;
+		margin: 16px 0 20px;
+		padding: 12px 16px;
+		max-width: 70ch;
 		font-size: var(--text-sm);
-		line-height: 1.55;
+		line-height: 1.6;
 		border-left: 3px solid var(--accent);
-		background: var(--bg-panel);
-		border-radius: var(--radius);
+		background: var(--accent-soft);
+		border-radius: 0 var(--radius) var(--radius) 0;
 	}
 	.note.warn {
 		border-left-color: var(--warn);
+		background: var(--warn-soft);
 	}
 	.diagram {
-		margin: 12px 0 16px;
-		padding: 12px 12px 8px;
-		background: var(--bg-inset);
+		margin: 16px 0 20px;
+		padding: 16px 16px 12px;
 	}
 	.diagram :global(svg) {
 		display: block;
@@ -129,7 +128,7 @@
 		height: auto;
 	}
 	figcaption {
-		margin-top: 8px;
+		margin-top: 10px;
 		font-size: var(--text-sm);
 		line-height: 1.5;
 		color: var(--ink-2);

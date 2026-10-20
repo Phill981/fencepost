@@ -270,22 +270,22 @@
 	</div>
 {:else}
 	<div class="wizard">
-		<aside>
+		<header class="wizard-head">
 			<h1>{t('onb.title')}</h1>
 			<p class="muted">{t('onb.stepsLede')}</p>
-			<ol class="steps" aria-label={t('onb.stepsLabel')}>
-				{#each STEPS as s, i (s)}
-					{@const st = stepState(s, step)}
-					<li class={st} aria-current={st === 'current' ? 'step' : undefined}>
-						<span class="num mono" aria-hidden="true">{st === 'done' ? '✓' : i + 1}</span>
-						<span class="label">
-							{STEP_LABEL[s]}{#if st === 'done'}<span class="sr-only"> ({t('onb.done')})</span>{/if}
-							{#if st === 'done' && summary(s)}<span class="sum mono">{summary(s)}</span>{/if}
-						</span>
-					</li>
-				{/each}
-			</ol>
-		</aside>
+		</header>
+		<ol class="steps" aria-label={t('onb.stepsLabel')}>
+			{#each STEPS as s, i (s)}
+				{@const st = stepState(s, step)}
+				<li class={st} aria-current={st === 'current' ? 'step' : undefined}>
+					<span class="num" aria-hidden="true">{st === 'done' ? '✓' : i + 1}</span>
+					<span class="label">
+						{STEP_LABEL[s]}{#if st === 'done'}<span class="sr-only"> ({t('onb.done')})</span>{/if}
+						{#if st === 'done' && summary(s)}<span class="sum mono">{summary(s)}</span>{/if}
+					</span>
+				</li>
+			{/each}
+		</ol>
 
 		<section class="panel body">
 			{#if step === 'org'}
@@ -443,7 +443,7 @@
 				<h2>{t('onb.planTitle')}</h2>
 				<p class="lede">{t('onb.planLede')}</p>
 				{#if returned}
-					<p class="notice panel-inset" role="status">{t('onb.planCancelled')}</p>
+					<p class="notice notice-row" role="status">{t('onb.planCancelled')}</p>
 				{/if}
 				<div class="plan-pick">
 					<label class="field plan-select">
@@ -524,33 +524,61 @@
 
 <style>
 	.wizard {
-		display: grid;
-		grid-template-columns: 220px minmax(0, 640px);
-		gap: 32px;
-		justify-content: center;
+		max-width: 760px;
+		margin: 0 auto;
+		display: flex;
+		flex-direction: column;
+		gap: 24px;
+		animation: fade-up 0.4s var(--ease) both;
 	}
-	aside h1 {
-		margin-bottom: 2px;
+	.wizard-head {
+		text-align: center;
 	}
+	.wizard-head h1 {
+		font-size: var(--text-2xl);
+		margin-bottom: 6px;
+	}
+	.wizard-head .muted {
+		font-size: var(--text-md);
+	}
+	/* Horizontal stepper: numbered dots joined by a line */
 	.steps {
 		list-style: none;
 		padding: 0;
-		margin: 20px 0 0;
-		display: flex;
-		flex-direction: column;
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(6, minmax(0, 1fr));
 		gap: 4px;
 	}
 	.steps li {
+		position: relative;
 		display: flex;
-		align-items: flex-start;
-		gap: 10px;
-		padding: 6px 8px;
-		border-radius: var(--radius);
-		font-size: var(--text-sm);
+		flex-direction: column;
+		align-items: center;
+		gap: 8px;
+		padding: 0 4px;
+		font-size: var(--text-xs);
+		font-weight: 500;
 		color: var(--ink-2);
+		text-align: center;
+	}
+	.steps li::before {
+		content: '';
+		position: absolute;
+		top: 13px;
+		left: 50%;
+		width: 100%;
+		height: 2px;
+		background: var(--border-strong);
+		z-index: 0;
+	}
+	.steps li:last-child::before {
+		display: none;
+	}
+	.steps li.done::before {
+		background: var(--accent);
 	}
 	.steps li.current {
-		background: var(--bg-panel);
 		color: var(--ink);
 		font-weight: 600;
 	}
@@ -558,16 +586,29 @@
 		color: var(--ink);
 	}
 	.num {
+		position: relative;
+		z-index: 1;
 		flex: none;
-		width: 18px;
-		height: 18px;
+		width: 28px;
+		height: 28px;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
 		font-size: var(--text-xs);
-		border: 1px solid var(--border);
-		border-radius: var(--radius);
-		background: var(--bg-inset);
+		font-weight: 600;
+		border: 2px solid var(--border-strong);
+		border-radius: 50%;
+		background: var(--bg);
+		color: var(--ink-2);
+		transition:
+			background var(--dur) var(--ease),
+			border-color var(--dur) var(--ease),
+			color var(--dur) var(--ease);
+	}
+	.current .num {
+		border-color: var(--accent);
+		color: var(--accent);
+		box-shadow: 0 0 0 4px var(--accent-soft);
 	}
 	.done .num {
 		background: var(--accent);
@@ -577,29 +618,36 @@
 	.label {
 		display: flex;
 		flex-direction: column;
+		align-items: center;
 		min-width: 0;
+		max-width: 100%;
 	}
 	.sum {
-		font-size: var(--text-xs);
+		font-size: 11px;
 		font-weight: 400;
 		color: var(--ink-2);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+		max-width: 100%;
 	}
 	.body {
-		padding: 24px;
+		padding: 32px 36px 36px;
 	}
 	.body h2 {
-		font-size: var(--text-lg);
-		margin-bottom: 4px;
+		font-size: var(--text-xl);
+		letter-spacing: -0.02em;
+		margin-bottom: 6px;
+	}
+	.body :global(.lede) {
+		margin-bottom: 22px;
 	}
 	.body form {
-		max-width: 420px;
+		max-width: 440px;
 	}
 	.row {
 		display: flex;
-		gap: 8px;
+		gap: 10px;
 	}
 	.row a {
 		text-decoration: none;
@@ -614,24 +662,26 @@
 	fieldset.region {
 		border: none;
 		padding: 0;
-		margin: 0 0 16px;
+		margin: 0 0 20px;
 	}
 	fieldset.region legend {
-		margin-bottom: 4px;
+		margin-bottom: 8px;
+		font-weight: 500;
 	}
 	fieldset.region label {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
+		padding: 4px 0;
+		font-weight: 400;
 	}
 	.secret {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding: 8px;
-		margin-bottom: 16px;
-		background: var(--bg-inset);
-		border: 1px solid var(--border);
+		gap: 10px;
+		padding: 12px 14px;
+		margin-bottom: 20px;
+		background: var(--bg-panel);
 		border-radius: var(--radius);
 	}
 	.secret code {
@@ -641,43 +691,43 @@
 	.wait {
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 12px;
+		gap: 12px;
+		padding: 14px 16px;
 		border: 1px dashed var(--border-strong);
 		border-radius: var(--radius);
 		font-size: var(--text-sm);
+		transition: border-color var(--dur) var(--ease);
 	}
 	.notice {
-		padding: 8px 12px;
-		margin: 0 0 16px;
-		font-size: var(--text-sm);
-		border-left: 3px solid var(--accent);
+		margin: 0 0 20px;
 	}
 	.plan-pick {
 		display: flex;
 		align-items: flex-end;
 		gap: 16px;
-		margin-bottom: 12px;
+		margin-bottom: 14px;
 	}
 	.plan-select {
 		margin: 0;
-		width: 220px;
+		width: 240px;
 	}
 	.compare {
 		font-size: var(--text-sm);
-		padding-bottom: 8px;
+		padding-bottom: 9px;
 	}
 	.plan-card {
-		padding: 12px;
-		max-width: 420px;
-		margin-bottom: 12px;
+		padding: 16px 18px;
+		max-width: 440px;
+		margin-bottom: 14px;
+		background: var(--surface-2);
 	}
 	.plan-name {
 		margin: 0;
 	}
 	.plan-price {
-		margin: 2px 0 8px;
+		margin: 2px 0 10px;
 		font-size: var(--text-lg);
+		font-weight: 600;
 	}
 	.plan-feats {
 		list-style: none;
@@ -690,12 +740,13 @@
 	}
 	.wait.ok {
 		border: 1px solid var(--accent);
+		background: var(--accent-soft);
 	}
 	.dot {
 		flex: none;
 		width: 10px;
 		height: 10px;
-		border-radius: 2px;
+		border-radius: 50%;
 		background: var(--ink-2);
 	}
 	.wait.ok .dot {
