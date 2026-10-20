@@ -49,6 +49,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [ ] Table publisher for multiple PoPs (plan: versioned tables to PoPs via object storage + pub/sub); today each decide reads bots.json from disk
 - [x] Legal pages: Impressum (required in Austria), terms of service, privacy policy for the website itself — templates at /legal/*, DE + EN, one company object; NOT legal advice
   - [ ] Fill `apps/dashboard/src/lib/legal/company.ts` + `FENCEPOST_COMPANY_*`, resolve every [Prüfen]/[Review] marker, review by an Austrian lawyer (manual)
+- [x] Admin panel on its own host (`admin.<domain>`, `/admin`): admin + fresh TOTP (8 h) on the session, admin audit log; live KPIs (users/orgs, activation funnel with cohorts and medians, MRR/ARR/trials/churn/invoices/overage, usage and near-limit orgs, pay-per-crawl ledger + commission, system health and recent errors); users/orgs search, detail and actions (suspend, plan override, trial, sign-in link, sessions, admin flag, two-step delete); legal documents CMS (versioned DE/EN, draft → published, preview, diff, material change, effective date) + company profile; legal-update broadcasts (batched, rate-limited, idempotent, resumable) and the re-acceptance dialog in the app (apps/control/README.md "Admin panel")
+  - [ ] Impersonation ("view as user"), deliberately left out of v1
+  - [ ] Multi-replica: the legal version / company caches and the log ring are per process, the broadcast worker runs in the process that published (and resumes at startup); move them to Redis / a job queue before running several control replicas
+  - [ ] Live Stripe: invoices are not mirrored into the database, so the revenue view shows invoice counts only in test mode
 - [x] German-language UI and docs (the plan's DACH angle)
   - typed en/de catalogue + parity test, locale switch, Intl formatting, every product/auth/invite/FakeStripe/marketing screen, docs shell + getting started; reference docs bodies English with a note (apps/dashboard/README.md "Languages")
   - [ ] German bodies for the reference docs pages; server-sent texts (alert kinds, error details, benchmark lists) are still English

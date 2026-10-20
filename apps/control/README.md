@@ -73,7 +73,13 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_LOWCONF_MIN` | `50` | unsure-band (score 20–60) events per family×route per hour on enforced traffic before a low-confidence email is composed |
 | `FENCEPOST_DIGEST_WEEKDAY` | `monday` | Weekday the "Your week in bots" digest goes out (English day name, case-insensitive). Empty string disables the digest |
 | `FENCEPOST_EMAIL_OUTBOX_DIR` | `""` | Where the console emailer saves each email's HTML part (path is logged). Empty = `<temp dir>/fencepost-emails` |
-| `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | `[placeholders]` | Impressum data in every email footer; keep in sync with `apps/dashboard/src/lib/legal/company.ts` |
+| `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | `[placeholders]` | Impressum data in every email footer; the company profile edited in the admin panel wins field by field |
+| `FENCEPOST_ADMIN_URL` | `""` | the admin panel's origin (`admin.<domain>`): admin sign-in links, a CORS + CSRF origin. Empty = `/admin` on `FENCEPOST_DASHBOARD_URL` |
+| `FENCEPOST_ADMIN_EMAILS` | `""` | comma-separated admin addresses (owner's `.env` / Coolify only, never the repo); with `users.is_admin` the admins of the admin panel |
+| `FENCEPOST_ADMIN_SESSION_MAX_AGE` | `28800` (8 h) | how long a TOTP check on a session opens the admin API |
+| `FENCEPOST_BROADCAST_WORKER` | `true` | run legal-update broadcasts in-process (and resume them at startup) |
+| `FENCEPOST_BROADCAST_PER_SECOND` / `_BATCH_SIZE` | `2.0` / `50` | broadcast pace (Resend's default limit is 2 requests/s) and batch size |
+| `FENCEPOST_DECIDE_URL` | `""` | decide's base URL for the admin panel's health check (`/healthz`); empty = shown as not measurable |
 | `FENCEPOST_SITE_URL` | `""` | the website's origin (`<domain>`): Impressum/privacy links in emails and public report share URLs (`/r/<token>`); a CORS + CSRF origin. Empty = `FENCEPOST_DASHBOARD_URL` (one origin for both) |
 | `FENCEPOST_METRICS_ENABLED` | `1` | Serve the Prometheus-compatible `GET /metrics` endpoint |
 | `FENCEPOST_METRICS_TOKEN` | `""` | When set, `/metrics` requires `Authorization: Bearer <token>`; unset means unauthenticated, which is fine inside a private network |
@@ -260,6 +266,64 @@ Fernet-encrypted under a key derived from `FENCEPOST_SECRET_KEY`, so rotating
 that key disables enrolled authenticators (recovery codes keep working). The
 dashboard has the second sign-in step on `/login/verify`; enrolment is API-only
 for now (the Settings screen can call the endpoints above). SSO is not built.
+
+### Admin panel (`admin/`)
+
+The operator's panel (the dashboard's `(admin)` group on `FENCEPOST_ADMIN_URL`)
+talks to `/admin/v1/*` (`admin/api.py`; endpoint list in its docstring).
+
+- **Access** (`admin/access.py`): a signed-in user who is an admin
+  (`users.is_admin`, read with `getattr` until the registration columns exist,
+  or an address in `FENCEPOST_ADMIN_EMAILS`) **and** whose session passed TOTP
+  within `FENCEPOST_ADMIN_SESSION_MAX_AGE` (`user_sessions.mfa_verified_at`,
+  stamped by `POST /auth/mfa/verify`, the enrolment's activation and `POST
+  /admin/v1/session/step-up`). Refusals: 401 signed out; 403 with
+  `detail.code` `not_admin`, `mfa_not_enrolled` or `mfa_required`. Management
+  tokens never qualify. Admin sign-in links: `POST /admin/auth/magic-link`
+  (only admins get one; same answer for anyone) → `<admin>/admin/login/verify`.
+- **Audit**: every write adds an `admin_audit` row (actor, action, target,
+  before/after JSON, note) in the same transaction — a table of its own, so it
+  survives the deletion of what it describes.
+- **KPIs** (`admin/kpis.py`): computed per request from Postgres (users, orgs,
+  sessions, sites, keys, `usage_hourly`, `audit_log`, `fake_stripe_objects`)
+  and ClickHouse (pay-per-crawl ledger totals, last event per region). What
+  this deployment cannot measure comes back as `{"available": false,
+  "reason"}`: registration columns before they exist, invoices with live
+  Stripe (not mirrored), ClickHouse/decide when not configured. Recent errors
+  are the WARNING+ records of this process (`admin/logbuffer.py`).
+- **Actions**: suspend/unsuspend a user (sessions revoked, sign-in refused) or
+  an org (sites suspended, its API answers 403), set a plan (database only,
+  `orgs.plan_override_at`; Stripe is not touched), extend a trial, send a
+  sign-in link, end sessions, toggle `is_admin` (never the last admin; needs
+  the column), delete a user/org through `services/dataops.py` (two-step
+  confirmation token).
+- **Legal documents** (`services/legal.py`, table `legal_documents`): one
+  draft per document × locale, published versions per locale under one
+  version string (`YYYY-MM-DD`, `.2`, …). Bodies are the dashboard's
+  structured `LegalDoc` JSON with `{{key}}` company placeholders (why not
+  Markdown: the website renders that structure directly, section ids stay
+  stable anchors across languages, the Impressum's label/value tables have no
+  Markdown form). The first published version (`2026-10-20`) is
+  `legal_seed.json`, generated from the dashboard's bundled texts and inserted
+  on first use. Public: `GET /public/legal/{document}?locale=de|en` (company
+  filled in, `Cache-Control: public, max-age=300`, ETag/304) and `GET
+  /public/company`. The company profile (`company_profile`) also feeds the
+  email footer (per-process cache, loaded at startup and on save).
+- **Re-acceptance**: `services/legal.needs_reaccept(db, user)` lists terms /
+  privacy whose latest `material_change` version is newer than every version
+  the user accepted; `GET /auth/legal/pending`, `POST /auth/legal/accept
+  {document, version}` (current version only) writes a `legal_consents` row
+  with `source='reaccept'`, the /24 or /48 network and the user agent's sha256.
+  `current_version(document)` keeps its synchronous signature (cache filled at
+  startup, on publish and on every `needs_reaccept`).
+- **Broadcasts** (`services/broadcast.py`): publishing a material terms or
+  privacy change with an audience (`all` users with a proven address, or org
+  `owners`) snapshots the recipients (unique per user × document × version),
+  then an in-process worker sends the `legal_update` email (de, en, or both
+  when the user's language is unknown) through the normal emailer at
+  `FENCEPOST_BROADCAST_PER_SECOND`, up to 3 attempts per recipient, and is
+  resumed at startup. A recipient left `sending` by a crash is marked failed,
+  never re-sent on its own; "Retry failed" in the panel requeues those.
 
 ### Data deletion and export (DPA)
 
