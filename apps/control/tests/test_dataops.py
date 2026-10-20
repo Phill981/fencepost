@@ -275,7 +275,9 @@ async def test_stripe_failure_keeps_the_org(client, app, session_user):
 async def test_account_delete_requires_owned_orgs_flag(client, app, session_user):
     resp = await client.post("/api/v1/account/delete", json={})
     assert resp.status_code == 409
-    assert session_user["org_id"] in resp.json()["detail"]
+    detail = resp.json()["detail"]
+    assert detail["code"] == "owned_orgs"
+    assert [o["id"] for o in detail["orgs"]] == [session_user["org_id"]]
 
 
 async def test_account_delete_pseudonymises_and_ends_sessions(client, app, session_user):
@@ -289,7 +291,10 @@ async def test_account_delete_pseudonymises_and_ends_sessions(client, app, sessi
         assert resp.is_success
     body = {"delete_owned_orgs": True}
     token = (await client.post("/api/v1/account/delete", json=body)).json()["confirm_token"]
-    resp = await client.post("/api/v1/account/delete", json=body | {"confirm": token})
+    resp = await client.post(
+        "/api/v1/account/delete",
+        json=body | {"confirm": token, "confirm_email": "Owner@Example.com "},
+    )
     assert resp.status_code == 200, resp.text
     assert resp.json()["deleted_orgs"] == [session_user["org_id"]]
     assert (await client.get("/auth/me")).status_code == 401

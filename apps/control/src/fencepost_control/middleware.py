@@ -55,6 +55,8 @@ PRE_AUTH_PATHS = frozenset(
         "/auth/signup",
         "/auth/verify",
         "/auth/mfa/verify",
+        # Opened from the new mailbox, maybe in a browser with another session.
+        "/auth/email-change/confirm",
         "/admin/auth/magic-link",
     }
 )

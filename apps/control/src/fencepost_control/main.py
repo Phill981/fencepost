@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from fencepost_control.admin import api as admin_panel
 from fencepost_control.admin import logbuffer
 from fencepost_control.api import (
+    account,
     actions,
     admin,
     alerts,
@@ -141,6 +142,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         return {"ok": True, "service": "fencepost-control"}
 
     app.include_router(auth.router)
+    app.include_router(account.router)  # Settings → Account: email change, prefs, export
     app.include_router(mfa.router)
     app.include_router(internal.router)
     app.include_router(billing.webhook_router)

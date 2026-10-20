@@ -15,7 +15,7 @@ Open Traffic: http://localhost:5173/traffic
 
 --
 You receive this because this address is a destination of the "Traffic spike" alert rule on example.com.
-Manage notifications: http://localhost:5173/alerts
+Manage notifications: http://localhost:5173/settings#notifications
 
 [Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
 [Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]

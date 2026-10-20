@@ -26,7 +26,7 @@ Full dashboard: http://localhost:5173
 
 --
 You receive this weekly digest because you own example.com on Fencepost.
-Manage notifications: http://localhost:5173/alerts
+Manage notifications: http://localhost:5173/settings#notifications
 
 [Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
 [Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]

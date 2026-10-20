@@ -1,0 +1,7 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, note with context %}
+{% block content %}
+{{ heading("Your email address was changed") }}
+{% call p() %}The Fencepost account that used <strong>{{ old_email }}</strong> now signs in with <strong>{{ new_email }}</strong> (changed {{ changed_at }} UTC). Sign-in links, alerts and billing emails go to the new address from now on.{% endcall %}
+{% call note("warn") %}If you did not make this change, reply to this email or write to {{ company.email }} at once, so we can lock the account.{% endcall %}
+{% endblock %}

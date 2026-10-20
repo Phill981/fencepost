@@ -11,16 +11,19 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from fencepost_control.api.unsubscribe import suppression_check
 from fencepost_control.config import Settings
 from fencepost_control.db import Base, utcnow
 from fencepost_control.main import create_app
-from fencepost_control.models import AlertEvent, AlertRule, AuditLog
+from fencepost_control.models import AlertEvent, AlertRule, AuditLog, User
 from fencepost_control.seed import seed_bot_families, seed_demo
+from fencepost_control.services import notify_prefs
 from fencepost_control.services.alerts import RecordingNotifier
 from fencepost_control.services.billing import FakeStripe
 from fencepost_control.services.clickhouse import ClickHouse
 from fencepost_control.services.emailer import (
     ConsoleEmailer,
+    NotificationEmailer,
     ResendEmailer,
     make_alert_emailer,
 )
@@ -176,6 +179,7 @@ async def test_scan_threshold_gating_and_email_capture(app):
     assert len(emailer.sent) == 1
     msg = emailer.sent[0]
     assert msg["to"] == "lab-owner@example.com"  # the seeded org owner
+    assert msg["kind"] == "low_confidence"  # what notification preferences filter on
     assert "anthropic:claudebot" in msg["subject"]
     body = msg["body"]
     assert "80" in body and "/blog/*" in body and "req_123" in body
@@ -342,3 +346,19 @@ async def test_paused_rule_skips_the_scan_and_threshold_overrides_the_default(ap
         await session.commit()
     assert len(fired) == 1 and fired[0].payload["threshold"] == 60
     assert len(emailer.sent) == 1
+
+
+async def test_a_kind_the_owner_turned_off_is_not_sent(app):
+    rows = [{"family": "anthropic:claudebot", "route": "/blog/*", "c": 80, "sample": "req_123"}]
+    inner = ConsoleEmailer()
+    emailer = NotificationEmailer(
+        inner, lambda e: "https://c.example/u", suppression_check(app.state.sessionmaker)
+    )
+    async with app.state.sessionmaker() as session:
+        owner = await session.scalar(select(User).where(User.email == "lab-owner@example.com"))
+        await notify_prefs.set_preferences(session, owner.id, {"low_confidence": False})
+        await session.commit()
+        fired = await scan_low_confidence(session, fake_clickhouse(rows), emailer, make_settings())
+        await session.commit()
+    assert len(fired) == 1  # the scan ran and fired; only the email was held back
+    assert inner.sent == []

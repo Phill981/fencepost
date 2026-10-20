@@ -27,10 +27,12 @@ async def create_session(
     user: User,
     user_agent: str | None = None,
     mfa_verified: bool = False,
+    ip_prefix: str | None = None,
 ) -> str:
     """Store a new session and return the secret that goes into the cookie.
 
     ``mfa_verified``: the sign-in passed the TOTP step (stamps ``mfa_verified_at``).
+    ``ip_prefix``: the client's /24 or /48, shown in Settings' session list.
     """
     secret = new_session_secret()
     now = utcnow()
@@ -39,6 +41,7 @@ async def create_session(
             user_id=user.id,
             token_hash=sha256_hex(secret),
             user_agent=(user_agent or "")[:200] or None,
+            ip_prefix=ip_prefix,
             created_at=now,
             last_seen_at=now,
             expires_at=now + timedelta(seconds=settings.session_max_age),
