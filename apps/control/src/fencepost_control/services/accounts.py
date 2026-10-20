@@ -13,7 +13,7 @@ from fencepost_control.config import DEV_ENVIRONMENTS, Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import MagicLinkRedemption, Membership, Org, User
 from fencepost_control.services import regions as rg
-from fencepost_control.services.plans import PLANS
+from fencepost_control.services.plans import PLANS, TRIAL_PLAN
 from fencepost_control.services.security import audit, magic_link_serializer
 
 DEFAULT_NEXT = "/overview"
@@ -98,7 +98,7 @@ async def create_org_with_owner(
     if intended_plan in PLANS:
         org.intended_plan = intended_plan
     if first:
-        org.plan = "growth"
+        org.plan = TRIAL_PLAN
         org.trial_ends_at = utcnow() + timedelta(days=settings.trial_days)
     db.add(org)
     await db.flush()

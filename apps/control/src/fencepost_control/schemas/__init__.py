@@ -9,7 +9,7 @@ Action = Literal["allow", "limit", "cache", "tarpit", "block"]
 #: Policy actions: the five verdicts plus pay-per-crawl (beta) "charge".
 PolicyAction = Literal["allow", "limit", "cache", "tarpit", "block", "charge"]
 Mode = Literal["monitor", "enforce"]
-Plan = Literal["free", "starter", "growth", "scale"]
+Plan = Literal["free", "starter", "growth", "agency"]
 Role = Literal["owner", "admin", "member"]
 AllowlistKind = Literal["ip", "asn", "ua", "agent_key"]
 AlertKind = Literal["new_family", "spike", "block_rate"]
@@ -319,7 +319,7 @@ class AlertEventOut(BaseModel):
 
 # --- billing ---
 class CheckoutRequest(BaseModel):
-    plan: Literal["starter", "growth", "scale"]
+    plan: Literal["starter", "growth", "agency"]
     # Where "← Back" in Checkout lands: the Billing screen or the onboarding
     # wizard's plan step. Success always returns to /billing?status=success.
     return_to: Literal["billing", "onboarding"] = "billing"
@@ -332,7 +332,7 @@ class SpendCapRequest(BaseModel):
 class PortalRequest(BaseModel):
     """Open the Customer Portal; ``plan`` deep-links to confirming that plan change."""
 
-    plan: Literal["starter", "growth", "scale"] | None = None
+    plan: Literal["starter", "growth", "agency"] | None = None
 
 
 class DashSpendCapRequest(BaseModel):
@@ -363,4 +363,4 @@ class FakeAuthenticateIn(BaseModel):
 
 
 class FakePlanIn(BaseModel):
-    plan: Literal["starter", "growth", "scale"]
+    plan: Literal["starter", "growth", "agency"]

@@ -24,8 +24,8 @@ func TestIssueAndValidateRoundTrip(t *testing.T) {
 	if c.Site != "site_abc" || c.Plan != "growth" || c.Tables != "v2026.10.14.1" {
 		t.Errorf("claims = %+v", c)
 	}
-	if c.Quota != 30_000_000 {
-		t.Errorf("quota = %d, want 30000000 for growth", c.Quota)
+	if c.Quota != 5_000_000 {
+		t.Errorf("quota = %d, want 5000000 for growth", c.Quota)
 	}
 	exp := c.ExpiresAt.Time
 	if d := exp.Sub(now); d < 23*time.Hour || d > 25*time.Hour {
@@ -114,7 +114,7 @@ func TestControlPlaneEntitlementsAndCache(t *testing.T) {
 }
 
 func TestPlanQuota(t *testing.T) {
-	if PlanQuota("free") != 500_000 || PlanQuota("scale") != 150_000_000 {
+	if PlanQuota("free") != 50_000 || PlanQuota("agency") != 15_000_000 || PlanQuota("scale") != 15_000_000 {
 		t.Error("plan quotas wrong")
 	}
 	if PlanQuota("weird") != 1_000_000 {

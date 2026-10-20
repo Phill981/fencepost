@@ -90,7 +90,7 @@ async def test_checkout_success_emits_stripe_events_and_activates_plan(client, a
 
     view = (await client.get(f"/fake-stripe/api/checkout/{sid}")).json()
     assert view["status"] == "open" and view["testMode"] is True
-    assert view["plan"] == "growth" and view["unitAmountCents"] == 7_900
+    assert view["plan"] == "growth" and view["unitAmountCents"] == 14_900
     assert view["email"] == "owner@example.com"
     assert view["cancelUrl"].endswith("/billing?status=cancelled&plan=growth")
 
@@ -118,14 +118,14 @@ async def test_checkout_success_emits_stripe_events_and_activates_plan(client, a
     invoices = (await client.get(f"/api/v1/orgs/{org_id}/billing/invoices")).json()["invoices"]
     assert len(invoices) == 1
     assert invoices[0]["status"] == "paid"
-    assert (invoices[0]["subtotal_cents"], invoices[0]["tax_cents"]) == (7_900, 1_580)  # AT 20%
+    assert (invoices[0]["subtotal_cents"], invoices[0]["tax_cents"]) == (14_900, 2_980)  # AT 20%
     assert invoices[0]["total_cents"] == 9_480
 
     # A completed session cannot be paid twice; a second checkout is refused.
     assert (await client.get(f"/fake-stripe/api/checkout/{sid}")).json()["status"] == "complete"
     again = await _pay(client, sid)
     assert again.status_code == 409
-    second = await client.post(f"/api/v1/orgs/{org_id}/billing/checkout", json={"plan": "scale"})
+    second = await client.post(f"/api/v1/orgs/{org_id}/billing/checkout", json={"plan": "agency"})
     assert second.status_code == 409
 
 
@@ -182,7 +182,7 @@ async def test_card_field_validation(client, session_user):
 
 async def test_3ds_card_needs_confirmation(client, app, session_user):
     org_id = session_user["org_id"]
-    sid = await _checkout(client, org_id, "scale")
+    sid = await _checkout(client, org_id, "agency")
     resp = await _pay(client, sid, "4000002500003155")
     assert resp.status_code == 200
     assert resp.json() == {"status": "requires_action", "nextAction": "three_d_secure"}
@@ -201,7 +201,7 @@ async def test_3ds_card_needs_confirmation(client, app, session_user):
         f"/fake-stripe/api/checkout/{sid}/authenticate", json={"approve": True}
     )
     assert done.status_code == 200 and done.json()["status"] == "complete"
-    assert (await _org(app, org_id)).plan == "scale"
+    assert (await _org(app, org_id)).plan == "agency"
 
 
 async def test_cancel_leaves_everything_as_it_was(client, app, session_user):
@@ -220,7 +220,7 @@ async def test_checkout_from_onboarding_cancels_back_to_the_wizard(client, app, 
     org_id = session_user["org_id"]
     resp = await client.post(
         f"/api/v1/orgs/{org_id}/billing/checkout",
-        json={"plan": "scale", "return_to": "onboarding"},
+        json={"plan": "agency", "return_to": "onboarding"},
     )
     assert resp.status_code == 200, resp.text
     sid = resp.json()["checkout_url"].rsplit("/", 1)[1]
@@ -342,13 +342,13 @@ async def test_upgrade_and_downgrade_with_proration(client, app, session_user):
     assert view["subscription"]["plan"] == "starter"
     assert view["paymentMethod"] == {"brand": "visa", "last4": "4242",
                                      "exp_month": 12, "exp_year": 2034}
-    assert [p["id"] for p in view["plans"]] == ["starter", "growth", "scale"]
+    assert [p["id"] for p in view["plans"]] == ["starter", "growth", "agency"]
 
     preview = (await client.post(f"/fake-stripe/api/portal/{pid}/preview",
                                  json={"plan": "growth"})).json()
     assert preview["direction"] == "upgrade" and preview["estimate"] is True
-    assert (preview["credit_cents"], preview["charge_cents"]) == (950, 3_950)
-    assert preview["amount_due_now_cents"] == 3_600  # (3950 - 950) * 1.2
+    assert (preview["credit_cents"], preview["charge_cents"]) == (1_450, 7_450)
+    assert preview["amount_due_now_cents"] == 7_200  # (7450 - 1450) * 1.2
 
     resp = await client.post(f"/fake-stripe/api/portal/{pid}/plan", json={"plan": "growth"})
     assert resp.status_code == 200 and resp.json()["plan"] == "growth"
@@ -380,10 +380,10 @@ async def test_upgrade_and_downgrade_with_proration(client, app, session_user):
 async def test_portal_deep_link_to_plan_confirmation(client, app, session_user):
     org_id = session_user["org_id"]
     await _subscribe(client, org_id, "starter")
-    pid = await _portal(client, org_id, plan="scale")
+    pid = await _portal(client, org_id, plan="agency")
     flow = (await client.get(f"/fake-stripe/api/portal/{pid}")).json()["flow"]
     assert flow["type"] == "subscription_update_confirm"
-    assert flow["subscription_update_confirm"]["plan"] == "scale"
+    assert flow["subscription_update_confirm"]["plan"] == "agency"
 
 
 async def test_cancel_at_period_end_resume_and_end(client, app, session_user):
@@ -508,9 +508,9 @@ async def test_real_shaped_payment_failed_events_are_idempotent(client, app, ses
 @pytest.mark.parametrize(
     ("country", "vat_id", "tax", "label"),
     [
-        ("AT", "", 1_580, "Austrian VAT 20%"),
+        ("AT", "", 2_980, "Austrian VAT 20%"),
         ("DE", "DE123456789", 0, "reverse charge"),
-        ("DE", "", 1_580, "VAT 20% (estimate"),
+        ("DE", "", 2_980, "VAT 20% (estimate"),
         ("US", "", 0, "outside the EU"),
     ],
 )
@@ -520,7 +520,7 @@ async def test_invoice_vat_and_document(client, app, session_user, country, vat_
     billing = (await client.get("/api/v1/billing")).json()
     assert billing["testMode"] is True
     inv = billing["invoices"][0]
-    assert inv["amountCents"] == 7_900 + tax and inv["status"] == "paid"
+    assert inv["amountCents"] == 14_900 + tax and inv["status"] == "paid"
     assert inv["number"].startswith("FPTEST-")
 
     path = httpx.URL(inv["url"]).path
@@ -610,7 +610,7 @@ async def test_dashboard_billing_flow(open_app):
         assert before["planId"] == "growth" and before["subscription"] is None
         assert 13 <= before["trialDaysLeft"] <= 14 and before["trialEndsAt"].endswith("Z")
         assert before["canManage"] is True and before["hasBillingAccount"] is False
-        assert [p["id"] for p in before["plans"]] == ["free", "starter", "growth", "scale"]
+        assert [p["id"] for p in before["plans"]] == ["free", "starter", "growth", "agency"]
 
         url = (await c.post("/api/v1/billing/checkout", json={"plan": "starter"})).json()["url"]
         assert url.startswith("http://dash.test/fake-stripe/checkout/cs_fake_")
@@ -622,7 +622,7 @@ async def test_dashboard_billing_flow(open_app):
         assert after["subscription"]["status"] == "active"
         assert after["invoices"][0]["url"].startswith("http://control.test/fake-stripe/invoices/")
 
-        portal = (await c.post("/api/v1/billing/portal", json={"plan": "scale"})).json()["url"]
+        portal = (await c.post("/api/v1/billing/portal", json={"plan": "agency"})).json()["url"]
         assert portal.startswith("http://dash.test/fake-stripe/portal/bps_fake_")
 
         cap = await c.put("/api/v1/billing/spend-cap", json={"spendCapCents": 5_000})
@@ -760,12 +760,12 @@ async def test_real_stripe_calls_with_lookup_keys():
     assert session["subscription_data"]["metadata"] == {"org_id": "org_1", "plan": "growth"}
     assert session["tax_id_collection"] == {"enabled": True}
 
-    portal = await real.create_portal_session("cus_1", "https://dash/billing", plan="scale")
+    portal = await real.create_portal_session("cus_1", "https://dash/billing", plan="agency")
     assert portal == "https://billing.stripe.com/p/x"
     flow = stub.called("billing_portal.Session.create")[0]["flow_data"]
     assert flow["type"] == "subscription_update_confirm"
     assert flow["subscription_update_confirm"]["items"] == [
-        {"id": "si_1", "price": "price_fencepost_scale_monthly", "quantity": 1}]
+        {"id": "si_1", "price": "price_fencepost_agency_monthly", "quantity": 1}]
 
     preview = await real.preview_plan_change("sub_1", "growth")
     assert (preview["credit_cents"], preview["charge_cents"]) == (950, 3_950)
@@ -809,13 +809,14 @@ def test_tax_treatment():
 
 def test_proration_and_periods():
     start, end = datetime(2026, 10, 1), datetime(2026, 11, 1)
-    p = plans.proration("starter", "scale", start, end, start + (end - start) / 2)
-    assert (p.credit_cents, p.charge_cents) == (950, 12_450)
+    p = plans.proration("starter", "agency", start, end, start + (end - start) / 2)
+    assert (p.credit_cents, p.charge_cents) == (1_450, 19_950)
     assert plans.proration("starter", "growth", start, end, end).net_cents == 0
     assert plans.add_month(datetime(2026, 1, 31)) == datetime(2026, 2, 28)
     assert plans.add_month(datetime(2028, 1, 31)) == datetime(2028, 2, 29)
     assert plans.add_month(datetime(2026, 12, 15)) == datetime(2027, 1, 15)
-    assert plans.plan_for_lookup_key("fencepost_scale_monthly") == "scale"
+    assert plans.plan_for_lookup_key("fencepost_agency_monthly") == "agency"
+    assert plans.plan_for_lookup_key("fencepost_scale_monthly") == "agency"  # legacy price
     assert plans.plan_for_lookup_key("fencepost_free_monthly") is None
 
 

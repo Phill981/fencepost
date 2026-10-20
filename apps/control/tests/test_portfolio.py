@@ -245,6 +245,9 @@ async def test_user_never_sees_another_orgs_sites(client, app):
     resp = await client.post(f"/api/v1/orgs/{b['orgs'][0]['id']}/sites",
                              json={"name": "Bob Site", "domains": ["bob.example"]})
     assert resp.status_code == 201, resp.text
+    async with app.state.sessionmaker() as session:  # the portfolio is an Agency feature
+        (await session.get(Org, b["orgs"][0]["id"])).plan = "agency"
+        await session.commit()
 
     body = await _get(client)  # logged in as bob now
     assert [s["name"] for s in body["sites"]] == ["Bob Site"]

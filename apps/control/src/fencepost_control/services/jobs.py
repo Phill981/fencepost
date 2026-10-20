@@ -24,6 +24,7 @@ from fencepost_control.services.clickhouse import ClickHouse, clients_for
 from fencepost_control.services.digest import send_weekly_digests
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.lowconf import _owner_email, scan_low_confidence
+from fencepost_control.services.plans import normalize_plan
 from fencepost_control.services.security import audit
 from fencepost_control.services.stripe_objects import plan_from_subscription, subscription_summary
 from fencepost_control.services.theft import scan_content_theft
@@ -209,7 +210,7 @@ async def apply_stripe_event(
         return f"ignored {etype}: no matching org"
 
     if etype == "checkout.session.completed":
-        plan = metadata.get("plan", "starter")
+        plan = normalize_plan(metadata.get("plan")) if metadata.get("plan") else "starter"
         if plan not in PLANS:
             return f"ignored {etype}: unknown plan {plan}"
         if obj.get("customer") and not org.stripe_customer_id:

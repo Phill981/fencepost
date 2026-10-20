@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.dashboard import DashCtx, dash_ctx
 from fencepost_control.api.dashboard_org import DashActor, _require, dash_actor
-from fencepost_control.api.deps import get_db
+from fencepost_control.api.deps import get_db, require_feature
 from fencepost_control.db import utcnow
 from fencepost_control.models import (
     EVALUATED_ALERT_KINDS,
@@ -162,6 +162,7 @@ async def create_rule(
 ):
     site = _need_site(ctx)
     _require(actor, "admin", "change alert rules")
+    require_feature(ctx.org, "alerts")
     settings = request.app.state.settings
     kind = cfg.kind_in(body.kind)
     if kind is None:
@@ -344,6 +345,7 @@ async def create_destination(
 ):
     site = _need_site(ctx)
     _require(actor, "admin", "add alert destinations")
+    require_feature(ctx.org, "alerts")
     try:
         target = cfg.check_target(body.kind, body.target, request.app.state.settings)
     except cfg.AlertConfigError as exc:

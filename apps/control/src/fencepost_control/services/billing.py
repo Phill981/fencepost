@@ -16,13 +16,14 @@ from fencepost_control.db import utcnow
 from fencepost_control.services.fake_stripe import FakeStripe
 from fencepost_control.services.plans import (
     METERED_LOOKUP_KEY,
-    OVERAGE_CENTS_PER_100K,
+    OVERAGE_CENTS_PER_1M,
     PAID_PLANS,
     PLANS,
     PlanSpec,
     lookup_key,
     overage_cost_cents,
     plan_rank,
+    plan_spec,
 )
 from fencepost_control.services.stripe_objects import (
     from_ts,
@@ -36,7 +37,7 @@ from fencepost_control.services.stripe_objects import (
 log = logging.getLogger("fencepost.billing")
 
 __all__ = [
-    "OVERAGE_CENTS_PER_100K",
+    "OVERAGE_CENTS_PER_1M",
     "PAID_PLANS",
     "PLANS",
     "FakeStripe",
@@ -219,7 +220,7 @@ class RealStripe:
             "tax_label": "VAT (Stripe Tax)" if tax else "No VAT",
             "amount_due_now_cents": due if upgrade else 0,
             "credit_to_balance_cents": max(credit - charge, 0),
-            "next_invoice_cents": PLANS[plan].price_eur * 100,
+            "next_invoice_cents": plan_spec(plan).price_eur * 100,
             "next_invoice_at": from_ts(preview.get("period_end")),
             "currency": preview.get("currency") or "eur",
             "estimate": True,

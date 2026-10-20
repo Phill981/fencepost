@@ -16,7 +16,7 @@ from fencepost_control.models import Org, Site
 from fencepost_control.schemas import SiteCreate, SiteOut, SiteUpdate
 from fencepost_control.services import dataops
 from fencepost_control.services import regions as rg
-from fencepost_control.services.billing import PLANS
+from fencepost_control.services.plans import plan_spec
 from fencepost_control.services.security import audit
 
 router = APIRouter(tags=["sites"])
@@ -40,7 +40,7 @@ async def create_site(
 ):
     await require_org(db, actor, org_id, min_role="admin")
     org = await db.get(Org, org_id)
-    plan = PLANS[org.plan]
+    plan = plan_spec(org.plan)
     if plan.max_sites is not None:
         count = await db.scalar(select(func.count()).select_from(Site).where(Site.org_id == org_id))
         if count >= plan.max_sites:

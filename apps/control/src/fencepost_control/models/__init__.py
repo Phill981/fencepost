@@ -22,7 +22,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from fencepost_control.db import Base, new_id, utcnow
 
-PLAN_NAMES = ("free", "starter", "growth", "scale")
+PLAN_NAMES = ("free", "starter", "growth", "agency")
 ROLES = ("owner", "admin", "member")
 SITE_MODES = ("monitor", "enforce")
 SITE_STATUSES = ("active", "suspended")
@@ -371,7 +371,7 @@ class OrgBranding(Base):
 
     One row per org; absent = Fencepost defaults. Values are validated by the
     service (https-only logo URL, hex accent with a contrast floor on white,
-    footer <= 140 chars); ``hide_badge`` is only honoured on the scale plan,
+    footer <= 140 chars); ``hide_badge`` is only honoured on the agency plan,
     both when saving and again when rendering (a downgrade brings it back).
     """
 

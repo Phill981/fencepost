@@ -33,7 +33,7 @@ from fencepost_control.schemas import (
 )
 from fencepost_control.services import demo_dashboard as demo
 from fencepost_control.services.billing import (
-    OVERAGE_CENTS_PER_100K,
+    OVERAGE_CENTS_PER_1M,
     PLANS,
     FakeStripe,
     StripeGateway,
@@ -42,6 +42,15 @@ from fencepost_control.services.billing import (
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.fake_stripe import FakeStripeError
 from fencepost_control.services.jobs import apply_stripe_event
+from fencepost_control.services.plans import (
+    PAY_PER_CRAWL_COMMISSION_PCT,
+    TRIAL_PLAN,
+    catalog,
+    entitlements,
+    normalize_plan,
+    plan_out,
+    upgrade_url,
+)
 from fencepost_control.services.security import audit
 from fencepost_control.services.usage import org_decisions_month_to_date
 
@@ -236,15 +245,20 @@ async def billing_summary(
 ):
     await require_org(db, actor, org_id)
     org = await db.get(Org, org_id)
-    plan = PLANS[org.plan]
+    plan_id = normalize_plan(org.plan)
+    plan = PLANS[plan_id]
     mtd = await org_decisions_month_to_date(db, org, utcnow())
     return {
-        "plan": org.plan,
+        "plan": plan_id,
         "price_eur": plan.price_eur,
+        "price_from": plan.price_from,
         "max_sites": plan.max_sites,
         "included_decisions": plan.included_decisions,
+        "included_requests": plan.included_decisions,
+        "features": entitlements(plan_id),
         "decisions_month_to_date": mtd,
         "overage_cents_month_to_date": overage_cost_cents(org.plan, mtd),
+        "overage_cents_per_1m": OVERAGE_CENTS_PER_1M,
         "spend_cap_cents": org.spend_cap_cents,
         "trial_ends_at": org.trial_ends_at,
         "grace_until": org.grace_until,
@@ -257,15 +271,16 @@ async def billing_summary(
 
 
 @router.get("/billing/plans")
-async def list_plans(_: Actor = Depends(get_actor)):
+async def list_plans(request: Request, _: Actor = Depends(get_actor)):
+    """The plan catalogue + feature matrix (services/plans.py), keyed by plan id."""
+    cat = catalog(request.app.state.settings.trial_days)
     return {
-        name: {
-            "price_eur": p.price_eur,
-            "max_sites": p.max_sites,
-            "included_decisions": p.included_decisions,
-            "overage": "€1 per 100k decisions",
-        }
-        for name, p in PLANS.items()
+        **{p["id"]: {**p, "included_decisions": p["included_requests"]} for p in cat["plans"]},
+        "overage": f"€{OVERAGE_CENTS_PER_1M / 100:.0f} per additional 1M requests, pro-rated",
+        "features": cat["features"],
+        "trial_plan": cat["trial_plan"],
+        "trial_days": cat["trial_days"],
+        "commission_pct": cat["commission_pct"],
     }
 
 
@@ -396,14 +411,47 @@ async def _require_owner(request: Request, db: AsyncSession, ctx: DashCtx) -> st
 
 
 def _plan_out(name: str) -> dict[str, Any]:
-    p = PLANS[name]
+    p = plan_out(name)
     return {
         "id": name,
-        "name": name.capitalize(),
-        "priceEur": p.price_eur,
-        "maxSites": p.max_sites,
-        "includedDecisions": p.included_decisions,
+        "name": p["name"],
+        "priceEur": p["price_eur"],
+        "priceFrom": p["price_from"],
+        "maxSites": p["max_sites"],
+        "includedDecisions": p["included_requests"],
+        "features": p["features"],
     }
+
+
+def plan_view(org: Org | None, trial_days: int) -> dict[str, Any]:
+    """``GET /api/v1/plan``: what the org may do, for upgrade hints on every screen.
+
+    The same matrix the pricing page embeds (services/plans.catalog); the
+    dashboard never decides a gate itself, it only renders what this says.
+    """
+    plan_id = normalize_plan(org.plan) if org is not None else TRIAL_PLAN
+    cat = catalog(trial_days)
+    return {
+        "planId": plan_id,
+        "plan": plan_id.capitalize(),
+        "features": entitlements(plan_id),
+        "featureSpecs": [
+            {"key": f["key"], "minPlan": f["min_plan"], "kind": f["kind"], "label": f["label"]}
+            for f in cat["features"]
+        ],
+        "plans": [_plan_out(name) for name in PLANS],
+        "upgradeUrls": {name: upgrade_url(name) for name in PLANS if name != "free"},
+        "overagePer1mCents": OVERAGE_CENTS_PER_1M,
+        "commissionPct": PAY_PER_CRAWL_COMMISSION_PCT,
+        "trialPlan": cat["trial_plan"],
+        "trialDays": cat["trial_days"],
+        "trialEndsAt": _iso(org.trial_ends_at) if org is not None else None,
+    }
+
+
+@dashboard_router.get("/plan")
+async def dashboard_plan(request: Request, ctx: DashCtx = Depends(billing_ctx)):
+    return plan_view(ctx.org, request.app.state.settings.trial_days)
 
 
 @dashboard_router.get("/billing")
@@ -413,7 +461,8 @@ async def dashboard_billing(
     if ctx.org is None:
         return demo.billing()
     org = ctx.org
-    spec = PLANS.get(org.plan, PLANS["free"])
+    plan_id = normalize_plan(org.plan)
+    spec = PLANS[plan_id]
     now = utcnow()
     used = await org_decisions_month_to_date(db, org, now)
     trial_days = 0
@@ -433,15 +482,19 @@ async def dashboard_billing(
             "cancelAtPeriodEnd": bool(org.cancel_at_period_end),
         }
     return {
-        "plan": org.plan.capitalize(),
-        "planId": org.plan,
+        "plan": plan_id.capitalize(),
+        "planId": plan_id,
         # Named Usd for older clients; the value is the plan's EUR price (see currency).
         "pricePerMonthUsd": spec.price_eur,
+        "priceFrom": spec.price_from,
         "currency": "EUR",
         "includedRequests": spec.included_decisions,
         "usedRequests": int(used),
         "overageCents": overage_cost_cents(org.plan, int(used)),
-        "overagePer100kCents": OVERAGE_CENTS_PER_100K,
+        "overagePer1mCents": OVERAGE_CENTS_PER_1M,
+        "commissionPct": PAY_PER_CRAWL_COMMISSION_PCT,
+        "features": entitlements(plan_id),
+        "trialPlan": TRIAL_PLAN,
         "spendCapUsd": (org.spend_cap_cents or 25_000) // 100,
         "spendCapCents": org.spend_cap_cents,
         "trialDaysLeft": trial_days,

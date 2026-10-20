@@ -17,7 +17,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.dashboard import DashCtx, _catalog, _clickhouse, _policy_doc, dash_ctx
-from fencepost_control.api.deps import get_db
+from fencepost_control.api.deps import get_db, require_feature
 from fencepost_control.services import crawl_ledger as ledger
 
 log = logging.getLogger(__name__)
@@ -34,6 +34,7 @@ async def monetize(
     ctx: DashCtx = Depends(dash_ctx),
     db: AsyncSession = Depends(get_db),
 ):
+    require_feature(ctx.org, "pay_per_crawl")
     catalog = await _catalog(db)
     policy_doc = await _policy_doc(db, ctx)
     try:

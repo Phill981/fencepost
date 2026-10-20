@@ -436,7 +436,7 @@ async def test_alerts_billing_org_shapes(open_client):
 
     billing = (await open_client.get("/api/v1/billing")).json()
     assert billing["plan"] == "Growth"
-    assert billing["includedRequests"] == 30_000_000
+    assert billing["includedRequests"] == 5_000_000
     assert 0 <= billing["trialDaysLeft"] <= 14
     assert isinstance(billing["invoices"], list)
 

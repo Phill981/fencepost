@@ -242,7 +242,8 @@ async def seed_demo(session: AsyncSession) -> dict:
     session.add(user)
     await session.flush()
 
-    org = Org(name="Demo Org", plan="growth", trial_ends_at=utcnow() + timedelta(days=14))
+    # Agency: the lab (sim, open dashboard, e2e lab specs) demonstrates every feature.
+    org = Org(name="Demo Org", plan="agency")
     session.add(org)
     await session.flush()
     session.add(Membership(user_id=user.id, org_id=org.id, role="owner"))

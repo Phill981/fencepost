@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.deps import get_actor, get_db, get_site_checked
+from fencepost_control.api.deps import get_actor, get_db, get_site_checked, require_feature
 from fencepost_control.api.policies import latest_compiled
 from fencepost_control.db import utcnow
 from fencepost_control.models import (
@@ -44,6 +44,7 @@ from fencepost_control.services import dashboard_stats as stats
 from fencepost_control.services import demo_dashboard as demo
 from fencepost_control.services.clickhouse import ClickHouse, RegionalClickHouse, clients_for
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily
+from fencepost_control.services.plans import policy_features
 from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
     compile_policy,
@@ -575,6 +576,8 @@ async def put_policy(
         draft.pop("charge", None)
         if current and current.compiled_json and current.compiled_json.get("charge"):
             draft["charge"] = current.compiled_json["charge"]
+    for feature in sorted(policy_features(draft)):
+        require_feature(ctx.org, feature)
     catalog_rows = (await db.scalars(select(BotFamily))).all()
     try:
         compiled = compile_policy(

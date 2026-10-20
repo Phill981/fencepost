@@ -31,7 +31,7 @@ from fencepost_control.api.dashboard import (
     _regional_clickhouse,
     dash_ctx,
 )
-from fencepost_control.api.deps import get_actor, get_db, require_org
+from fencepost_control.api.deps import get_actor, get_db, require_feature, require_org
 from fencepost_control.services import benchmarks as svc
 from fencepost_control.services.security import audit
 
@@ -68,6 +68,7 @@ async def get_benchmarks(
     db: AsyncSession = Depends(get_db),
 ):
     _require_site(ctx)
+    require_feature(ctx.org, "benchmarks")
     catalog = await _catalog(db)
     # The cohort may span data regions: each region's store reports per-site
     # aggregates of its own sites only; nothing row-level crosses regions.
@@ -82,6 +83,7 @@ async def get_recommendations(
     db: AsyncSession = Depends(get_db),
 ):
     _require_site(ctx)
+    require_feature(ctx.org, "benchmarks")
     catalog = await _catalog(db)
     policy_doc = await _policy_doc(db, ctx)
     return await svc.recommendations(

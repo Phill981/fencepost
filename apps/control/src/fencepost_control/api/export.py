@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.dashboard import DashCtx, _catalog, _clickhouse, dash_ctx
-from fencepost_control.api.deps import get_db
+from fencepost_control.api.deps import get_db, require_feature
 from fencepost_control.db import utcnow
 from fencepost_control.services.export import (
     ExportParamError,
@@ -52,6 +52,7 @@ async def human_traffic_export(
     ctx: DashCtx = Depends(dash_ctx),
     db: AsyncSession = Depends(get_db),
 ):
+    require_feature(ctx.org, "analytics_export")
     q = ExportQuery(range_key=range_, granularity=granularity, methods=methods)
     now = utcnow()
     try:

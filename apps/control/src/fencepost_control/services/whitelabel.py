@@ -45,7 +45,6 @@ from datetime import datetime
 from html import escape
 from urllib.parse import urlsplit
 
-from fencepost_control.services.billing import PLANS
 from fencepost_control.services.classification import (
     HUMAN_SCORE_MAX,
     VERDICT_CLASSES,
@@ -59,12 +58,14 @@ from fencepost_control.services.clickhouse import (
     weighted,
 )
 from fencepost_control.services.dashboard_stats import Catalog, _lookup
+from fencepost_control.services.plans import plan_allows, required_plan
 from fencepost_control.services.portfolio import _array_param
 from fencepost_control.services.report import build_report, share, tally
 from fencepost_control.services.report_render import CLASS_COLORS
 
-#: Only this plan may hide the "Powered by Fencepost" badge.
-BADGE_REMOVAL_PLAN = "scale"
+#: White-label reports (and hiding the "Powered by Fencepost" badge) are the
+#: `white_label` feature of services/plans.py: Agency and up.
+BADGE_REMOVAL_PLAN = required_plan("white_label")
 
 DISPLAY_NAME_MAX = 80
 LOGO_URL_MAX = 500
@@ -144,7 +145,7 @@ def _single_line(value: str, limit: int) -> str:
 
 
 def can_hide_badge(plan: str) -> bool:
-    return plan in PLANS and plan == BADGE_REMOVAL_PLAN
+    return plan_allows(plan, "white_label")
 
 
 @dataclass(frozen=True)
@@ -190,7 +191,9 @@ def validate_branding(raw: dict, plan: str) -> Branding:
         raise BrandingError(errors)
     hide = bool(raw.get("hideBadge", False))
     if hide and not can_hide_badge(plan):
-        raise PlanRequired("Removing the Fencepost badge requires the Scale plan")
+        raise PlanRequired(
+            f"Removing the Fencepost badge requires the {BADGE_REMOVAL_PLAN.capitalize()} plan"
+        )
     return Branding(**out, hide_badge=hide)
 
 

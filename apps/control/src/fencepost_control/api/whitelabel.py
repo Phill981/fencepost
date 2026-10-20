@@ -6,8 +6,8 @@
   admin role (owners and mgmt tokens qualify). The org is the one of the
   selected site (``?site=``, dashboard-compat like /benchmarks/consent); lab
   mode (FENCEPOST_OPEN_DASHBOARD=1) is unauthenticated like the rest.
-  Invalid values → 422 ``{"detail", "errors": {field: message}}``; hiding the
-  badge below the scale plan → 402.
+  Invalid values → 422 ``{"detail", "errors": {field: message}}``; saving
+  branding or fetching a report below the agency plan → 402 (plan gate).
 - ``GET /whitelabel/report?sites=a,b&range=7d|30d`` → a self-contained,
   printable HTML document. Any member of the sites' org may fetch it. Every
   site must be visible to the caller (otherwise 404 — existence is not
@@ -27,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.dashboard import DashCtx, _catalog, _regional_clickhouse, dash_ctx
-from fencepost_control.api.deps import get_actor, get_db, org_role, require_org
+from fencepost_control.api.deps import get_actor, get_db, org_role, require_feature, require_org
 from fencepost_control.db import utcnow
 from fencepost_control.models import Org, OrgBranding, Site
 from fencepost_control.services import whitelabel as svc
@@ -85,6 +85,7 @@ async def put_whitelabel(
     db: AsyncSession = Depends(get_db),
 ):
     org = await _admin_org(request, db, ctx)
+    require_feature(org, "white_label")
     try:
         branding = svc.validate_branding(body, org.plan)
     except svc.BrandingError as exc:
@@ -168,6 +169,7 @@ async def client_report(
         raise HTTPException(status_code=422, detail=f"At most {svc.MAX_REPORT_SITES} sites")
     picked = await _report_sites(request, db, ids)
     org = await db.get(Org, picked[0].org_id)
+    require_feature(org, "white_label")
     branding = _branding(await db.get(OrgBranding, org.id))
 
     ch = _regional_clickhouse(request, db)  # the picked sites may span data regions
