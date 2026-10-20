@@ -1,0 +1,5 @@
+# Findings the container image scan (scripts/scan-images.sh) accepts.
+# One Trivy id per line (CVE-… / GHSA-…), a comment above it with the reason,
+# the date and who checked it. Keep this empty unless the fix is not released
+# AND the vulnerable code is not reachable in the image. Review on every base
+# image bump.

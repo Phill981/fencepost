@@ -186,6 +186,52 @@ jobs:
           cache-dependency-path: ${{ matrix.project }}/go.sum
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...
 
+  audit-ruby:
+    name: bundler-audit (sdk-ruby)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: scripts/audit-ruby.sh
+
+  audit-php:
+    name: composer audit (sdk-php)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          tools: composer:v2
+      - run: scripts/audit-php.sh
+
+  # Builds each Dockerfile and scans the image with the official Trivy
+  # container (HIGH/CRITICAL with a fixed version fail; accepted findings in
+  # scripts/trivy-ignore.txt). The same script runs locally with Docker.
+  image-scan:
+    name: Image scan (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - control
+          - decide
+          - scorer
+          - clickhouse
+          - dashboard
+          - lab-dashboard
+          - lab-testbed
+          - lab-simulator
+    steps:
+      - uses: actions/checkout@v4
+      - run: scripts/scan-images.sh ${{ matrix.image }}
+
   python:
     name: Python (${{ matrix.project }})
     runs-on: ubuntu-latest

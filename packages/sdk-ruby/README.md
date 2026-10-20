@@ -364,4 +364,5 @@ query strings can carry personal data.
 bundle install
 bundle exec rake test      # Minitest against a stub HTTP server, stdlib only
 ruby -wc lib/fencepost/*.rb
+../../scripts/audit-ruby.sh   # bundler-audit on freshly resolved dependencies (CI job audit-ruby)
 ```

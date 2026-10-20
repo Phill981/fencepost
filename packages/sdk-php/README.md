@@ -446,4 +446,5 @@ bare path, because query strings can carry personal data.
 composer install
 vendor/bin/phpunit                         # in-process fake API + a php -S fake for the transports
 for f in src/*.php src/Store/*.php tests/*.php examples/*.php; do php -l "$f"; done
+../../scripts/audit-php.sh                 # composer audit on a fresh resolution (CI job audit-php)
 ```

@@ -64,7 +64,7 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Item | Status | Notes |
 | --- | --- | --- |
 | Automated dependency updates | ✗ | No Dependabot/Renovate config |
-| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck in CI; no Ruby/PHP audit, no image scan |
+| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck, bundler-audit, composer audit, Trivy image scan in CI (PR/manual runs only); no automated dependency-update PRs |
 | External penetration test | ✗ | Planned before general availability |
 | Published responsible-disclosure policy / `security.txt` | ✗ | Text drafted in `vulnerability-management.md` |
 
