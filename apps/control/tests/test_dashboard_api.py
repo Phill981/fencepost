@@ -428,8 +428,8 @@ async def test_alerts_billing_org_shapes(open_client):
         "low_confidence", "weekly_digest", "anomaly", "content_theft"
     }
     assert set(rules[0]) == {
-        "id", "kind", "label", "threshold", "thresholdValue", "enabled", "system",
-        "destinations", "apiDestinations", "createdAt",
+        "id", "kind", "label", "threshold", "thresholdParams", "thresholdValue", "enabled",
+        "system", "destinations", "apiDestinations", "createdAt",
     }
     assert (await open_client.get("/api/v1/alerts/destinations")).json() == []
     assert (await open_client.get("/api/v1/alerts/events")).json() == []

@@ -5,6 +5,7 @@
  * Terminology: GLOSSARY.md next to this file.
  */
 import * as common from './messages/common';
+import * as apierrors from './messages/apierrors';
 import * as admin from './messages/admin';
 import * as legallive from './messages/legallive';
 import * as agencies from './messages/agencies';
@@ -47,6 +48,7 @@ import * as wizard from './messages/wizard';
 
 export const NAMESPACES = {
 	common,
+	apierrors,
 	admin,
 	legallive,
 	agencies,
@@ -91,6 +93,7 @@ export const NAMESPACES = {
 export const catalogue = {
 	en: {
 		...common.en,
+		...apierrors.en,
 		...admin.en,
 		...legallive.en,
 		...agencies.en,
@@ -133,6 +136,7 @@ export const catalogue = {
 	},
 	de: {
 		...common.de,
+		...apierrors.de,
 		...admin.de,
 		...legallive.de,
 		...agencies.de,

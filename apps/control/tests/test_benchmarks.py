@@ -202,7 +202,12 @@ async def test_non_consenting_org_cannot_see_benchmarks(world):
         await s.commit()
     store = world.connect()
     body = await world.get("/api/v1/benchmarks", range="7d")
-    assert body == {"available": False, "consent": False, "reason": svc.NO_CONSENT_REASON}
+    assert body == {
+        "available": False,
+        "consent": False,
+        "reason": svc.NO_CONSENT_REASON,
+        "reasonCode": "no_consent",
+    }
     rec = await world.get("/api/v1/recommendations")
     assert rec["available"] is False and rec["consent"] is False
     assert store.queries == []  # nothing about anyone was even read
@@ -262,7 +267,12 @@ async def test_own_site_and_sibling_sites_are_excluded(world):
 async def test_no_clickhouse_is_honest_not_demo(world):
     await _cohort(world)
     body = await world.get("/api/v1/benchmarks", range="30d")
-    assert body == {"available": False, "consent": True, "reason": svc.NO_CLICKHOUSE_REASON}
+    assert body == {
+        "available": False,
+        "consent": True,
+        "reason": svc.NO_CLICKHOUSE_REASON,
+        "reasonCode": "no_clickhouse",
+    }
 
 
 # --------------------------------------------------------------------------
@@ -276,7 +286,7 @@ async def test_benchmarks_site_vs_cohort(world):
     body = await world.get("/api/v1/benchmarks", range="7d")
     assert body["available"] is True and body["range"] == "7d"
     assert body["cohort"] == {"label": "Consenting sites on the Growth plan", "tier": "growth",
-                              "size": "5–9 sites"}
+                              "size": "5–9 sites", "sizeRange": "5–9"}
     by_key = {m["key"]: m for m in body["metrics"]}
     assert list(by_key) == ["automated", "verifiedAi", "unverified", "blocked"]
     assert by_key["automated"] == {
@@ -331,7 +341,9 @@ async def test_plan_tier_narrows_only_when_it_passes_k(world):
         (await s.get(Org, world.me)).plan = "agency"
         await s.commit()
     body = await world.get("/api/v1/benchmarks", range="7d")
-    assert body["cohort"] == {"label": "All consenting sites", "tier": None, "size": "5–9 sites"}
+    assert body["cohort"] == {
+        "label": "All consenting sites", "tier": None, "size": "5–9 sites", "sizeRange": "5–9"
+    }
 
 
 # --------------------------------------------------------------------------

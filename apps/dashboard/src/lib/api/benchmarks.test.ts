@@ -10,6 +10,8 @@ import {
 	applyRecommendation,
 	applySummary,
 	benchRange,
+	cohortLabel,
+	cohortSize,
 	confirmApply,
 	consentApi,
 	fetchBenchmarks,
@@ -18,6 +20,7 @@ import {
 	percentilePhrase,
 	resetDemo,
 	startApply,
+	unavailableReason,
 	trackScale
 } from './benchmarks';
 import { selectSite } from './site';
@@ -123,10 +126,35 @@ describe('control plane configured', () => {
 		envMock.PUBLIC_CONTROL_URL = 'https://control.example';
 		stubFetch(() => json({ detail: 'boom' }, 500));
 		const bench = await fetchBenchmarks('7d');
-		expect(bench).toEqual({ available: false, consent: true, reason: UNAVAILABLE_REASON });
+		expect(bench).toEqual({
+			available: false,
+			consent: true,
+			reason: UNAVAILABLE_REASON,
+			reasonCode: 'unavailable'
+		});
 		const recs = await fetchRecommendations();
 		expect(recs.available).toBe(false);
 		expect('demo' in recs).toBe(false);
+	});
+
+	it('reasons and cohort texts follow the language', async () => {
+		const { setLocale } = await import('$lib/i18n/locale.svelte');
+		setLocale('de');
+		expect(
+			unavailableReason({
+				available: false,
+				consent: true,
+				reason: 'Not enough consenting sites yet (2/5)',
+				reasonCode: 'few_sites',
+				reasonParams: { n: 2, k: 5 }
+			})
+		).toBe('Noch nicht genug teilnehmende Websites (2/5)');
+		expect(unavailableReason({ available: false, consent: true, reason: 'Other' })).toBe('Other');
+		const cohort = { label: 'x', tier: 'growth', size: '10–24 sites', sizeRange: '10–24' };
+		expect(cohortLabel(cohort)).toBe('Teilnehmende Websites im Tarif Growth');
+		expect(cohortSize(cohort)).toBe('10–24 Websites');
+		setLocale('en');
+		expect(cohortLabel({ ...cohort, tier: null }, true)).toBe('all consenting sites');
 	});
 
 	it('applies through the existing POST /blocked/action path', async () => {

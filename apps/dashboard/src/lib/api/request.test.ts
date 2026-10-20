@@ -27,7 +27,10 @@ describe('strict control-plane calls', () => {
 		)) as ApiError;
 		expect(err).toBeInstanceOf(ApiError);
 		expect(err.status).toBe(402);
-		expect(err.message).toBe(GATE.message);
+		// Worded from the gate's fields in the UI language, not the server's English.
+		expect(err.message).toBe(
+			'Enforcement: block, limit, cache, tarpit is part of the Starter plan. This organization is on Free.'
+		);
 		expect(err.gate).toEqual(GATE);
 	});
 

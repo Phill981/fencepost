@@ -9,6 +9,7 @@
  * which come back to /billing?status=success|cancelled|portal.
  */
 import { intlTag } from '$lib/i18n/locale.svelte';
+import { serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import { fmtMoney } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
@@ -44,10 +45,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 	if (!res.ok) {
-		let detail = `control plane responded ${res.status}`;
+		let detail = t('common.answered', { status: String(res.status) });
 		try {
 			const j = (await res.json()) as { detail?: unknown };
 			if (typeof j.detail === 'string') detail = j.detail;
+			detail = serverErrorText(j) ?? detail;
 		} catch {
 			/* keep the status message */
 		}

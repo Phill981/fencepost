@@ -17,6 +17,10 @@ export const en = {
 	'ppc.noLedger':
 		'No priced request in the selected range. Once a charge rule matches a verified AI crawler, its 402s and charged requests show up here.',
 	'ppc.bannerLabel': 'Pay-per-crawl beta',
+	'ppc.betaNote':
+		'Pay-per-crawl is in beta: settlement is not live. Earnings shown are what would be billed — no money moves.',
+	'ppc.missingTable':
+		'The crawl_ledger table is missing in ClickHouse: apply infra/clickhouse/004_crawl_ledger.sql. Showing demo numbers.',
 	'ppc.beta': 'beta',
 	'ppc.notLive': 'Settlement is not live yet.',
 	'ppc.demoData': 'demo data',
@@ -77,6 +81,10 @@ export const de: Translation<typeof en> = {
 	'ppc.noLedger':
 		'Im gewählten Zeitraum gab es keine bepreiste Anfrage. Sobald eine Berechnungsregel auf einen verifizierten KI-Crawler zutrifft, erscheinen seine 402-Antworten und berechneten Anfragen hier.',
 	'ppc.bannerLabel': 'Pay-per-Crawl-Beta',
+	'ppc.betaNote':
+		'Pay-per-Crawl ist in der Beta: Es wird noch nicht abgerechnet. Die angezeigten Einnahmen sind das, was berechnet würde – es fließt kein Geld.',
+	'ppc.missingTable':
+		'Die Tabelle crawl_ledger fehlt in ClickHouse: Spielen Sie infra/clickhouse/004_crawl_ledger.sql ein. Es werden Demozahlen gezeigt.',
 	'ppc.beta': 'Beta',
 	'ppc.notLive': 'Die Abrechnung ist noch nicht live.',
 	'ppc.demoData': 'Demodaten',

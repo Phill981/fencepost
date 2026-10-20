@@ -6,6 +6,7 @@
  */
 import { controlBase, hasControlPlane } from '$lib/api/request';
 import { csrfHeaders, setCsrfToken } from '$lib/api/csrf';
+import { serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import type { LegalDoc } from '$lib/legal/types';
 
@@ -25,18 +26,23 @@ export class AdminError extends Error {
 
 export function errorOf(status: number, body: unknown): AdminError {
 	const detail = (body as { detail?: unknown } | null)?.detail;
-	if (typeof detail === 'string') return new AdminError(detail, status);
+	const translated = serverErrorText(body);
+	if (typeof detail === 'string') return new AdminError(translated ?? detail, status);
 	if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
 		const d = detail as { code?: unknown; message?: unknown };
 		return new AdminError(
-			typeof d.message === 'string' ? d.message : t('common.answered', { status: String(status) }),
+			translated ??
+				(typeof d.message === 'string'
+					? d.message
+					: t('common.answered', { status: String(status) })),
 			status,
 			typeof d.code === 'string' ? d.code : null
 		);
 	}
 	if (Array.isArray(detail) && detail.length) {
 		const first = detail[0] as { msg?: unknown };
-		if (typeof first.msg === 'string') return new AdminError(first.msg, status, 'validation');
+		if (typeof first.msg === 'string')
+			return new AdminError(translated ?? first.msg, status, 'validation');
 	}
 	return new AdminError(t('common.answered', { status: String(status) }), status);
 }

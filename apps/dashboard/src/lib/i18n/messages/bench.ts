@@ -2,6 +2,18 @@ import type { Translation } from '../types';
 
 /** Benchmarks, recommendations, consent, most-scraped panel. */
 export const en = {
+	'bench.reason.no_consent':
+		'Benchmarks are opt-in. Turn on benchmark sharing in Settings to compare with similar sites.',
+	'bench.reason.no_clickhouse': 'Benchmarks need traffic data (ClickHouse is not configured).',
+	'bench.reason.data_unavailable': 'Traffic data is temporarily unavailable.',
+	'bench.reason.unavailable': 'Benchmarks are temporarily unavailable.',
+	'bench.reason.few_sites': 'Not enough consenting sites yet ({n}/{k})',
+	'bench.reason.few_orgs': 'Not enough consenting organizations yet ({n}/{k})',
+	'bench.cohort.all': 'All consenting sites',
+	'bench.cohort.tier': 'Consenting sites on the {plan} plan',
+	'bench.cohort.size': '{range} sites',
+	'bench.cohort.allInline': 'all consenting sites',
+	'bench.cohort.tierInline': 'consenting sites on the {plan} plan',
 	'bench.title': 'Benchmarks',
 	'bench.demoData': 'demo data',
 	'bench.demo': 'demo',
@@ -73,6 +85,19 @@ export const en = {
 };
 
 export const de: Translation<typeof en> = {
+	'bench.reason.no_consent':
+		'Benchmarks sind freiwillig. Schalten Sie in den Einstellungen das Teilen von Benchmarks ein, um sich mit ähnlichen Websites zu vergleichen.',
+	'bench.reason.no_clickhouse':
+		'Benchmarks brauchen Traffic-Daten (ClickHouse ist nicht eingerichtet).',
+	'bench.reason.data_unavailable': 'Die Traffic-Daten sind vorübergehend nicht verfügbar.',
+	'bench.reason.unavailable': 'Benchmarks sind vorübergehend nicht verfügbar.',
+	'bench.reason.few_sites': 'Noch nicht genug teilnehmende Websites ({n}/{k})',
+	'bench.reason.few_orgs': 'Noch nicht genug teilnehmende Organisationen ({n}/{k})',
+	'bench.cohort.all': 'Alle teilnehmenden Websites',
+	'bench.cohort.tier': 'Teilnehmende Websites im Tarif {plan}',
+	'bench.cohort.size': '{range} Websites',
+	'bench.cohort.allInline': 'allen teilnehmenden Websites',
+	'bench.cohort.tierInline': 'den teilnehmenden Websites im Tarif {plan}',
 	'bench.title': 'Benchmarks',
 	'bench.demoData': 'Demodaten',
 	'bench.demo': 'Demo',

@@ -13,6 +13,7 @@
  */
 import { t } from '$lib/i18n/translate';
 import type { AlertDestination, AlertEvent, AlertKind, AlertRule } from '../types';
+import { localizeEvent, localizeRule, localizeSpec, testNote } from './alertText';
 import * as mock from './mock';
 import { ApiError, call, hasControlPlane } from './request';
 
@@ -316,7 +317,7 @@ const local = {
 			ok: true,
 			kind: d.kind,
 			console: d.kind === 'email',
-			note: 'Demo mode: there is no control plane, so nothing was sent.'
+			note: t('alerts.demo')
 		};
 	},
 	events(f: EventFilters): AlertEvent[] {
@@ -351,16 +352,26 @@ const enc = encodeURIComponent;
 
 export const alertsApi = {
 	kinds: async (): Promise<KindSpec[]> =>
-		hasControlPlane() ? call('GET', '/alerts/kinds', undefined, { site: false }) : DEMO_SPECS,
+		(hasControlPlane()
+			? await call<KindSpec[]>('GET', '/alerts/kinds', undefined, { site: false })
+			: DEMO_SPECS
+		).map(localizeSpec),
 
 	rules: async (): Promise<AlertRule[]> =>
-		hasControlPlane() ? call('GET', '/alerts/rules') : rules.map((r) => ({ ...r })),
+		(hasControlPlane()
+			? await call<AlertRule[]>('GET', '/alerts/rules')
+			: rules.map((r) => ({ ...r }))
+		).map(localizeRule),
 	createRule: async (body: RuleInput): Promise<AlertRule> =>
-		hasControlPlane() ? call('POST', '/alerts/rules', body) : local.createRule(body),
+		localizeRule(
+			hasControlPlane() ? await call('POST', '/alerts/rules', body) : local.createRule(body)
+		),
 	updateRule: async (id: string, patch: RulePatch): Promise<AlertRule> =>
-		hasControlPlane()
-			? call('PATCH', `/alerts/rules/${enc(id)}`, patch)
-			: local.updateRule(id, patch),
+		localizeRule(
+			hasControlPlane()
+				? await call('PATCH', `/alerts/rules/${enc(id)}`, patch)
+				: local.updateRule(id, patch)
+		),
 	deleteRule: async (id: string): Promise<void> =>
 		hasControlPlane() ? call('DELETE', `/alerts/rules/${enc(id)}`) : local.deleteRule(id),
 
@@ -385,9 +396,15 @@ export const alertsApi = {
 		hasControlPlane()
 			? call('DELETE', `/alerts/destinations/${enc(id)}`)
 			: local.deleteDestination(id),
-	testDestination: async (id: string): Promise<TestResult> =>
-		hasControlPlane() ? call('POST', `/alerts/destinations/${enc(id)}/test`) : local.test(id),
+	testDestination: async (id: string): Promise<TestResult> => {
+		if (!hasControlPlane()) return local.test(id);
+		const r = await call<TestResult>('POST', `/alerts/destinations/${enc(id)}/test`);
+		return { ...r, note: testNote(r) };
+	},
 
 	events: async (f: EventFilters = {}): Promise<AlertEvent[]> =>
-		hasControlPlane() ? call('GET', `/alerts/events${eventsQuery(f)}`) : local.events(f)
+		(hasControlPlane()
+			? await call<AlertEvent[]>('GET', `/alerts/events${eventsQuery(f)}`)
+			: local.events(f)
+		).map(localizeEvent)
 };

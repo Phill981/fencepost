@@ -120,6 +120,28 @@ def describe(kind: str, threshold: float | None, settings: Settings) -> str:
     return kind
 
 
+def describe_params(kind: str, threshold: float | None, settings: Settings) -> dict[str, Any]:
+    """The numbers in :func:`describe`, for the dashboard's own wording of it."""
+    from fencepost_control.services import anomaly, theft
+
+    spec = threshold_spec(kind, settings)
+    value = threshold if threshold is not None else (spec.default if spec else None)
+    if kind in ("spike", "block_rate", "low_confidence"):
+        return {"value": value}
+    if kind == "weekly_digest":
+        return {"day": settings.digest_weekday.strip().lower()}
+    if kind == "anomaly":
+        return {"z": anomaly.z_threshold(), "delta": anomaly.min_delta()}
+    if kind == "content_theft":
+        return {
+            "hours": int(theft.FRESH_WINDOW.total_seconds() // 3600),
+            "minutes": int(theft.FAST_WINDOW.total_seconds() // 60),
+            "families": theft.MIN_FAMILIES,
+            "prefixes": theft.MIN_PREFIXES,
+        }
+    return {}
+
+
 def schedule(kind: str) -> str:
     if kind in EVALUATED_ALERT_KINDS:
         return "checked by the daily job"
@@ -138,6 +160,7 @@ def kind_specs(settings: Settings) -> list[dict[str, Any]]:
                 "label": LABELS[kind],
                 "system": kind in SYSTEM_ALERT_KINDS,
                 "description": describe(kind, None, settings),
+                "params": describe_params(kind, None, settings),
                 "schedule": schedule(kind),
                 "delivery": (
                     "the destinations you pick"

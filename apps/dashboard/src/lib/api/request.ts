@@ -7,6 +7,7 @@
  * their demo store only when no control plane is configured at all.
  */
 import { env } from '$env/dynamic/public';
+import { planGateText, serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import { planGateOf, type PlanGate } from '$lib/plans';
 import { csrfHeaders } from './csrf';
@@ -35,10 +36,12 @@ export function hasControlPlane(): boolean {
 
 export function detailOf(body: unknown): string | null {
 	if (!body || typeof body !== 'object') return null;
+	const translated = serverErrorText(body);
+	if (translated) return translated;
 	const detail = (body as { detail?: unknown }).detail;
 	if (typeof detail === 'string') return detail;
 	const gate = planGateOf(detail);
-	if (gate) return gate.message;
+	if (gate) return planGateText(gate);
 	if (Array.isArray(detail) && detail.length > 0) {
 		// FastAPI validation errors: [{loc, msg, ...}]
 		const first = detail[0] as { msg?: unknown };

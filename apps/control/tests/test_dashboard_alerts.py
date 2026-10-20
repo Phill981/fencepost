@@ -59,6 +59,11 @@ async def test_kinds_describe_every_kind_with_its_parameters(client):
     assert kinds["new_family"]["threshold"] is None
     assert kinds["anomaly"]["system"] is True and kinds["spike"]["system"] is False
     assert "Monday" in kinds["weekly_digest"]["description"]
+    # The numbers behind each description, for the dashboard's own wording.
+    assert kinds["spike"]["params"] == {"value": 3.0}
+    assert kinds["weekly_digest"]["params"] == {"day": "monday"}
+    assert set(kinds["content_theft"]["params"]) == {"hours", "minutes", "families", "prefixes"}
+    assert kinds["new_family"]["params"] == {}
 
 
 # --------------------------------------------------------------------------
@@ -200,6 +205,7 @@ async def test_test_send_email_goes_to_the_console_emailer(app, ctx):
     resp = await ctx["owner"].post(f"/api/v1/alerts/destinations/{dest['id']}/test{ctx['q']}")
     assert resp.status_code == 200, resp.text
     assert resp.json()["console"] is True and "console" in resp.json()["note"]
+    assert resp.json()["target"] == "ops@example.com"
     sent = app.state.alert_emailer.sent
     assert sent[-1]["to"] == "ops@example.com" and "Test alert" in sent[-1]["body"]
 
@@ -277,7 +283,8 @@ async def test_event_filters_and_paging(app, ctx):
     async with app.state.sessionmaker() as s:
         for i in range(5):
             s.add(AlertEvent(rule_id=rule["id"], site_id=sid, kind="spike", message=f"s{i}",
-                             payload={"delivered": ["email:a@b.co"] if i % 2 else []},
+                             payload={"delivered": ["email:a@b.co"] if i % 2 else [],
+                                      "decisions": 100 + i},
                              fired_at=now - timedelta(hours=i)))
         s.add(AlertEvent(rule_id=rule["id"], site_id=sid, kind="block_rate", message="old",
                          payload={}, fired_at=now - timedelta(days=20)))
@@ -286,6 +293,8 @@ async def test_event_filters_and_paging(app, ctx):
     everything = (await owner.get(f"/api/v1/alerts/events{q}")).json()
     assert [e["message"] for e in everything] == ["s0", "s1", "s2", "s3", "s4", "old"]
     assert everything[-1]["kind"] == "block_rate_change" and everything[0]["ruleId"] == rule["id"]
+    # The payload minus delivery labels travels as params for the translated message.
+    assert everything[0]["params"] == {"decisions": 100}
 
     spikes = (await owner.get(f"/api/v1/alerts/events{q}&kind=spike")).json()
     assert len(spikes) == 5

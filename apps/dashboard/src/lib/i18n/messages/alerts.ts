@@ -1,7 +1,8 @@
 import type { Translation } from '../types';
 
-/** Alerts screen and src/lib/api/alerts.ts validation. Kind labels, descriptions and
- *  thresholds come from the control plane (/alerts/kinds) and stay as sent. */
+/** Alerts screen and src/lib/api/alerts.ts validation. Kind labels, descriptions,
+ *  thresholds and history messages are worded here from the codes and numbers the
+ *  control plane sends (src/lib/api/alertText.ts); its English texts stay for API clients. */
 export const en = {
 	'alerts.noThreshold': 'This alert has no adjustable threshold.',
 	'alerts.mustNumber': '{label} must be a number.',
@@ -68,6 +69,68 @@ export const en = {
 	'alerts.channelOptional': '#channel (optional)',
 	'alerts.labelOptional': 'label (optional)',
 	'alerts.addDest': 'Add destination',
+	'alerts.kind.new_family': 'New family seen',
+	'alerts.kind.spike': 'Traffic spike',
+	'alerts.kind.block_rate_change': 'Block-rate change',
+	'alerts.kind.low_confidence': 'Low-confidence traffic',
+	'alerts.kind.weekly_digest': 'Weekly digest',
+	'alerts.kind.anomaly': 'Traffic anomaly',
+	'alerts.kind.content_theft': 'Fresh content scraped fast',
+	'alerts.desc.new_family': 'a bot family was added to or updated in the catalog in the last 24 h',
+	'alerts.desc.spike': "last full hour's decisions > {value}× the trailing 24 h hourly average",
+	'alerts.desc.block_rate_change':
+		"last hour's block rate > {value}× the trailing 24 h rate (and above 5%)",
+	'alerts.desc.low_confidence':
+		'≥ {value} unsure-band (score 20–60) requests/hour from one family on one enforced route',
+	'alerts.desc.weekly_digest': "every {day}: last week's numbers",
+	'alerts.desc.weekly_digestOff': 'disabled on this deployment',
+	'alerts.desc.anomaly':
+		'a route or family deviates from its 14-day baseline (robust z ≥ {z} and ≥ {delta} requests/hour)',
+	'alerts.desc.content_theft':
+		'a page first seen in the last {hours} h is fetched within {minutes} min by ≥ {families} automated families or ≥ {prefixes} unverified networks',
+	'alerts.schedule.daily': 'checked by the daily job',
+	'alerts.schedule.weekly': 'weekly',
+	'alerts.schedule.hourly': 'checked hourly (needs ClickHouse)',
+	'alerts.delivery.picked': 'the destinations you pick',
+	'alerts.delivery.owner': 'email to the organization owner',
+	'alerts.th.multiplier': 'Multiplier',
+	'alerts.th.perHour': 'Requests per hour',
+	'alerts.th.perHourUnit': 'req/h',
+	'alerts.ev.new_family': 'New/updated bot families in the catalog: {families}',
+	'alerts.ev.spike': '{decisions} decisions in the last hour vs a trailing average of {avg}',
+	'alerts.ev.block_rate_change': 'Block rate {rate} in the last hour vs a trailing {trailing}',
+	'alerts.ev.low_confidence':
+		'{count} unsure-band requests/hour from {family} on {route} (enforced); owner emailed one-click block/allow',
+	'alerts.ev.weekly_digest':
+		'Weekly digest ({week}): {requests} requests, {pct} automated; owner emailed',
+	'alerts.ev.blockRate': 'Block rate on {key} {observed} vs a usual {expected}',
+	'alerts.ev.blockRateReq':
+		'Block rate on {key} {observed} vs a usual {expected} ({requests} requests in the hour)',
+	'alerts.ev.newFamily':
+		'New heavy family {name}: {observed} requests in the last hour with no history in the previous 14 days',
+	'alerts.ev.newFamilyOn':
+		'New heavy family {name}: {observed} requests in the last hour with no history in the previous 14 days (mostly on {context})',
+	'alerts.ev.newRoute':
+		'New heavy route {name}: {observed} requests in the last hour with no history in the previous 14 days',
+	'alerts.ev.drop':
+		'{name} traffic {observed}/h vs a usual {expected}/h ({pct} below normal) — a sudden drop can mean the Fencepost SDK stopped reporting on this route',
+	'alerts.ev.spikeAnomaly': '{name} traffic {observed}/h vs a usual {expected}/h ({times})',
+	'alerts.ev.spikeOn': '{name} traffic {observed}/h vs a usual {expected}/h ({times}) on {context}',
+	'alerts.ev.spikeMostly':
+		'{name} traffic {observed}/h vs a usual {expected}/h ({times}), mostly {context}',
+	'alerts.ev.times': '{n}× normal',
+	'alerts.ev.fromNothing': 'up from nothing',
+	'alerts.ev.theft': {
+		one: '{route} was fetched by 1 automated client within {minutes} min of first appearing ({names}).',
+		other:
+			'{route} was fetched by {count} automated clients within {minutes} min of first appearing ({names}).'
+	},
+	'alerts.ev.theftNetworks':
+		'{route} was fetched by unverified automation from {count} networks within {minutes} min of first appearing ({names}).',
+	'alerts.testNoteConsole':
+		"Written to the control plane's console log; email sending is off on this deployment.",
+	'alerts.testNoteEmail': 'Sent to {target}.',
+	'alerts.testNoteSlack': 'Posted to the Slack webhook you entered.',
 	'alerts.demo': 'Demo mode: nothing is stored or sent.',
 	'alerts.emailOff':
 		'Email sending is off on this deployment: alert and test emails are written to the control-plane log instead of being sent.',
@@ -172,6 +235,73 @@ export const de: Translation<typeof en> = {
 	'alerts.channelOptional': '#kanal (optional)',
 	'alerts.labelOptional': 'Bezeichnung (optional)',
 	'alerts.addDest': 'Ziel hinzufügen',
+	'alerts.kind.new_family': 'Neue Familie gesehen',
+	'alerts.kind.spike': 'Traffic-Spitze',
+	'alerts.kind.block_rate_change': 'Änderung der Blockierrate',
+	'alerts.kind.low_confidence': 'Unsicherer Traffic',
+	'alerts.kind.weekly_digest': 'Wochenbericht',
+	'alerts.kind.anomaly': 'Traffic-Anomalie',
+	'alerts.kind.content_theft': 'Neue Inhalte schnell abgegriffen',
+	'alerts.desc.new_family':
+		'eine Bot-Familie wurde in den letzten 24 h in den Katalog aufgenommen oder aktualisiert',
+	'alerts.desc.spike':
+		'Entscheidungen der letzten vollen Stunde > {value}× der stündliche Durchschnitt der letzten 24 h',
+	'alerts.desc.block_rate_change':
+		'Blockierrate der letzten Stunde > {value}× die Rate der letzten 24 h (und über 5 %)',
+	'alerts.desc.low_confidence':
+		'≥ {value} Anfragen pro Stunde im unsicheren Bereich (Score 20–60) von einer Familie auf einer durchgesetzten Route',
+	'alerts.desc.weekly_digest': 'jeden {day}: die Zahlen der Vorwoche',
+	'alerts.desc.weekly_digestOff': 'in dieser Installation ausgeschaltet',
+	'alerts.desc.anomaly':
+		'eine Route oder Familie weicht von ihrer 14-Tage-Basislinie ab (robuster z-Wert ≥ {z} und ≥ {delta} Anfragen pro Stunde)',
+	'alerts.desc.content_theft':
+		'eine in den letzten {hours} h zuerst gesehene Seite wird innerhalb von {minutes} Min. von ≥ {families} automatisierten Familien oder ≥ {prefixes} nicht verifizierten Netzen abgerufen',
+	'alerts.schedule.daily': 'vom täglichen Job geprüft',
+	'alerts.schedule.weekly': 'wöchentlich',
+	'alerts.schedule.hourly': 'stündlich geprüft (braucht ClickHouse)',
+	'alerts.delivery.picked': 'die Ziele, die Sie wählen',
+	'alerts.delivery.owner': 'E-Mail an den Inhaber der Organisation',
+	'alerts.th.multiplier': 'Multiplikator',
+	'alerts.th.perHour': 'Anfragen pro Stunde',
+	'alerts.th.perHourUnit': 'Anfr./h',
+	'alerts.ev.new_family': 'Neue oder aktualisierte Bot-Familien im Katalog: {families}',
+	'alerts.ev.spike': '{decisions} Entscheidungen in der letzten Stunde, sonst im Schnitt {avg}',
+	'alerts.ev.block_rate_change':
+		'Blockierrate {rate} in der letzten Stunde, in den 24 Stunden davor {trailing}',
+	'alerts.ev.low_confidence':
+		'{count} Anfragen pro Stunde im unsicheren Bereich von {family} auf {route} (durchgesetzt); Inhaber per E-Mail benachrichtigt, mit Blockieren/Zulassen per Klick',
+	'alerts.ev.weekly_digest':
+		'Wochenbericht ({week}): {requests} Anfragen, {pct} automatisiert; Inhaber per E-Mail benachrichtigt',
+	'alerts.ev.blockRate': 'Blockierrate auf {key} {observed} statt üblicherweise {expected}',
+	'alerts.ev.blockRateReq':
+		'Blockierrate auf {key} {observed} statt üblicherweise {expected} ({requests} Anfragen in der Stunde)',
+	'alerts.ev.newFamily':
+		'Neue Familie mit viel Traffic, {name}: {observed} Anfragen in der letzten Stunde ohne Verlauf in den 14 Tagen davor',
+	'alerts.ev.newFamilyOn':
+		'Neue Familie mit viel Traffic, {name}: {observed} Anfragen in der letzten Stunde ohne Verlauf in den 14 Tagen davor (meist auf {context})',
+	'alerts.ev.newRoute':
+		'Neue Route mit viel Traffic, {name}: {observed} Anfragen in der letzten Stunde ohne Verlauf in den 14 Tagen davor',
+	'alerts.ev.drop':
+		'Traffic von {name} {observed}/h statt üblicherweise {expected}/h ({pct} unter normal) – ein plötzlicher Einbruch kann bedeuten, dass das Fencepost-SDK auf dieser Route nicht mehr meldet',
+	'alerts.ev.spikeAnomaly':
+		'Traffic von {name} {observed}/h statt üblicherweise {expected}/h ({times})',
+	'alerts.ev.spikeOn':
+		'Traffic von {name} {observed}/h statt üblicherweise {expected}/h ({times}) auf {context}',
+	'alerts.ev.spikeMostly':
+		'Traffic von {name} {observed}/h statt üblicherweise {expected}/h ({times}), meist {context}',
+	'alerts.ev.times': '{n}× normal',
+	'alerts.ev.fromNothing': 'aus dem Nichts',
+	'alerts.ev.theft': {
+		one: '{route} wurde innerhalb von {minutes} Min. nach dem ersten Auftauchen von 1 automatisierten Client abgerufen ({names}).',
+		other:
+			'{route} wurde innerhalb von {minutes} Min. nach dem ersten Auftauchen von {count} automatisierten Clients abgerufen ({names}).'
+	},
+	'alerts.ev.theftNetworks':
+		'{route} wurde innerhalb von {minutes} Min. nach dem ersten Auftauchen von nicht verifizierter Automatisierung aus {count} Netzen abgerufen ({names}).',
+	'alerts.testNoteConsole':
+		'In das Konsolen-Log der Control Plane geschrieben; der E-Mail-Versand ist in dieser Installation ausgeschaltet.',
+	'alerts.testNoteEmail': 'An {target} gesendet.',
+	'alerts.testNoteSlack': 'An den eingetragenen Slack-Webhook gesendet.',
 	'alerts.demo': 'Demomodus: Es wird nichts gespeichert oder gesendet.',
 	'alerts.emailOff':
 		'Der E-Mail-Versand ist auf dieser Installation deaktiviert: Alarm- und Test-E-Mails werden ins Log der Control Plane geschrieben statt versendet.',

@@ -4,9 +4,13 @@ import contextlib
 import logging
 from collections.abc import AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncEngine
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from fencepost_control.admin import api as admin_panel
 from fencepost_control.admin import logbuffer
@@ -48,6 +52,7 @@ from fencepost_control.api import (
 )
 from fencepost_control.config import DEV_ENVIRONMENTS, Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
+from fencepost_control.errors import coded
 from fencepost_control.middleware import SessionCsrfMiddleware
 from fencepost_control.services import broadcast, legal
 from fencepost_control.services.alerts import HttpxNotifier
@@ -124,6 +129,26 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     # Tests may inject an httpx.AsyncClient (MockTransport) for ClickHouse here.
     app.state.clickhouse_client = None
     app.state.rate_limiter = RateLimiter(settings.redis_url, enabled=settings.rate_limit_enabled)
+
+    # Refusals keep their English ``detail``; known texts also get a stable
+    # ``code`` + ``params`` the dashboard translates (errors.py).
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
+        return JSONResponse(
+            {"detail": exc.detail, **coded(exc.detail)},
+            status_code=exc.status_code,
+            headers=getattr(exc, "headers", None),
+        )
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = exc.errors()
+        body: dict = {"detail": jsonable_encoder(errors)}
+        if errors:
+            loc = [str(p) for p in errors[0].get("loc", ()) if p not in ("body", "query", "path")]
+            body["code"] = "invalid_field"
+            body["params"] = {"field": loc[-1] if loc else ""}
+        return JSONResponse(body, status_code=422)
 
     # Session parsing + CSRF for every route, including ones added later.
     app.add_middleware(SessionCsrfMiddleware)

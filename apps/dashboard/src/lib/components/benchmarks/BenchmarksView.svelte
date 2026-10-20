@@ -7,11 +7,14 @@
 	 * the dot is this site.
 	 */
 	import {
+		cohortLabel,
+		cohortSize,
 		fmtShare,
 		metricLabel,
 		percentilePhrase,
 		trackScale,
-		type BenchmarksView
+		type BenchmarksView,
+		unavailableReason
 	} from '$lib/api/benchmarks';
 	import { t } from '$lib/i18n';
 
@@ -23,7 +26,7 @@
 		<p class="title">
 			{view.consent ? t('bench.notEnough') : t('bench.off')}
 		</p>
-		<p class="muted">{view.reason}</p>
+		<p class="muted">{unavailableReason(view)}</p>
 		{#if !view.consent}
 			<a href="/settings#benchmarks" class="btn" style="text-decoration: none;"
 				>{t('bench.settings')}</a
@@ -37,7 +40,8 @@
 {:else}
 	<div data-state="available">
 		<p class="muted cohort">
-			{t('bench.vs')} <strong>{view.cohort.label}</strong> · {view.cohort.size} · {view.range}
+			{t('bench.vs')} <strong>{cohortLabel(view.cohort)}</strong> · {cohortSize(view.cohort)} ·
+			{view.range}
 		</p>
 		<ul class="metrics">
 			{#each view.metrics as m (m.key)}

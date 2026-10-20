@@ -7,6 +7,7 @@
  * the 50-per-site cap, an invalid filter) are thrown with the server's message
  * so the screen can show them; they never fall back silently.
  */
+import { serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import { csrfHeaders } from './csrf';
@@ -149,10 +150,11 @@ async function call(method: string, path: string, body?: unknown): Promise<Respo
 		body: body ? JSON.stringify(body) : undefined
 	});
 	if (!res.ok) {
-		let detail = `control plane responded ${res.status}`;
+		let detail = t('common.answered', { status: String(res.status) });
 		try {
 			const j = await res.json();
 			if (typeof j?.detail === 'string') detail = j.detail;
+			detail = serverErrorText(j) ?? detail;
 		} catch {
 			/* not JSON */
 		}

@@ -63,6 +63,7 @@ def _rule_out(rule: AlertRule, settings) -> dict[str, Any]:
         "kind": cfg.KIND_OUT.get(rule.kind, rule.kind),
         "label": cfg.LABELS.get(rule.kind, rule.kind),
         "threshold": cfg.describe(rule.kind, rule.threshold, settings),
+        "thresholdParams": cfg.describe_params(rule.kind, rule.threshold, settings),
         "thresholdValue": rule.threshold,
         "enabled": rule.enabled,
         "system": rule.kind in cfg.SYSTEM_ALERT_KINDS,
@@ -78,6 +79,7 @@ def _virtual_rule_out(kind: str, settings) -> dict[str, Any]:
         "kind": cfg.KIND_OUT.get(kind, kind),
         "label": cfg.LABELS[kind],
         "threshold": cfg.describe(kind, None, settings),
+        "thresholdParams": cfg.describe_params(kind, None, settings),
         "thresholdValue": None,
         "enabled": True,
         "system": True,
@@ -464,7 +466,13 @@ async def test_destination(
         )
     else:
         note = "Posted to the Slack webhook you entered."
-    return {"ok": True, "kind": dest.kind, "console": console, "note": note}
+    return {
+        "ok": True,
+        "kind": dest.kind,
+        "console": console,
+        "target": dest.target if dest.kind == "email" else None,
+        "note": note,
+    }
 
 
 # --------------------------------------------------------------------------
@@ -516,6 +524,8 @@ async def alerts_events(
             "kind": cfg.KIND_OUT.get(e.kind, e.kind),
             "ruleId": e.rule_id,
             "message": e.message,
+            # The numbers behind the message, for the dashboard's translation of it.
+            "params": {k: v for k, v in (e.payload or {}).items() if k != "delivered"},
             "delivered": list((e.payload or {}).get("delivered", [])),
         }
         for e in rows

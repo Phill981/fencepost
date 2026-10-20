@@ -9,6 +9,7 @@
  * `demo: true`); on a real deployment a failed load is an honest
  * "unavailable" state and a failed save throws with the server's reason.
  */
+import { serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import { csrfHeaders } from './csrf';
@@ -112,10 +113,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 		body: body === undefined ? undefined : JSON.stringify(body)
 	});
 	if (!res.ok) {
-		let detail = `control plane responded ${res.status}`;
+		let detail = t('common.answered', { status: String(res.status) });
 		try {
 			const j = (await res.json()) as { detail?: unknown };
 			if (typeof j.detail === 'string') detail = j.detail;
+			detail = serverErrorText(j) ?? detail;
 		} catch {
 			/* keep the status message */
 		}

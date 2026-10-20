@@ -117,8 +117,19 @@ class CohortSite:
     plan: str
 
 
+#: Stable codes of the English reasons, for the dashboard's translation.
+REASON_CODES = {
+    NO_CONSENT_REASON: "no_consent",
+    NO_CLICKHOUSE_REASON: "no_clickhouse",
+    CH_FAILED_REASON: "data_unavailable",
+}
+
+
 def unavailable(reason: str, *, consent: bool = True, **extra: Any) -> dict:
-    return {"available": False, "consent": consent, "reason": reason, **extra}
+    out = {"available": False, "consent": consent, "reason": reason, **extra}
+    if reason in REASON_CODES:
+        out["reasonCode"] = REASON_CODES[reason]
+    return out
 
 
 async def consenting_cohort(db: AsyncSession, requester_org_id: str) -> list[CohortSite]:
@@ -149,6 +160,21 @@ def shortfall_reason(sites: list[CohortSite]) -> str:
     return f"Not enough consenting organizations yet ({orgs}/{K_ORGS})"
 
 
+def shortfall(sites: list[CohortSite]) -> dict:
+    """:func:`unavailable` for a cohort below k, with code and numbers."""
+    orgs = len({s.org_id for s in sites})
+    few_sites = len(sites) < K_SITES
+    return unavailable(
+        shortfall_reason(sites),
+        minSites=K_SITES,
+        reasonCode="few_sites" if few_sites else "few_orgs",
+        reasonParams={
+            "n": len(sites) if few_sites else orgs,
+            "k": K_SITES if few_sites else K_ORGS,
+        },
+    )
+
+
 def narrow_by_plan(sites: list[CohortSite], plan: str | None) -> tuple[list[CohortSite], dict]:
     """The plan-tier cohort when it still passes k, else every consenting site."""
     same = [s for s in sites if plan and s.plan == plan]
@@ -157,15 +183,23 @@ def narrow_by_plan(sites: list[CohortSite], plan: str | None) -> tuple[list[Coho
     return sites, {"label": "All consenting sites", "tier": None}
 
 
-def size_bucket(n: int) -> str:
+def size_range(n: int) -> str:
     """Cohort size, bucketed: the exact number of consenting customers is not shared."""
     if n < 10:
-        return f"{K_SITES}–9 sites"
+        return f"{K_SITES}–9"
     if n < 25:
-        return "10–24 sites"
+        return "10–24"
     if n < 100:
-        return "25–99 sites"
-    return "100+ sites"
+        return "25–99"
+    return "100+"
+
+
+def size_bucket(n: int) -> str:
+    return f"{size_range(n)} sites"
+
+
+def cohort_out(meta: dict, n: int) -> dict:
+    return {**meta, "size": size_bucket(n), "sizeRange": size_range(n)}
 
 
 # --------------------------------------------------------------------------
@@ -267,7 +301,7 @@ async def benchmarks(
         return unavailable(NO_CONSENT_REASON, consent=False)
     cohort = await consenting_cohort(db, org.id)
     if not meets_k(cohort):  # cheap pre-check: no query when it cannot pass
-        return unavailable(shortfall_reason(cohort), minSites=K_SITES)
+        return shortfall(cohort)
     if ch is None:
         return unavailable(NO_CLICKHOUSE_REASON)
 
@@ -284,7 +318,7 @@ async def benchmarks(
     active = [s for s in cohort if per_site.get(s.id, {}).get("requests", 0) > 0]
     chosen, meta = narrow_by_plan(active, org.plan)
     if not meets_k(chosen):
-        return unavailable(shortfall_reason(active), minSites=K_SITES)
+        return shortfall(active)
 
     referrals = await _referral_shares(ch, ids, win)
     mine = per_site.get(site.id)
@@ -307,7 +341,7 @@ async def benchmarks(
         "available": True,
         "consent": True,
         "range": range_key,
-        "cohort": {**meta, "size": size_bucket(len(chosen))},
+        "cohort": cohort_out(meta, len(chosen)),
         "metrics": metrics,
     }
 
@@ -427,7 +461,7 @@ async def recommendations(
     with_policy = [s for s in cohort if s.id in policies]
     chosen, meta = narrow_by_plan(with_policy, org.plan)
     if not meets_k(chosen):
-        return unavailable(shortfall_reason(with_policy), minSites=K_SITES)
+        return shortfall(with_policy)
     if ch is None:
         return unavailable(NO_CLICKHOUSE_REASON)
     try:
@@ -441,7 +475,7 @@ async def recommendations(
     return {
         "available": True,
         "consent": True,
-        "cohort": {**meta, "size": size_bucket(len(chosen))},
+        "cohort": cohort_out(meta, len(chosen)),
         "threshold": RECOMMEND_SHARE,
         "recommendations": recs,
     }

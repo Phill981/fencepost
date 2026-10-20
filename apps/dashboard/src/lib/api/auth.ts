@@ -6,6 +6,7 @@
  * 'include'`).
  */
 import { i18n, isLocale, setLocale, type Locale } from '$lib/i18n/locale.svelte';
+import { serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import type { PlanId, SdkStatus } from '../types';
@@ -201,14 +202,16 @@ export class ApiError extends Error {
 /** Turn a FastAPI error body into a message and optional code. */
 export function parseDetail(status: number, body: unknown): ApiError {
 	const detail = (body as { detail?: unknown } | null)?.detail;
-	if (typeof detail === 'string') return new ApiError(status, detail);
+	const translated = serverErrorText(body);
+	if (typeof detail === 'string') return new ApiError(status, translated ?? detail);
 	if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
 		const d = detail as { code?: unknown; message?: unknown; field?: unknown };
 		return new ApiError(
 			status,
-			typeof d.message === 'string'
-				? d.message
-				: t('auth.requestFailed', { status: String(status) }),
+			translated ??
+				(typeof d.message === 'string'
+					? d.message
+					: t('auth.requestFailed', { status: String(status) })),
 			typeof d.code === 'string' ? d.code : null,
 			typeof d.field === 'string' ? d.field : null
 		);
@@ -217,7 +220,12 @@ export function parseDetail(status: number, body: unknown): ApiError {
 		const first = detail[0] as { msg?: unknown; loc?: unknown };
 		const field = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1]) : '';
 		const msg = typeof first.msg === 'string' ? first.msg : t('auth.invalidInput');
-		return new ApiError(status, field ? `${field}: ${msg}` : msg, 'validation', field || null);
+		return new ApiError(
+			status,
+			translated ?? (field ? `${field}: ${msg}` : msg),
+			'validation',
+			field || null
+		);
 	}
 	return new ApiError(status, t('auth.requestFailed', { status: String(status) }));
 }

@@ -5,11 +5,14 @@
 	 * after a ConfirmLine.
 	 */
 	import {
+		cohortLabel,
+		cohortSize,
 		confirmApply,
 		fetchRecommendations,
 		startApply,
 		type ApplyState,
-		type RecommendationsView
+		type RecommendationsView,
+		unavailableReason
 	} from '$lib/api/benchmarks';
 	import RecommendationCard from './RecommendationCard.svelte';
 	import { t } from '$lib/i18n';
@@ -44,19 +47,19 @@
 		<p class="muted" role="status">{t('common.loading')}</p>
 	{:else if !view.available}
 		<p class="muted" data-state="unavailable">
-			{view.reason}
+			{unavailableReason(view)}
 			{#if !view.consent}<a href="/settings#benchmarks">{t('bench.settings')}</a>{/if}
 		</p>
 	{:else if view.recommendations.length === 0}
 		<p class="muted" data-state="empty">
-			{t('bench.recEmpty', { cohort: view.cohort.label.toLowerCase(), size: view.cohort.size })}
+			{t('bench.recEmpty', { cohort: cohortLabel(view.cohort), size: cohortSize(view.cohort) })}
 		</p>
 	{:else}
 		<p class="muted intro">
 			{t('bench.recIntro', {
 				pct: Math.round(view.threshold * 100),
-				cohort: view.cohort.label.toLowerCase(),
-				size: view.cohort.size
+				cohort: cohortLabel(view.cohort, true),
+				size: cohortSize(view.cohort)
 			})}
 		</p>
 		<ul class="cards">

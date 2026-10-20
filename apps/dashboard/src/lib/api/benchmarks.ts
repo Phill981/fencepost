@@ -13,6 +13,7 @@
  * "applied" when the policy did not change.
  */
 import { env } from '$env/dynamic/public';
+import { catalogue, type MessageKey } from '$lib/i18n/catalogue';
 import { t } from '$lib/i18n/translate';
 import { fmtPct } from '$lib/utils/format';
 import { ACTION_LABELS, type FamilyGroup, type TimeRange } from '../types';
@@ -42,6 +43,8 @@ export interface Cohort {
 	tier: string | null;
 	/** Bucketed, e.g. "5–9 sites" — the exact number is not shared. */
 	size: string;
+	/** The bucket alone ("5–9"), for the translated size. */
+	sizeRange?: string;
 }
 
 export interface BenchmarkMetric {
@@ -61,7 +64,10 @@ export interface BenchmarkMetric {
 export interface Unavailable {
 	available: false;
 	consent: boolean;
+	/** English; `reasonCode` + `reasonParams` give the translated text. */
 	reason: string;
+	reasonCode?: string;
+	reasonParams?: Record<string, number>;
 	minSites?: number;
 	demo?: boolean;
 }
@@ -155,6 +161,25 @@ export function applySummary(r: Recommendation): string {
 	});
 }
 
+/** Why benchmarks are unavailable, in the UI language (the server's English as a fallback). */
+export function unavailableReason(v: Unavailable): string {
+	const key = `bench.reason.${v.reasonCode ?? ''}`;
+	return v.reasonCode && key in catalogue.en ? t(key as MessageKey, v.reasonParams) : v.reason;
+}
+
+/** "All consenting sites" / "Consenting sites on the Growth plan" in the UI language;
+ *  `inline` for the middle of a sentence ("… of all consenting sites"). */
+export function cohortLabel(c: Cohort, inline = false): string {
+	if (!c.tier) return t(inline ? 'bench.cohort.allInline' : 'bench.cohort.all');
+	const key = `plan.name.${c.tier}`;
+	const plan = key in catalogue.en ? t(key as MessageKey) : c.tier;
+	return t(inline ? 'bench.cohort.tierInline' : 'bench.cohort.tier', { plan });
+}
+
+export function cohortSize(c: Cohort): string {
+	return c.sizeRange ? t('bench.cohort.size', { range: c.sizeRange }) : c.size;
+}
+
 /** Metric label in the UI language (the server sends English). */
 export function metricLabel(m: BenchmarkMetric): string {
 	return t(`bench.metric.${m.key}`);
@@ -175,7 +200,12 @@ export function recommendationText(r: Recommendation): string {
 /* Mocks (standalone demo only, always flagged)                        */
 /* ------------------------------------------------------------------ */
 
-const DEMO_COHORT: Cohort = { label: 'All consenting sites', tier: null, size: '25–99 sites' };
+const DEMO_COHORT: Cohort = {
+	label: 'All consenting sites',
+	tier: null,
+	size: '25–99 sites',
+	sizeRange: '25–99'
+};
 
 export const DEMO_METRICS: BenchmarkMetric[] = [
 	{
@@ -285,6 +315,7 @@ const NO_CONSENT_DEMO: Unavailable = {
 	consent: false,
 	reason:
 		'Benchmarks are opt-in. Turn on benchmark sharing in Settings to compare with similar sites.',
+	reasonCode: 'no_consent',
 	demo: true
 };
 
@@ -335,7 +366,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 }
 
 function failed(): Unavailable {
-	return { available: false, consent: true, reason: UNAVAILABLE_REASON };
+	return {
+		available: false,
+		consent: true,
+		reason: UNAVAILABLE_REASON,
+		reasonCode: 'unavailable'
+	};
 }
 
 export async function fetchBenchmarks(range: BenchRange): Promise<BenchmarksView> {

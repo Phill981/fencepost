@@ -284,7 +284,22 @@ function get<T>(path: string, fallback: () => T, valid: (v: unknown) => v is T):
 	return liveGet(withSite(path), fallback, valid);
 }
 
+/** The control plane's English notes, worded in the UI language (getters follow a switch). */
+export function localizeView(v: MonetizeView): MonetizeView {
+	const note = v.note;
+	return {
+		...v,
+		get betaNote() {
+			return t('ppc.betaNote');
+		},
+		get note() {
+			if (note === undefined) return undefined;
+			return note.startsWith('The crawl_ledger table is missing') ? t('ppc.missingTable') : note;
+		}
+	};
+}
+
 export const monetizeApi = {
-	view: (range: TimeRange): Promise<MonetizeView> =>
-		get(`/monetize?range=${range}`, () => getMonetizeView(range), isView)
+	view: async (range: TimeRange): Promise<MonetizeView> =>
+		localizeView(await get(`/monetize?range=${range}`, () => getMonetizeView(range), isView))
 };

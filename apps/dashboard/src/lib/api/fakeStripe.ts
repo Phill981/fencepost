@@ -276,9 +276,46 @@ export class FakeStripeApiError extends Error {
 	}
 }
 
+/** The gateway's Stripe-style error codes in the reader's language (English message otherwise). */
+const GATEWAY_ERRORS: Record<string, MessageKey> = {
+	incomplete_number: 'fs.numIncomplete',
+	incorrect_number: 'fs.numIncorrect',
+	invalid_expiry_month: 'fs.expIncomplete',
+	invalid_expiry_year: 'fs.expPast',
+	incomplete_cvc: 'fs.cvcIncomplete',
+	payment_intent_authentication_failure: 'fs.err.authFailed',
+	setup_intent_authentication_failure: 'fs.err.authFailed',
+	checkout_session_inactive: 'fs.err.checkoutInactive',
+	portal_session_expired: 'fs.err.portalExpired',
+	no_subscription: 'fs.err.noSubscription',
+	email_invalid: 'fs.err.emailInvalid',
+	country_invalid: 'fs.err.countryInvalid',
+	subscription_inactive: 'fs.err.subscriptionInactive',
+	subscription_canceled: 'fs.err.subscriptionCanceled',
+	invoice_not_open: 'fs.err.invoiceNotOpen',
+	resource_missing: 'fs.err.missing'
+};
+
+export function gatewayErrorText(
+	e: { code?: string; decline_code?: string; message?: string } | undefined
+): string | null {
+	if (!e?.code) return null;
+	if (e.code === 'card_declined') {
+		if (e.decline_code === 'insufficient_funds') return t('fs.err.insufficient');
+		if (e.decline_code === 'test_mode_live_card') return t('fs.notTestCard');
+		return t('fs.err.declined');
+	}
+	if (e.code === 'tax_id_invalid') {
+		const country = /valid (\w+) VAT/.exec(e.message ?? '')?.[1] ?? '';
+		return t('fs.err.taxIdInvalid', { country });
+	}
+	const key = GATEWAY_ERRORS[e.code];
+	return key ? t(key) : null;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
 	const base = baseUrl();
-	if (!base) throw new FakeStripeApiError('No control plane is configured.', 'no_control', 0);
+	if (!base) throw new FakeStripeApiError(t('fs.err.noControl'), 'no_control', 0);
 	let res: Response;
 	try {
 		res = await fetch(`${base}/fake-stripe/api${path}`, {
@@ -288,7 +325,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 			body: body === undefined ? undefined : JSON.stringify(body)
 		});
 	} catch {
-		throw new FakeStripeApiError('The test gateway could not be reached.', 'network', 0);
+		throw new FakeStripeApiError(t('fs.err.network'), 'network', 0);
 	}
 	const data = (await res.json().catch(() => ({}))) as {
 		error?: { message?: string; code?: string; param?: string; decline_code?: string };
@@ -297,7 +334,11 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 	if (!res.ok) {
 		const e = data.error;
 		throw new FakeStripeApiError(
-			e?.message ?? (typeof data.detail === 'string' ? data.detail : `Error ${res.status}`),
+			gatewayErrorText(e) ??
+				e?.message ??
+				(typeof data.detail === 'string'
+					? data.detail
+					: t('fs.err.status', { status: String(res.status) })),
 			e?.code ?? 'error',
 			res.status,
 			e?.param,

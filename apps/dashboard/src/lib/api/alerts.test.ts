@@ -103,7 +103,9 @@ describe('demo store', () => {
 		expect((await alertsApi.rules()).find((r) => r.id === rule.id)?.destinations).toEqual([]);
 		await expect(alertsApi.deleteRule('sys_anomaly')).rejects.toThrow(/paused/);
 		await expect(alertsApi.createRule({ kind: 'anomaly' })).rejects.toThrow(/once per site/);
-		expect((await alertsApi.testDestination('dst_email')).note).toMatch(/nothing was sent/);
+		expect((await alertsApi.testDestination('dst_email')).note).toMatch(
+			/nothing is stored or sent/
+		);
 	});
 
 	it('filters events', async () => {

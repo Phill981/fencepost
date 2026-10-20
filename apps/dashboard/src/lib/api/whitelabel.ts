@@ -15,6 +15,7 @@
  * The validators mirror apps/control services/whitelabel.py so the form can
  * flag problems before saving; the server stays the authority.
  */
+import { planGateText, serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import { planAllows, planGateOf } from '$lib/plans';
 import { parsePlanId } from '$lib/onboarding/plan';
@@ -239,13 +240,14 @@ export const whitelabelApi = {
 		}
 		const res = await call('PUT', input);
 		if (res.ok) return (await res.json()) as Branding;
-		let detail = `control plane responded ${res.status}`;
+		let detail = t('common.answered', { status: String(res.status) });
 		let errors: FieldErrors = {};
 		try {
 			const body = await res.json();
 			if (typeof body.detail === 'string') detail = body.detail;
 			const gate = planGateOf(body.detail);
-			if (gate) detail = gate.message;
+			if (gate) detail = planGateText(gate);
+			detail = serverErrorText(body) ?? detail;
 			if (body.errors) errors = body.errors as FieldErrors;
 		} catch {
 			/* non-JSON error body */
