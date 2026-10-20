@@ -86,7 +86,7 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		margin-bottom: 20px;
 	}
 	.tab {
@@ -164,6 +164,6 @@
 	}
 	figcaption {
 		padding: 6px 10px;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 </style>

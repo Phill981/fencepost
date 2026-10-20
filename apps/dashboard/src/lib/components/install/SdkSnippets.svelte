@@ -95,32 +95,21 @@ export default withFencepost(
 
 <style>
 	.tabs {
-		display: flex;
-		gap: 4px;
-		border-bottom: 1px solid var(--rule);
-		margin-bottom: var(--gutter);
-	}
-	.tab {
-		background: none;
-		border: none;
-		border-bottom: 2px solid transparent;
-		padding: 6px 10px;
-		font-size: var(--text-sm);
-		color: var(--ink-2);
-		cursor: pointer;
-	}
-	.tab.active {
-		color: var(--ink);
-		border-bottom-color: var(--accent);
+		margin-bottom: 14px;
+		flex-wrap: wrap;
 	}
 	.code {
 		position: relative;
-		padding: 12px;
+		padding: 16px 18px;
 		overflow-x: auto;
+		background: var(--bg-panel);
+		border-color: transparent;
+		box-shadow: none;
+		border-radius: var(--radius);
 	}
 	.code pre {
 		font-size: var(--text-sm);
-		line-height: 1.5;
+		line-height: 1.6;
 	}
 	/* Highlighter tokens come in via {@html}, so they need :global. */
 	.code pre :global(.tok-comment) {
@@ -135,7 +124,10 @@ export default withFencepost(
 	}
 	.copy {
 		position: absolute;
-		top: 8px;
-		right: 8px;
+		top: 10px;
+		right: 10px;
+		height: 28px;
+		padding: 0 10px;
+		font-size: var(--text-xs);
 	}
 </style>

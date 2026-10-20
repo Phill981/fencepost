@@ -106,7 +106,7 @@
 		padding: 6px 10px;
 		white-space: nowrap;
 		background: var(--bg-inset);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		color: var(--ink);
 	}

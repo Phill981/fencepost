@@ -450,7 +450,7 @@
 			{#each chips as c (c.key)}
 				<button
 					type="button"
-					class="chip mono"
+					class="chip"
 					aria-label={t('traffic.removeFilter', { label: c.label })}
 					onclick={() => update(c.clear)}
 				>
@@ -460,7 +460,7 @@
 		</div>
 	{/if}
 
-	<p class="total mono" aria-live="polite">
+	<p class="total" aria-live="polite">
 		{#if loading}
 			{t('traffic.loading')}
 		{:else}
@@ -469,7 +469,7 @@
 				range: ui.range,
 				shown: fmtInt(filtered.length)
 			})}
-			{#if demo}<span class="demo">{t('traffic.demoData')}</span>{/if}
+			{#if demo}<span class="tag">{t('traffic.demoData')}</span>{/if}
 		{/if}
 	</p>
 
@@ -642,32 +642,16 @@
 		gap: 6px;
 		margin: -4px 0 var(--gutter);
 	}
-	.chip {
-		display: inline-flex;
-		align-items: center;
-		gap: 6px;
-		height: 22px;
-		padding: 0 8px;
-		font-size: var(--text-xs);
-		color: var(--ink);
-		background: var(--bg-inset);
-		border: 1px solid var(--rule);
-		border-radius: 11px;
-		cursor: pointer;
-	}
-	.chip:hover {
-		border-color: var(--ink-2);
-	}
-	.total {
-		margin: 0 0 8px;
-		font-size: var(--text-xs);
+	.chip span {
 		color: var(--ink-2);
 	}
-	.demo {
-		margin-left: 6px;
-		padding: 0 4px;
-		border: 1px solid var(--rule);
-		border-radius: 2px;
+	.total {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		margin: 0 0 10px;
+		font-size: var(--text-sm);
+		color: var(--ink-2);
 	}
 	.more {
 		display: flex;
@@ -694,13 +678,16 @@
 	}
 	.sort-mark {
 		font-size: 9px;
-		color: var(--rule);
+		color: var(--border-strong);
 	}
 	.sort-mark.on {
 		color: var(--ink-2);
 	}
 	.policy {
-		padding: 8px 12px;
+		padding: 10px 14px;
+		background: var(--bg-panel);
+		border-color: transparent;
+		box-shadow: none;
 	}
 	.meta {
 		margin-top: 16px;
@@ -720,5 +707,8 @@
 	.flag-cell {
 		width: 28px;
 		padding-right: 0;
+	}
+	.views {
+		margin-bottom: 12px;
 	}
 </style>

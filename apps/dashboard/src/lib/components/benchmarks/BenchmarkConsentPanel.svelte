@@ -90,9 +90,6 @@
 </section>
 
 <style>
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 12px;
 		display: flex;
@@ -133,12 +130,17 @@
 		color: var(--accent);
 	}
 	.demo {
-		font-size: var(--text-xs);
-		font-weight: 400;
-		padding: 1px 6px;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
+		padding: 0 7px;
+		font-size: 11px;
+		font-weight: 600;
+		font-family: var(--font-ui);
 		color: var(--ink-2);
+		background: var(--ink-soft);
+		border-radius: var(--radius-pill);
+		vertical-align: middle;
 	}
 	.err {
 		color: var(--block);

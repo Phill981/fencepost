@@ -384,7 +384,7 @@
 		<h2>{t('overview.sdkHealth')}</h2>
 		{#await healthP then h}
 			<div class="health">
-				<dl class="health-stats mono">
+				<dl class="health-stats">
 					<div>
 						<dt>{t('overview.p50')}</dt>
 						<dd>{fmtDec(h.decisionP50Ms, 2)} ms</dd>
@@ -433,9 +433,6 @@
 	.content {
 		align-content: start;
 	}
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 12px;
 	}
@@ -449,15 +446,15 @@
 		display: inline-block;
 		width: 120px;
 		height: 6px;
-		border-radius: 2px;
-		background: var(--bg-inset);
+		border-radius: 3px;
+		background: var(--bg-panel);
 		vertical-align: middle;
 	}
 	.share-fill {
 		display: block;
 		height: 100%;
 		min-width: 1px;
-		border-radius: 2px;
+		border-radius: 3px;
 	}
 	.change {
 		color: var(--ink-2);
@@ -467,9 +464,9 @@
 	}
 	.mix-h {
 		font-size: var(--text-xs);
-		font-weight: 500;
+		font-weight: 600;
 		color: var(--ink-2);
-		margin: 12px 0 6px;
+		margin: 16px 0 6px;
 	}
 	.mix-h:first-of-type {
 		margin-top: 0;
@@ -479,20 +476,20 @@
 		grid-template-columns: 84px 1fr 52px 48px;
 		gap: 8px;
 		align-items: center;
-		min-height: 22px;
+		min-height: 24px;
 		font-size: var(--text-xs);
 	}
 	.mix-track {
 		display: block;
 		height: 6px;
-		border-radius: 2px;
-		background: var(--bg-inset);
+		border-radius: 3px;
+		background: var(--bg-panel);
 	}
 	.mix-fill {
 		display: block;
 		height: 100%;
 		min-width: 1px;
-		border-radius: 2px;
+		border-radius: 3px;
 		background: var(--accent);
 	}
 	.mix-val {
@@ -514,10 +511,11 @@
 		min-width: 0;
 	}
 	.demo-note {
-		padding: 8px 12px;
-		border: 1px dashed var(--rule);
+		padding: 10px 14px;
+		border: 1px dashed var(--border-strong);
 		border-radius: var(--radius);
 		font-size: var(--text-sm);
+		background: var(--surface-2);
 	}
 	.health-stats {
 		display: flex;
@@ -532,8 +530,10 @@
 	}
 	.health-stats dd {
 		margin: 0;
-		font-size: var(--text-md);
+		font-size: var(--text-lg);
 		font-weight: 600;
+		letter-spacing: -0.02em;
+		font-variant-numeric: tabular-nums;
 	}
 	@media (max-width: 900px) {
 		.health {

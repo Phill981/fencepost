@@ -111,7 +111,7 @@
 	}
 	.chip {
 		padding: 5px 10px;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--bg-inset);
 		color: var(--ink-2);

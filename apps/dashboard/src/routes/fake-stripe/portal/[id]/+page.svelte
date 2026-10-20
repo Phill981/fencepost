@@ -496,7 +496,7 @@
 	}
 	.lines td {
 		padding: 6px 0;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 	}
 	.lines .num {
 		text-align: right;

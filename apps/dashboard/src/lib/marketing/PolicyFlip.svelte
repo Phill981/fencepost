@@ -83,7 +83,7 @@
 	.head {
 		font-size: var(--text-xs);
 		color: var(--ink-2);
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		padding-bottom: 6px;
 		margin-bottom: 8px;
 	}
@@ -104,7 +104,7 @@
 	}
 	.toggle {
 		display: inline-flex;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		overflow: hidden;
 		margin: 4px 0;
@@ -123,7 +123,7 @@
 		color: var(--on-accent);
 	}
 	.verdict {
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 		padding-top: 8px;
 		margin-top: 4px;
 	}

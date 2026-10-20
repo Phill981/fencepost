@@ -166,29 +166,34 @@
 	.menu {
 		position: fixed;
 		z-index: 61;
-		min-width: 180px;
-		padding: 4px;
-		background: var(--bg);
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+		min-width: 190px;
+		padding: 6px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		box-shadow:
+			inset 0 1px 0 var(--highlight),
+			var(--shadow-md);
+		animation: pop-in var(--dur-fast) var(--ease) both;
 	}
 	.item {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 		width: 100%;
-		padding: 6px 8px;
+		height: 32px;
+		padding: 0 10px;
 		border: none;
-		border-radius: var(--radius);
+		border-radius: 8px;
 		background: none;
 		color: var(--ink);
 		font-size: var(--text-sm);
+		font-weight: 500;
 		text-align: left;
 		cursor: pointer;
 	}
 	.item:hover {
-		background: var(--bg-inset);
+		background: var(--ink-soft);
 	}
 	.item.remove {
 		color: var(--ink-2);
@@ -212,7 +217,7 @@
 	}
 	.rule {
 		height: 1px;
-		margin: 4px 0;
-		background: var(--rule);
+		margin: 6px 0;
+		background: var(--border);
 	}
 </style>

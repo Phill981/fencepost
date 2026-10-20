@@ -291,12 +291,15 @@
 		margin-bottom: 8px;
 	}
 	.chart-head h3 {
-		font-size: var(--text-md);
+		font-size: 16px;
 		font-weight: 600;
+		letter-spacing: -0.01em;
 	}
 	.table-toggle {
-		height: 24px;
+		height: 28px;
+		padding: 0 10px;
 		font-size: var(--text-xs);
+		color: var(--ink-2);
 	}
 	.plot {
 		position: relative;
@@ -317,9 +320,10 @@
 		z-index: 5;
 		min-width: 150px;
 		padding: 8px 10px;
-		background: var(--bg-inset);
-		border: 1px solid var(--rule);
+		background: var(--surface);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
+		box-shadow: var(--shadow-md);
 		font-size: var(--text-xs);
 		pointer-events: none;
 	}

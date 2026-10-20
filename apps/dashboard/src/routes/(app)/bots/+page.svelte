@@ -37,7 +37,7 @@
 
 <div class="content p-6">
 	{#if notice}
-		<p class="notice panel" role="status">{notice}</p>
+		<p class="notice notice-row" role="status">{notice}</p>
 	{/if}
 
 	<div data-tour="bots">
@@ -107,9 +107,8 @@
 
 <style>
 	.notice {
-		padding: 8px 12px;
 		margin-bottom: var(--gutter);
-		font-size: var(--text-sm);
+		animation: fade-up var(--dur) var(--ease) both;
 	}
 	select.action-allow {
 		color: var(--accent);

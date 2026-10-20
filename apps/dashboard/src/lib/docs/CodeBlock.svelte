@@ -60,7 +60,7 @@
 		justify-content: space-between;
 		gap: 12px;
 		padding: 4px 6px 4px 12px;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 	}
 	.label {
 		font-size: var(--text-xs);

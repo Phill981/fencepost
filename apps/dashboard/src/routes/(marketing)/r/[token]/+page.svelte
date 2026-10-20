@@ -140,9 +140,17 @@
 		gap: 8px;
 	}
 	.demo {
-		padding: 1px 6px;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
+		padding: 0 7px;
+		font-size: 11px;
+		font-weight: 600;
+		font-family: var(--font-ui);
+		color: var(--ink-2);
+		background: var(--ink-soft);
+		border-radius: var(--radius-pill);
+		vertical-align: middle;
 	}
 	h1 {
 		font-size: var(--text-xl);
@@ -167,8 +175,8 @@
 		gap: 24px;
 		align-items: end;
 		padding: 24px 0;
-		border-top: 1px solid var(--rule);
-		border-bottom: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
+		border-bottom: 1px solid var(--border);
 	}
 	.big {
 		display: flex;

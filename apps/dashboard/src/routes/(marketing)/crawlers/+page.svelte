@@ -253,7 +253,7 @@
 
 	/* --------------------------- Extra sections --------------------------- */
 	.extra {
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 		margin-top: 32px;
 		padding-top: 24px;
 	}

@@ -279,7 +279,7 @@
 						<tr class:off={!r.enabled}>
 							<td>
 								{r.label}
-								{#if r.system}<span class="tag mono" title={t('alerts.systemTitle')}
+								{#if r.system}<span class="tag" title={t('alerts.systemTitle')}
 										>{t('alerts.system')}</span
 									>{/if}
 							</td>
@@ -288,6 +288,7 @@
 							<td>
 								<input
 									type="checkbox"
+									class="switch"
 									checked={r.enabled}
 									disabled={!canEdit}
 									title={canEdit ? undefined : editWhy}
@@ -355,6 +356,7 @@
 							<td>
 								<input
 									type="checkbox"
+									class="switch"
 									checked={d.enabled}
 									disabled={!canEdit}
 									aria-label={t('alerts.enableDest', { name: destinationName(d) })}
@@ -585,7 +587,7 @@
 			{/if}
 		{/if}
 		<label class="check">
-			<input type="checkbox" bind:checked={formEnabled} />
+			<input type="checkbox" class="switch" bind:checked={formEnabled} />
 			{t('alerts.enabled')}
 		</label>
 		{#if formError}<p class="error small" role="alert">{formError}</p>{/if}
@@ -601,9 +603,6 @@
 </Drawer>
 
 <style>
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 12px;
 	}
@@ -636,11 +635,6 @@
 	}
 	.tag {
 		margin-left: 6px;
-		font-size: var(--text-xs);
-		padding: 0 5px;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
-		color: var(--ink-2);
 	}
 	tr.off td {
 		color: var(--ink-2);

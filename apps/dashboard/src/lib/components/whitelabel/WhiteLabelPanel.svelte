@@ -216,9 +216,6 @@
 </section>
 
 <style>
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 12px;
 		display: flex;
@@ -260,7 +257,7 @@
 		width: 32px;
 		height: 28px;
 		padding: 0;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: none;
 		flex: none;

@@ -210,7 +210,7 @@
 		font-size: var(--text-sm);
 		color: var(--ink-2);
 		padding: 4px 0;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 	}
 	.tier li:last-child {
 		border-bottom: none;
@@ -236,7 +236,7 @@
 	}
 	.table-scroll {
 		overflow-x: auto;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--bg-inset);
 	}
@@ -262,7 +262,7 @@
 		scroll-margin-top: 64px;
 	}
 	.faq details {
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 	}
 	.faq summary {
 		padding: 14px 0;

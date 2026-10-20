@@ -202,7 +202,7 @@
 
 		<section class="col-span-4 panel section" data-tour="billing-plan">
 			<h2>{t('billing.plan')}</h2>
-			<p class="plan mono">{billing.plan}</p>
+			<p class="plan">{billing.plan}</p>
 			<p class="muted">
 				{t('billing.perMonth', {
 					price: fmtEur(billing.pricePerMonthUsd * 100),
@@ -229,7 +229,7 @@
 				</p>
 			{/if}
 			{#if trial && !billing.subscription}
-				<p class="trial panel-inset mono" class:ended={trial.ended}>{trial.label}</p>
+				<p class="trial panel-inset" class:ended={trial.ended}>{trial.label}</p>
 			{/if}
 		</section>
 
@@ -245,16 +245,17 @@
 			<svg
 				viewBox="0 0 100 2"
 				preserveAspectRatio="none"
-				style="width: 100%; height: 12px; display: block;"
+				style="width: 100%; height: 8px; display: block;"
 				role="img"
 				aria-label={t('billing.usageMeter', { pct: fmtPct(pct) })}
 			>
-				<rect x="0" y="0" width="100" height="2" fill="var(--rule)" />
+				<rect x="0" y="0" width="100" height="2" rx="1" fill="var(--bg-panel)" />
 				<rect
 					x="0"
 					y="0"
 					width={Math.min(100, pct)}
 					height="2"
+					rx="1"
 					fill={pct > 90 ? 'var(--warn)' : 'var(--accent)'}
 				/>
 			</svg>
@@ -338,7 +339,7 @@
 									>{t('billing.current')}</span
 								>{/if}
 						</div>
-						<p class="price mono">
+						<p class="price">
 							{fmtEur(plan.priceEur * 100)}<span class="muted">{t('billing.perMo')}</span>
 						</p>
 						<ul class="muted">
@@ -422,14 +423,15 @@
 </div>
 
 <style>
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 8px;
 	}
 	.plan {
-		font-size: var(--text-xl);
+		font-size: var(--text-2xl);
+		font-weight: 600;
+		letter-spacing: -0.02em;
+		line-height: 1.1;
+		margin-bottom: 4px;
 	}
 	.sub {
 		margin-top: 12px;
@@ -480,13 +482,19 @@
 	}
 	.figures {
 		display: flex;
-		gap: 32px;
-		margin-top: 12px;
+		gap: 40px;
+		margin-top: 16px;
 	}
 	.figures div {
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
+	}
+	.figures .muted {
+		font-size: var(--text-xs);
+	}
+	.figures .mono {
+		font-weight: 600;
 	}
 	.plans {
 		display: grid;
@@ -494,14 +502,23 @@
 		gap: var(--gutter);
 	}
 	.plan-card {
-		padding: 12px;
+		padding: 18px;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
+		gap: 10px;
 		align-items: flex-start;
+		transition:
+			transform var(--dur-fast) var(--ease),
+			box-shadow var(--dur-fast) var(--ease),
+			border-color var(--dur-fast) var(--ease);
+	}
+	.plan-card:hover {
+		transform: translateY(-2px);
+		box-shadow: var(--shadow-md);
 	}
 	.plan-card.current {
 		border-color: var(--accent);
+		box-shadow: 0 0 0 3px var(--accent-soft);
 	}
 	.plan-head {
 		display: flex;
@@ -509,7 +526,14 @@
 		align-items: center;
 	}
 	.price {
-		font-size: var(--text-lg);
+		font-size: var(--text-xl);
+		font-weight: 600;
+		letter-spacing: -0.02em;
+		font-family: var(--font-ui);
+	}
+	.price .muted {
+		font-weight: 400;
+		margin-left: 2px;
 	}
 	.plan-card ul {
 		list-style: none;

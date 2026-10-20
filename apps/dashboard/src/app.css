@@ -515,9 +515,6 @@ table.data {
 }
 
 table.data th {
-	position: sticky;
-	top: 0;
-	z-index: 1;
 	height: 36px;
 	padding: 0 14px;
 	text-align: left;
@@ -555,6 +552,14 @@ table.data tbody tr.clickable {
 
 table.data tbody tr.active {
 	background: var(--accent-soft);
+}
+
+/* Scroll wells keep their header in view */
+.table-wrap table.data th,
+.table-scroll table.data th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
 }
 
 td.num,
@@ -627,6 +632,32 @@ td.mono {
 }
 .badge-ink::before {
 	background: var(--ink);
+}
+
+/* Small label pill: "beta", "demo data", "system", "you" */
+.tag {
+	display: inline-flex;
+	align-items: center;
+	height: 18px;
+	padding: 0 7px;
+	font-family: var(--font-ui);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: 0.01em;
+	color: var(--ink-2);
+	background: var(--ink-soft);
+	border-radius: var(--radius-pill);
+	white-space: nowrap;
+	vertical-align: middle;
+}
+.tag-warn {
+	color: var(--warn);
+	background: var(--warn-soft);
+}
+.tag-accent {
+	color: var(--accent);
+	background: var(--accent-soft);
 }
 
 .chip {
@@ -844,4 +875,23 @@ kbd {
 }
 .fade-up {
 	animation: fade-up var(--dur) var(--ease) both;
+}
+
+/* ------------------------------------------------------------------ */
+/* App page content: below the page header, on a 12-column grid         */
+/* (unlayered, so it wins over the Tailwind p-6 / gap-4 utilities)      */
+/* ------------------------------------------------------------------ */
+.content {
+	padding: 20px 32px 48px;
+	align-content: start;
+}
+.content.grid {
+	gap: 20px;
+}
+/* Panels used as page sections: title row then body */
+.panel.section {
+	padding: 20px 22px 22px;
+}
+.panel.section > h2 {
+	margin-bottom: 14px;
 }

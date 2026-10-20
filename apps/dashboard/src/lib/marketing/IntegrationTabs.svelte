@@ -110,7 +110,7 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: 4px;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		margin-bottom: 16px;
 	}
 	.tab {

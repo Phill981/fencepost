@@ -59,7 +59,7 @@
 		gap: 40px;
 	}
 	.sidebar {
-		border-right: 1px solid var(--rule);
+		border-right: 1px solid var(--border);
 	}
 	.sidebar-inner {
 		position: sticky;

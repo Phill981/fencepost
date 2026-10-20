@@ -96,9 +96,6 @@
 		font-size: var(--text-xs);
 		color: var(--warn);
 	}
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 12px;
 	}

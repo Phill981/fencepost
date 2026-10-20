@@ -54,7 +54,7 @@
 		align-items: baseline;
 		gap: 10px;
 		padding: 6px 0;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 		font-size: var(--text-sm);
 	}
 	.sentence {

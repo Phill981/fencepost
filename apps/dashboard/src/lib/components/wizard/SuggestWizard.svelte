@@ -251,31 +251,38 @@
 	.overlay {
 		position: fixed;
 		inset: 0;
-		background: var(--ink);
-		opacity: 0.12;
+		background: var(--scrim);
+		backdrop-filter: blur(4px);
+		-webkit-backdrop-filter: blur(4px);
 		border: none;
 		cursor: default;
 		z-index: 40;
+		animation: fade-in var(--dur) var(--ease) both;
 	}
 	.drawer {
 		position: fixed;
-		top: 0;
-		right: 0;
-		bottom: 0;
+		top: 12px;
+		right: 12px;
+		bottom: 12px;
 		width: min(760px, 94vw);
-		background: var(--bg);
-		border-left: 1px solid var(--rule);
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-lg);
+		box-shadow:
+			inset 0 1px 0 var(--highlight),
+			var(--shadow-lg);
 		z-index: 50;
 		display: flex;
 		flex-direction: column;
+		animation: slide-in-right var(--dur) var(--ease) both;
 	}
 	header {
-		height: var(--header-h);
+		min-height: 60px;
 		display: flex;
 		align-items: center;
 		gap: var(--gutter);
-		padding: 0 var(--gutter);
-		border-bottom: 1px solid var(--rule);
+		padding: 0 20px;
+		border-bottom: 1px solid var(--border);
 		flex: none;
 	}
 	header .btn {
@@ -290,16 +297,17 @@
 	}
 	.step {
 		font-size: var(--text-xs);
+		font-weight: 500;
 		color: var(--ink-2);
-		border-bottom: 2px solid transparent;
-		padding: 2px 0;
+		padding: 3px 10px;
+		border-radius: var(--radius-pill);
 	}
 	.step.active {
-		color: var(--ink);
-		border-bottom-color: var(--accent);
+		color: var(--accent);
+		background: var(--accent-soft);
 	}
 	.body {
-		padding: var(--gutter);
+		padding: 20px;
 		overflow-y: auto;
 		flex: 1;
 	}
@@ -367,7 +375,7 @@
 	}
 	.diff li {
 		padding: 4px 0;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 	}
 	.diff li:last-child {
 		border-bottom: none;
@@ -377,7 +385,7 @@
 		justify-content: space-between;
 		gap: 8px;
 		padding: 12px var(--gutter);
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 		flex: none;
 	}
 </style>

@@ -917,9 +917,6 @@
 </div>
 
 <style>
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 12px;
 	}
@@ -974,12 +971,16 @@
 		content: ' · ';
 	}
 	.you {
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
 		margin-left: 6px;
-		font-size: var(--text-xs);
-		padding: 0 5px;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		color: var(--ink-2);
+		padding: 0 7px;
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--accent);
+		background: var(--accent-soft);
+		border-radius: var(--radius-pill);
 	}
 	.actions-cell {
 		text-align: right;
@@ -1017,9 +1018,8 @@
 		border-color: var(--block);
 	}
 	.secret-value {
-		padding: 4px 8px;
+		padding: 8px 12px;
 		background: var(--bg-panel);
-		border: 1px solid var(--rule);
 		border-radius: var(--radius);
 		overflow-x: auto;
 		white-space: nowrap;
@@ -1032,15 +1032,20 @@
 		color: var(--block);
 	}
 	.demo {
-		margin-left: 6px;
-		font-size: var(--text-xs);
-		padding: 1px 6px;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
+		padding: 0 7px;
+		font-size: 11px;
+		font-weight: 600;
+		font-family: var(--font-ui);
 		color: var(--ink-2);
+		background: var(--ink-soft);
+		border-radius: var(--radius-pill);
+		vertical-align: middle;
 	}
 	.danger-zone {
-		border-color: var(--block);
+		border-color: color-mix(in srgb, var(--block) 40%, transparent);
 	}
 	.danger-zone h2 {
 		color: var(--block);

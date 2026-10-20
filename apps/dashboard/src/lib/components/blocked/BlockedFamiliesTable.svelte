@@ -168,6 +168,6 @@
 		margin: 0;
 		font-size: var(--text-xs);
 		color: var(--ink-2);
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 </style>

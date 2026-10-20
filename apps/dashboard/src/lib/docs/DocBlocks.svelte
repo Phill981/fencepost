@@ -85,7 +85,7 @@
 		font-size: 0.92em;
 		padding: 0 3px;
 		background: var(--bg-panel);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		white-space: nowrap;
 	}

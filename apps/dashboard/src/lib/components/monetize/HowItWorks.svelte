@@ -66,7 +66,7 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		font-size: var(--text-xs);
 		color: var(--ink);

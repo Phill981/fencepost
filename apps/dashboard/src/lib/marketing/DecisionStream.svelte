@@ -244,7 +244,7 @@
 	.head {
 		font-size: var(--text-xs);
 		color: var(--ink-2);
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		padding-bottom: 6px;
 		margin-bottom: 2px;
 	}
@@ -255,7 +255,7 @@
 	}
 	li {
 		height: var(--row-h);
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		font-size: var(--text-xs);
 		white-space: nowrap;
 	}

@@ -191,9 +191,6 @@
 </section>
 
 <style>
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 8px;
 	}
@@ -203,10 +200,17 @@
 		margin: 0 0 12px;
 	}
 	.demo {
-		font-size: var(--text-xs);
-		padding: 1px 6px;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
+		padding: 0 7px;
+		font-size: 11px;
+		font-weight: 600;
+		font-family: var(--font-ui);
+		color: var(--ink-2);
+		background: var(--ink-soft);
+		border-radius: var(--radius-pill);
+		vertical-align: middle;
 	}
 	.controls {
 		display: flex;
@@ -270,7 +274,7 @@
 		gap: var(--gutter);
 		margin-top: 16px;
 		padding-top: 12px;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 	.preview h3 {
 		font-size: var(--text-xs);

@@ -51,13 +51,16 @@
 		height: 24px;
 		padding: 0;
 		border: none;
-		border-radius: var(--radius);
+		border-radius: 7px;
 		background: none;
-		color: var(--rule);
+		color: var(--border-strong);
 		cursor: pointer;
+		transition:
+			background var(--dur-fast) var(--ease),
+			color var(--dur-fast) var(--ease);
 	}
 	.flag-btn:hover {
-		background: var(--bg-inset);
+		background: var(--ink-soft);
 		color: var(--ink-2);
 	}
 	.flag-btn.set:hover {

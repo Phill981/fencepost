@@ -136,9 +136,10 @@
 		z-index: 50;
 		min-width: 190px;
 		padding: 8px 10px;
-		background: var(--bg-inset);
-		border: 1px solid var(--rule);
+		background: var(--surface);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
+		box-shadow: var(--shadow-md);
 		font-size: var(--text-xs);
 		pointer-events: none;
 	}

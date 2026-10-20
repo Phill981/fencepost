@@ -144,9 +144,10 @@
 				class:monitor={draft.default_mode === 'monitor'}
 				data-tour="policy-mode"
 			>
-				<span class="mono">{modeLabel(draft.default_mode)}</span>
+				<span class="mode-text">{modeLabel(draft.default_mode)}</span>
 				<input
 					type="checkbox"
+					class="switch"
 					checked={draft.default_mode === 'enforce'}
 					onchange={(e) => {
 						if (draft) draft.default_mode = e.currentTarget.checked ? 'enforce' : 'monitor';
@@ -160,12 +161,12 @@
 
 <div class="content p-6">
 	{#if savedNotice}
-		<p class="panel" style="padding: 8px 12px; margin-bottom: 16px;" role="status">{savedNotice}</p>
+		<p class="notice-row" style="margin-bottom: 16px;" role="status">{savedNotice}</p>
 	{/if}
 
 	{#if draft && saved}
-		<div class="tabs">
-			<div class="tablist" role="tablist" aria-label={t('policies.tabs')}>
+		<div class="tabs-row">
+			<div class="tabs" role="tablist" aria-label={t('policies.tabs')}>
 				{#each TABS as tb (tb.id)}
 					<button
 						class="tab"
@@ -180,7 +181,7 @@
 					>
 				{/each}
 			</div>
-			<span class="mono muted" style="margin-left: auto;"
+			<span class="muted version"
 				>{t('policies.versionSite', { version: String(saved.version), site: saved.site })}</span
 			>
 		</div>
@@ -195,13 +196,13 @@
 							)}
 						</p>
 					{/if}
-					<table class="data" style="background: var(--bg-inset);">
+					<table class="data matrix">
 						<caption class="sr-only">{t('policies.matrixCaption')}</caption>
 						<thead>
 							<tr>
 								<th>{t('policies.familyGroup')}</th>
 								{#each POLICY_ACTIONS as a (a)}<th style="text-align: center;"
-										>{ACTION_LABELS[a]}{#if a === 'charge'}&nbsp;<span class="beta mono"
+										>{ACTION_LABELS[a]}{#if a === 'charge'}&nbsp;<span class="tag tag-warn"
 												>{t('policies.beta')}</span
 											>{/if}</th
 									>{/each}
@@ -245,7 +246,9 @@
 				</div>
 				{#if usesCharge || draft.charge}
 					<div class="panel pricing">
-						<h2>{t('policies.priceTitle')} <span class="beta mono">{t('policies.beta')}</span></h2>
+						<h2>
+							{t('policies.priceTitle')} <span class="tag tag-warn">{t('policies.beta')}</span>
+						</h2>
 						<p class="muted">
 							{t('policies.price1')} <span class="mono">charge</span>{t('policies.price2')}
 							<span class="mono">crawler-price</span>{t('policies.price3')}
@@ -305,13 +308,14 @@
 									/>
 								</span>
 								<div class="rule-actions">
-									<label class="mono mode-label">
+									<label class="mode-label">
 										{modeLabel(rule.mode)}
 										{#if rule.mode === 'monitor'}<span class="would-have"
 												>{t('policies.wouldHaveParen')}</span
 											>{/if}
 										<input
 											type="checkbox"
+											class="switch"
 											checked={rule.mode === 'enforce'}
 											onchange={(e) =>
 												(rule.mode = e.currentTarget.checked ? 'enforce' : 'monitor')}
@@ -506,42 +510,43 @@
 </div>
 
 <style>
-	.tabs {
+	.tabs-row {
 		display: flex;
 		align-items: center;
-		gap: 4px;
-		border-bottom: 1px solid var(--rule);
-		margin-bottom: var(--gutter);
+		justify-content: space-between;
+		gap: var(--gutter);
+		margin-bottom: 20px;
 	}
-	.tablist {
-		display: flex;
-		gap: 4px;
-	}
-	.tab {
-		background: none;
-		border: none;
-		border-bottom: 2px solid transparent;
-		padding: 6px 10px;
-		font-size: var(--text-sm);
-		color: var(--ink-2);
-		cursor: pointer;
-	}
-	.tab.active {
-		color: var(--ink);
-		border-bottom-color: var(--accent);
+	.version {
+		font-size: var(--text-xs);
 	}
 	.matrix-wrap {
-		padding: var(--gutter);
+		padding: 8px 10px 10px;
+	}
+	.matrix td:first-child {
+		font-weight: 500;
+	}
+	.matrix th {
+		text-align: center;
 	}
 	.mode-toggle {
 		display: inline-flex;
 		align-items: center;
-		gap: 8px;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		padding: 4px 10px;
+		gap: 10px;
+		height: var(--control-h);
+		padding: 0 6px 0 14px;
+		border: 1px solid var(--border-strong);
+		border-radius: var(--radius-pill);
 		font-size: var(--text-sm);
-		background: var(--bg-inset);
+		font-weight: 500;
+		background: var(--surface);
+		cursor: pointer;
+	}
+	.mode-toggle.monitor {
+		border-style: dashed;
+	}
+	.mode-text {
+		min-width: 5ch;
 	}
 	.rules {
 		display: flex;
@@ -550,7 +555,7 @@
 		align-items: flex-start;
 	}
 	.rule {
-		padding: 12px var(--gutter);
+		padding: 16px 20px 18px;
 		width: 100%;
 	}
 	.rule-head {
@@ -573,7 +578,7 @@
 		max-width: 320px;
 	}
 	.add-rule {
-		padding: var(--gutter);
+		padding: 20px;
 		width: 100%;
 		max-width: 560px;
 	}
@@ -585,8 +590,11 @@
 	.mode-label {
 		display: inline-flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
+		margin-right: 6px;
 		font-size: var(--text-xs);
+		font-weight: 500;
+		cursor: pointer;
 	}
 	.overrides {
 		display: grid;
@@ -600,13 +608,6 @@
 	}
 	.override select {
 		width: 100%;
-	}
-	.beta {
-		font-size: var(--text-xs);
-		font-weight: normal;
-		padding: 0 4px;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
 	}
 	.pricing {
 		margin-top: var(--gutter);
@@ -626,9 +627,11 @@
 		gap: 12px;
 	}
 	.diff {
-		margin-top: var(--gutter);
-		padding: var(--gutter);
+		margin-top: 20px;
+		padding: 18px 22px;
 		border-color: var(--accent);
+		box-shadow: 0 0 0 3px var(--accent-soft);
+		animation: fade-up var(--dur) var(--ease) both;
 	}
 	.diff h2 {
 		margin-bottom: 8px;
@@ -641,7 +644,7 @@
 	}
 	.diff li {
 		padding: 4px 0;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 	}
 	.diff li:last-child {
 		border-bottom: none;

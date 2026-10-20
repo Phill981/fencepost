@@ -31,7 +31,7 @@
 		padding-right: var(--gutter);
 	}
 	.topnav {
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		background: var(--bg);
 	}
 	.nav-inner {
@@ -109,7 +109,7 @@
 	.auth-main :global(.divider::after) {
 		content: '';
 		flex: 1;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 	.auth-main :global(.switch) {
 		margin-top: 16px;

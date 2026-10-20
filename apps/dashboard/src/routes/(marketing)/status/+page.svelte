@@ -328,7 +328,7 @@
 		margin-left: auto;
 	}
 	.components {
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		background: var(--bg-inset);
 	}
 	.components td {

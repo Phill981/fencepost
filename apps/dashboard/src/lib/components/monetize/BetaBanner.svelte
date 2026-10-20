@@ -9,7 +9,7 @@
 </script>
 
 <aside class="banner panel" role="note" aria-label={t('ppc.bannerLabel')}>
-	<span class="tag mono">{t('ppc.beta')}</span>
+	<span class="tag tag-warn">{t('ppc.beta')}</span>
 	<p>
 		<strong>{t('ppc.notLive')}</strong>
 		{note}
@@ -23,18 +23,7 @@
 		align-items: baseline;
 		gap: 12px;
 		padding: 10px var(--gutter);
-		border-color: var(--warn);
 		border-left: 3px solid var(--warn);
-	}
-	.tag {
-		font-size: var(--text-xs);
-		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: var(--warn);
-		border: 1px solid var(--warn);
-		border-radius: var(--radius);
-		padding: 0 6px;
-		white-space: nowrap;
 	}
 	p {
 		margin: 0;
@@ -42,11 +31,16 @@
 		color: var(--ink);
 	}
 	.demo {
-		margin-left: 6px;
-		font-size: var(--text-xs);
-		padding: 1px 6px;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
+		padding: 0 7px;
+		font-size: 11px;
+		font-weight: 600;
+		font-family: var(--font-ui);
 		color: var(--ink-2);
+		background: var(--ink-soft);
+		border-radius: var(--radius-pill);
+		vertical-align: middle;
 	}
 </style>

@@ -158,13 +158,17 @@
 		color: var(--ink-2);
 	}
 	.demo {
-		font-size: var(--text-xs);
-		padding: 1px 6px;
-		border: 1px dashed var(--rule);
-		border-radius: var(--radius);
-	}
-	.section {
-		padding: var(--gutter);
+		display: inline-flex;
+		align-items: center;
+		height: 18px;
+		padding: 0 7px;
+		font-size: 11px;
+		font-weight: 600;
+		font-family: var(--font-ui);
+		color: var(--ink-2);
+		background: var(--ink-soft);
+		border-radius: var(--radius-pill);
+		vertical-align: middle;
 	}
 	.section h2 {
 		margin-bottom: 12px;

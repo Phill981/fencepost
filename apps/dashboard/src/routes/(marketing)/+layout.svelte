@@ -85,7 +85,7 @@
 		top: 0;
 		z-index: 10;
 		background: var(--bg);
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 	}
 	.nav-inner {
 		display: flex;
@@ -140,7 +140,7 @@
 	}
 
 	.footer {
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 		margin-top: 56px;
 	}
 	.footer-inner {

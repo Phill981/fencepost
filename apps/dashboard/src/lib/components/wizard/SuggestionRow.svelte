@@ -62,7 +62,7 @@
 	.kind {
 		font-size: var(--text-xs);
 		color: var(--ink-2);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		padding: 1px 6px;
 		background: var(--bg-inset);

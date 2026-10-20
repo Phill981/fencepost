@@ -565,7 +565,7 @@
 		align-items: center;
 		justify-content: center;
 		font-size: var(--text-xs);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--bg-inset);
 	}
@@ -631,7 +631,7 @@
 		padding: 8px;
 		margin-bottom: 16px;
 		background: var(--bg-inset);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 	}
 	.secret code {
@@ -643,7 +643,7 @@
 		align-items: center;
 		gap: 10px;
 		padding: 12px;
-		border: 1px dashed var(--rule);
+		border: 1px dashed var(--border-strong);
 		border-radius: var(--radius);
 		font-size: var(--text-sm);
 	}

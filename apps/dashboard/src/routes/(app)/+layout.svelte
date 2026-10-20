@@ -7,6 +7,7 @@
 	import { decideGuard } from '$lib/auth/guard';
 	import { session } from '$lib/auth/session.svelte';
 	import { selectedSite, selectSite, switchSite } from '$lib/api/site';
+	import Icon, { type IconName } from '$lib/components/Icon.svelte';
 	import NewFlagModal from '$lib/components/NewFlagModal.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import { flags } from '$lib/flags.svelte';
@@ -21,21 +22,50 @@
 
 	let { children } = $props();
 
-	const NAV: { href: string; label: MessageKey; key: string }[] = [
-		{ href: '/portfolio', label: 'nav.portfolio', key: 'm' },
-		{ href: '/overview', label: 'nav.overview', key: 'o' },
-		{ href: '/traffic', label: 'nav.traffic', key: 't' },
-		{ href: '/bots', label: 'nav.bots', key: 'b' },
-		{ href: '/policies', label: 'nav.policies', key: 'p' },
-		{ href: '/blocked', label: 'nav.blocked', key: 'k' },
-		{ href: '/visibility', label: 'nav.visibility', key: 'v' },
-		{ href: '/analytics-check', label: 'nav.analyticsCheck', key: '' },
-		{ href: '/monetize', label: 'nav.monetize', key: 'e' },
-		{ href: '/flagged', label: 'nav.flagged', key: 'f' },
-		{ href: '/install', label: 'nav.install', key: 'i' },
-		{ href: '/alerts', label: 'nav.alerts', key: 'a' },
-		{ href: '/billing', label: 'nav.billing', key: '' }
+	type NavItem = { href: string; label: MessageKey; key: string; icon: IconName };
+	const NAV: { label: MessageKey; items: NavItem[] }[] = [
+		{
+			label: 'nav.groupMonitor',
+			items: [
+				{ href: '/overview', label: 'nav.overview', key: 'o', icon: 'overview' },
+				{ href: '/traffic', label: 'nav.traffic', key: 't', icon: 'traffic' },
+				{ href: '/bots', label: 'nav.bots', key: 'b', icon: 'bots' },
+				{ href: '/blocked', label: 'nav.blocked', key: 'k', icon: 'blocked' },
+				{ href: '/flagged', label: 'nav.flagged', key: 'f', icon: 'flagged' }
+			]
+		},
+		{
+			label: 'nav.groupControl',
+			items: [
+				{ href: '/policies', label: 'nav.policies', key: 'p', icon: 'policies' },
+				{ href: '/alerts', label: 'nav.alerts', key: 'a', icon: 'alerts' },
+				{ href: '/install', label: 'nav.install', key: 'i', icon: 'install' }
+			]
+		},
+		{
+			label: 'nav.groupGrow',
+			items: [
+				{ href: '/visibility', label: 'nav.visibility', key: 'v', icon: 'visibility' },
+				{ href: '/analytics-check', label: 'nav.analyticsCheck', key: '', icon: 'analytics' },
+				{ href: '/monetize', label: 'nav.monetize', key: 'e', icon: 'monetize' }
+			]
+		},
+		{
+			label: 'nav.groupAccount',
+			items: [
+				{ href: '/portfolio', label: 'nav.portfolio', key: 'm', icon: 'portfolio' },
+				{ href: '/billing', label: 'nav.billing', key: '', icon: 'billing' },
+				{ href: '/settings', label: 'nav.settings', key: '', icon: 'settings' }
+			]
+		}
 	];
+
+	/* Two letters for the avatar: the user's name, else the email's local part. */
+	const initials = $derived.by(() => {
+		const src = session.me?.name?.trim() || session.me?.email || 'Acme Dev';
+		const parts = src.split(/[\s@._-]+/).filter(Boolean);
+		return (parts.length > 1 ? parts[0][0] + parts[1][0] : src.slice(0, 2)).toUpperCase();
+	});
 
 	/* Guard: without a control plane the shell renders at once on mock data, as
 	   before sign-in existed; otherwise it waits for the session check
@@ -215,121 +245,142 @@
 
 <div class="shell">
 	<nav class="rail" aria-label={t('nav.primary')}>
-		<div class="site-switcher" data-tour="site-switcher">
+		<a class="brand" href="/overview" aria-label="Fencepost">
 			<span class="mark" aria-hidden="true"></span>
-			<select
-				class="input"
-				aria-label={t('nav.site')}
-				onchange={(e) => switchSite(e.currentTarget.value)}
-			>
-				{#each sites as s (s.id)}
-					<option value={s.id} selected={s.id === ui.siteId}>{s.name}</option>
-				{/each}
-			</select>
+			<span class="wordmark">Fencepost</span>
+		</a>
+
+		<div class="nav-scroll">
+			{#each NAV as group (group.label)}
+				<p class="group-label" aria-hidden="true">{t(group.label)}</p>
+				<ul aria-label={t(group.label)}>
+					{#each group.items as item (item.href)}
+						<li>
+							<a
+								href={item.href}
+								class:active={isActive(item.href)}
+								aria-current={isActive(item.href) ? 'page' : undefined}
+							>
+								<Icon name={item.icon} size={17} />
+								<span class="nav-label">{t(item.label)}</span>
+								{#if item.href === '/flagged' && Object.keys(flags).length > 0}
+									<span class="count" aria-hidden="true">{Object.keys(flags).length}</span>
+									<span class="sr-only"
+										>({t('nav.flaggedCount', { count: Object.keys(flags).length })})</span
+									>
+								{:else if item.key && 'motbpkvf'.includes(item.key)}
+									<kbd aria-hidden="true">g {item.key}</kbd>
+								{/if}
+							</a>
+						</li>
+					{/each}
+				</ul>
+			{/each}
 		</div>
 
-		<ul>
-			{#each NAV as item (item.href)}
-				<li>
-					<a
-						href={item.href}
-						class:active={isActive(item.href)}
-						aria-current={isActive(item.href) ? 'page' : undefined}
-					>
-						{t(item.label)}
-						{#if item.href === '/flagged' && Object.keys(flags).length > 0}
-							<span class="count" aria-hidden="true">{Object.keys(flags).length}</span>
-							<span class="sr-only"
-								>({t('nav.flaggedCount', { count: Object.keys(flags).length })})</span
-							>
-						{:else if item.key && 'motbpkvf'.includes(item.key)}
-							<kbd aria-hidden="true">g {item.key}</kbd>
-						{/if}
-					</a>
-				</li>
-			{/each}
-			<li class="settings">
-				<a
-					href="/settings"
-					class:active={isActive('/settings')}
-					aria-current={isActive('/settings') ? 'page' : undefined}>{t('nav.settings')}</a
-				>
-			</li>
-			<li class="help">
-				<div class="help-row" role="group" aria-label={t('nav.help')}>
-					<a href="/docs" target="_blank" rel="noopener"
-						>{t('nav.docs')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
-					>
-					<button type="button" onclick={replayTour}>{t('tour.replay')}</button>
-				</div>
-			</li>
-		</ul>
-
-		<div class="org-menu">
-			<button
-				type="button"
-				class="who who-btn"
-				aria-haspopup="menu"
-				aria-expanded={menuOpen}
-				aria-controls="user-menu"
-				bind:this={menuButton}
-				onclick={() => (menuOpen ? closeMenu(false) : openMenu())}
+		<div class="help-row" role="group" aria-label={t('nav.help')}>
+			<a href="/docs" target="_blank" rel="noopener"
+				><Icon name="docs" size={15} />{t('nav.docs')}<span class="sr-only">
+					{t('auth.opensNewTab')}</span
+				></a
 			>
-				<span class="sr-only">{t('menu.account')}:</span>
-				<span class="org"
-					>{session.me ? (session.me.orgs[0]?.name ?? t('menu.noOrg')) : 'Acme Dev'}</span
-				>
-				<span class="user mono">{session.me ? session.me.email : 'you@example.com'}</span>
-			</button>
-			{#if menuOpen}
-				<div
-					id="user-menu"
-					class="user-menu panel"
-					role="menu"
-					tabindex="-1"
-					aria-label={t('menu.account')}
-					bind:this={menuEl}
-					onkeydown={onMenuKeydown}
-				>
-					{#if session.me?.name}<div class="menu-name" role="none">{session.me.name}</div>{/if}
-					<a role="menuitem" href="/settings" onclick={() => (menuOpen = false)}
-						>{t('menu.settings')}</a
-					>
-					<button type="button" role="menuitem" onclick={replayTour}>{t('tour.replay')}</button>
-					<div class="menu-lang" role="group" aria-label={t('menu.language')}>
-						<span class="menu-lang-label" aria-hidden="true">{t('menu.language')}</span>
-						<span class="lang-pair">
-							{#each LOCALES as l (l)}
-								<button
-									type="button"
-									role="menuitemradio"
-									aria-checked={i18n.locale === l}
-									lang={l}
-									class="lang-opt"
-									onclick={() => setLocale(l)}>{LOCALE_NAME[l]}</button
-								>
-							{/each}
-						</span>
-					</div>
-					{#if session.me}
-						<button type="button" role="menuitem" onclick={signOut}>{t('menu.signOut')}</button>
-					{/if}
-				</div>
-			{/if}
-			<ThemeToggle />
+			<button type="button" onclick={replayTour}
+				><Icon name="help" size={15} />{t('tour.replay')}</button
+			>
 		</div>
 	</nav>
 
-	<main id="main" tabindex="-1">
-		<!-- Keyed on refreshTick and the selected site: the refresh button or a
-		     site switch remounts the page, re-creating every data promise (with
-		     the new ?site=) without a full browser reload. -->
-		{#if ready}
-			{#key `${ui.refreshTick}:${ui.siteId}`}
-				{@render children()}
-			{/key}
-		{/if}
-	</main>
+	<div class="main-col">
+		<header class="topbar">
+			<div class="site-switcher" data-tour="site-switcher">
+				<span class="site-glyph" aria-hidden="true"><Icon name="globe" size={15} /></span>
+				<select
+					class="input site-select"
+					aria-label={t('nav.site')}
+					onchange={(e) => switchSite(e.currentTarget.value)}
+				>
+					{#each sites as s (s.id)}
+						<option value={s.id} selected={s.id === ui.siteId}>{s.name}</option>
+					{/each}
+				</select>
+			</div>
+
+			<div class="topbar-end">
+				<ThemeToggle />
+				<div class="org-menu">
+					<button
+						type="button"
+						class="who-btn"
+						aria-haspopup="menu"
+						aria-expanded={menuOpen}
+						aria-controls="user-menu"
+						bind:this={menuButton}
+						onclick={() => (menuOpen ? closeMenu(false) : openMenu())}
+					>
+						<span class="sr-only">{t('menu.account')}:</span>
+						<span class="avatar" aria-hidden="true">{initials}</span>
+						<span class="who">
+							<span class="org"
+								>{session.me ? (session.me.orgs[0]?.name ?? t('menu.noOrg')) : 'Acme Dev'}</span
+							>
+							<span class="user">{session.me ? session.me.email : 'you@example.com'}</span>
+						</span>
+						<Icon name="chevron-down" size={14} />
+					</button>
+					{#if menuOpen}
+						<div
+							id="user-menu"
+							class="user-menu"
+							role="menu"
+							tabindex="-1"
+							aria-label={t('menu.account')}
+							bind:this={menuEl}
+							onkeydown={onMenuKeydown}
+						>
+							{#if session.me?.name}<div class="menu-name" role="none">{session.me.name}</div>{/if}
+							<a role="menuitem" href="/settings" onclick={() => (menuOpen = false)}
+								><Icon name="settings" size={15} />{t('menu.settings')}</a
+							>
+							<button type="button" role="menuitem" onclick={replayTour}
+								><Icon name="help" size={15} />{t('tour.replay')}</button
+							>
+							<div class="menu-lang" role="group" aria-label={t('menu.language')}>
+								<span class="menu-lang-label" aria-hidden="true">{t('menu.language')}</span>
+								<span class="seg lang-pair">
+									{#each LOCALES as l (l)}
+										<button
+											type="button"
+											role="menuitemradio"
+											aria-checked={i18n.locale === l}
+											lang={l}
+											class="seg-btn"
+											onclick={() => setLocale(l)}>{LOCALE_NAME[l]}</button
+										>
+									{/each}
+								</span>
+							</div>
+							{#if session.me}
+								<button type="button" role="menuitem" class="sign-out" onclick={signOut}
+									><Icon name="logout" size={15} />{t('menu.signOut')}</button
+								>
+							{/if}
+						</div>
+					{/if}
+				</div>
+			</div>
+		</header>
+
+		<main id="main" tabindex="-1">
+			<!-- Keyed on refreshTick and the selected site: the refresh button or a
+			     site switch remounts the page, re-creating every data promise (with
+			     the new ?site=) without a full browser reload. -->
+			{#if ready}
+				{#key `${ui.refreshTick}:${ui.siteId}`}
+					{@render children()}
+				{/key}
+			{/if}
+		</main>
+	</div>
 </div>
 
 <!-- One shared instance; opened from flag menus/pickers via flagUi. -->
@@ -341,248 +392,360 @@
 		display: flex;
 		min-height: 100vh;
 	}
+
+	/* ------------------------------ Sidebar ------------------------------ */
 	.rail {
 		width: var(--rail-w);
 		flex: none;
 		display: flex;
 		flex-direction: column;
-		border-right: 1px solid var(--rule);
 		background: var(--bg);
+		border-right: 1px solid var(--border);
 		position: sticky;
 		top: 0;
 		height: 100vh;
 	}
-	.site-switcher {
-		height: var(--header-h);
-		flex: none;
+	.brand {
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding: 0 var(--gutter);
-		border-bottom: 1px solid var(--rule);
+		gap: 10px;
+		height: var(--header-h);
+		padding: 0 20px;
+		text-decoration: none;
+		color: var(--ink);
+		flex: none;
 	}
 	.mark {
-		width: 14px;
-		height: 14px;
+		width: 22px;
+		height: 22px;
 		flex: none;
-		background: var(--accent);
-		border-radius: var(--radius);
+		border-radius: 7px;
+		background: linear-gradient(
+			135deg,
+			var(--accent),
+			color-mix(in srgb, var(--accent) 70%, var(--cat-4))
+		);
+		box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+		position: relative;
 	}
-	.site-switcher select {
-		width: 100%;
-		font-family: var(--font-mono);
+	.mark::after {
+		content: '';
+		position: absolute;
+		left: 6px;
+		right: 6px;
+		top: 9px;
+		height: 4px;
+		border-radius: 2px;
+		background: var(--on-accent);
+		opacity: 0.9;
+	}
+	.wordmark {
+		font-size: var(--text-md);
+		font-weight: 600;
+		letter-spacing: -0.02em;
+	}
+	.nav-scroll {
+		flex: 1;
+		overflow-y: auto;
+		padding: 4px 12px 12px;
+	}
+	.group-label {
+		margin: 14px 0 4px;
+		padding: 0 10px;
+		font-size: 11px;
+		font-weight: 600;
+		color: var(--ink-2);
+		opacity: 0.8;
 	}
 	ul {
 		list-style: none;
-		padding: 8px;
+		padding: 0;
 		margin: 0;
-		flex: 1;
+		display: flex;
+		flex-direction: column;
+		gap: 1px;
 	}
 	li a {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		height: var(--row-h);
-		padding: 0 8px;
-		border-radius: var(--radius);
+		gap: 10px;
+		height: 34px;
+		padding: 0 10px;
+		border-radius: 9px;
 		font-size: var(--text-sm);
-		color: var(--ink);
+		font-weight: 500;
+		color: var(--ink-2);
 		text-decoration: none;
+		transition:
+			background var(--dur-fast) var(--ease),
+			color var(--dur-fast) var(--ease);
+	}
+	li a :global(.icon) {
+		opacity: 0.8;
+	}
+	.nav-label {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	li a:hover {
-		background: var(--bg-panel);
+		background: var(--ink-soft);
+		color: var(--ink);
 	}
 	li a.active {
-		background: var(--accent);
-		color: var(--on-accent);
+		background: var(--accent-soft);
+		color: var(--accent);
+		font-weight: 600;
+	}
+	li a.active :global(.icon) {
+		opacity: 1;
+	}
+	li a kbd {
+		opacity: 0;
+		transition: opacity var(--dur-fast) var(--ease);
+	}
+	li a:hover kbd,
+	li a:focus-visible kbd {
+		opacity: 1;
 	}
 	li a.active kbd {
 		display: none;
 	}
 	li a .count {
-		font-size: var(--text-xs);
+		font-size: 11px;
 		font-weight: 600;
-		min-width: 18px;
-		text-align: center;
-		padding: 1px 5px;
-		border-radius: 999px;
-		background: var(--bg-inset);
-		color: var(--ink-2);
-	}
-	li a.active .count {
-		background: color-mix(in srgb, var(--on-accent) 25%, transparent);
-		color: var(--on-accent);
-	}
-	li.settings {
-		margin-top: 16px;
-		border-top: 1px solid var(--rule);
-		padding-top: 8px;
+		min-width: 20px;
+		height: 20px;
+		display: inline-grid;
+		place-items: center;
+		padding: 0 6px;
+		border-radius: var(--radius-pill);
+		background: var(--warn-soft);
+		color: var(--warn);
 	}
 	.help-row {
+		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 10px;
-		padding: 6px 8px;
+		gap: 4px;
+		padding: 10px 12px 14px;
+		border-top: 1px solid var(--border);
 		font-size: var(--text-xs);
 	}
 	.help-row a,
 	.help-row button {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		height: 28px;
+		padding: 0 8px;
+		border-radius: 8px;
 		color: var(--ink-2);
 		background: none;
 		border: none;
-		padding: 0;
 		font: inherit;
 		font-size: var(--text-xs);
+		font-weight: 500;
 		cursor: pointer;
 		text-decoration: none;
+		transition:
+			background var(--dur-fast) var(--ease),
+			color var(--dur-fast) var(--ease);
 	}
 	.help-row a:hover,
 	.help-row button:hover {
 		color: var(--ink);
-		text-decoration: underline;
+		background: var(--ink-soft);
 	}
-	.org-menu {
-		position: relative;
+
+	/* ------------------------------ Top bar ------------------------------ */
+	.main-col {
+		flex: 1;
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	.topbar {
+		position: sticky;
+		top: 0;
+		z-index: 30;
 		flex: none;
 		display: flex;
 		align-items: center;
-		gap: 8px;
-		padding: 12px var(--gutter);
-		border-top: 1px solid var(--rule);
+		justify-content: space-between;
+		gap: var(--gutter);
+		height: var(--header-h);
+		padding: 0 24px 0 32px;
+		background: color-mix(in srgb, var(--bg) 78%, transparent);
+		backdrop-filter: blur(12px) saturate(1.2);
+		-webkit-backdrop-filter: blur(12px) saturate(1.2);
+		border-bottom: 1px solid var(--border);
 	}
-	.who {
-		flex: 1;
-		min-width: 0;
+	.site-switcher {
+		position: relative;
+		display: flex;
+		align-items: center;
+	}
+	.site-glyph {
+		position: absolute;
+		left: 11px;
+		display: inline-flex;
+		color: var(--accent);
+		pointer-events: none;
+	}
+	.site-select {
+		height: 34px;
+		min-width: 220px;
+		padding-left: 34px;
+		font-weight: 500;
+		background-color: var(--surface);
+	}
+	.topbar-end {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.org-menu {
+		position: relative;
 	}
 	.who-btn {
-		text-align: left;
-		background: none;
-		border: none;
-		padding: 2px 4px;
-		margin: -2px -4px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		height: 38px;
+		padding: 0 10px 0 4px;
 		border-radius: var(--radius);
-		color: inherit;
+		background: none;
+		border: 1px solid transparent;
+		color: var(--ink);
 		font: inherit;
+		text-align: left;
 		cursor: pointer;
+		transition:
+			background var(--dur-fast) var(--ease),
+			border-color var(--dur-fast) var(--ease);
 	}
-	.who-btn:hover {
-		background: var(--bg-panel);
+	.who-btn:hover,
+	.who-btn[aria-expanded='true'] {
+		background: var(--surface);
+		border-color: var(--border);
+	}
+	.who-btn :global(.icon) {
+		color: var(--ink-2);
+	}
+	.avatar {
+		width: 30px;
+		height: 30px;
+		flex: none;
+		display: inline-grid;
+		place-items: center;
+		border-radius: 50%;
+		font-size: 11px;
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		color: var(--on-accent);
+		background: linear-gradient(
+			135deg,
+			var(--accent),
+			color-mix(in srgb, var(--accent) 60%, var(--cat-3))
+		);
+	}
+	.who {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+		max-width: 220px;
+	}
+	.org {
+		font-size: var(--text-sm);
+		font-weight: 600;
+		line-height: 1.2;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.user {
+		font-size: 11px;
+		line-height: 1.2;
+		color: var(--ink-2);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.user-menu {
 		position: absolute;
-		left: 8px;
-		right: 8px;
-		bottom: calc(100% + 4px);
+		right: 0;
+		top: calc(100% + 6px);
+		min-width: 240px;
 		display: flex;
 		flex-direction: column;
-		padding: 4px;
-		z-index: 20;
+		padding: 6px;
+		z-index: 40;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		box-shadow:
+			inset 0 1px 0 var(--highlight),
+			var(--shadow-md);
+		animation: pop-in var(--dur-fast) var(--ease) both;
+	}
+	.menu-name {
+		padding: 8px 10px 8px;
+		margin-bottom: 4px;
+		font-size: var(--text-xs);
+		color: var(--ink-2);
+		border-bottom: 1px solid var(--border);
 	}
 	.menu-lang {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 6px 8px;
+		padding: 8px 10px;
 		font-size: var(--text-sm);
 	}
 	.menu-lang-label {
 		color: var(--ink-2);
 	}
-	.lang-pair {
-		display: inline-flex;
-		border: 1px solid var(--rule);
-		border-radius: var(--radius);
-		overflow: hidden;
-	}
-	.lang-opt {
-		font: inherit;
-		font-size: var(--text-xs);
-		padding: 3px 8px;
-		background: var(--bg-inset);
-		color: var(--ink-2);
-		border: none;
-		cursor: pointer;
-	}
-	.lang-opt + .lang-opt {
-		border-left: 1px solid var(--rule);
-	}
-	.lang-opt[aria-checked='true'] {
-		background: var(--accent);
-		color: var(--on-accent);
-	}
 	.user-menu > a,
 	.user-menu > button {
-		display: block;
+		display: flex;
+		align-items: center;
+		gap: 10px;
 		text-align: left;
-		padding: 6px 8px;
+		height: 34px;
+		padding: 0 10px;
 		font: inherit;
 		font-size: var(--text-sm);
+		font-weight: 500;
 		color: var(--ink);
 		background: none;
 		border: none;
-		border-radius: var(--radius);
+		border-radius: 8px;
 		text-decoration: none;
 		cursor: pointer;
 	}
+	.user-menu > a :global(.icon),
+	.user-menu > button :global(.icon) {
+		color: var(--ink-2);
+	}
 	.user-menu > a:hover,
 	.user-menu > button:hover {
-		background: var(--bg-inset);
+		background: var(--ink-soft);
 	}
-	.menu-name {
-		padding: 6px 8px 4px;
-		font-size: var(--text-xs);
-		color: var(--ink-2);
-		border-bottom: 1px solid var(--rule);
-		margin-bottom: 4px;
+	.sign-out {
+		margin-top: 4px;
+		border-top: 1px solid var(--border);
+		border-radius: 0 0 8px 8px !important;
 	}
-	.org {
-		display: block;
-		font-size: var(--text-sm);
-		font-weight: 600;
-	}
-	.user {
-		display: block;
-		font-size: var(--text-xs);
-		color: var(--ink-2);
-		overflow: hidden;
-		text-overflow: ellipsis;
-	}
+
 	main {
 		outline: none;
 		flex: 1;
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-	}
-	/* Phone width: the rail collapses to a horizontal bar above the content. */
-	@media (max-width: 760px) {
-		.shell {
-			flex-direction: column;
-		}
-		.rail {
-			width: 100%;
-			height: auto;
-			position: static;
-			border-right: none;
-			border-bottom: 1px solid var(--rule);
-		}
-		.rail ul {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 2px;
-			padding: 6px 8px;
-		}
-		li a kbd {
-			display: none;
-		}
-		li.settings {
-			margin-top: 0;
-			border-top: none;
-			padding-top: 0;
-		}
-		.org-menu {
-			display: none;
-		}
 	}
 </style>

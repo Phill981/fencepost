@@ -541,7 +541,7 @@ export default fencepost({
 		font-size: var(--text-sm);
 		color: var(--ink-2);
 		padding-left: 10px;
-		border-left: 2px solid var(--rule);
+		border-left: 2px solid var(--border);
 	}
 	.problems strong {
 		color: var(--ink);
@@ -575,7 +575,7 @@ export default fencepost({
 		padding: 3px 8px;
 		color: var(--ink-2);
 		background: var(--bg);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		cursor: pointer;
 	}
@@ -595,7 +595,7 @@ export default fencepost({
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
-		border-left: 2px solid var(--rule);
+		border-left: 2px solid var(--border);
 		padding-left: 12px;
 	}
 	.stat-n {
@@ -648,7 +648,7 @@ export default fencepost({
 		padding: 28px 0;
 	}
 	:global(.reveal + .reveal) .step {
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 	.step.flip-order .step-copy {
 		order: 2;
@@ -763,7 +763,7 @@ export default fencepost({
 	.card-link {
 		margin-top: 14px;
 		padding-top: 10px;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 		font-size: var(--text-sm);
 		font-weight: 500;
 		color: var(--accent);
@@ -779,7 +779,7 @@ export default fencepost({
 	.who .metric {
 		margin: 14px 0 0;
 		padding-top: 10px;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 		font-size: var(--text-xs);
 		display: flex;
 		flex-direction: column;
@@ -798,7 +798,7 @@ export default fencepost({
 		margin-top: 28px;
 	}
 	.int-fact {
-		border-left: 2px solid var(--rule);
+		border-left: 2px solid var(--border);
 		padding-left: 12px;
 	}
 	.int-fact h3 {
@@ -813,8 +813,8 @@ export default fencepost({
 
 	/* ------------------------- Full-width bands ------------------------- */
 	.band {
-		border-top: 1px solid var(--rule);
-		border-bottom: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
+		border-bottom: 1px solid var(--border);
 		background: var(--bg-panel);
 		padding: 36px 0;
 	}
@@ -904,7 +904,7 @@ export default fencepost({
 		gap: 16px;
 		margin-top: 28px;
 		padding-top: 16px;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 	.trust-links a {
 		font-size: var(--text-sm);
@@ -913,7 +913,7 @@ export default fencepost({
 	/* ----------------------------- Compare ----------------------------- */
 	.table-scroll {
 		overflow-x: auto;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--bg-inset);
 	}
@@ -930,7 +930,7 @@ export default fencepost({
 		font-weight: 600;
 		color: var(--ink);
 		background: none;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		width: 20%;
 	}
 	.cmp td {
@@ -972,7 +972,7 @@ export default fencepost({
 		display: flex;
 		flex-direction: column;
 		background: var(--bg-inset);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		color: inherit;
 		text-decoration: none;
@@ -1033,7 +1033,7 @@ export default fencepost({
 		list-style: none;
 		margin: 0 0 16px;
 		padding: 14px 0 0;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 		display: flex;
 		flex-direction: column;
 		gap: 8px;
@@ -1073,7 +1073,7 @@ export default fencepost({
 	}
 	.faq-card {
 		background: var(--bg-inset);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-left-width: 2px;
 		border-radius: var(--radius);
 	}
@@ -1121,7 +1121,7 @@ export default fencepost({
 		align-items: center;
 		justify-content: center;
 		min-height: 51px;
-		border: 1px dashed var(--rule);
+		border: 1px dashed var(--border-strong);
 		border-radius: var(--radius);
 		font-size: var(--text-sm);
 		color: var(--ink-2);

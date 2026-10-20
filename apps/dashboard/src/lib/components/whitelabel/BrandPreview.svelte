@@ -59,7 +59,7 @@
 		margin: 0;
 		background: #ffffff;
 		color: #111827;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		padding: 14px 16px;
 		font-size: 12px;

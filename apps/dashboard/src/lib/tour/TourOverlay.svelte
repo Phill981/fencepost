@@ -358,7 +358,7 @@
 	.tour-card {
 		padding: 14px 16px 12px;
 		background: var(--bg);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-left: 3px solid var(--accent);
 		border-radius: var(--radius);
 		outline: none;

@@ -86,7 +86,7 @@
 		height: 18px;
 		padding: 0 6px;
 		font-size: var(--text-xs);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		background: var(--bg-inset);
 		color: var(--ink);
@@ -107,6 +107,6 @@
 		margin: 0;
 		font-size: var(--text-xs);
 		color: var(--ink-2);
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 </style>

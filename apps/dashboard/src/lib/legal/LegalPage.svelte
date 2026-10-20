@@ -180,7 +180,7 @@
 	.rows {
 		display: grid;
 		grid-template-columns: minmax(160px, 34%) 1fr;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-radius: var(--radius);
 		margin: 0 0 10px;
 	}
@@ -188,7 +188,7 @@
 	.rows dd {
 		margin: 0;
 		padding: 8px 12px;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		font-size: var(--text-sm);
 		line-height: 1.5;
 	}

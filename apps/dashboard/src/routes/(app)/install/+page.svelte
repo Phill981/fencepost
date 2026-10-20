@@ -90,7 +90,7 @@
 			{/if}
 
 			<h2 style="margin-top: 24px;">{t('install.sdkStatus')}</h2>
-			<dl class="status mono">
+			<dl class="status">
 				<dt>{t('install.heartbeat')}</dt>
 				<dd>
 					<span
@@ -112,17 +112,13 @@
 </div>
 
 <style>
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 12px;
 	}
 	.key {
 		font-size: var(--text-sm);
-		padding: 8px;
-		background: var(--bg-inset);
-		border: 1px solid var(--rule);
+		padding: 10px 12px;
+		background: var(--bg-panel);
 		border-radius: var(--radius);
 		word-break: break-all;
 	}
@@ -134,17 +130,22 @@
 	.status {
 		display: grid;
 		grid-template-columns: auto 1fr;
-		gap: 6px 16px;
-		font-size: var(--text-xs);
+		gap: 8px 16px;
+		font-size: var(--text-sm);
 	}
 	.status dt {
 		color: var(--ink-2);
+	}
+	.status dd {
+		margin: 0;
+		font-family: var(--font-mono);
+		font-size: var(--text-sm);
 	}
 	.dot {
 		display: inline-block;
 		width: 8px;
 		height: 8px;
-		border-radius: 2px;
+		border-radius: 50%;
 		margin-right: 4px;
 	}
 </style>

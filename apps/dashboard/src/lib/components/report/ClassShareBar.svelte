@@ -46,7 +46,7 @@
 		border-radius: var(--radius);
 		overflow: hidden;
 		background: var(--bg-inset);
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 	}
 	.seg {
 		display: block;

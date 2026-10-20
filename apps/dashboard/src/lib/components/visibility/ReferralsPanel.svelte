@@ -90,9 +90,6 @@
 </section>
 
 <style>
-	.section {
-		padding: var(--gutter);
-	}
 	.section h2 {
 		margin-bottom: 12px;
 	}
@@ -101,7 +98,7 @@
 	}
 	tfoot td {
 		font-weight: 600;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 	.empty {
 		padding: 20px 24px;
@@ -122,6 +119,6 @@
 		margin: 0;
 		font-size: var(--text-xs);
 		color: var(--ink-2);
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 </style>

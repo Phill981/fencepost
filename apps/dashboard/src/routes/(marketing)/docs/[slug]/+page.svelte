@@ -96,7 +96,7 @@
 	.en-only {
 		margin-top: 12px;
 		padding: 8px 12px;
-		border: 1px solid var(--rule);
+		border: 1px solid var(--border);
 		border-left: 3px solid var(--warn);
 		border-radius: var(--radius);
 		background: var(--bg-panel);
@@ -118,7 +118,7 @@
 	}
 	.head {
 		padding: 16px 0 12px;
-		border-bottom: 1px solid var(--rule);
+		border-bottom: 1px solid var(--border);
 		margin-bottom: 8px;
 	}
 	.eyebrow {
@@ -168,7 +168,7 @@
 	.foot {
 		margin-top: 40px;
 		padding-top: 16px;
-		border-top: 1px solid var(--rule);
+		border-top: 1px solid var(--border);
 	}
 	.sources {
 		margin: 0 0 16px;
@@ -213,7 +213,7 @@
 		margin: 0;
 		padding: 0 0 0 10px;
 		list-style: none;
-		border-left: 1px solid var(--rule);
+		border-left: 1px solid var(--border);
 	}
 	.toc li {
 		margin: 0 0 6px;
