@@ -645,6 +645,12 @@ Internal API (`/internal/v1/*`, header `X-Internal-Token`):
   402 when suspended; updates `last_seen_at/_host`
 - `GET /policies/{site_id}` → latest compiled policy JSON
 - `POST /usage` → batched hourly counters, upserted into `usage_hourly`
+- `POST /heartbeats` → `{sites: [{site_id, seen_at}]}` from decide (about once
+  a minute): moves `sites.sdk_last_seen_at` forward (never back, never past
+  now; unknown sites skipped). `GET /api/v1/sdk/status` and the portfolio rows
+  (`sdkHeartbeat`, `sdkLastSeen`) take the later of it and the keys'
+  `last_seen_at`: `ok` within 10 minutes, `stale` after, `never` before the
+  first report (`services/heartbeat.py`)
 
 Webhooks: `POST /webhooks/stripe` (`services/jobs.apply_stripe_event`) —
 `checkout.session.completed` and `customer.subscription.created` activate the

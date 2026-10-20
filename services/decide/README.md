@@ -558,8 +558,16 @@ pipeline.
   reloads the bot tables file; a broken file never replaces a good snapshot.
 - **Metering**: per-site decision counters flush to the log (and Redis
   `fp:meter:<site>:<hour>` when available) every minute.
-- **Graceful shutdown**: SIGINT/SIGTERM drains HTTP, flushes events and
-  metering.
+- **SDK heartbeats**: every call that passes the license check
+  (`/v1/decide`, `/v1/events`, `/v1/tables`) marks its site as seen
+  (`internal/heartbeat`, a map write); once a minute the latest time per site
+  goes to `POST {CONTROL_URL}/internal/v1/heartbeats`, which the dashboard
+  turns into connected / stale (no report for over 10 minutes) / never seen.
+  A failed flush is retried with the next one; without `CONTROL_URL` nothing
+  is recorded. An SDK without traffic makes no such calls, so an idle site
+  shows stale as well.
+- **Graceful shutdown**: SIGINT/SIGTERM drains HTTP, flushes events,
+  metering and the pending heartbeats.
 - **Rate-limited warnings**: Redis errors of the rate counter, behaviour,
   JA4 and reputation stores, and late-layer timeouts/panics, log at most one
   line per source per 10 s (`internal/ratelog`) with `suppressed` (lines

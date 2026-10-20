@@ -24,6 +24,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/challenge"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/heartbeat"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/model"
@@ -66,6 +67,10 @@ type Server struct {
 	// plus the concurrent late layers, see late.go). A detector that has not
 	// answered by then contributes no signal. 0 means DefaultStoreTimeout.
 	StoreTimeout time.Duration
+
+	// Heartbeats records each authenticated SDK call per site for the
+	// dashboard's connected / stale status. Optional: nil records nothing.
+	Heartbeats *heartbeat.Reporter
 
 	// Shadow logs feature vectors and scores them with the shadow model
 	// (internal/model). Optional: nil (the default) does nothing. It only
@@ -170,6 +175,7 @@ func (s *Server) licenseAuth(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid license token"})
 			return
 		}
+		s.Heartbeats.Seen(claims.Site)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey, claims)))
 	})
 }
