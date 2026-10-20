@@ -8,6 +8,7 @@
 	import LineChart from '$lib/components/LineChart.svelte';
 	import MiniStack from '$lib/components/MiniStack.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
+	import SdkHeartbeat from '$lib/components/install/SdkHeartbeat.svelte';
 	import Sparkline from '$lib/components/Sparkline.svelte';
 	import StackedBar from '$lib/components/StackedBar.svelte';
 	import StatTile from '$lib/components/StatTile.svelte';
@@ -35,6 +36,7 @@
 	const mixP = $derived(api.httpMix(ui.range));
 	const familiesP = api.families();
 	const healthP = api.sdkHealth();
+	const statusP = api.sdkStatus();
 
 	/* --- per-bucket series behind the stat-tile sparklines ------------------ */
 	const totalOf = (p: UsagePoint) => VERDICTS.reduce((s, v) => s + p.counts[v], 0);
@@ -381,7 +383,14 @@
 
 	<!-- SDK health -->
 	<section class="col-span-12 md:col-span-7 panel section">
-		<h2>{t('overview.sdkHealth')}</h2>
+		<div class="health-head">
+			<h2>{t('overview.sdkHealth')}</h2>
+			{#await statusP then st}
+				<a href="/install" class="health-status">
+					<SdkHeartbeat heartbeat={st.heartbeat} lastSeen={st.lastSeen} />
+				</a>
+			{/await}
+		</div>
 		{#await healthP then h}
 			<div class="health">
 				<dl class="health-stats">
@@ -527,6 +536,20 @@
 	.health-stats dt {
 		color: var(--ink-2);
 		font-size: var(--text-xs);
+	}
+	.health-head {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+	}
+	.health-status {
+		font-size: var(--text-sm);
+		color: var(--ink);
+		text-decoration: none;
+	}
+	.health-status:hover {
+		text-decoration: underline;
 	}
 	.health-stats dd {
 		margin: 0;
