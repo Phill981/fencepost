@@ -472,3 +472,38 @@ def test_no_lab_or_deployment_turns_open_mode_on():
 def test_resend_key_without_a_sender_refuses_to_start():
     with pytest.raises(RuntimeError, match="FENCEPOST_EMAIL_FROM"):
         create_app(Settings(_env_file=None, environment="test", resend_api_key="re_x"))
+
+
+# --- invitees skip the company step but accept the terms ------------------------
+
+
+async def test_an_invitee_joins_without_step2_and_accepts_the_terms(client, app, session_user):
+    import httpx as _httpx
+
+    from tests.test_dashboard_settings import invite_link
+
+    org_id = session_user["org_id"]
+    sites = await client.post(
+        f"/api/v1/orgs/{org_id}/sites", json={"name": "S", "domains": ["s.example"]}
+    )
+    q = f"?site={sites.json()['id']}"
+    sent = await client.post(f"/api/v1/org/invites{q}", json={"email": "new@example.com"})
+    assert sent.status_code in (200, 201), sent.text
+    token = invite_link(app)
+
+    async with _httpx.AsyncClient(
+        transport=_httpx.ASGITransport(app=app), base_url="http://test"
+    ) as joiner:
+        await joiner.post(
+            "/auth/magic-link", json={"email": "new@example.com", "next": f"/invite/{token}"}
+        )
+        verified = await joiner.post("/auth/verify", json={"token": _token(app)})
+        assert verified.json()["next"] == f"/invite/{token}"  # not the company step
+        joiner.headers["X-CSRF-Token"] = verified.json()["csrf_token"]
+        refused = await joiner.post(f"/api/v1/invites/{token}/accept")
+        assert refused.status_code == 422
+        assert refused.json()["detail"]["code"] == "terms_required"
+        ok = await joiner.post(f"/api/v1/invites/{token}/accept", json={"accept_terms": True})
+        assert ok.status_code == 200, ok.text
+        me = (await joiner.get("/auth/me")).json()
+        assert me["needs_company"] is False and me["consent_missing"] is False

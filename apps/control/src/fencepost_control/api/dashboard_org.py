@@ -39,8 +39,9 @@ from fencepost_control.models import (
     Site,
     User,
 )
-from fencepost_control.services import dataops, team
+from fencepost_control.services import accounts, dataops, team
 from fencepost_control.services import demo_dashboard as demo
+from fencepost_control.services.ratelimit import client_ip
 from fencepost_control.services.regions import site_region
 from fencepost_control.services.security import audit
 
@@ -344,6 +345,29 @@ async def invite_accept(token: str, request: Request, db: AsyncSession = Depends
         invite = await team.accept_invite(db, token, actor.user)
     except team.TeamError as exc:
         raise _team_error(exc) from exc
+    # A sign-in link created this account for the invite: the terms are
+    # accepted here (sign-up's company step never runs for an invitee).
+    # Raising before the commit below leaves the invite unaccepted.
+    if not await accounts.has_consent(db, actor.user.id):
+        try:
+            body = await request.json()
+        except ValueError:
+            body = None
+        if not (isinstance(body, dict) and body.get("accept_terms") is True):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "terms_required",
+                    "field": "accept_terms",
+                    "message": "Accept the terms and privacy policy",
+                },
+            )
+        accounts.record_consents(
+            db,
+            actor.user,
+            "signup",
+            accounts.consent_meta(client_ip(request), request.headers.get("user-agent")),
+        )
     org = await db.get(Org, invite.org_id)
     audit(db, invite.org_id, actor.label, "member.joined", actor.user.email,
           {"role": invite.role, "invite": invite.id})

@@ -297,9 +297,14 @@ async def redeem_link(
     signup = data.get("signup") if isinstance(data.get("signup"), dict) else None
     user, created = await login_or_create(db, settings, email, signup)
     next_path = safe_next(data.get("next"))
-    if not await has_org(db, user.id):
+    if needs_company_step(next_path) and not await has_org(db, user.id):
         next_path = company_path(next_path, (signup or {}).get("plan"))
     return user, next_path, created
+
+
+def needs_company_step(next_path: str) -> bool:
+    """Every org-less account goes through step 2, except one joining by invite."""
+    return not next_path.startswith("/invite/")
 
 
 def company_path(next_path: str | None = None, plan: str | None = None) -> str:
