@@ -1,0 +1,261 @@
+# Fencepost — Was das Produkt kann und wie es aussieht
+
+Stand: 20.10.2026 (Branch `main`). Diese Datei beschreibt den tatsächlichen Funktionsumfang des
+Repositorys, nicht die Roadmap. Was noch fehlt, steht am Ende unter „Offen“.
+
+---
+
+## 1. In einem Satz
+
+Fencepost zeigt Website-Betreibern jeden KI-Crawler und Scraper mit Namen, lässt sie pro
+Bot-Familie und pro Route entscheiden, wie damit umgegangen wird, und setzt das über eine
+einzige Middleware-Zeile in der eigenen App durch: ohne DNS-Umstellung, ohne Proxy davor,
+fail-open, mit EU-Datenregion als Standard.
+
+**Positionierung:** „The 1-Line EU-Native AI Bot Defender. Zero DNS friction. Zero GDPR headaches.“
+Kategorie: *AI Traffic Governance & Monetization Platform*.
+
+**Zielgruppen:** Entwickler und CTOs (Ingress-Kosten, keine DNS-Komplexität), Publisher und
+Content-Sites (Inhalte schützen, saubere Analytics), E-Commerce, Agenturen (Portfolio und
+White-Label-Reports für Kunden).
+
+---
+
+## 2. So funktioniert es
+
+1. **Installieren:** ein Paket, eine Middleware-Zeile. Das SDK entscheidet bekannte Bots lokal
+   über eine Fast-Path-Tabelle und fragt nur bei Unbekanntem die Decision-API.
+2. **Beobachten:** Jede Site startet im Monitor-Modus. Alles wird bewertet und aufgezeichnet,
+   nichts wird blockiert; das Dashboard zeigt, was passiert *wäre*.
+3. **Entscheiden und durchsetzen:** Pro Bot-Gruppe und Route eine Aktion wählen, dann im
+   Dashboard auf „Durchsetzen“ schalten. Das SDK übernimmt die Änderung innerhalb von etwa
+   zwei Minuten, ohne Redeploy.
+
+**Aktionen:** `allow` (durchlassen) · `limit` (Rate-Limit, 429) · `cache` (Snapshot
+ausliefern) · `tarpit` (verzögern) · `block` (403) · `charge` (Pay-per-Crawl, 402 mit Preis, Beta).
+
+**Ausfallsicherheit:** Hartes Zeitlimit von 25 ms; antwortet die Decision-API nicht, wird die
+Anfrage durchgelassen. Abgelaufene oder fehlende Lizenz → das SDK wird zum No-op. Die Website
+fällt nie wegen Fencepost aus. Notschalter: `mode: "off"`.
+
+---
+
+## 3. Erkennung: fünf Ebenen
+
+Jede Ebene addiert dokumentierte Gewichte zu einem Automatisierungs-Score von 0–100 und einer
+Familien-Vermutung. Kein einzelnes spätes Signal kann allein blockieren.
+
+| Ebene | Was geprüft wird |
+|---|---|
+| 1 · Identität | User-Agent gegen den Betreiber-Katalog (33 Familien), verifiziert über veröffentlichte IP-Bereiche, Reverse DNS oder **Web Bot Auth** (RFC 9421, Ed25519-Signaturen). Erkennt Gespoofte („spoofed:GPTBot“). |
+| 2 · Netzwerk | Rechenzentrums-Bereiche, Roh-Tool-User-Agents (curl, python-requests, Scrapy …), fehlende Browser-Header. |
+| 3 · Rate | Anfragerate pro Quelle (Redis, mit hartem 10-ms-Budget). |
+| 4 · Späte Ebenen | nur bei unklarem Score: **Verhalten** (Honeypot-Pfade mit Täter-Gedächtnis, HTML-zu-Asset-Verhältnis, metronomisches Timing), **JA4**-TLS-Fingerprint, **HTTP/2-Fingerprint**, optionale **Client-Challenge** (Proof of Work). |
+| 5 · Geteilte Reputation | abklingende Aggregate pro Netzpräfix und Fingerprint aus allen zustimmenden Sites. |
+
+Dazu im Schattenmodus: ein **ML-Scoring** (Gradient-Boosted Trees) protokolliert Feature-Vektoren
+und bewertet parallel, ändert aber nie ein Urteil (ADR 0003).
+
+---
+
+## 4. Integrationen
+
+| SDK / Vorlage | Einbindung |
+|---|---|
+| Node.js / Next.js | `@fencepost/node`, `@fencepost/node/next` (Middleware), Express-Hook |
+| Cloudflare Worker | fertige Worker-Vorlage |
+| Python | ASGI-Middleware (FastAPI, Starlette …) |
+| Go | `net/http`-Middleware |
+| Ruby | Rack (Rails, Sinatra, Hanami) |
+| PHP | PSR-15 (Laravel, Symfony, Slim) |
+| CLI | `uvx fencepost-cli access.log`: offline-Log-Analyse für nginx/Vercel/Caddy |
+| MCP-Server | Traffic- und Richtlinien-Tools für KI-Assistenten, Schreiben nur mit Bestätigung |
+
+Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTTP/2-Fingerprint
+über Proxy-Header, `onDecision`-Hook und `status()` im Node-SDK.
+
+---
+
+## 5. Das Dashboard (Produkt)
+
+**Monitor**
+- **Übersicht:** Requests, Anteil automatisiert, blockiert, unverifiziert, jeweils mit Veränderung;
+  Klassifikation über die Zeit, Top-Familien mit Trend und Aktion, Verifikations-Verlauf,
+  Benchmarks, Herkunft (Länder, Netze, TLS-Fingerprints), HTTP- und Entscheidungs-Mix, SDK-Zustand.
+- **Traffic:** jede gesampelte Anfrage, filterbar (Familie, Klasse, Aktion, Route, Land, ASN,
+  Freitext), gespeicherte Ansichten, Drawer mit allen Signalen und der Regel, die gegriffen hat.
+- **Bots:** eine Zeile pro Betreiber-Familie mit Zweck, Verifikation, Trend, Aktion; darüber
+  **Empfehlungen** aus zustimmenden ähnlichen Sites (ab 5 Sites aus 3 Organisationen).
+- **Blockiert** und **Markiert** (eigene Markierungen für Nachverfolgung).
+
+**Control**
+- **Richtlinien:** Matrix Bot-Gruppe × Aktion, Routen-Regeln mit eigenem Modus, Allowlist,
+  Klartext-Diff vor dem Veröffentlichen, Monitor/Enforce-Schalter, Vorschlags-Assistent.
+- **Alarme:** Regeln für neue Familie, Spike, Block-Rate, unsichere Zuordnung, Wochen-Digest,
+  Anomalie, Content-Diebstahl; Ziele E-Mail und Slack (mit Block/Allow-Buttons), Test-Versand, Historie.
+- **Installation:** Snippets pro Framework, Key-Verwaltung, Status „erstes Event empfangen“.
+
+**Grow**
+- **KI-Sichtbarkeit:** welche KI-Suchmaschinen und Assistenten die Seite lesen, welche Routen,
+  wie frisch; „blockiert, aber wertvoll“; Besuche, die KI-Assistenten vermitteln.
+- **Analytics-Check:** bot-freier Export (CSV/JSON) zum Abgleich mit GA4 und Plausible.
+- **Pay-per-Crawl (Beta):** Preise pro Gruppe/Route, 402 mit `crawler-price`, Ledger pro
+  Crawler. Abrechnung ist noch nicht live („würde abgerechnet“).
+
+**Account**
+- **Portfolio:** alle Sites einer Organisation auf einem Bildschirm, White-Label-Kundenberichte.
+- **Abrechnung:** Plan, Testphase, Verbrauch, Overage-Schätzung, Ausgabenlimit, Rechnungen,
+  Checkout und Kundenportal (derzeit Fake-Stripe, live mit echten Keys ohne Codeänderung).
+- **Einstellungen:** Mitglieder und Rollen, Einladungen, Management-Tokens mit Ablauf,
+  Sites, Datenregion, Audit-Log.
+
+**Rund um das Dashboard**
+- Registrierung und Login per Einmal-Link (15 min) oder GitHub, optional **TOTP-Zweitfaktor**.
+- Einrichtungs-Assistent: Organisation → Site (mit Region) → Key → Installation → erstes Event → Plan.
+- **Geführte Tour** beim ersten Login (10 Stationen, wiederholbar).
+- **Öffentlicher Bot-Report** unter `/r/<token>` mit Link-Vorschau, jederzeit widerrufbar.
+- Verwaltetes `llms.txt`, das der Richtlinie folgt.
+- Deutsch und Englisch, heller und dunkler Modus, Barrierefreiheit nach WCAG 2.2 AA (automatisch geprüft).
+
+---
+
+## 6. Website und Doku
+
+- **Landing Page:** Hero mit Entscheidungs-Stream, interaktive Erkennungs-Demo („Was passiert
+  mit dieser Anfrage?“), Produkt-Tour mit echten Screenshots, Integrationen, Funktionen über das
+  Blocken hinaus, Vertrauen & Compliance, Zielgruppen, ehrlicher Vergleich, Pricing, FAQ.
+- **Pricing**, **Crawler-Verzeichnis**, **Status**, **Rechtliches** (Impressum, AGB,
+  Datenschutz als Vorlagen mit Platzhaltern).
+- **Docs:** Getting started, Erkennung, Richtlinien, Connectivity & API, Management-API,
+  SDK-Seiten (Next.js, Worker, FastAPI, Go, Ruby, PHP), CLI, MCP, Privacy, Trust.
+- In Arbeit (GTM-Umsetzung): Scraper-Radar, öffentliches Bot Directory pro Familie,
+  Agentur-Seite, DSGVO-Seite, Ressourcen-Hub, neue Positionierungstexte.
+
+---
+
+## 7. Pläne
+
+**Aktuell in `main`:** Free 0 € · Starter 19 € · Growth 79 € (14-Tage-Testphase bei Registrierung)
+· Scale 249 €; Overage 1 € pro 100.000 Entscheidungen.
+
+**In Umsetzung (laut GTM-Strategie):**
+
+| Plan | Preis/Monat | Requests | Freischaltung |
+|---|---|---|---|
+| Free / Dev | 0 € | bis 50.000 | nur Beobachtung, Standard-Katalog |
+| Starter | 29 € | bis 500.000 | Durchsetzung, GA4/Plausible-Export, E-Mail-Alarme |
+| Growth | 149 € | bis 5 Mio. | Pay-per-Crawl Beta, eigene Regeln, Benchmarks & Empfehlungen |
+| Agency | ab 399 € | ab 15 Mio. | Portfolio, White-Label-Reports, SLA, dedizierte EU-Infrastruktur |
+
+Overage 12 € pro weiterer Million (nie harte Abschaltung), 15 % Provision auf abgerechnete
+Pay-per-Crawl-Gebühren.
+
+---
+
+## 8. Datenschutz und Sicherheit
+
+- **Datenregion** pro Site: `eu` (Standard) oder `us`; jede Schreib- und Lese-Operation bleibt in
+  der Region, fehlt ein Speicher, werden Daten verworfen statt umgeleitet.
+- **Gespeichert wird:** IP nur als /24- bzw. /48-Präfix, User-Agent nur als 64-Bit-Hash, Pfad ohne
+  Query. Rohdaten 30 Tage, Stunden-Aggregate 13 Monate, Reputation 6 Stunden.
+- AVV-Vorlage (Art. 28 DSGVO) und SOC-2-lite-Dokumente (keine Zertifizierung).
+- CSRF-Schutz, serverseitige Sessions, `__Host-`-Cookies, Rate-Limits beim Login, Management-Tokens
+  mit Ablauf, TOTP, Löschen und Export auf Org-, Site- und Nutzer-Ebene.
+- Abhängigkeits-Scans in CI (pip-audit, pnpm audit, govulncheck).
+
+---
+
+## 9. Architektur
+
+| Komponente | Technik | Aufgabe |
+|---|---|---|
+| `apps/dashboard` | SvelteKit 2, Svelte 5, statische SPA | Website, Docs, Dashboard |
+| `apps/control` | FastAPI, SQLAlchemy, Alembic, Postgres | Accounts, Richtlinien, Billing, Dashboard-API, Jobs |
+| `services/decide` | Go | Decision-API im Hot Path, Lizenzen (JWT), Events |
+| `services/scorer` | Python | Events aus Redpanda → ClickHouse, Reputation → Redis |
+| `services/trainer` | Python, scikit-learn | ML-Training (Schattenmodus) |
+| `packages/*` | 6 SDKs, Bot-Katalog, CLI, MCP | Integration |
+| `apps/testbed` | Next.js | Test-Site mit Live-Konsole und Troubleshooting |
+| `sim/` | Docker Compose | komplettes Labor mit Simulator (`make up-login`) |
+| `deploy/coolify` | Docker Compose | Produktions-Stack, Anleitung in `docs/deploy/coolify.md` |
+| `tests/e2e` | Playwright | ~120 Browser-Tests inkl. Barrierefreiheit |
+
+Speicher: Postgres (Konten, Richtlinien), ClickHouse (Events, pro Region), Redis (Raten,
+Reputation), Redpanda (Event-Bus).
+
+---
+
+## 10. Farbschema und Design
+
+Ruhiges, modernes Developer-SaaS in warmem Creme und Salbeigrün. Die Farbwerte sind auf Kontrast
+und Farbenblindheit geprüft; Quelle: `apps/dashboard/src/lib/styles/tokens.css`, Regeln in
+`apps/dashboard/DESIGN.md`.
+
+### Hell
+
+| Token | Wert | Verwendung |
+|---|---|---|
+| `--bg` | `#f6f4ef` | Seitenhintergrund (Creme) |
+| `--bg-panel` | `#edeae2` | Wells, Code-Blöcke, Tabellenkopf |
+| `--surface` | `#ffffff` | Karten, Popover, Drawer |
+| `--surface-2` | `#faf9f6` | Hover-Zeilen, Zebra |
+| `--ink` | `#2b2b2b` | Primärtext |
+| `--ink-2` | `#5a5a57` | Sekundärtext, Achsen |
+| `--rule` | `#d9d5cc` | Trennlinien, Diagramm-Raster |
+| `--border` | `rgba(43,43,43,.09)` | Karten- und Control-Rahmen |
+| `--accent` | `#5c6d5b` | **Salbeigrün**: Primär-Buttons, aktive Navigation, „allow“ |
+| `--accent-hover` | `#4f5f4e` | Hover des Primär-Buttons |
+| `--warn` | `#8f5b26` | limit / cache / tarpit |
+| `--block` | `#8a3b3b` | nur „block“, sparsam |
+| `--accent-text` / `--warn-text` / `--block-text` | `#4a5a49` / `#7b4d1f` / `#8a3b3b` | farbiger Text auf Tönungen (AA) |
+
+### Dunkel (eigens gestaltet, nicht invertiert)
+
+| Token | Wert |
+|---|---|
+| `--bg` | `#1e1e1c` |
+| `--bg-panel` / `--surface` | `#282826` |
+| `--surface-2` | `#2e2e2b` |
+| `--ink` / `--ink-2` | `#ece9e1` / `#a8a49b` |
+| `--rule` | `#3a3936` |
+| `--accent` | `#8fa48d` |
+| `--warn` | `#d09050` |
+| `--block` | `#d57d74` |
+
+### Diagrammfarben (kategorial, feste Reihenfolge)
+
+| | Hell | Dunkel | Klasse |
+|---|---|---|---|
+| `--cat-1` | `#bcb4a3` | `#c7bda8` | Menschen |
+| `--cat-2` | `#6b7f6a` | `#6d896b` | verifizierte Suche |
+| `--cat-3` | `#334c69` | `#8baed6` | verifizierte KI-Crawler |
+| `--cat-4` | `#a66a2c` | `#b47638` | unverifizierte Automatisierung |
+| `--cat-5` | `#6e4a62` | `#d0a0c0` | unbekannt |
+
+Abgeleitete Töne entstehen per `color-mix` aus diesen Werten (`--*-soft`, `--*-tint`, Glows),
+neue Farbtöne werden nicht eingeführt.
+
+### Form und Typografie
+
+- **Schrift:** Inter Variable für alles Lesbare, JetBrains Mono nur für Code, Keys, IDs und
+  Datenwerte. Skala 12 · 13 · 15 · 18 · 22 · 28 · 40 px, Display 48–64 px mit −0,03 em Laufweite.
+- **Radien:** 6 · 10 · 14 · 20 px, Pills (999 px) für Badges, Chips, Toggles und Segment-Controls.
+- **Tiefe:** zweistufige weiche Schatten (`--shadow-sm/md/lg`), Glas-Header mit Unschärfe,
+  weiche Glows in Salbei und Bernstein statt Rastertextur.
+- **Maße:** Tabellenzeile 40 px, Buttons 34 px, Eingaben 36 px, Sidebar 240 px, Topbar 56 px.
+- **Bewegung:** 150–220 ms mit `cubic-bezier(0.2, 0.8, 0.2, 1)`; respektiert
+  `prefers-reduced-motion` und den „Animationen pausieren“-Schalter.
+- **Icons:** eigenes Strich-Icon-Set mit 40 Icons, keine Abhängigkeit.
+- Desktop-first (1040–1440 px), keine Handy-Layouts im MVP.
+
+---
+
+## 11. Offen
+
+- Last- und Chaostest, Verteiler für die Bot-Tabellen an mehrere PoPs.
+- Pay-per-Crawl-Abrechnung (Stufe 0: Belege und Monatsreport je Crawler-Betreiber).
+- Echter Produktiv-Deploy auf Hetzner/Coolify, Resend für Mails, echte Stripe-Keys.
+- Firmendaten in den Rechtsvorlagen, anwaltliche Prüfung, externer Penetrationstest.
+- SDK-Option für vertrauenswürdige Proxys; SDK-Status „stale“ nach 10 Minuten.
+- Produkt-Screenshots der Landing Page im neuen Design neu aufnehmen.
+- Marketplace-Listings (Vercel, Netlify, WordPress, Shopify).
