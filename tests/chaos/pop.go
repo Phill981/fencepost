@@ -45,7 +45,8 @@ const tablesDoc = `{"version":"v-chaos","families":[],"search_engines":[]}`
 // PoP is the fake decision API.
 type PoP struct {
 	mode    atomic.Value // string
-	licMode atomic.Value // "ok" | "hang"
+	licMode atomic.Value // "ok" | "hang" | "503"
+	hbMode  atomic.Value // the mode of /v1/heartbeat, set apart from decide's
 	hits    sync.Map     // path -> *atomic.Int64
 }
 
@@ -71,6 +72,9 @@ func (p *PoP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if m := r.URL.Query().Get("license"); m != "" {
 			p.licMode.Store(m)
 		}
+		if m := r.URL.Query().Get("hb"); m != "" {
+			p.hbMode.Store(m)
+		}
 		hits := map[string]int64{}
 		p.hits.Range(func(k, v any) bool { hits[k.(string)] = v.(*atomic.Int64).Load(); return true })
 		json.NewEncoder(w).Encode(map[string]any{"mode": p.mode.Load(), "hits": hits})
@@ -82,8 +86,12 @@ func (p *PoP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.count(path)
 	switch {
 	case path == "/v1/license":
-		if p.licMode.Load() == "hang" {
+		switch p.licMode.Load() {
+		case "hang":
 			<-r.Context().Done()
+			return
+		case "503":
+			http.Error(w, `{"error":"entitlements unavailable"}`, http.StatusServiceUnavailable)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -94,14 +102,18 @@ func (p *PoP) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, tablesDoc)
 	case path == "/v1/decide" || path == "/v1/events":
 		io.Copy(io.Discard, r.Body)
-		p.misbehave(w, r, path == "/v1/events")
+		mode, _ := p.mode.Load().(string)
+		p.misbehave(w, r, mode, path == "/v1/events")
+	case path == "/v1/heartbeat":
+		io.Copy(io.Discard, r.Body)
+		mode, _ := p.hbMode.Load().(string)
+		p.misbehave(w, r, mode, true)
 	default:
 		http.NotFound(w, r)
 	}
 }
 
-func (p *PoP) misbehave(w http.ResponseWriter, r *http.Request, events bool) {
-	mode, _ := p.mode.Load().(string)
+func (p *PoP) misbehave(w http.ResponseWriter, r *http.Request, mode string, events bool) {
 	switch mode {
 	case ModeKill:
 		// The request is read, the response never starts: the PoP dies with
@@ -148,7 +160,7 @@ func (p *PoP) misbehave(w http.ResponseWriter, r *http.Request, events bool) {
 }
 
 func (p *PoP) ok(w http.ResponseWriter, events bool) {
-	if events {
+	if events { // events (202) and heartbeats (204) carry no body
 		w.WriteHeader(http.StatusAccepted)
 		return
 	}

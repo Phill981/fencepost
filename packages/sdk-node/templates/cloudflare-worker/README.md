@@ -92,3 +92,10 @@ The Worker keeps no verdict cache, so every charge decision reaches decide.
 The Worker never throws on the request path. Any internal failure — license
 unavailable, decide timeout, malformed response — results in the request being
 forwarded to your origin untouched.
+
+## Idle sites show "stale"
+
+A Worker runs only while it serves a request, so it cannot send the SDKs'
+idle keep-alive (`POST /v1/heartbeat`). The dashboard marks the site
+**stale** after 10 minutes without traffic; that is expected for a Worker
+and goes away with the next request.

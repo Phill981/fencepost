@@ -152,12 +152,23 @@ JSON of the wrong shape, a 500 page, or a TCP reset; plus boot without a
 PoP and boot with a hanging license endpoint. Pass = every request reaches
 the app, none takes longer than 25 ms + 50 ms slack (boot: the 500 ms ready
 timeout + slack, **in total** over the first requests), and the SDK uses
-decide again once the PoP is back.
+decide again once the PoP is back. Since 2026-10-20 it also covers the idle
+keep-alive (`POST /v1/heartbeat` while idle, a heartbeat that hangs, a
+heartbeat that SIGKILLs the PoP) and a boot license API that answers 503 or
+hangs for 1 s and then recovers (the SDK must back off, retry and reach
+decide; Node, Python, Go and Ruby — PHP retries inline after 1 min).
 
-Final run on this machine (load average ~9): **55 of 55 rows pass**; timeout
-modes end at 27-41 ms (p50 27-33 ms), the error modes at 0.1-9 ms, and every
-SDK is back on decide within 13 ms after the PoP recovers or restarts.
-Full table: [chaos-results.md](chaos-results.md).
+Latest run on this machine (load average ~7-9): **78 of 78 rows pass**;
+timeout modes end at 26-56 ms (p50 26-31 ms), the error modes at 0.1-3 ms,
+every SDK is back on decide within 25 ms after the PoP recovers or restarts,
+an idle SDK sends 5-6 heartbeats in 1.2 s at the test's 200 ms interval, a
+hanging or PoP-killing heartbeat costs requests nothing (max 7.5 ms, fail
+open as usual) and the keep-alive resumes against the restarted PoP. After
+a failed boot license fetch every SDK reaches decide 0.4-0.7 s after the
+license API recovers (with the test's 100 ms first retry); a hanging license
+fetch ends after its own budget (Node, Python: 300 ms in the test; Go, Ruby:
+their built-in 10 s, hence ~9 s). Full table:
+[chaos-results.md](chaos-results.md).
 
 Bugs it found, all fixed on this branch (timeout and fail-open code only):
 
@@ -167,10 +178,17 @@ Bugs it found, all fixed on this branch (timeout and fail-open code only):
 | Python | the first requests ran the license fetch inline: **5.1 s** with a hanging license API (up to 10 s with the tables fetch) | startup fetch runs in the background, requests wait at most 500 ms in total (`packages/sdk-python/src/fencepost/core.py`) |
 | Ruby | a decide timeout on a kept-alive connection took **50-230 ms** (until the slow API answered) when `Timeout.timeout` and Net::HTTP's read timeout expired together | socket timeouts end the call; `Timeout` is a backstop 100 ms later (`packages/sdk-ruby/lib/fencepost/http.rb`) |
 
-Left open: the Node license fetch itself still has no timeout (requests are
-no longer affected, but a hung fetch keeps the SDK a no-op until the
-connection dies); the Python SDK retries a failed boot license only at the
-6 h refresh (Node retries after 30 s).
+Second round (keep-alive branch):
+
+| SDK | bug | fix |
+| --- | --- | --- |
+| Node | the license fetch had no timeout: a hung fetch kept the SDK a no-op until the connection died | one budget of 10 s for license + tables (`packages/sdk-node/src/license.ts`) |
+| Python, Go, Ruby | a failed boot license fetch was retried only at the 6 h refresh (Node: every 30 s) | capped backoff in every long-lived SDK: 5 s, doubling, at most 5 min, ±20 % (PHP: inline 1, 2, 4, then every 5 min); Python also reloads the tables after each successful refresh |
+| Ruby | the first failing decide call after the PoP died between requests took **36-92 ms**: Net::HTTP's rescue list names `OpenSSL::SSL::SSLError`, which autoloads openssl on the spot | `require "openssl"` with the SDK (`packages/sdk-ruby/lib/fencepost/http.rb`) |
+
+Left open: Go and Ruby keep their fixed 10 s license fetch budget (no
+option to shorten it); PHP's keep-alive needs a cron or scheduler call
+(`Client::keepAlive()`), and serverless/edge installs cannot send one at all.
 
 ## Reproduce
 

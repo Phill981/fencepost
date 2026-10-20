@@ -11,7 +11,10 @@ app = lambda do |_env|
   reached = true
   [200, { "content-type" => "text/plain" }, ["ok"]]
 end
-mw = Fencepost::Middleware.new(app, key: "fp_test_chaos", api_url: ARGV.fetch(0), mode: "enforce", on_error: "allow")
+seconds = ->(name) { ENV[name].to_s.empty? ? nil : ENV[name].to_f / 1000 }
+mw = Fencepost::Middleware.new(app, key: "fp_test_chaos", api_url: ARGV.fetch(0), mode: "enforce", on_error: "allow",
+                                    keep_alive_interval: seconds.call("CHAOS_KEEPALIVE_MS"),
+                                    license_retry: seconds.call("CHAOS_LICENSE_RETRY_MS"))
 $stdout.sync = true
 puts JSON.generate("ready" => true)
 
