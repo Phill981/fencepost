@@ -271,7 +271,8 @@ make clean                       # also removes the locally built images
   which runs every `infra/clickhouse/NNN_*.sql` migration in order (all
   idempotent; `002_referer.sql` adds `referer_host` + `sample_rate`,
   `003_hourly_weighted.sql` makes the `events_hourly` rollup sum
-  `sample_rate`, `005_charged.sql` adds the pay-per-crawl `charged` flag) with
+  `sample_rate`, `005_charged.sql` adds the pay-per-crawl `charged` flag,
+  `007_crawl_receipts.sql` the ledger's `receipt_id` / `signed` / `currency`) with
   `--database fencepost` and creates the SQL user `fp` (default database
   `fencepost`) that decide/control connect as. It re-runs on every boot, so an
   existing lab volume picks up new columns on restart; `make migrate` applies

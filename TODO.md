@@ -18,7 +18,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [x] Choosing a plan leads into the purchase flow: pricing buttons → `/signup?plan=` (intent stored server-side as `orgs.intended_plan`) or `/billing?checkout=` when signed in; onboarding ends with a Plan step (checkout for Starter/Agency, Growth = the trial, deferred); cancel/decline/subscribed cases have no dead end (apps/dashboard/README.md "Choosing a plan")
 - [x] GTM pricing model (owner strategy 2026-10): Free 0 € / 50k requests monitor-only, Starter 29 € / 500k, Growth 149 € / 5M, Agency from 399 € / 15M; overage 12 € per additional 1M (pro-rated, fail-open), pay-per-crawl commission 15 %; `scale` → `agency` (migration + legacy alias); one feature matrix in `services/plans.py` enforced server-side (402 `plan_required`, free policies served monitor-only to decide) and rendered by pricing, onboarding, Billing, terms and upgrade hints on every gated screen (apps/control/README.md "Plans")
   - [ ] Stripe products for the new prices + migrating live `fencepost_scale_monthly` subscriptions (manual, needs the Stripe account)
-  - [ ] Pay-per-crawl settlement that actually takes the 15 % commission (see Phase 6)
+  - [ ] Pay-per-crawl settlement that actually takes the 15 % commission (see Phase 6: stage 0 receipts/statements done, stages 1–2 open)
   - [ ] Agency SLA and dedicated EU compute exist as copy only; define and provision them before selling Agency
 - [x] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
 - [x] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
@@ -188,7 +188,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [ ] Feature logging must follow the site's data region (today: default region only; off by default)
 - [ ] Simulator humans should fetch assets (otherwise every lab human trips `bh_no_assets` and training has no negatives)
 - [x] Pay-per-crawl beta: charge action, 402 + crawler-price (Cloudflare convention), ledger, /monetize
-- [ ] Pay-per-crawl settlement (real payments, per-crawler accounts/budgets, invoicing) and WBA-signed payment headers
+- [x] Pay-per-crawl settlement stage 0, receipts and export (no money moves): decide sends `crawler-receipt: fpr_…` on every billable charge (Web Bot Auth signed + verified + charged) and ledgers `receipt_id` / `signed` / `currency` (ClickHouse 007); monthly statement per crawler operator on /monetize (line items, informational 15 % commission, unsigned / unverified / 402 / monitor reported separately, receipts) with a streamed CSV of every receipt and a server-side PDF (fpdf2) carrying a SHA-256 digest of the CSV's receipt column; admin revenue lists billable amount + commission per month (apps/control/README.md "Pay-per-crawl statements")
+- [ ] Pay-per-crawl settlement stage 1: operator accounts + invoicing through Stripe Billing (the operator signs up, its statements become Stripe invoices, monthly snapshot of closed statements in Postgres) — trigger: first paying operator
+- [ ] Pay-per-crawl settlement stage 2: payouts to sites through Stripe Connect, the 15 % commission actually taken — trigger: first paying operator
+- [ ] WBA-signed payment headers: require `crawler-max-price` / `crawler-exact-price` to be a covered component of the Web Bot Auth signature before a charge is billable (today a valid signature over the standard components is enough)
 - [x] SDKs forward crawler-max-price and apply decide's response headers/body (strict crawler-* allowlist)
 - [x] `charged` mapped into events (migration 005)
 - [x] Web Bot Auth verification (RFC 9421, Ed25519, background key directories) incl. SDK header/authority forwarding

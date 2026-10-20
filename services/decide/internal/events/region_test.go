@@ -17,11 +17,12 @@ type fakeClickHouse struct {
 	srv  *httptest.Server
 	mu   sync.Mutex
 	rows map[string][]string // table -> rows
+	skip map[string]string   // table -> input_format_skip_unknown_fields
 }
 
 func newFakeClickHouse(t *testing.T) *fakeClickHouse {
 	t.Helper()
-	f := &fakeClickHouse{rows: map[string][]string{}}
+	f := &fakeClickHouse{rows: map[string][]string{}, skip: map[string]string{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query().Get("query") // INSERT INTO <table> FORMAT JSONEachRow
 		fields := strings.Fields(q)
@@ -32,6 +33,7 @@ func newFakeClickHouse(t *testing.T) *fakeClickHouse {
 		body, _ := io.ReadAll(r.Body)
 		sc := bufio.NewScanner(strings.NewReader(string(body)))
 		f.mu.Lock()
+		f.skip[table] = r.URL.Query().Get("input_format_skip_unknown_fields")
 		for sc.Scan() {
 			if line := strings.TrimSpace(sc.Text()); line != "" {
 				f.rows[table] = append(f.rows[table], line)
@@ -248,5 +250,20 @@ func TestRouterRoutesKafkaPerRegionTopic(t *testing.T) {
 		if strings.Contains(string(m.Value), `"u`) {
 			t.Fatalf("us row published to the eu topic: %s", m.Value)
 		}
+	}
+}
+
+func TestLedgerInsertsToleratePendingColumns(t *testing.T) {
+	ch := newFakeClickHouse(t)
+	ledger, evs := NewTableSink(ch.srv.URL, LedgerTable), NewSink(ch.srv.URL)
+	t.Cleanup(ledger.Close)
+	t.Cleanup(evs.Close)
+	ledger.Push(rows("l1"))
+	evs.Push(rows("e1"))
+	waitFor(t, func() bool { return ch.count(LedgerTable) == 1 && ch.count("events") == 1 })
+	ch.mu.Lock()
+	defer ch.mu.Unlock()
+	if ch.skip[LedgerTable] != "1" || ch.skip["events"] != "" {
+		t.Errorf("skip_unknown_fields = %v, want only the ledger insert to set it", ch.skip)
 	}
 }
