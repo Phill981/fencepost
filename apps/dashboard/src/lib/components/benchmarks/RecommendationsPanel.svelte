@@ -13,11 +13,15 @@
 	} from '$lib/api/benchmarks';
 	import RecommendationCard from './RecommendationCard.svelte';
 	import { t } from '$lib/i18n';
+	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
+	import { lockedFor } from '$lib/plans/store.svelte';
 
 	let view: RecommendationsView | null = $state(null);
 	let flow: ApplyState = $state({ step: 'idle' });
+	const locked = $derived(lockedFor('benchmarks'));
 
 	$effect(() => {
+		if (locked) return;
 		fetchRecommendations().then((v) => (view = v));
 	});
 
@@ -34,7 +38,9 @@
 		{t('bench.recTitle')}
 		{#if view?.demo}<span class="demo mono">{t('bench.demoData')}</span>{/if}
 	</h2>
-	{#if view === null}
+	{#if locked}
+		<UpgradeHint feature="benchmarks" />
+	{:else if view === null}
 		<p class="muted" role="status">{t('common.loading')}</p>
 	{:else if !view.available}
 		<p class="muted" data-state="unavailable">

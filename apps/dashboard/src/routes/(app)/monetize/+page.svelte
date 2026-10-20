@@ -9,10 +9,15 @@
 	import { ui } from '$lib/ui.svelte';
 	import { fmtNum } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
+	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
+	import { commissionNote } from '$lib/marketing/pricing';
+	import { lockedFor } from '$lib/plans/store.svelte';
 
 	let view = $state<MonetizeView | null>(null);
+	const locked = $derived(lockedFor('pay_per_crawl'));
 
 	$effect(() => {
+		if (locked) return;
 		monetizeApi.view(ui.range).then((v) => (view = v));
 	});
 </script>
@@ -24,7 +29,11 @@
 </PageHeader>
 
 <div class="content grid grid-cols-12 gap-4 p-6">
-	{#if !view}
+	{#if locked}
+		<div class="col-span-12"><UpgradeHint feature="pay_per_crawl" /></div>
+		<p class="col-span-12 lede">{t('ppc.lede')}</p>
+		<p class="col-span-12 lede" data-testid="commission">{commissionNote()}</p>
+	{:else if !view}
 		<p class="col-span-12 muted mono" role="status">{t('ppc.loading')}</p>
 	{:else}
 		<div class="col-span-12">
@@ -37,6 +46,7 @@
 		<p class="col-span-12 lede">
 			{t('ppc.lede')}
 		</p>
+		<p class="col-span-12 lede commission" data-testid="commission">{commissionNote()}</p>
 
 		<div class="col-span-12 sm:col-span-6 md:col-span-3">
 			<StatTile label={t('ppc.wouldBeBilled')} value={fmtRevenue(view.totals.revenueUsd)} />

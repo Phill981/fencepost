@@ -31,6 +31,7 @@ import type {
 	UsagePoint
 } from '../types';
 import { csrfHeaders } from './csrf';
+import { call as strictCall } from './request';
 import * as mock from './mock';
 import { withSite } from './site';
 
@@ -115,8 +116,12 @@ export const api = {
 
 	observedRoutes: (): Promise<ObservedRoute[]> => get('/routes/observed', mock.getObservedRoutes),
 
+	/** Strict on a real deployment: a refused publish (422 invalid, 402 plan gate) throws
+	 *  `ApiError` with the server's reason instead of pretending it was saved. */
 	savePolicy: (next: PolicyDoc): Promise<PolicyDoc> =>
-		send('PUT', '/policy', next, () => ({ ...next, version: next.version + 1 })),
+		baseUrl()
+			? strictCall<PolicyDoc>('PUT', '/policy', next)
+			: Promise.resolve({ ...next, version: next.version + 1 }),
 
 	groupVolumes: (): Promise<Record<FamilyGroup, number>> =>
 		get('/stats/group-volumes', mock.getGroupVolumes),
