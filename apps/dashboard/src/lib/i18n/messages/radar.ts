@@ -45,7 +45,6 @@ export const en = {
 	'radar.reason.unreachable': 'the site did not answer within 5 seconds',
 	'radar.reason.error': 'unexpected answer',
 	'radar.wildcard': 'Crawlers not named fall under the “User-agent: *” group: {status}.',
-	'radar.highlight': '{name} {status}',
 	'radar.searchWarn': {
 		one: '{count} verified search engine is blocked as well — that removes the site from that search engine.',
 		other:
@@ -142,7 +141,6 @@ export const de: Translation<typeof en> = {
 	'radar.reason.unreachable': 'die Website hat nicht innerhalb von 5 Sekunden geantwortet',
 	'radar.reason.error': 'unerwartete Antwort',
 	'radar.wildcard': 'Nicht genannte Crawler fallen unter die Gruppe „User-agent: *“: {status}.',
-	'radar.highlight': '{name} {status}',
 	'radar.searchWarn': {
 		one: '{count} verifizierte Suchmaschine ist ebenfalls blockiert – damit verschwindet die Website aus dieser Suchmaschine.',
 		other:

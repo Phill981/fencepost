@@ -59,7 +59,6 @@ export const en = {
 	'dir.enforceBody':
 		'One middleware line puts the same policy in front of every route, with the identity checks above applied to every request. Start in monitor mode and watch what {name} does on your site before you enforce.',
 	'dir.copy': 'Copy',
-	'dir.copied': 'Copied',
 	'dir.also': 'Also from {operator}',
 	'dir.radarCta': 'Check what your robots.txt says to {name}',
 	'dir.installCta': 'Install in monitor mode',
@@ -128,7 +127,6 @@ export const de: Translation<typeof en> = {
 	'dir.enforceBody':
 		'Eine Middleware-Zeile legt dieselbe Richtlinie vor jede Route, mit den Identitätsprüfungen von oben auf jeder Anfrage. Starten Sie im Überwachungsmodus und sehen Sie, was {name} auf Ihrer Website tut, bevor Sie durchsetzen.',
 	'dir.copy': 'Kopieren',
-	'dir.copied': 'Kopiert',
 	'dir.also': 'Ebenfalls von {operator}',
 	'dir.radarCta': 'Prüfen, was Ihre robots.txt {name} sagt',
 	'dir.installCta': 'Im Überwachungsmodus installieren',

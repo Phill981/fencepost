@@ -21,8 +21,7 @@ export const en = {
 	'site.agencies': 'For agencies',
 	'site.gdpr': 'GDPR',
 	'site.resources': 'Guides',
-	'site.botDirectory': 'Bot directory',
-	'site.freeTools': 'Free tools'
+	'site.botDirectory': 'Bot directory'
 };
 
 export const de: Translation<typeof en> = {
@@ -45,6 +44,5 @@ export const de: Translation<typeof en> = {
 	'site.agencies': 'Für Agenturen',
 	'site.gdpr': 'DSGVO',
 	'site.resources': 'Leitfäden',
-	'site.botDirectory': 'Bot-Verzeichnis',
-	'site.freeTools': 'Kostenlose Werkzeuge'
+	'site.botDirectory': 'Bot-Verzeichnis'
 };
