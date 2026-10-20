@@ -103,6 +103,19 @@ class DecideTest < Minitest::Test
     assert d.flagged
   end
 
+  def test_timeout_on_a_kept_alive_connection_ends_on_time
+    @api.decide_fn = ->(_) { [200, { "verdict" => "block" }, 0.3] }
+    c = new_client
+    http = c.instance_variable_get(:@http)
+    3.times do |i|
+      http.warm # the decide call goes out on a pooled keep-alive connection
+      t0 = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      assert_equal "error", c.decide(env_for("GET", "/", "UA-#{i}")).source
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0
+      assert_operator elapsed, :<, 0.09, "pooled decide must give up after 25 ms, not when the API answers (#{elapsed})"
+    end
+  end
+
   def test_timeout_plain_allow_has_no_flag
     @api.decide_fn = ->(_) { [200, { "verdict" => "block" }, 0.2] }
     c = new_client(mode: "enforce")

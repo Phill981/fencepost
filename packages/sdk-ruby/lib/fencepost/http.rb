@@ -9,6 +9,12 @@ module Fencepost
   # own hard deadline and returns [status, body] or nil; nothing raises.
   class Http
     POOL_MAX = 16
+    # Net::HTTP's socket timeouts (connect, each read and write, capped by
+    # what is left of the deadline) end a call on time. Timeout.timeout is
+    # only the backstop for a server that trickles bytes: when it fires first
+    # it takes 50-200 ms to unwind a blocked read (measured, Ruby 4.0), so it
+    # must not race the socket timeouts.
+    BACKSTOP = 0.1
     TooLarge = Class.new(StandardError)
 
     def initialize(api_url)
@@ -23,7 +29,7 @@ module Fencepost
       deadline = monotonic + timeout
       conn = pooled ? checkout : nil
       ok = false
-      result = Timeout.timeout(timeout) do
+      result = Timeout.timeout(timeout + BACKSTOP) do
         conn ||= open_connection(timeout)
         set_timeouts(conn, [deadline - monotonic, 0.001].max)
         req = build(method, path, headers, body)
