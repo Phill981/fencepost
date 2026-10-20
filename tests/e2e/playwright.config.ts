@@ -122,7 +122,10 @@ export default defineConfig({
 		}
 	],
 	webServer: [
-		controlPlane('control', PORTS.control, DASHBOARD, {}),
+		controlPlane('control', PORTS.control, DASHBOARD, {
+			// alerts.webhooks.spec.ts posts to a local receiver (test-only switch).
+			FENCEPOST_WEBHOOK_ALLOW_PRIVATE: 'true'
+		}),
 		controlPlane('split', PORTS.splitControl, SPLIT_APP, {
 			FENCEPOST_BASE_URL: SPLIT_CONTROL,
 			FENCEPOST_SITE_URL: SPLIT_SITE,

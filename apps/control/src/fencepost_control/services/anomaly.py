@@ -69,8 +69,13 @@ from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
 from fencepost_control.emails import RenderedEmail, fmt, render_email
 from fencepost_control.models import AlertEvent, AlertRule, BotFamily, Site
-from fencepost_control.services import locale as loc
-from fencepost_control.services.alert_config import system_rule_state
+from fencepost_control.services.alert_config import system_rule_state, system_targets
+from fencepost_control.services.alerts import (
+    AlertNotice,
+    Notifier,
+    bundle_summary,
+    deliver_system_alert,
+)
 from fencepost_control.services.clickhouse import (
     ClickHouse,
     format_ch_datetime,
@@ -80,7 +85,6 @@ from fencepost_control.services.clickhouse import (
 )
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily, _lookup
 from fencepost_control.services.emailer import EmailSender
-from fencepost_control.services.lowconf import _owner_email
 from fencepost_control.services.regions import in_region
 
 log = logging.getLogger("fencepost.anomaly")
@@ -701,8 +705,9 @@ async def scan_anomalies(
     settings: Settings,
     now: datetime | None = None,
     region: str | None = None,
+    notifier: Notifier | None = None,
 ) -> list[AlertEvent]:
-    """Detect, dedupe, email and record anomalies for every active site. Caller commits."""
+    """Detect, dedupe, deliver and record anomalies for every active site. Caller commits."""
     if ch is None:
         return []
     now = (now or utcnow()).replace(microsecond=0)
@@ -726,19 +731,35 @@ async def scan_anomalies(
         fresh = [a for a in found if a.dedupe_key not in recent]
         if not fresh:
             continue
-        owner = await _owner_email(session, site.org_id)
-        if not owner:
-            log.warning("anomaly: no owner email for org %s; skipping", site.org_id)
-            continue
         rule = await _system_rule(session, site.id, ANOMALY_KIND)
-        locale = await loc.for_email(session, owner)
-        mail = compose_email(site, fresh, hour_start, settings.dashboard_url, settings, locale)
-        try:
-            await emailer.send(owner, mail.subject, mail.text, html=mail.html, kind="anomaly")
-            delivered = [f"email:{owner}"]
-        except Exception:  # notification failures never take the job down
-            log.exception("anomaly email failed for %s", site.id)
-            delivered = []
+        targets = await system_targets(session, site, rule)
+        if not targets:
+            log.warning("anomaly: nowhere to deliver for site %s; skipping", site.id)
+            continue
+
+        async def email(locale: str, fresh=fresh, site=site):
+            return compose_email(site, fresh, hour_start, settings.dashboard_url, settings, locale)
+
+        notice = AlertNotice(
+            kind=ANOMALY_KIND,
+            site_id=site.id,
+            site_name=site.name,
+            message=bundle_summary([a.summary for a in fresh]),
+            payload={"findings": len(fresh)},
+            fired_at=now,
+            summary=lambda locale, fresh=fresh: bundle_summary(
+                [a.summary_in(locale) for a in fresh]
+            ),
+            email=email,
+            data={
+                "hour": hour_start.isoformat() + "Z",
+                "items": [{**a.payload(), "link": a.link(settings.dashboard_url)} for a in fresh],
+            },
+            link=fresh[0].link(settings.dashboard_url) if len(fresh) == 1 else None,
+        )
+        delivered = await deliver_system_alert(
+            session, site, targets, notice, emailer=emailer, notifier=notifier, settings=settings
+        )
         for a in fresh:
             event = AlertEvent(
                 rule_id=rule.id,

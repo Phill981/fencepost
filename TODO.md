@@ -24,8 +24,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [ ] Agency SLA and dedicated EU compute exist as copy only; define and provision them before selling Agency
 - [x] Settings wired to the API: invite members, change roles, create/revoke management tokens (UI is display-only)
 - [x] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
-  - [ ] System alerts (low confidence, digest, anomaly, content theft) to Slack/destinations — today owner email only
-  - [ ] Generic webhook destination
+  - [x] System alerts (low confidence, digest, anomaly, content theft) to Slack/destinations: per site on the Alerts page, the owner email and/or any destination; email keeps the per-user notification preferences (apps/control/README.md "System alerts to destinations")
+  - [x] Generic webhook destination: signed JSON (`fencepost.alert.v1`, HMAC-SHA256 + timestamp), secret shown once + rotate (24 h overlap), retries with backoff, delivery log, test send, SSRF guard at connect time (docs `/docs/alert-webhooks`, apps/control/README.md "Alert webhooks")
+    - [ ] Durable retry queue (retries are in-process today, lost on a restart)
+  - [x] Slack messages in the org owner's language (de/en), like the emails
 - [ ] Security hardening: CSRF protection for the session cookie, rate limits on login/magic-link and the management API, secure cookie flags, dependency scanning in CI, an external pen test
   - [x] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
   - [x] Constant-time comparison for the internal token

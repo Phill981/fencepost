@@ -284,18 +284,20 @@ export interface AlertRule {
 	/** Stored override; null = the kind's default. */
 	thresholdValue: number | null;
 	enabled: boolean;
-	/** Fired by its own scan, one per site, emails the org owner; can be paused, not deleted. */
+	/** Fired by its own scan, one per site; can be paused, not deleted. */
 	system: boolean;
-	/** Destination ids. */
+	/** Destination ids; system rules may also hold `owner` (email the org owner). */
 	destinations: string[];
 	/** Inline destinations set through the management API (not editable here). */
 	apiDestinations: number;
 	createdAt: string | null;
 }
 
+export type DestinationKind = 'email' | 'slack' | 'webhook';
+
 export interface AlertDestination {
 	id: string;
-	kind: 'slack' | 'email';
+	kind: DestinationKind;
 	/** Email address, or a masked webhook hint (the URL itself is a secret). */
 	target: string;
 	label: string | null;
@@ -303,6 +305,24 @@ export interface AlertDestination {
 	createdAt: string | null;
 	/** Rules that deliver here. */
 	rules: number;
+	/** Webhooks: when the signing secret was last rotated. */
+	secretRotatedAt?: string | null;
+	/** Webhooks: the signing secret, only in the create/rotate answer. */
+	secret?: string;
+}
+
+/** One attempt in a webhook's delivery log. */
+export interface WebhookDelivery {
+	id: string;
+	at: string;
+	eventId: string;
+	eventType: string;
+	kind: string;
+	attempt: number;
+	ok: boolean;
+	statusCode: number | null;
+	error: string | null;
+	durationMs: number;
 }
 
 export interface AlertEvent {

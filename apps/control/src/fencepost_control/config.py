@@ -214,6 +214,12 @@ class Settings(BaseSettings):
     def slack_response_host_list(self) -> list[str]:
         return [h.strip().lower() for h in self.slack_response_hosts.split(",") if h.strip()]
 
+    # Generic webhook destinations (services/webhooks.py) only ever reach public
+    # HTTPS addresses. Test fixture only: true also allows http:// and private,
+    # loopback and link-local targets (the e2e suite's local receiver); the app
+    # refuses to start with it outside dev/test.
+    webhook_allow_private: bool = False
+
     # Refuse sign-ups from throwaway-mail domains (services/signup.py).
     block_disposable_emails: bool = True
 

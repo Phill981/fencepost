@@ -194,7 +194,20 @@ MESSAGES: dict[str, str] = {
     ),
     "slack_not_webhook": "That is not an incoming-webhook URL (it should contain /services/…).",
     "url_too_long": "That URL is too long.",
-    "unknown_destination_kind": "Unknown destination kind '{kind}' (use email or slack).",
+    "unknown_destination_kind": (
+        "Unknown destination kind '{kind}' (use email, slack or webhook)."
+    ),
+    "system_needs_destination": "{label} needs at least one destination; pause it to stop it.",
+    "webhook_https": "Webhook URLs must start with https://.",
+    "webhook_credentials": (
+        "Webhook URLs must not contain a user name or password; Fencepost signs every "
+        "request instead."
+    ),
+    "webhook_private": (
+        "{host} is not a public address; webhooks only go to the public internet."
+    ),
+    "webhook_invalid": "That is not a valid webhook URL.",
+    "webhook_no_secret": "Only webhook destinations have a signing secret.",
     "before_iso": "before must be an ISO timestamp",
     # --- saved views, white-label reports, radar ---
     "view_name_empty": "name must not be empty",
