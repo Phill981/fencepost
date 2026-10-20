@@ -3,6 +3,7 @@ package fencepost
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -165,6 +166,30 @@ func TestLicenseNeverReachableIsNoop(t *testing.T) {
 	rec, reached := serve(c, newReq("GET", "/", "curl/8"))
 	if !reached || rec.Code != 200 {
 		t.Error("unreachable API must pass through")
+	}
+}
+
+func TestHangingLicenseCostsOneReadyTimeoutInTotal(t *testing.T) {
+	hang := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer hang.Close()
+	c := newClient(Config{Key: "fp_test_dev", Mode: "enforce", APIURL: hang.URL, ReadyTimeout: 40 * time.Millisecond,
+		Logf: func(string, ...any) {}}, options{})
+	t.Cleanup(c.Close)
+	start := time.Now()
+	if d := c.Decide(newReq("GET", "/", "Mozilla/5.0")); d.Source != SourceNoop {
+		t.Fatalf("first request: %s, want noop", d.Source)
+	}
+	if waited := time.Since(start); waited > 200*time.Millisecond {
+		t.Fatalf("first request waited %v", waited)
+	}
+	start = time.Now()
+	for range 5 {
+		c.Decide(newReq("GET", "/", "Mozilla/5.0"))
+	}
+	if waited := time.Since(start); waited > 20*time.Millisecond {
+		t.Errorf("later requests waited %v in total; the boot wait must be paid once", waited)
 	}
 }
 

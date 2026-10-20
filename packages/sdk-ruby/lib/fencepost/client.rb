@@ -172,6 +172,10 @@ module Fencepost
         forked = !@pid.nil?
         @http.reset_after_fork if forked
         @license.start
+        # The boot wait ends for good one ready_timeout after the fetch
+        # starts: a hanging license API costs the first requests their share
+        # of it, never every request a full one.
+        @ready_by = Process.clock_gettime(Process::CLOCK_MONOTONIC) + @ready_timeout
         @events.start
         @pid = Process.pid
       end
@@ -275,7 +279,10 @@ module Fencepost
 
       start
       # Wait briefly for the first license fetch; never block for longer.
-      @license.wait_ready(@ready_timeout) unless @license.ready?
+      unless @license.ready?
+        left = (@ready_by || 0) - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        @license.wait_ready(left) if left.positive?
+      end
       jwt = @license.jwt
       return pass_decision(rid, SOURCE_NOOP) if jwt.nil? # 402, expired or not loaded
 

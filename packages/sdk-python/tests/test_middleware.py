@@ -453,3 +453,28 @@ def test_default_mode_is_monitor():
 
     assert Config(key="k").mode == "monitor"
     assert FencepostMiddleware(ok_app, key="k").config.mode == "monitor"
+
+
+class HangingTransport(httpx.AsyncBaseTransport):
+    """Every API call hangs (a PoP that accepts and never answers)."""
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(3600)
+        raise AssertionError("unreachable")
+
+
+async def test_hanging_license_costs_one_ready_timeout_in_total():
+    app = FencepostMiddleware(ok_app, key="sk_test", api_url="https://api.test", transport=HangingTransport())
+    try:
+        loop = asyncio.get_event_loop()
+        start = loop.time()
+        status, _, body = await call(app)
+        assert (status, body) == (200, b"ok")
+        assert loop.time() - start < 0.8  # READY_TIMEOUT, not the 5 s fetch timeout
+        start = loop.time()
+        for _ in range(5):
+            status, _, _ = await call(app)
+            assert status == 200
+        assert loop.time() - start < 0.05, "the boot wait must be paid once, not per request"
+    finally:
+        await app.core.aclose()

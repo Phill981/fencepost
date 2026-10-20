@@ -156,6 +156,13 @@ class FencepostCore implements Fencepost {
   private readonly routes: string[] | undefined;
   private readonly tarpitMs: number;
   private readonly readyTimeoutMs: number;
+  /**
+   * When the boot wait ends for good: the license fetch started then plus
+   * readyTimeoutMs. Requests wait at most until this instant, so a license
+   * endpoint that hangs costs the first requests their share of one
+   * readyTimeoutMs, never every request a full one.
+   */
+  private readyBy = 0;
   private readonly fetchImpl: typeof fetch;
   private readonly cache: VerdictCache<VerdictInfo>;
   private readonly license: LicenseManager | null;
@@ -211,6 +218,7 @@ class FencepostCore implements Fencepost {
         cachePath: config.cachePath,
         refreshIntervalMs: config.licenseRefreshMs,
       });
+      this.readyBy = Date.now() + this.readyTimeoutMs;
       void this.license.start();
       this.reporter = new EventReporter({
         apiUrl: this.apiUrl,
@@ -381,7 +389,8 @@ class FencepostCore implements Fencepost {
     }
 
     // Wait briefly for the boot license fetch; never block the request path.
-    await Promise.race([this.license.whenReady(), sleep(this.readyTimeoutMs)]);
+    const wait = this.readyBy - Date.now();
+    if (wait > 0) await Promise.race([this.license.whenReady(), sleep(wait)]);
     const jwt = this.license.getJwt();
     if (!jwt) {
       // 402 / expired / not yet loaded: fail-open no-op.

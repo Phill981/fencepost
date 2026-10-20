@@ -167,6 +167,26 @@ class LicenseTest < Minitest::Test
     assert_equal "noop", c.decide(env_for("GET", "/", "UA")).source
   end
 
+  def test_hanging_license_costs_one_ready_timeout_in_total
+    server = TCPServer.new("127.0.0.1", 0)
+    held = []
+    acceptor = Thread.new { loop { held << server.accept } }
+    c = Fencepost::Client.new(key: "fp_test_dev", api_url: "http://127.0.0.1:#{server.addr[1]}",
+                              ready_timeout: 0.04, logger: ->(_m) {})
+    t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    assert_equal "noop", c.decide(env_for("GET", "/", "UA")).source
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - t, :<, 0.2
+    t = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    5.times { c.decide(env_for("GET", "/", "UA")) }
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - t, :<, 0.02,
+                    "the boot wait must be paid once, not per request"
+  ensure
+    c&.close
+    acceptor&.kill
+    held&.each(&:close)
+    server&.close
+  end
+
   def test_jwt_expiry_decoding
     assert_equal 1_900_000_000, Fencepost::License.decode_jwt_expiry(FakeAPI.fake_jwt(1_900_000_000))
     assert_nil Fencepost::License.decode_jwt_expiry("garbage")

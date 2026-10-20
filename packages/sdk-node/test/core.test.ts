@@ -484,6 +484,29 @@ describe("core: license no-op states", () => {
     expect(d.source).toBe("noop");
     fp.close();
   });
+  it("a hanging license API costs one ready timeout in total, not one per request", async () => {
+    const hanging = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      })) as unknown as typeof fetch;
+    const fp = createFencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      fetchImpl: hanging,
+      readyTimeoutMs: 40,
+    });
+    const started = Date.now();
+    const first = await fp.handle(browserRequest());
+    expect(first.source).toBe("noop");
+    const waited = Date.now() - started;
+    expect(waited).toBeLessThan(200);
+    const t = Date.now();
+    for (let i = 0; i < 5; i++) {
+      expect((await fp.handle(browserRequest())).source).toBe("noop");
+    }
+    expect(Date.now() - t).toBeLessThan(20);
+    fp.close();
+  });
 });
 
 describe("core: event reporting", () => {
