@@ -32,6 +32,7 @@ CH_URL = "http://fencepost:fencepost@ch:8123/?database=fp"
 SITE_KEYS = {
     "id", "name", "domains", "status", "mode", "requests", "automatedPct", "blocked",
     "blockedPct", "verifiedPct", "trend", "topFamily", "alerts24h", "lastEvent", "delta",
+    "sdkHeartbeat", "sdkLastSeen",
 }
 
 
@@ -362,6 +363,20 @@ async def test_mode_comes_from_latest_policy(lab_client):
     modes = {s["name"]: s["mode"] for s in body["sites"]}
     assert modes == {"Demo Site": "monitor", "Demo Docs": "enforce",
                      "Demo Shop": "monitor", "Demo News": "enforce"}
+
+
+async def test_sdk_heartbeat_per_site(lab_app, lab_client):
+    ids = await _site_ids(lab_app)
+    async with lab_app.state.sessionmaker() as session:
+        sites = {s.id: s for s in (await session.scalars(select(Site))).all()}
+        sites[ids[1]].sdk_last_seen_at = NOW - timedelta(minutes=3)
+        sites[ids[2]].sdk_last_seen_at = NOW - timedelta(minutes=45)
+        await session.commit()
+    body = await _get(lab_client)
+    beats = {s["id"]: (s["sdkHeartbeat"], s["sdkLastSeen"]) for s in body["sites"]}
+    assert beats[ids[1]] == ("ok", "2026-10-14T11:57:00Z")
+    assert beats[ids[2]] == ("stale", "2026-10-14T11:15:00Z")
+    assert beats[ids[3]] == ("never", None)
 
 
 # --------------------------------------------------------------------------

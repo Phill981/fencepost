@@ -351,6 +351,15 @@ class UsageCounterIn(BaseModel):
     cached: int = 0
 
 
+class HeartbeatIn(BaseModel):
+    site_id: str = Field(max_length=40)
+    seen_at: datetime
+
+
+class HeartbeatsIn(BaseModel):
+    sites: list[HeartbeatIn] = Field(max_length=10_000)
+
+
 # --- alerts ---
 class AlertRuleCreate(BaseModel):
     kind: AlertKind
