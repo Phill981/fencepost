@@ -92,7 +92,7 @@ async def test_payment_failed_starts_grace_then_suspends_and_402s(client, app, s
 
 async def test_subscription_deleted_downgrades_to_free(client, app, session_user):
     org_id = session_user["org_id"]
-    await client.post(f"/api/v1/orgs/{org_id}/billing/checkout", json={"plan": "scale"})
+    await client.post(f"/api/v1/orgs/{org_id}/billing/checkout", json={"plan": "agency"})
     customer = app.state.stripe.customers[0]["id"]
     await _webhook(
         client,
@@ -100,7 +100,7 @@ async def test_subscription_deleted_downgrades_to_free(client, app, session_user
         {
             "customer": customer,
             "subscription": "sub_3",
-            "metadata": {"org_id": org_id, "plan": "scale"},
+            "metadata": {"org_id": org_id, "plan": "agency"},
         },
     )
     await _webhook(client, "customer.subscription.deleted", {"customer": customer})
@@ -152,11 +152,11 @@ async def test_spend_cap_suspends_when_overage_exceeds_cap(client, app, session_
     )
     assert cap.status_code == 200
 
-    # drive month-to-date decisions far beyond the growth trial quota (30M)
+    # drive month-to-date decisions far beyond the growth trial quota (5M)
     hour = utcnow().replace(minute=0, second=0, microsecond=0)
     await client.post(
         "/internal/v1/usage",
-        json=[{"site_id": site["id"], "hour": hour.isoformat(), "decisions": 31_000_000}],
+        json=[{"site_id": site["id"], "hour": hour.isoformat(), "decisions": 6_000_000}],
         headers=INTERNAL,
     )
     report = await _run_daily(app)
@@ -172,7 +172,7 @@ async def test_billing_summary_shows_plan_and_overage(client, session_user):
     assert resp.status_code == 200
     body = resp.json()
     assert body["plan"] == "growth"
-    assert body["included_decisions"] == 30_000_000
+    assert body["included_decisions"] == 5_000_000
     assert body["overage_cents_month_to_date"] == 0
 
 

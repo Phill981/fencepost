@@ -18,6 +18,7 @@
 	import type { AlertDestination, AlertEvent, AlertKind, AlertRule, Role } from '$lib/types';
 	import { timeAgo } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
+	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
 
 	let role = $state<Role>('member');
 	const canEdit = $derived(atLeast(role, 'admin'));
@@ -257,6 +258,7 @@
 </PageHeader>
 
 <div class="content p-6 grid grid-cols-12 gap-4" style="align-content: start;">
+	<div class="col-span-12"><UpgradeHint feature="alerts" compact /></div>
 	{#if loadError}<p class="col-span-12 error panel banner" role="alert">{loadError}</p>{/if}
 	{#if !canEdit}
 		<p class="col-span-12 muted">{editWhy} {t('alerts.readOnly')}</p>

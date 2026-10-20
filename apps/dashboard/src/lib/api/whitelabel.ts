@@ -16,6 +16,8 @@
  * flag problems before saving; the server stays the authority.
  */
 import { t } from '$lib/i18n/translate';
+import { planAllows, planGateOf } from '$lib/plans';
+import { parsePlanId } from '$lib/onboarding/plan';
 import { env } from '$env/dynamic/public';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
@@ -158,7 +160,7 @@ export function validateBranding(b: BrandingInput, canHideBadge: boolean): Field
 				errors.accentColor = t('wl.tooLight', { ratio: String(ratio), min: String(MIN_CONTRAST) });
 		}
 	}
-	if (b.hideBadge && !canHideBadge) errors.hideBadge = t('wl.badgeScale');
+	if (b.hideBadge && !canHideBadge) errors.hideBadge = t('wl.badgeAgency');
 	return errors;
 }
 
@@ -180,7 +182,7 @@ export function brandingView(input: BrandingInput, plan: string, orgName: string
 	const color = normalizeHex(input.accentColor ?? '') ?? DEFAULT_ACCENT;
 	const onWhite = contrastRatio(color, '#ffffff');
 	const onDark = contrastRatio(color, DARK_BG);
-	const canHideBadge = plan === 'scale';
+	const canHideBadge = planAllows(parsePlanId(plan), 'white_label');
 	return {
 		...input,
 		orgName,
@@ -242,6 +244,8 @@ export const whitelabelApi = {
 		try {
 			const body = await res.json();
 			if (typeof body.detail === 'string') detail = body.detail;
+			const gate = planGateOf(body.detail);
+			if (gate) detail = gate.message;
 			if (body.errors) errors = body.errors as FieldErrors;
 		} catch {
 			/* non-JSON error body */

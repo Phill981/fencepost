@@ -72,7 +72,7 @@ describe('branding validation (mirrors services/whitelabel.py)', () => {
 		expect(brandingView({ ...EMPTY, hideBadge: true }, 'growth', 'O').effective.showBadge).toBe(
 			true
 		);
-		expect(brandingView({ ...EMPTY, hideBadge: true }, 'scale', 'O').effective.showBadge).toBe(
+		expect(brandingView({ ...EMPTY, hideBadge: true }, 'agency', 'O').effective.showBadge).toBe(
 			false
 		);
 	});
@@ -104,13 +104,31 @@ describe('whitelabelApi', () => {
 			'fetch',
 			vi.fn(async () =>
 				Response.json(
-					{ detail: 'Removing the Fencepost badge requires the Scale plan' },
+					{ detail: 'Removing the Fencepost badge requires the Agency plan' },
 					{ status: 402 }
 				)
 			)
 		);
 		const err = await whitelabelApi.save({ ...EMPTY, hideBadge: true }).catch((e) => e);
-		expect(err.errors.hideBadge).toMatch(/Scale/);
+		expect(err.errors.hideBadge).toMatch(/Agency/);
+	});
+
+	it('reads the plan-gate detail of a 402', async () => {
+		envMock.PUBLIC_CONTROL_URL = 'http://control.test';
+		const detail = {
+			error: 'plan_required',
+			feature: 'white_label',
+			plan: 'growth',
+			required_plan: 'agency',
+			message: 'White-label client reports is part of the Agency plan and up',
+			upgrade_url: '/billing?checkout=agency'
+		};
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => Response.json({ detail }, { status: 402 }))
+		);
+		const err = await whitelabelApi.save({ ...EMPTY, displayName: 'A' }).catch((e) => e);
+		expect(err.message).toContain('Agency plan');
 	});
 
 	it('demo mode works offline and is flagged', async () => {

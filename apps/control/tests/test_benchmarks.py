@@ -319,16 +319,16 @@ async def test_cohort_numbers_round_to_one_decimal(world):
 
 async def test_plan_tier_narrows_only_when_it_passes_k(world):
     await _cohort(world)  # 5 growth sites
-    starters = [await world.org(f"Starter {i}", plan="starter") for i in range(3)]
-    for i, oid in enumerate(starters):
-        world.traffic(await world.site(oid, f"Starter{i}"), 90)
+    agencies = [await world.org(f"Agency {i}", plan="agency") for i in range(3)]
+    for i, oid in enumerate(agencies):
+        world.traffic(await world.site(oid, f"Agency{i}"), 90)
     world.connect()
     body = await world.get("/api/v1/benchmarks", range="7d")
-    assert body["cohort"]["tier"] == "growth"  # the 3 starter sites are left out
+    assert body["cohort"]["tier"] == "growth"  # the 3 agency sites are left out
     assert next(m for m in body["metrics"] if m["key"] == "automated")["median"] == 30.0
 
     async with world.app.state.sessionmaker() as s:
-        (await s.get(Org, world.me)).plan = "starter"
+        (await s.get(Org, world.me)).plan = "agency"
         await s.commit()
     body = await world.get("/api/v1/benchmarks", range="7d")
     assert body["cohort"] == {"label": "All consenting sites", "tier": None, "size": "5–9 sites"}

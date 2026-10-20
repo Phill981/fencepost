@@ -22,6 +22,10 @@
 	import { t, type MessageKey } from '$lib/i18n';
 	import { tabKeydown } from '$lib/a11y/tabs';
 	import { ACTION_LABELS } from '$lib/types';
+	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
+	import { ApiError } from '$lib/api/request';
+	import type { PlanGate } from '$lib/plans';
+	import { lockedFor } from '$lib/plans/store.svelte';
 
 	const TABS: { id: 'defaults' | 'routes' | 'allowlist'; label: MessageKey }[] = [
 		{ id: 'defaults', label: 'policies.tabDefaults' },
@@ -37,6 +41,10 @@
 	let observed: ObservedRoute[] = $state([]);
 	let tab: 'defaults' | 'routes' | 'allowlist' = $state('defaults');
 	let savedNotice = $state('');
+	let saveError = $state('');
+	let saveGate = $state<PlanGate | null>(null);
+	/** Free is monitor-only: the server refuses enforce (402); turning enforce off stays possible. */
+	const enforceLocked = $derived(lockedFor('enforce'));
 
 	$effect(() => {
 		api.policy().then((p) => {
@@ -116,7 +124,16 @@
 	async function save() {
 		if (!draft || !saved) return;
 		const next = structuredClone($state.snapshot(draft)) as PolicyDoc;
-		const result = await api.savePolicy(next);
+		saveError = '';
+		saveGate = null;
+		let result: PolicyDoc;
+		try {
+			result = await api.savePolicy(next);
+		} catch (e) {
+			saveError = e instanceof Error ? e.message : String(e);
+			saveGate = e instanceof ApiError ? e.gate : null;
+			return;
+		}
 		saved = result;
 		draft = structuredClone(result);
 		savedNotice = t('policies.published', { version: String(result.version) });
@@ -149,6 +166,10 @@
 					type="checkbox"
 					class="switch"
 					checked={draft.default_mode === 'enforce'}
+					disabled={enforceLocked !== null && draft.default_mode !== 'enforce'}
+					title={enforceLocked
+						? t('plan.enforceLocked', { plan: t(`plan.name.${enforceLocked}`) })
+						: undefined}
 					onchange={(e) => {
 						if (draft) draft.default_mode = e.currentTarget.checked ? 'enforce' : 'monitor';
 					}}
@@ -162,6 +183,27 @@
 <div class="content p-6">
 	{#if savedNotice}
 		<p class="notice-row" style="margin-bottom: 16px;" role="status">{savedNotice}</p>
+	{/if}
+	{#if enforceLocked}
+		<div class="plan-hint">
+			<UpgradeHint
+				feature="enforce"
+				text={t('plan.enforceLocked', { plan: t(`plan.name.${enforceLocked}`) })}
+			/>
+		</div>
+	{/if}
+	{#if saveError}
+		<div class="plan-hint" role="alert">
+			{#if saveGate}
+				<UpgradeHint
+					feature={saveGate.feature}
+					required={saveGate.required_plan}
+					text={saveError}
+				/>
+			{:else}
+				<p class="notice-row save-error">{saveError}</p>
+			{/if}
+		</div>
 	{/if}
 
 	{#if draft && saved}
@@ -317,6 +359,7 @@
 											type="checkbox"
 											class="switch"
 											checked={rule.mode === 'enforce'}
+											disabled={enforceLocked !== null && rule.mode !== 'enforce'}
 											onchange={(e) =>
 												(rule.mode = e.currentTarget.checked ? 'enforce' : 'monitor')}
 											aria-label={t('policies.enforceRule', { pattern: rule.pattern })}
@@ -653,5 +696,11 @@
 		display: flex;
 		gap: 8px;
 		justify-content: flex-end;
+	}
+	.plan-hint {
+		margin-bottom: 16px;
+	}
+	.save-error {
+		border-left-color: var(--block);
 	}
 </style>

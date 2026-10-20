@@ -14,15 +14,19 @@
 	import { ui } from '$lib/ui.svelte';
 	import { fmtNum } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
+	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
+	import { lockedFor } from '$lib/plans/store.svelte';
 
 	let view = $state<HumanTrafficExport | null>(null);
+	const locked = $derived(lockedFor('analytics_export'));
 
 	$effect(() => {
+		if (locked) return;
 		fetchHumanTraffic(ui.range).then((v) => (view = v));
 	});
 
 	const routes = $derived(view ? rankRoutes(view.routes) : []);
-	const download = $derived(csvUrl(ui.range));
+	const download = $derived(locked ? null : csvUrl(ui.range));
 </script>
 
 <PageHeader title={t('ac.title')}>
@@ -34,7 +38,9 @@
 </PageHeader>
 
 <div class="content p-6">
-	{#if !view}
+	{#if locked}
+		<UpgradeHint feature="analytics_export" />
+	{:else if !view}
 		<p class="loading mono" role="status">{t('ac.loading')}</p>
 	{:else}
 		{#if view.demo}

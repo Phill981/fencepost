@@ -97,7 +97,7 @@ EXPECTED: dict[str, tuple[str, list[str]]] = {
     ),
     "trial_ending": (
         "Your Fencepost trial for Example GmbH ends in 3 days",
-        ["2026-10-15 09:00 (UTC)", "€79/month", "10 sites", "Free plan (1 site"],
+        ["2026-10-15 09:00 (UTC)", "€149/month", "10 sites", "Free plan (1 site"],
     ),
     "invoice_paid": (
         "Payment received: €79.00 for Example GmbH",

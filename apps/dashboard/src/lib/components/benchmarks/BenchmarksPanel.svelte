@@ -3,27 +3,36 @@
 	import type { TimeRange } from '$lib/types';
 	import BenchmarksView from './BenchmarksView.svelte';
 	import { t } from '$lib/i18n';
+	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
+	import { lockedFor } from '$lib/plans/store.svelte';
 
 	let { range }: { range: TimeRange } = $props();
 
-	const viewP = $derived(fetchBenchmarks(benchRange(range)));
+	const locked = $derived(lockedFor('benchmarks'));
+	const viewP = $derived(locked ? null : fetchBenchmarks(benchRange(range)));
 </script>
 
 <section class="panel section">
 	<h2>
 		{t('bench.title')}
-		{#await viewP then view}
-			{#if view.demo}<span class="demo mono">{t('bench.demoData')}</span>{/if}
-		{/await}
+		{#if viewP}
+			{#await viewP then view}
+				{#if view.demo}<span class="demo mono">{t('bench.demoData')}</span>{/if}
+			{/await}
+		{/if}
 	</h2>
-	{#await viewP}
-		<p class="muted" role="status">{t('common.loading')}</p>
-	{:then view}
-		<BenchmarksView {view} />
-		<p class="muted footnote">
-			{t('bench.footnote')}
-		</p>
-	{/await}
+	{#if !viewP}
+		<UpgradeHint feature="benchmarks" />
+	{:else}
+		{#await viewP}
+			<p class="muted" role="status">{t('common.loading')}</p>
+		{:then view}
+			<BenchmarksView {view} />
+			<p class="muted footnote">
+				{t('bench.footnote')}
+			</p>
+		{/await}
+	{/if}
 </section>
 
 <style>

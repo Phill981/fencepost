@@ -22,6 +22,9 @@
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import type { BillingInfo, PlanId, PlanOption } from '$lib/types';
+	import { COMMISSION_PCT, OVERAGE_CENTS_PER_1M, planAllows, type PaidPlanId } from '$lib/plans';
+	import { newFeatures } from '$lib/marketing/pricing';
+	import type { MessageKey } from '$lib/i18n';
 	import { fmtNum, fmtPct } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 	import { labelMap } from '$lib/i18n/translate';
@@ -67,10 +70,10 @@
 		intentBanner = intent.banner;
 		if (intent.kind === 'checkout') {
 			leaving = t('billing.checkoutOpening', { plan: planName(plan) });
-			go(plan, () => startCheckout(plan as 'starter' | 'growth' | 'scale'));
+			go(plan, () => startCheckout(plan as PaidPlanId));
 		} else if (intent.kind === 'portal') {
 			leaving = t('billing.portalOpening', { plan: planName(plan) });
-			go(plan, () => openPortal(plan as 'starter' | 'growth' | 'scale'));
+			go(plan, () => openPortal(plan as PaidPlanId));
 		}
 	}
 
@@ -98,7 +101,7 @@
 	function choose(plan: PlanOption) {
 		if (!billing) return;
 		const action = planAction(billing, plan);
-		if (action.kind === 'checkout') go(plan.id, () => startCheckout(plan.id));
+		if (action.kind === 'checkout') go(plan.id, () => startCheckout(plan.id as PaidPlanId));
 		else if (action.kind === 'portal')
 			go(plan.id, () => openPortal(plan.id === 'free' ? undefined : plan.id));
 	}
@@ -278,10 +281,13 @@
 				<div>
 					<span class="muted">{t('billing.rate')}</span>
 					<span class="mono"
-						>{t('billing.rateLine', { price: fmtEur(billing.overagePer100kCents) })}</span
+						>{t('billing.rateLine', {
+							price: fmtEur(billing.overagePer1mCents ?? OVERAGE_CENTS_PER_1M)
+						})}</span
 					>
 				</div>
 			</div>
+			<p class="muted fail-open">{t('billing.failOpen')}</p>
 
 			<h2 style="margin-top: 24px;">{t('billing.spendCap')}</h2>
 			<div style="display: flex; gap: 8px; align-items: center;">
@@ -340,7 +346,9 @@
 								>{/if}
 						</div>
 						<p class="price">
-							{fmtEur(plan.priceEur * 100)}<span class="muted">{t('billing.perMo')}</span>
+							{plan.priceFrom
+								? t('billing.priceFrom', { price: fmtEur(plan.priceEur * 100) })
+								: fmtEur(plan.priceEur * 100)}<span class="muted">{t('billing.perMo')}</span>
 						</p>
 						<ul class="muted">
 							<li>
@@ -349,8 +357,25 @@
 									: t('billing.sites', { count: plan.maxSites })}
 							</li>
 							<li>{t('billing.decisionsMo', { n: fmtNum(plan.includedDecisions) })}</li>
-							<li>{plan.id === 'free' ? t('billing.noOverage') : t('billing.overageRate')}</li>
+							<li>
+								{plan.id === 'free'
+									? t('billing.noOverage')
+									: t('billing.overageRate', {
+											price: fmtEur(billing.overagePer1mCents ?? OVERAGE_CENTS_PER_1M)
+										})}
+							</li>
+							{#each newFeatures(plan.id) as key (key)}
+								<li class="feat">{t(`plan.feature.${key}` as MessageKey)}</li>
+							{/each}
+							{#if plan.id === 'agency'}
+								<li>{t('billing.agencyNote')}</li>
+							{/if}
 						</ul>
+						{#if planAllows(plan.id, 'pay_per_crawl')}
+							<p class="commission muted">
+								{t('plan.commission', { pct: billing.commissionPct ?? COMMISSION_PCT })}
+							</p>
+						{/if}
 						{#if action.kind !== 'none'}
 							<button
 								class="btn {action.primary ? 'btn-primary' : ''}"
@@ -534,6 +559,17 @@
 	.price .muted {
 		font-weight: 400;
 		margin-left: 2px;
+	}
+	.fail-open {
+		margin-top: 10px;
+		font-size: var(--text-xs);
+	}
+	.plan-card .feat {
+		color: var(--ink-2);
+	}
+	.commission {
+		font-size: var(--text-xs);
+		margin: 0;
 	}
 	.plan-card ul {
 		list-style: none;

@@ -15,7 +15,8 @@
 	import { fmtDay, openPortal, startCheckout } from '$lib/api/billing';
 	import { switchSite } from '$lib/api/site';
 	import SdkSnippets from '$lib/components/install/SdkSnippets.svelte';
-	import { tiers } from '$lib/marketing/pricing';
+	import { commissionNote, overageNote, tiers } from '$lib/marketing/pricing';
+	import { planAllows } from '$lib/plans';
 	import { PLAN_IDS, initialPlan, planStepAction } from '$lib/onboarding/plan';
 	import {
 		STEPS,
@@ -31,6 +32,7 @@
 		type Step
 	} from '$lib/onboarding/wizard';
 	import type { PlanId, SdkStatus } from '$lib/types';
+	import type { PaidPlanId } from '$lib/plans';
 	import { timeAgo } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 
@@ -241,8 +243,7 @@
 			window.location.assign(await url());
 		});
 	}
-	const checkout = () =>
-		leaveFor(() => startCheckout(chosen as 'starter' | 'growth' | 'scale', 'onboarding'));
+	const checkout = () => leaveFor(() => startCheckout(chosen as PaidPlanId, 'onboarding'));
 	const portal = () => leaveFor(() => openPortal());
 
 	function summary(s: Step): string {
@@ -478,6 +479,12 @@
 							{/each}
 						</ul>
 					</div>
+				{/if}
+				{#if chosen !== 'free'}
+					<p class="hint" data-testid="plan-overage">{overageNote()}</p>
+				{/if}
+				{#if planAllows(chosen, 'pay_per_crawl')}
+					<p class="hint">{commissionNote()}</p>
 				{/if}
 				{#if planKind === 'checkout'}
 					<p class="hint">{t('onb.planCheckoutNote')}</p>

@@ -10,6 +10,7 @@ from sqlalchemy.pool import StaticPool
 from fencepost_control.db import Base
 from fencepost_control.main import create_app
 from fencepost_control.models import Membership, Org, User
+from fencepost_control.services import plans
 from fencepost_control.services.accounts import (
     DEFAULT_NEXT,
     create_org_with_owner,
@@ -256,7 +257,8 @@ async def test_signup_creates_user_org_owner_and_trial(client, app):
     assert me["email"] == "founder@example.com"
     assert me["name"] == "Ada Founder"
     assert me["orgs"] == [
-        {"id": me["orgs"][0]["id"], "name": "Acme Labs", "plan": "growth", "role": "owner",
+        {"id": me["orgs"][0]["id"], "name": "Acme Labs", "plan": "growth",
+         "features": plans.entitlements("growth"), "role": "owner",
          "sites": 0, "intended_plan": None, "trial_ends_at": me["orgs"][0]["trial_ends_at"],
          "subscribed": False}
     ]
@@ -288,9 +290,9 @@ async def test_signup_carries_the_chosen_plan_to_the_first_org(client, app):
     assert (await client.get(f"/api/v1/orgs/{org_id}")).json()["intended_plan"] == "starter"
 
     # The wizard's plan step can change the choice; the billed plan is untouched.
-    patched = await client.patch(f"/api/v1/orgs/{org_id}", json={"intended_plan": "scale"})
+    patched = await client.patch(f"/api/v1/orgs/{org_id}", json={"intended_plan": "agency"})
     assert patched.status_code == 200, patched.text
-    assert patched.json()["intended_plan"] == "scale" and patched.json()["plan"] == "growth"
+    assert patched.json()["intended_plan"] == "agency" and patched.json()["plan"] == "growth"
     assert (
         await client.patch(f"/api/v1/orgs/{org_id}", json={"intended_plan": "enterprise"})
     ).status_code == 422
@@ -310,14 +312,14 @@ async def test_signup_with_a_plan_for_an_existing_account_lands_in_its_checkout(
     resp = await client.post(
         "/auth/signup",
         json={"email": "returning@example.com", "name": "R", "org_name": "Another",
-              "accept_terms": True, "plan": "scale", "next": "/onboarding"},
+              "accept_terms": True, "plan": "agency", "next": "/onboarding"},
     )
     assert resp.status_code == 200
     assert set(resp.json()) == {"sent", "dev_link"}  # still indistinguishable from a new address
     verified = await client.post("/auth/verify", json={"token": _token(app)})
     assert verified.json() == {
         **{k: v for k, v in verified.json().items() if k == "csrf_token"},
-        "ok": True, "next": "/billing?checkout=scale", "created": False,
+        "ok": True, "next": "/billing?checkout=agency", "created": False,
     }
     after = (await client.get("/auth/me")).json()
     assert [o["id"] for o in after["orgs"]] == [o["id"] for o in me["orgs"]]

@@ -17,7 +17,10 @@
 	} from '$lib/api/whitelabel';
 	import BrandPreview from './BrandPreview.svelte';
 	import { t } from '$lib/i18n';
+	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
+	import { lockedFor } from '$lib/plans/store.svelte';
 
+	const locked = $derived(lockedFor('white_label'));
 	let loaded = $state<Branding | null>(null);
 	let loadError = $state('');
 	let draft: BrandingInput = $state({
@@ -94,7 +97,9 @@
 		{t('wl.title')}
 		{#if loaded?.demo}<span class="demo mono">{t('wl.demo')}</span>{/if}
 	</h2>
-	{#if loaded === null || view === null}
+	{#if locked}
+		<UpgradeHint feature="white_label" />
+	{:else if loaded === null || view === null}
 		<p class="muted" role="status">{loadError || t('common.loading')}</p>
 	{:else}
 		<p class="lead">
@@ -193,7 +198,7 @@
 						onchange={(e) => edit('hideBadge', e.currentTarget.checked)}
 					/>
 					{t('wl.hideBadge')}
-					{#if !loaded.canHideBadge}<span class="muted small">{t('wl.scalePlan')}</span>{/if}
+					{#if !loaded.canHideBadge}<span class="muted small">{t('wl.agencyPlan')}</span>{/if}
 				</label>
 				{#if errors.hideBadge}<span class="err">{errors.hideBadge}</span>{/if}
 				<div class="actions">

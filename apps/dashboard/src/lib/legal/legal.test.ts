@@ -77,7 +77,10 @@ describe('legal pages', () => {
 		expect(config).toContain(`trial_days: int = ${TERMS_FACTS.trialDays}`);
 		expect(config).toContain(`grace_days: int = ${TERMS_FACTS.graceDays}`);
 		const plans = read('apps/control/src/fencepost_control/services/plans.py');
-		expect(plans).toContain('OVERAGE_CENTS_PER_100K = 100');
+		expect(plans).toContain('OVERAGE_CENTS_PER_1M = 1_200');
+		expect(TERMS_FACTS.overageEur).toBe(12);
+		expect(plans).toContain(`PAY_PER_CRAWL_COMMISSION_PCT = ${TERMS_FACTS.commissionPct}`);
+		expect(plans).toContain(`TRIAL_PLAN = "${TERMS_FACTS.trialPlan.toLowerCase()}"`);
 		const jobs = read('apps/control/src/fencepost_control/services/jobs.py');
 		expect(jobs).toContain(`GRACE_DAYS = ${TERMS_FACTS.graceDays}`);
 		const de = text('terms', 'de');
@@ -87,6 +90,13 @@ describe('legal pages', () => {
 		expect(de).toContain('österreichisches Recht');
 		expect(de).toContain(COMPANY.venue);
 		expect(text('terms', 'en')).toContain(`grace period of ${TERMS_FACTS.graceDays} days`);
+		for (const lang of ['de', 'en'] as const) {
+			const body = text('terms', lang);
+			expect(body).toContain(`${TERMS_FACTS.commissionPct} %`);
+			expect(body).toContain(lang === 'de' ? '1.000.000' : '1,000,000');
+			expect(body).toMatch(/Agency\*\* (ab |from )?(€399|399 €)/);
+			expect(body).not.toMatch(/Scale|100[.,]000/);
+		}
 	});
 
 	it('privacy policy lists exactly the storage the product uses', () => {

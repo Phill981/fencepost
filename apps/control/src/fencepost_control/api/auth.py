@@ -37,6 +37,7 @@ from fencepost_control.schemas import (
     VerifyRequest,
 )
 from fencepost_control.services import accounts, sessions
+from fencepost_control.services.plans import entitlements, normalize_plan
 from fencepost_control.services.ratelimit import client_ip, enforce
 from fencepost_control.services.security import (
     csrf_token_for,
@@ -443,7 +444,8 @@ async def me(
             {
                 "id": o.id,
                 "name": o.name,
-                "plan": o.plan,
+                "plan": normalize_plan(o.plan),
+                "features": entitlements(o.plan),
                 "role": r,
                 "sites": counts.get(o.id, 0),
                 # For the onboarding wizard's plan step (api/billing.py has the full view).

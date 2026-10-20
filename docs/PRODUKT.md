@@ -135,20 +135,22 @@ Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTT
 
 ## 7. Pläne
 
-**Aktuell in `main`:** Free 0 € · Starter 19 € · Growth 79 € (14-Tage-Testphase bei Registrierung)
-· Scale 249 €; Overage 1 € pro 100.000 Entscheidungen.
-
-**In Umsetzung (laut GTM-Strategie):**
+Umgesetzt (Branch `gtm-pricing`); alle Zahlen stehen als Konstanten in
+`apps/control/src/fencepost_control/services/plans.py`, serverseitig durchgesetzt (402
+`plan_required` mit Upgrade-Link in die Abrechnung). Neue Organisationen testen 14 Tage Growth
+ohne Karte. Der frühere Tarif „Scale“ heißt jetzt „Agency“ (Migration vorhanden).
 
 | Plan | Preis/Monat | Requests | Freischaltung |
 |---|---|---|---|
 | Free / Dev | 0 € | bis 50.000 | nur Beobachtung, Standard-Katalog |
-| Starter | 29 € | bis 500.000 | Durchsetzung, GA4/Plausible-Export, E-Mail-Alarme |
-| Growth | 149 € | bis 5 Mio. | Pay-per-Crawl Beta, eigene Regeln, Benchmarks & Empfehlungen |
+| Starter | 29 € | bis 500.000 | Durchsetzung, GA4/Plausible-Export, Alarme per E-Mail und Slack, Routenregeln |
+| Growth | 149 € | bis 5 Mio. | Pay-per-Crawl Beta, Client-Challenge, Benchmarks & Empfehlungen |
 | Agency | ab 399 € | ab 15 Mio. | Portfolio, White-Label-Reports, SLA, dedizierte EU-Infrastruktur |
 
-Overage 12 € pro weiterer Million (nie harte Abschaltung), 15 % Provision auf abgerechnete
-Pay-per-Crawl-Gebühren.
+Overage 12 € pro weiterer Million, anteilig auf den Cent (fail-open, nie harte Abschaltung;
+nur ein selbst gesetztes Ausgabenlimit stoppt), 15 % Provision auf abgerechnete
+Pay-per-Crawl-Gebühren (Abrechnung noch nicht live). SLA und dedizierte EU-Rechenkapazität
+sind bisher nur Text.
 
 ---
 

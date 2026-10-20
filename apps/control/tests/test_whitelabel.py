@@ -2,10 +2,10 @@
 
 Covers: branding validation (https-only logo, hex normalisation, WCAG contrast
 floor on white + dark advisory, footer/display-name length and single line),
-scale-plan gating of badge removal (on save and again at render after a
-downgrade), admin-only management, the client report's org scoping (another
-org's site → 404, mixed orgs → 400, the report never names another org's
-site), its content (exact weighted totals, top routes, same shares as the
+agency-plan gating of white-label (branding, report, badge removal; on save
+and again at render after a downgrade), admin-only management, the client
+report's org scoping (another org's site → 404, mixed orgs → 400, the report
+never names another org's site), its content (exact weighted totals, top routes, same shares as the
 public report, branding applied and escaped, CSP/no-store headers, print
 stylesheet), two ClickHouse queries for N sites, the no-demo 503, and a
 drift-free migration that defaults the badge on.
@@ -121,11 +121,11 @@ def test_footer_and_display_name_limits():
         svc.validate_branding({"displayName": "n" * 81}, "free")
 
 
-def test_badge_removal_is_scale_only():
+def test_badge_removal_is_agency_only():
     for plan in ("free", "starter", "growth"):
         with pytest.raises(svc.PlanRequired):
             svc.validate_branding({"hideBadge": True}, plan)
-    assert svc.validate_branding({"hideBadge": True}, "scale").hide_badge is True
+    assert svc.validate_branding({"hideBadge": True}, "agency").hide_badge is True
 
 
 # --------------------------------------------------------------------------
@@ -138,6 +138,12 @@ async def test_get_put_roundtrip_and_errors(client, app, site, session_user):
     body = resp.json()
     assert body["displayName"] is None and body["effective"]["showBadge"] is True
     assert body["canHideBadge"] is False and body["limits"]["footerText"] == 140
+    # White-label is an Agency feature: below it every save is the plan gate.
+    gated = await put(client, site["id"], displayName="Acme")
+    assert gated.status_code == 402
+    assert gated.json()["detail"]["error"] == "plan_required"
+    assert gated.json()["detail"]["required_plan"] == "agency"
+    await set_plan(app, session_user["org_id"], "agency")
     resp = await put(client, site["id"], displayName="Acme", accentColor="#1D4ED8",
                      logoUrl="https://cdn.acme.example/l.png", footerText="Hi")
     assert resp.status_code == 200, resp.text
@@ -147,9 +153,10 @@ async def test_get_put_roundtrip_and_errors(client, app, site, session_user):
     bad = await put(client, site["id"], logoUrl="http://x.example/l.png", accentColor="#ff0")
     assert bad.status_code == 422
     assert set(bad.json()["errors"]) == {"logoUrl", "accentColor"}
+    await set_plan(app, session_user["org_id"], "growth")
     gated = await put(client, site["id"], hideBadge=True)
-    assert gated.status_code == 402 and "Scale" in gated.json()["detail"]
-    await set_plan(app, session_user["org_id"], "scale")
+    assert gated.status_code == 402 and gated.json()["detail"]["feature"] == "white_label"
+    await set_plan(app, session_user["org_id"], "agency")
     ok = await put(client, site["id"], hideBadge=True)
     assert ok.status_code == 200 and ok.json()["effective"]["showBadge"] is False
 
@@ -170,7 +177,8 @@ async def test_members_cannot_manage_branding(client, app, site, session_user):
 
 @pytest.fixture
 async def two_orgs(client, app, site, session_user):
-    """Owner's org with two sites + a stranger's org with one site."""
+    """Owner's agency org with two sites + a stranger's org with one site."""
+    await set_plan(app, session_user["org_id"], "agency")
     second = await client.post(f"/api/v1/orgs/{session_user['org_id']}/sites",
                                json={"name": "Shop", "domains": ["shop.example"]})
     await login(client, app, "stranger@example.com")
@@ -243,15 +251,17 @@ async def test_mixed_orgs_for_a_multi_org_user_is_400(client, app, two_orgs):
     assert resp.status_code == 400
 
 
-async def test_badge_hidden_on_scale_and_back_after_downgrade(client, app, two_orgs,
-                                                              session_user):
+async def test_badge_hidden_on_agency_and_report_gated_after_downgrade(client, app, two_orgs,
+                                                                       session_user):
     enable(app, two_orgs["mine"])
-    await set_plan(app, session_user["org_id"], "scale")
     assert (await put(client, two_orgs["mine"][0], hideBadge=True)).status_code == 200
     html = (await report(client, two_orgs["mine"][:1])).text
     assert 'data-badge="fencepost"' not in html and "Powered by Fencepost" not in html
     await set_plan(app, session_user["org_id"], "growth")
-    assert 'data-badge="fencepost"' in (await report(client, two_orgs["mine"][:1])).text
+    gated = await report(client, two_orgs["mine"][:1])
+    assert gated.status_code == 402 and gated.json()["detail"]["error"] == "plan_required"
+    # Branding is kept; the badge logic is re-checked against the plan at render time.
+    assert svc.show_badge(svc.Branding(hide_badge=True), "growth") is True
 
 
 async def test_client_report_validation_and_no_demo(client, app, two_orgs):

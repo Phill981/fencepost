@@ -8,6 +8,7 @@
  */
 import { env } from '$env/dynamic/public';
 import { t } from '$lib/i18n/translate';
+import { planGateOf, type PlanGate } from '$lib/plans';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 
@@ -16,7 +17,9 @@ const TIMEOUT_MS = 6000;
 export class ApiError extends Error {
 	constructor(
 		message: string,
-		readonly status: number
+		readonly status: number,
+		/** Set when the control plane refused the call for the org's plan (402). */
+		readonly gate: PlanGate | null = null
 	) {
 		super(message);
 	}
@@ -34,6 +37,8 @@ export function detailOf(body: unknown): string | null {
 	if (!body || typeof body !== 'object') return null;
 	const detail = (body as { detail?: unknown }).detail;
 	if (typeof detail === 'string') return detail;
+	const gate = planGateOf(detail);
+	if (gate) return gate.message;
 	if (Array.isArray(detail) && detail.length > 0) {
 		// FastAPI validation errors: [{loc, msg, ...}]
 		const first = detail[0] as { msg?: unknown };
@@ -71,12 +76,19 @@ export async function call<T>(
 	}
 	if (!res.ok) {
 		let detail: string | null = null;
+		let gate: PlanGate | null = null;
 		try {
-			detail = detailOf(await res.json());
+			const body = await res.json();
+			detail = detailOf(body);
+			gate = planGateOf((body as { detail?: unknown })?.detail);
 		} catch {
 			/* not JSON */
 		}
-		throw new ApiError(detail ?? t('common.answered', { status: String(res.status) }), res.status);
+		throw new ApiError(
+			detail ?? t('common.answered', { status: String(res.status) }),
+			res.status,
+			gate
+		);
 	}
 	if (res.status === 204) return undefined as T;
 	return (await res.json()) as T;

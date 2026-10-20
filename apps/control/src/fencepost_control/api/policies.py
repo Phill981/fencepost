@@ -5,10 +5,11 @@ from fastapi.responses import PlainTextResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.deps import Actor, get_actor, get_db, get_site_checked
-from fencepost_control.models import BotFamily, Policy, RouteRule
+from fencepost_control.api.deps import Actor, get_actor, get_db, get_site_checked, require_feature
+from fencepost_control.models import BotFamily, Org, Policy, RouteRule
 from fencepost_control.schemas import PolicyDraft, PolicyOut
 from fencepost_control.services.llms_txt import LlmsConfig, load_config, render_llms_txt
+from fencepost_control.services.plans import policy_features
 from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
     compile_policy,
@@ -97,6 +98,9 @@ async def compile_site_policy(
     current = await latest_compiled(db, site_id)
     version = (current.version if current else 0) + 1
 
+    org = await db.get(Org, site.org_id)
+    for feature in sorted(policy_features(draft_doc)):
+        require_feature(org, feature)
     catalog_rows = (await db.scalars(select(BotFamily))).all()
     try:
         compiled = compile_policy(

@@ -16,8 +16,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.dashboard import RangeKey, _catalog, _regional_clickhouse
-from fencepost_control.api.deps import get_actor, get_db
-from fencepost_control.models import Membership, Site
+from fencepost_control.api.deps import get_actor, get_db, require_feature
+from fencepost_control.models import Membership, Org, Site
 from fencepost_control.services import portfolio as pf
 
 log = logging.getLogger("fencepost.portfolio")
@@ -64,6 +64,10 @@ async def portfolio(
     db: AsyncSession = Depends(get_db),
 ):
     sites = await portfolio_sites(request, db)
+    # The portfolio is an Agency feature: every org the caller sees must have it
+    # (a member of a free org and an agency org sees the gate for the free one).
+    for org_id in dict.fromkeys(s.org_id for s in sites):
+        require_feature(await db.get(Org, org_id), "portfolio")
     infos = await pf.site_infos(db, sites)
     # Sites may live in different data regions: each region's store is asked
     # only about its own sites and the rows are merged here (aggregates only).

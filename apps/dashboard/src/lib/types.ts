@@ -323,14 +323,20 @@ export interface Invoice {
 	url?: string | null;
 }
 
-export type PlanId = 'free' | 'starter' | 'growth' | 'scale';
+export type { PlanId } from '$lib/plans';
+import type { FeatureKey, PlanId } from '$lib/plans';
 
 export interface PlanOption {
 	id: PlanId;
 	name: string;
 	priceEur: number;
+	/** "from 399 €" (Agency). */
+	priceFrom?: boolean;
 	maxSites: number | null;
+	/** Classified requests (decisions) included per month. */
 	includedDecisions: number;
+	/** The feature matrix row of this plan (services/plans.py). */
+	features?: Record<FeatureKey, boolean>;
 }
 
 export interface SubscriptionInfo {
@@ -350,7 +356,14 @@ export interface BillingInfo {
 	includedRequests: number;
 	usedRequests: number;
 	overageCents: number;
-	overagePer100kCents: number;
+	/** Overage per additional 1M requests, pro-rated to the cent (services/plans.py). */
+	overagePer1mCents: number;
+	/** Pay-per-crawl commission on settled tolls (settlement not live). */
+	commissionPct?: number;
+	/** What the org's plan may do. */
+	features?: Record<FeatureKey, boolean>;
+	priceFrom?: boolean;
+	trialPlan?: PlanId;
 	spendCapUsd: number;
 	/** null = no cap set. */
 	spendCapCents: number | null;

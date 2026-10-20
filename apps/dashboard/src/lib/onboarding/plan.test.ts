@@ -30,12 +30,12 @@ describe('plan links', () => {
 		expect(signupHref('free')).toBe('/signup');
 		expect(signupHref('starter')).toBe('/signup?plan=starter');
 		expect(signupHref('growth')).toBe('/signup?plan=growth');
-		expect(signupHref('scale')).toBe('/signup?plan=scale');
+		expect(signupHref('agency')).toBe('/signup?plan=agency');
 	});
 
 	it('sends a signed-in user to Billing, paid plans with the checkout opened', () => {
 		expect(billingHref('free')).toBe('/billing');
-		expect(billingHref('scale')).toBe('/billing?checkout=scale');
+		expect(billingHref('agency')).toBe('/billing?checkout=agency');
 		expect(planHref('starter', false)).toBe('/signup?plan=starter');
 		expect(planHref('starter', true)).toBe('/billing?checkout=starter');
 	});
@@ -62,7 +62,7 @@ describe('plan step', () => {
 	it('defers the Growth checkout to the end of the trial, charges Starter/Scale now', () => {
 		expect(planStepAction(owner, 'growth', NOW)).toBe('trial');
 		expect(planStepAction(owner, 'starter', NOW)).toBe('checkout');
-		expect(planStepAction(owner, 'scale', NOW)).toBe('checkout');
+		expect(planStepAction(owner, 'agency', NOW)).toBe('checkout');
 		expect(planStepAction(owner, 'free', NOW)).toBe('free');
 		// Trial over (or a second, non-trial org): Growth is paid like any other plan.
 		expect(planStepAction({ ...owner, trial_ends_at: OVER }, 'growth', NOW)).toBe('checkout');
@@ -72,9 +72,9 @@ describe('plan step', () => {
 	});
 
 	it('never opens a second checkout for a subscribed org, and only for owners', () => {
-		expect(planStepAction({ ...owner, subscribed: true }, 'scale', NOW)).toBe('portal');
+		expect(planStepAction({ ...owner, subscribed: true }, 'agency', NOW)).toBe('portal');
 		expect(planStepAction({ ...owner, subscribed: true }, 'free', NOW)).toBe('portal');
-		expect(planStepAction({ ...owner, role: 'admin' }, 'scale', NOW)).toBe('not-owner');
+		expect(planStepAction({ ...owner, role: 'admin' }, 'agency', NOW)).toBe('not-owner');
 		expect(planStepAction({ ...owner, role: 'member' }, 'free', NOW)).toBe('not-owner');
 	});
 });

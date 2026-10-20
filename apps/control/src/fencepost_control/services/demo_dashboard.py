@@ -14,7 +14,14 @@ from datetime import datetime, timedelta
 
 from fencepost_control.db import utcnow
 from fencepost_control.services.clickhouse import RANGE_BUCKETS, Window, window_for
-from fencepost_control.services.plans import OVERAGE_CENTS_PER_100K, PLANS
+from fencepost_control.services.plans import (
+    OVERAGE_CENTS_PER_1M,
+    PAY_PER_CRAWL_COMMISSION_PCT,
+    PLANS,
+    TRIAL_PLAN,
+    entitlements,
+    plan_out,
+)
 from fencepost_control.services.policy_compiler import compile_policy
 
 VERDICTS = ("human", "verified_search", "verified_ai_crawler", "unverified_automation", "unknown")
@@ -517,15 +524,20 @@ def alert_events(now: datetime | None = None) -> list[dict]:
 def billing(now: datetime | None = None) -> dict:
     now = now or utcnow()
     trial_end = now + timedelta(days=9)
+    spec = PLANS[TRIAL_PLAN]
     return {
-        "plan": "Growth",
-        "planId": "growth",
-        "pricePerMonthUsd": 79,
+        "plan": TRIAL_PLAN.capitalize(),
+        "planId": TRIAL_PLAN,
+        "pricePerMonthUsd": spec.price_eur,
+        "priceFrom": spec.price_from,
         "currency": "EUR",
-        "includedRequests": 30_000_000,
-        "usedRequests": 6_384_000,
+        "includedRequests": spec.included_decisions,
+        "usedRequests": 1_064_000,
         "overageCents": 0,
-        "overagePer100kCents": OVERAGE_CENTS_PER_100K,
+        "overagePer1mCents": OVERAGE_CENTS_PER_1M,
+        "commissionPct": PAY_PER_CRAWL_COMMISSION_PCT,
+        "features": entitlements(TRIAL_PLAN),
+        "trialPlan": TRIAL_PLAN,
         "spendCapUsd": 250,
         "spendCapCents": 25_000,
         "trialDaysLeft": 9,
@@ -538,8 +550,8 @@ def billing(now: datetime | None = None) -> dict:
                 "id": "in_demo_1",
                 "number": "DEMO-0001",
                 "date": (now - timedelta(days=30)).date().isoformat(),
-                "amountUsd": 79,
-                "amountCents": 7_900,
+                "amountUsd": spec.price_eur,
+                "amountCents": spec.price_eur * 100,
                 "status": "paid",
                 "url": None,
             }
@@ -548,12 +560,14 @@ def billing(now: datetime | None = None) -> dict:
         "plans": [
             {
                 "id": name,
-                "name": name.capitalize(),
-                "priceEur": spec.price_eur,
-                "maxSites": spec.max_sites,
-                "includedDecisions": spec.included_decisions,
+                "name": p["name"],
+                "priceEur": p["price_eur"],
+                "priceFrom": p["price_from"],
+                "maxSites": p["max_sites"],
+                "includedDecisions": p["included_requests"],
+                "features": p["features"],
             }
-            for name, spec in PLANS.items()
+            for name, p in ((n, plan_out(n)) for n in PLANS)
         ],
         "canManage": False,
         "manageReason": "Demo data: there is no real org behind this dashboard.",

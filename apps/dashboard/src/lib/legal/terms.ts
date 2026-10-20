@@ -1,4 +1,5 @@
-import { TIERS } from '$lib/marketing/pricing';
+import { tiersFor } from '$lib/marketing/pricing';
+import { COMMISSION_PCT, OVERAGE_CENTS_PER_1M, TRIAL_DAYS, TRIAL_PLAN } from '$lib/plans';
 import { COMPANY, type Company } from './company';
 import { SRC } from './sources';
 import type { LegalPageContent } from './types';
@@ -6,18 +7,23 @@ import type { LegalPageContent } from './types';
 // Product facts the terms describe; each one is enforced in code:
 // trial: apps/control/src/fencepost_control/config.py (trial_days), grace: services/jobs.py (GRACE_DAYS),
 // suspension + fail-open: services/jobs.py, the SDK READMEs ("Fail-open guarantees"),
-// overage: services/plans.py (OVERAGE_CENTS_PER_100K).
+// plans, overage, commission, trial plan: services/plans.py (PLANS, OVERAGE_CENTS_PER_1M,
+// PAY_PER_CRAWL_COMMISSION_PCT, TRIAL_PLAN), read through $lib/plans/catalog.json.
 export const TERMS_FACTS = {
-	trialDays: 14,
-	trialPlan: 'Growth',
+	trialDays: TRIAL_DAYS,
+	trialPlan: TRIAL_PLAN.charAt(0).toUpperCase() + TRIAL_PLAN.slice(1),
 	graceDays: 7,
-	overage: '€1 per 100,000 decisions',
+	overageEur: OVERAGE_CENTS_PER_1M / 100,
+	commissionPct: COMMISSION_PCT,
 	decisionTimeoutMs: 25
 } as const;
 
 export function terms(c: Company = COMPANY): LegalPageContent {
 	const f = TERMS_FACTS;
-	const planList = TIERS.map((t) => `**${t.name}** ${t.price}${t.period}`).join(' · ');
+	const planList = (lang: 'de' | 'en') =>
+		tiersFor(lang)
+			.map((t) => `**${t.name}** ${t.price}${t.period}`)
+			.join(' · ');
 	return {
 		slug: 'terms',
 		nav: { de: 'AGB', en: 'Terms' },
@@ -73,13 +79,15 @@ export function terms(c: Company = COMPANY): LegalPageContent {
 						id: 'plans',
 						heading: '4. Tarife und Testphase',
 						blocks: [
-							{ type: 'p', text: `Tarife (monatlich): ${planList}.` },
+							{ type: 'p', text: `Tarife (monatlich): ${planList('de')}.` },
 							{
 								type: 'list',
 								items: [
 									`Neue Organisationen erhalten eine ${f.trialDays}-tägige Testphase im Tarif ${f.trialPlan}. Für die Testphase sind keine Zahlungsdaten erforderlich.`,
 									'Wird bis zum Ende der Testphase kein kostenpflichtiger Tarif gewählt, wird die Organisation automatisch auf den kostenlosen Tarif „Free“ umgestellt; es entstehen keine Kosten.',
-									'Leistungsumfang je Tarif (Anzahl der Websites, enthaltene Entscheidungen pro Monat) ergibt sich aus der [Preisübersicht](/pricing) zum Zeitpunkt der Bestellung.'
+									'Leistungsumfang je Tarif (Anzahl der Websites, enthaltene Anfragen pro Monat, Funktionen) ergibt sich aus der [Preisübersicht](/pricing) zum Zeitpunkt der Bestellung. Eine „Anfrage“ ist eine vom Dienst klassifizierte Anfrage (eine Entscheidung).',
+									'Der Tarif „Free“ umfasst ausschließlich den Überwachungsmodus: Entscheidungen werden protokolliert, aber nicht durchgesetzt. Durchsetzen (Blockieren, Drosseln usw.) setzt einen kostenpflichtigen Tarif voraus; endet dieser, werden bestehende Regeln automatisch wieder nur überwacht.',
+									'Der Tarif „Agency“ ist ein Einstiegspreis („ab“); höhere Volumen, SLA und dedizierte Rechenkapazität werden gesondert vereinbart. [Prüfen: Einzelvertrag/Angebot für Agency.]'
 								]
 							}
 						]
@@ -93,7 +101,8 @@ export function terms(c: Company = COMPANY): LegalPageContent {
 								items: [
 									'Alle Preise verstehen sich in Euro **zuzüglich der gesetzlichen Umsatzsteuer**. [Prüfen: Preisangaben auf der Preisseite entsprechend kennzeichnen, § 5 Abs. 2 ECG.]',
 									'Das Grundentgelt wird monatlich im Voraus verrechnet.',
-									`In kostenpflichtigen Tarifen werden Entscheidungen über das enthaltene Kontingent hinaus nutzungsabhängig verrechnet: ${f.overage} (angefangene 100.000 zählen voll), monatlich im Nachhinein.`,
+									`In kostenpflichtigen Tarifen werden Anfragen über das enthaltene Kontingent hinaus nutzungsabhängig verrechnet: ${f.overageEur} € je weitere 1.000.000 Anfragen, anteilig auf den Cent gerundet, monatlich im Nachhinein. Das Überschreiten des Kontingents führt nie zu einer Abschaltung (Fail-open).`,
+									`Pay-per-Crawl (Beta): Für über Fencepost abgerechnete Crawl-Gebühren behält Fencepost eine Provision von ${f.commissionPct} % des abgerechneten Betrags ein. Die Abrechnung (Settlement) ist derzeit nicht in Betrieb; bis dahin wird weder eingezogen noch ausgezahlt. [Prüfen: Bedingungen für Auszahlung und Steuern vor dem Start des Settlements.]`,
 									'Der Kunde kann im Dashboard eine Kostenobergrenze („Spend Cap“) für den Mehrverbrauch festlegen. Wird sie überschritten, werden die Websites der Organisation ausgesetzt (siehe Punkt 7); weiterer Mehrverbrauch entsteht dann nicht. [Prüfen: automatische Wiederaufnahme zu Monatsbeginn ist noch nicht umgesetzt.]'
 								]
 							}
@@ -129,7 +138,7 @@ export function terms(c: Company = COMPANY): LegalPageContent {
 							},
 							{
 								type: 'p',
-								text: 'Fencepost bemüht sich um eine hohe Verfügbarkeit, schuldet aber keine bestimmte Verfügbarkeit, soweit nicht gesondert schriftlich vereinbart. [Prüfen: Service Level für Tarif Scale.] Den aktuellen Status zeigt die [Statusseite](/status).'
+								text: 'Fencepost bemüht sich um eine hohe Verfügbarkeit, schuldet aber keine bestimmte Verfügbarkeit, soweit nicht gesondert schriftlich vereinbart. [Prüfen: Service Level für den Tarif Agency.] Den aktuellen Status zeigt die [Statusseite](/status).'
 							}
 						]
 					},
@@ -270,13 +279,15 @@ export function terms(c: Company = COMPANY): LegalPageContent {
 						id: 'plans',
 						heading: '4. Plans and trial',
 						blocks: [
-							{ type: 'p', text: `Plans (monthly): ${planList}.` },
+							{ type: 'p', text: `Plans (monthly): ${planList('en')}.` },
 							{
 								type: 'list',
 								items: [
 									`New organisations get a ${f.trialDays}-day trial of the ${f.trialPlan} plan. No payment details are needed for the trial.`,
 									'If no paid plan is chosen by the end of the trial, the organisation moves to the Free plan automatically; nothing is charged.',
-									'What each plan includes (number of sites, decisions included per month) is listed on the [pricing page](/pricing) at the time of the order.'
+									'What each plan includes (number of sites, requests included per month, features) is listed on the [pricing page](/pricing) at the time of the order. A "request" is one request classified by the service (one decision).',
+									'The Free plan is monitor mode only: decisions are recorded but not enforced. Enforcement (blocking, limiting and so on) requires a paid plan; when it ends, existing rules automatically go back to monitoring.',
+									'The Agency plan is an entry price ("from"); larger volumes, the SLA and dedicated compute are agreed separately. [Review: individual contract/quote for Agency.]'
 								]
 							}
 						]
@@ -290,7 +301,8 @@ export function terms(c: Company = COMPANY): LegalPageContent {
 								items: [
 									'All prices are in euro **plus statutory VAT**. [Review: label prices on the pricing page accordingly, § 5 (2) ECG.]',
 									'The base fee is charged monthly in advance.',
-									`On paid plans, decisions beyond the included quota are charged by usage: ${f.overage} (each started 100,000 counts in full), monthly in arrears.`,
+									`On paid plans, requests beyond the included quota are charged by usage: €${f.overageEur} per additional 1,000,000 requests, pro-rated and rounded to the cent, monthly in arrears. Exceeding the quota never cuts the service off (fail-open).`,
+									`Pay-per-crawl (beta): on crawl tolls settled through Fencepost, Fencepost keeps a commission of ${f.commissionPct} % of the settled amount. Settlement is not in operation yet; until it is, nothing is collected or paid out. [Review: payout and tax terms before settlement launches.]`,
 									"The Customer can set a spend cap for overage in the dashboard. Once it is exceeded, the organisation's sites are suspended (see section 7), so no further overage accrues. [Review: automatic resumption at the start of the month is not built yet.]"
 								]
 							}
@@ -326,7 +338,7 @@ export function terms(c: Company = COMPANY): LegalPageContent {
 							},
 							{
 								type: 'p',
-								text: 'Fencepost aims for high availability but does not owe a specific availability unless agreed separately in writing. [Review: service level for the Scale plan.] Current status: the [status page](/status).'
+								text: 'Fencepost aims for high availability but does not owe a specific availability unless agreed separately in writing. [Review: service level for the Agency plan.] Current status: the [status page](/status).'
 							}
 						]
 					},

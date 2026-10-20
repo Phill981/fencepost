@@ -19,6 +19,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import type { Site } from '$lib/types';
 	import { refreshData, ui } from '$lib/ui.svelte';
+	import { loadPlan } from '$lib/plans/store.svelte';
 
 	let { children } = $props();
 
@@ -88,7 +89,17 @@
 			session.mode = result.mode;
 			session.me = me && me !== 'error' ? me : null;
 			ready = true;
+			void loadPlan(true);
 		})();
+	});
+
+	/* The org's entitlements follow the selected site (its org may differ). */
+	let planSite: string | null | undefined = undefined;
+	$effect(() => {
+		const site = ui.siteId;
+		if (!ready) return;
+		if (planSite !== undefined && planSite !== site) void loadPlan(true);
+		planSite = site;
 	});
 
 	/* First-login tour ($lib/tour): once the guard has decided, and again after

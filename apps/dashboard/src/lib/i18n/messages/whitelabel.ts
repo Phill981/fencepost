@@ -9,7 +9,7 @@ export const en = {
 	'wl.singleLine': 'Use a single line of plain text',
 	'wl.hex': 'Use a hex colour like #2563eb',
 	'wl.tooLight': "Too light on the report's white page ({ratio}:1); needs at least {min}:1",
-	'wl.badgeScale': 'Removing the Fencepost badge requires the Scale plan',
+	'wl.badgeAgency': 'Removing the Fencepost badge requires the Agency plan',
 	'wl.lowDark':
 		'Low contrast on dark backgrounds ({ratio}:1). Fine for the printed report, but the colour may be hard to see in dark-mode previews.',
 	'wl.loadFailed': 'Could not load white-label settings. Owner or admin role required.',
@@ -27,7 +27,7 @@ export const en = {
 	'wl.footer': 'Footer text ({n}/{max})',
 	'wl.footerPlaceholder': 'Questions? hello@youragency.com',
 	'wl.hideBadge': 'Hide “Powered by Fencepost”',
-	'wl.scalePlan': '(Scale plan)',
+	'wl.agencyPlan': '(Agency plan)',
 	'wl.saveBranding': 'Save branding',
 	'wl.preview': 'Client report preview',
 	'wl.previewSub': 'Bot traffic report · Last 7 days',
@@ -54,7 +54,7 @@ export const de: Translation<typeof en> = {
 	'wl.singleLine': 'Verwenden Sie eine einzelne Zeile reinen Text',
 	'wl.hex': 'Verwenden Sie eine Hex-Farbe wie #2563eb',
 	'wl.tooLight': 'Zu hell für die weiße Berichtsseite ({ratio}:1); mindestens {min}:1 erforderlich',
-	'wl.badgeScale': 'Das Entfernen des Fencepost-Badges erfordert den Scale-Tarif',
+	'wl.badgeAgency': 'Das Entfernen des Fencepost-Badges erfordert den Agency-Tarif',
 	'wl.lowDark':
 		'Geringer Kontrast auf dunklem Hintergrund ({ratio}:1). Für den gedruckten Bericht in Ordnung, in Vorschauen im Dunkelmodus ist die Farbe aber eventuell schwer zu erkennen.',
 	'wl.loadFailed':
@@ -73,7 +73,7 @@ export const de: Translation<typeof en> = {
 	'wl.footer': 'Fußzeilentext ({n}/{max})',
 	'wl.footerPlaceholder': 'Fragen? hallo@ihreagentur.at',
 	'wl.hideBadge': '„Powered by Fencepost“ ausblenden',
-	'wl.scalePlan': '(Scale-Tarif)',
+	'wl.agencyPlan': '(Agency-Tarif)',
 	'wl.saveBranding': 'Branding speichern',
 	'wl.preview': 'Vorschau des Kundenberichts',
 	'wl.previewSub': 'Bot-Traffic-Bericht · Letzte 7 Tage',

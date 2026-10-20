@@ -391,18 +391,14 @@ export const en = {
 	'home.cmp.row.price.robots': 'Free',
 	'home.cmp.row.price.cdn': 'Bundled with the CDN plan or an enterprise contract',
 	'home.cmp.row.price.toll': 'Revenue share or contract',
-	'home.cmp.row.price.fp': 'Free tier, paid from €19 a month, credit card, no sales call',
+	'home.cmp.row.price.fp': 'Free tier, paid from €29 a month, credit card, no sales call',
 	'home.cmp.note':
 		'A determined scraper with residential proxies and a real browser gets through any of these. Fencepost identifies the large majority that never try that hard and records exactly who did what.',
 
 	'home.pricing': 'Pricing',
 	'home.pricingLead':
-		'Decisions are what you pay for — one classified request is one decision. Every tier includes the full operator table and the fail-open middleware.',
+		'You pay for classified requests and the features you need: monitor for free, enforce from Starter, monetize from Growth, run a portfolio on Agency. Every tier includes the full operator table and the fail-open middleware.',
 	'home.mostTeams': 'Most teams',
-	'home.tag.Free': 'For side projects',
-	'home.tag.Starter': 'For solo founders',
-	'home.tag.Growth': 'For growing SaaS teams',
-	'home.tag.Scale': 'For larger SMBs and agencies',
 	'home.seeDetails': 'See details',
 	'home.fullPricing': 'Full pricing & comparison',
 
@@ -430,10 +426,10 @@ export const en = {
 
 	'pricing.title': 'Pricing — Fencepost',
 	'pricing.description':
-		'Fencepost pricing: free monitoring and known-crawler blocking, paid tiers from €19/mo. Metered overage with a spend cap you set, 14-day Growth trial, no card.',
+		'Fencepost pricing: free monitor mode up to 50,000 requests, enforcement from €29/mo, Growth €149, Agency from €399. €12 per additional 1M requests, fail-open, never a cutoff. 14-day Growth trial, no card.',
 	'pricing.h1': 'Pricing',
 	'pricing.sub':
-		'Decisions are what you pay for — one classified request is one decision. Every tier includes the full operator table and fail-open middleware.',
+		'Request volume plus the features you need. One classified request is one decision; going over never cuts you off. Every tier includes the full operator table and fail-open middleware.',
 	'pricing.plans': 'Plans',
 	'pricing.compare': 'Feature comparison',
 	'pricing.everything': 'Everything, by tier',
@@ -840,18 +836,14 @@ export const de: Translation<typeof en> = {
 	'home.cmp.row.price.cdn': 'Im CDN-Tarif enthalten oder per Enterprise-Vertrag',
 	'home.cmp.row.price.toll': 'Umsatzbeteiligung oder Vertrag',
 	'home.cmp.row.price.fp':
-		'Kostenloser Tarif, kostenpflichtig ab 19 € im Monat, Kreditkarte, kein Verkaufsgespräch',
+		'Kostenloser Tarif, kostenpflichtig ab 29 € im Monat, Kreditkarte, kein Verkaufsgespräch',
 	'home.cmp.note':
 		'Ein entschlossener Scraper mit Residential Proxies und echtem Browser kommt an jedem dieser Ansätze vorbei. Fencepost erkennt die große Mehrheit, die sich nie so viel Mühe macht, und protokolliert genau, wer was getan hat.',
 
 	'home.pricing': 'Preise',
 	'home.pricingLead':
-		'Sie zahlen für Entscheidungen – eine klassifizierte Anfrage ist eine Entscheidung. Jeder Tarif enthält die vollständige Betreiber-Tabelle und die Fail-open-Middleware.',
+		'Sie zahlen für klassifizierte Anfragen und die Funktionen, die Sie brauchen: kostenlos überwachen, ab Starter durchsetzen, ab Growth monetarisieren, mit Agency ein Portfolio betreuen. Jeder Tarif enthält die vollständige Betreiber-Tabelle und die Fail-open-Middleware.',
 	'home.mostTeams': 'Am beliebtesten',
-	'home.tag.Free': 'Für Nebenprojekte',
-	'home.tag.Starter': 'Für Solo-Gründer',
-	'home.tag.Growth': 'Für wachsende SaaS-Teams',
-	'home.tag.Scale': 'Für größere KMU und Agenturen',
 	'home.seeDetails': 'Details ansehen',
 	'home.fullPricing': 'Alle Preise & Vergleich',
 
@@ -879,10 +871,10 @@ export const de: Translation<typeof en> = {
 
 	'pricing.title': 'Preise – Fencepost',
 	'pricing.description':
-		'Fencepost-Preise: kostenloses Überwachen und Blockieren bekannter Crawler, kostenpflichtige Tarife ab 19 €/Monat. Mehrverbrauch nach Nutzung mit selbst gesetztem Ausgabenlimit, 14 Tage Growth zum Testen, ohne Kreditkarte.',
+		'Fencepost-Preise: kostenloser Überwachungsmodus bis 50.000 Anfragen, Durchsetzen ab 29 €/Monat, Growth 149 €, Agency ab 399 €. 12 € je weitere 1 Mio. Anfragen, fail-open, nie eine Abschaltung. 14 Tage Growth zum Testen, ohne Kreditkarte.',
 	'pricing.h1': 'Preise',
 	'pricing.sub':
-		'Sie zahlen für Entscheidungen – eine klassifizierte Anfrage ist eine Entscheidung. Jeder Tarif enthält die vollständige Betreiber-Tabelle und die Fail-open-Middleware.',
+		'Anfragevolumen plus die Funktionen, die Sie brauchen. Eine klassifizierte Anfrage ist eine Entscheidung; beim Überschreiten wird nie abgeschaltet. Jeder Tarif enthält die vollständige Betreiber-Tabelle und die Fail-open-Middleware.',
 	'pricing.plans': 'Tarife',
 	'pricing.compare': 'Funktionsvergleich',
 	'pricing.everything': 'Alles im Überblick, je Tarif',

@@ -64,17 +64,19 @@ func (c *Claims) DataRegion() string {
 // TTL of issued license tokens.
 const TTL = 24 * time.Hour
 
-// PlanQuota maps a plan to its included decisions/month.
+// PlanQuota maps a plan to its included requests (decisions) per month.
+// Mirrors apps/control services/plans.py PLANS; informational in the license
+// claims (the control plane bills overage, nothing here cuts traffic off).
 func PlanQuota(plan string) int64 {
 	switch plan {
 	case "free":
-		return 500_000
+		return 50_000
 	case "starter":
-		return 5_000_000
+		return 500_000
 	case "growth":
-		return 30_000_000
-	case "scale":
-		return 150_000_000
+		return 5_000_000
+	case "agency", "scale": // "scale" is the pre-2026-10 name of agency
+		return 15_000_000
 	default:
 		return 1_000_000
 	}

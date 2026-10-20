@@ -37,6 +37,7 @@ from fencepost_control.db import utcnow
 from fencepost_control.models import FakeStripeObject
 from fencepost_control.services.plans import (
     EU_COUNTRIES,
+    OVERAGE_CENTS_PER_1M,
     PAID_PLANS,
     PLANS,
     add_month,
@@ -788,8 +789,9 @@ class FakeStripe:
                 overage = overage_cost_cents(plan, used)
                 if overage:
                     lines.append(self._line(
-                        f"Decisions over the included {PLANS[plan].included_decisions:,} "
-                        f"({used:,} used)", overage, start, end))
+                        f"Requests over the included {PLANS[plan].included_decisions:,} "
+                        f"({used:,} used, {OVERAGE_CENTS_PER_1M / 100:.0f} EUR per 1M)",
+                        overage, start, end))
                 events = [self._event("customer.subscription.updated", sub, previous)]
                 inv = await self._new_invoice(tx, customer, sub, lines, "subscription_cycle",
                                               end, new_end)

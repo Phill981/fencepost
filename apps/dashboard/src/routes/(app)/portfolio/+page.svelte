@@ -9,10 +9,14 @@
 	import ClientReportAction from '$lib/components/whitelabel/ClientReportAction.svelte';
 	import { ui } from '$lib/ui.svelte';
 	import { t } from '$lib/i18n';
+	import UpgradeHint from '$lib/components/UpgradeHint.svelte';
+	import { lockedFor } from '$lib/plans/store.svelte';
 
 	let data: Portfolio | null = $state(null);
+	const locked = $derived(lockedFor('portfolio'));
 	$effect(() => {
 		const range = ui.range;
+		if (locked) return;
 		portfolioApi.portfolio(range).then((p) => (data = p));
 	});
 
@@ -24,12 +28,17 @@
 
 <PageHeader title={t('portfolio.title')}>
 	{#snippet action()}
-		<ClientReportAction sites={data?.sites ?? []} range={ui.range === '30d' ? '30d' : '7d'} />
+		{#if !locked}<ClientReportAction
+				sites={data?.sites ?? []}
+				range={ui.range === '30d' ? '30d' : '7d'}
+			/>{/if}
 	{/snippet}
 </PageHeader>
 
 <div class="content p-6">
-	{#if data === null}
+	{#if locked}
+		<UpgradeHint feature="portfolio" />
+	{:else if data === null}
 		<p class="muted" role="status">{t('portfolio.loading')}</p>
 	{:else if data.sites.length === 0}
 		<EmptyState title={t('portfolio.empty')} body={t('portfolio.emptyBody')} />

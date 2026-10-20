@@ -10,13 +10,14 @@ from fencepost_control.api.deps import (
     get_actor,
     get_db,
     get_site_checked,
+    require_feature,
     require_org,
 )
 from fencepost_control.models import Org, Site
 from fencepost_control.schemas import SiteCreate, SiteOut, SiteUpdate
 from fencepost_control.services import dataops
 from fencepost_control.services import regions as rg
-from fencepost_control.services.billing import PLANS
+from fencepost_control.services.plans import plan_spec
 from fencepost_control.services.security import audit
 
 router = APIRouter(tags=["sites"])
@@ -40,7 +41,9 @@ async def create_site(
 ):
     await require_org(db, actor, org_id, min_role="admin")
     org = await db.get(Org, org_id)
-    plan = PLANS[org.plan]
+    if body.default_mode == "enforce":
+        require_feature(org, "enforce")
+    plan = plan_spec(org.plan)
     if plan.max_sites is not None:
         count = await db.scalar(select(func.count()).select_from(Site).where(Site.org_id == org_id))
         if count >= plan.max_sites:
@@ -84,6 +87,8 @@ async def update_site(
 ):
     site = await get_site_checked(db, actor, site_id, min_role="admin")
     changes = body.model_dump(exclude_none=True)
+    if changes.get("default_mode") == "enforce":
+        require_feature(await db.get(Org, site.org_id), "enforce")
     region = changes.pop("data_region", None)
     if region is not None:
         before = rg.site_region(site)

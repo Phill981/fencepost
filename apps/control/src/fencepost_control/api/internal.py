@@ -11,6 +11,7 @@ from fencepost_control.api.deps import get_db
 from fencepost_control.db import utcnow
 from fencepost_control.models import ApiKey, Org, Policy, Site
 from fencepost_control.schemas import UsageCounterIn
+from fencepost_control.services.plans import monitor_only, normalize_plan, plan_allows
 from fencepost_control.services.regions import site_region
 from fencepost_control.services.security import sha256_hex
 from fencepost_control.services.usage import upsert_usage
@@ -60,7 +61,7 @@ async def entitlements(
     # stores the site's events only in that region (services/regions.py).
     body = {
         "site_id": site.id,
-        "plan": org.plan,
+        "plan": normalize_plan(org.plan),
         "status": site.status,
         "region": site_region(site),
     }
@@ -79,6 +80,12 @@ async def latest_policy(site_id: str, db: AsyncSession = Depends(get_db)):
     )
     if policy is None:
         raise HTTPException(status_code=404, detail="No compiled policy for site")
+    # Second guard behind the compiler's 402: a policy compiled on a paid plan
+    # (or the trial) is served monitor-only once the org is back on free.
+    site = await db.get(Site, site_id)
+    org = await db.get(Org, site.org_id) if site else None
+    if org is not None and not plan_allows(org.plan, "enforce"):
+        return monitor_only(policy.compiled_json)
     return policy.compiled_json
 
 

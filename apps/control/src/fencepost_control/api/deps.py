@@ -11,10 +11,20 @@ from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.models import Membership, MgmtToken, Site, User, UserSession
 from fencepost_control.services import sessions
+from fencepost_control.services.plans import plan_allows, plan_required_detail
 from fencepost_control.services.ratelimit import enforce
 from fencepost_control.services.security import sha256_hex
 
 ROLE_RANK = {"member": 0, "admin": 1, "owner": 2}
+
+
+def require_feature(org, feature: str) -> None:
+    """402 with the plan-gate detail (services/plans.py) unless the org's plan has ``feature``.
+
+    ``org`` may be None (lab mode without an org): nothing to gate.
+    """
+    if org is not None and not plan_allows(org.plan, feature):
+        raise HTTPException(status_code=402, detail=plan_required_detail(org.plan, feature))
 
 
 def get_settings_dep(request: Request) -> Settings:

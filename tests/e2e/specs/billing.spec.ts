@@ -53,21 +53,21 @@ test('upgrade through Checkout with 4242: success banner, new plan, invoice', as
 	await page.goto('/billing');
 	await expect(page.getByRole('heading', { name: 'Billing', level: 1 })).toBeVisible();
 	await expect(page.getByText('No invoices yet')).toBeVisible();
-	await checkout(page, 'Scale', 'Upgrade', CARDS.ok);
-	await expectPaid(page, 'Scale');
+	await checkout(page, 'Agency', 'Upgrade', CARDS.ok);
+	await expectPaid(page, 'Agency');
 	// The return status is read once: a reload shows no banner.
 	await page.reload();
-	await expect(plan(page, 'Scale')).toContainText('current');
+	await expect(plan(page, 'Agency')).toContainText('current');
 	await expect(page.getByText('Payment received')).toHaveCount(0);
 });
 
 test('a declined card (0002) shows the decline and charges nothing', async ({ page }) => {
-	await checkout(page, 'Scale', 'Upgrade', CARDS.declined);
+	await checkout(page, 'Agency', 'Upgrade', CARDS.declined);
 	await expect(page.getByRole('alert')).toContainText(/declined/i);
 	await page.getByRole('link', { name: '← Back to Fencepost' }).click();
 	await expect(page).toHaveURL(`${DASHBOARD}/billing`);
 	await expect(page.getByRole('status').filter({ hasText: 'Checkout cancelled' })).toBeVisible();
-	await expect(plan(page, 'Scale')).not.toContainText('current');
+	await expect(plan(page, 'Agency')).not.toContainText('current');
 });
 
 test('3-D Secure (3155) asks for confirmation, then pays', async ({ page }) => {
@@ -79,8 +79,8 @@ test('3-D Secure (3155) asks for confirmation, then pays', async ({ page }) => {
 });
 
 test('portal: change plan, cancel at period end, resume', async ({ page }) => {
-	await checkout(page, 'Scale', 'Upgrade', CARDS.ok);
-	await expectPaid(page, 'Scale');
+	await checkout(page, 'Agency', 'Upgrade', CARDS.ok);
+	await expectPaid(page, 'Agency');
 	await openPortal(page);
 
 	await page.getByRole('button', { name: 'Change plan' }).click();

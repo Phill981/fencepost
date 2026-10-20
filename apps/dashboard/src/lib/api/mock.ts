@@ -6,6 +6,7 @@
  * and tests can assert exact values.
  */
 import { t } from '$lib/i18n/translate';
+import { CATALOG, COMMISSION_PCT, OVERAGE_CENTS_PER_1M, catalogPlan } from '$lib/plans';
 import type {
 	AlertDestination,
 	AlertEvent,
@@ -760,15 +761,19 @@ export function getAlertEvents(): AlertEvent[] {
 
 export function getBilling(): BillingInfo {
 	const trialEnd = new Date(Date.UTC(2026, 9, 24, 12)).toISOString();
+	const growth = catalogPlan('growth');
 	return {
 		plan: 'Growth',
 		planId: 'growth',
-		pricePerMonthUsd: 79,
+		pricePerMonthUsd: growth.price_eur,
 		currency: 'EUR',
-		includedRequests: 30_000_000,
-		usedRequests: 6_384_000,
+		includedRequests: growth.included_requests,
+		usedRequests: 1_064_000,
 		overageCents: 0,
-		overagePer100kCents: 100,
+		overagePer1mCents: OVERAGE_CENTS_PER_1M,
+		commissionPct: COMMISSION_PCT,
+		features: growth.features,
+		trialPlan: 'growth',
 		spendCapUsd: 250,
 		spendCapCents: 25_000,
 		trialDaysLeft: 9,
@@ -777,17 +782,20 @@ export function getBilling(): BillingInfo {
 		sitesSuspended: false,
 		subscription: null,
 		invoices: [
-			{ id: 'in_0914', number: 'DEMO-0003', date: '2026-09-14', amountUsd: 94.8, status: 'paid' },
-			{ id: 'in_0814', number: 'DEMO-0002', date: '2026-08-14', amountUsd: 94.8, status: 'paid' },
-			{ id: 'in_0714', number: 'DEMO-0001', date: '2026-07-14', amountUsd: 124.8, status: 'paid' }
+			{ id: 'in_0914', number: 'DEMO-0003', date: '2026-09-14', amountUsd: 178.8, status: 'paid' },
+			{ id: 'in_0814', number: 'DEMO-0002', date: '2026-08-14', amountUsd: 178.8, status: 'paid' },
+			{ id: 'in_0714', number: 'DEMO-0001', date: '2026-07-14', amountUsd: 184.8, status: 'paid' }
 		],
 		portalUrl: '',
-		plans: [
-			{ id: 'free', name: 'Free', priceEur: 0, maxSites: 1, includedDecisions: 500_000 },
-			{ id: 'starter', name: 'Starter', priceEur: 19, maxSites: 3, includedDecisions: 5_000_000 },
-			{ id: 'growth', name: 'Growth', priceEur: 79, maxSites: 10, includedDecisions: 30_000_000 },
-			{ id: 'scale', name: 'Scale', priceEur: 249, maxSites: null, includedDecisions: 150_000_000 }
-		],
+		plans: CATALOG.plans.map((p) => ({
+			id: p.id,
+			name: p.name,
+			priceEur: p.price_eur,
+			priceFrom: p.price_from,
+			maxSites: p.max_sites,
+			includedDecisions: p.included_requests,
+			features: p.features
+		})),
 		canManage: false,
 		manageReason: t('billing.demoReason'),
 		hasBillingAccount: false,
