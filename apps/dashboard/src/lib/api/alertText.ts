@@ -248,5 +248,6 @@ export function localizeEvent(e: AlertEvent & { params?: Params }): AlertEvent {
 export function testNote(r: TestResult & { target?: string | null }, target?: string): string {
 	if (r.console) return t('alerts.testNoteConsole');
 	if (r.kind === 'email') return t('alerts.testNoteEmail', { target: r.target ?? target ?? '' });
+	if (r.kind === 'webhook') return t('alerts.testNoteWebhook');
 	return t('alerts.testNoteSlack');
 }

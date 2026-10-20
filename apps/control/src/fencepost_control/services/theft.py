@@ -46,8 +46,13 @@ from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
 from fencepost_control.emails import RenderedEmail, fmt, render_email
 from fencepost_control.models import AlertEvent, Site
-from fencepost_control.services import locale as loc
-from fencepost_control.services.alert_config import system_rule_state
+from fencepost_control.services.alert_config import system_rule_state, system_targets
+from fencepost_control.services.alerts import (
+    AlertNotice,
+    Notifier,
+    bundle_summary,
+    deliver_system_alert,
+)
 from fencepost_control.services.anomaly import (
     _system_rule,
     build_catalog,
@@ -63,7 +68,6 @@ from fencepost_control.services.clickhouse import (
 )
 from fencepost_control.services.dashboard_stats import Catalog, _purpose
 from fencepost_control.services.emailer import EmailSender
-from fencepost_control.services.lowconf import _owner_email
 from fencepost_control.services.regions import in_region
 
 log = logging.getLogger("fencepost.theft")
@@ -353,8 +357,9 @@ async def scan_content_theft(
     settings: Settings,
     now: datetime | None = None,
     region: str | None = None,
+    notifier: Notifier | None = None,
 ) -> list[AlertEvent]:
-    """Find fast-scraped fresh routes on every active site and notify owners. Caller commits."""
+    """Find fast-scraped fresh routes on every active site and deliver alerts. Caller commits."""
     if ch is None:
         return []
     now = (now or utcnow()).replace(microsecond=0)
@@ -377,21 +382,39 @@ async def scan_content_theft(
         findings = [f for f in findings if f.route not in seen]
         if not findings:
             continue
-        owner = await _owner_email(session, site.org_id)
-        if not owner:
-            log.warning("content-theft: no owner email for org %s; skipping", site.org_id)
-            continue
         rule = await _system_rule(session, site.id, THEFT_KIND)
-        locale = await loc.for_email(session, owner)
-        mail = compose_email(site, findings, catalog, settings.dashboard_url, settings, locale)
-        try:
-            await emailer.send(
-                owner, mail.subject, mail.text, html=mail.html, kind="content_theft"
+        targets = await system_targets(session, site, rule)
+        if not targets:
+            log.warning("content-theft: nowhere to deliver for site %s; skipping", site.id)
+            continue
+
+        async def email(locale: str, findings=findings, site=site):
+            return compose_email(
+                site, findings, catalog, settings.dashboard_url, settings, locale
             )
-            delivered = [f"email:{owner}"]
-        except Exception:  # notification failures never take the job down
-            log.exception("content-theft email failed for %s", site.id)
-            delivered = []
+
+        base = settings.dashboard_url.rstrip("/")
+        notice = AlertNotice(
+            kind=THEFT_KIND,
+            site_id=site.id,
+            site_name=site.name,
+            message=bundle_summary([f.summary(catalog) for f in findings]),
+            payload={"findings": len(findings)},
+            fired_at=now,
+            summary=lambda locale, findings=findings: bundle_summary(
+                [f.summary(catalog, locale) for f in findings]
+            ),
+            email=email,
+            data={"items": [f.payload(catalog) for f in findings]},
+            link=(
+                f"{base}/traffic?route={quote(findings[0].route, safe='')}"
+                if len(findings) == 1
+                else f"{base}/traffic"
+            ),
+        )
+        delivered = await deliver_system_alert(
+            session, site, targets, notice, emailer=emailer, notifier=notifier, settings=settings
+        )
         for f in findings:
             event = AlertEvent(
                 rule_id=rule.id,

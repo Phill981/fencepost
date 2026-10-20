@@ -35,10 +35,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
-from fencepost_control.emails import fmt, render_email
+from fencepost_control.emails import RenderedEmail, fmt, render_email
 from fencepost_control.models import AlertEvent, AlertRule, Site
-from fencepost_control.services import locale as loc
-from fencepost_control.services.alert_config import system_rule_state
+from fencepost_control.services.alert_config import system_rule_state, system_targets
+from fencepost_control.services.alerts import AlertNotice, Notifier, deliver_system_alert
 from fencepost_control.services.classification import (
     HUMAN_SCORE_MAX,
     classify_event,
@@ -51,7 +51,7 @@ from fencepost_control.services.clickhouse import (
     weighted,
 )
 from fencepost_control.services.emailer import EmailSender
-from fencepost_control.services.lowconf import UNSURE_MAX, UNSURE_MIN, _owner_email
+from fencepost_control.services.lowconf import UNSURE_MAX, UNSURE_MIN
 from fencepost_control.services.regions import in_region
 
 log = logging.getLogger("fencepost.digest")
@@ -291,6 +291,20 @@ def _requests_delta(cur: int, prev: int, locale: str = "en") -> str:
     return f"{pct:+.1f}% vs previous week"
 
 
+def digest_summary(payload: dict[str, Any], locale: str = "en") -> str:
+    """The digest in one line (Slack, webhooks)."""
+    if locale == "de":
+        return (
+            f"Letzte Woche: {fmt.number(payload['requests'], 'de')} Anfragen, "
+            f"{fmt.percent(payload['automated_pct'], 'de')} automatisiert, "
+            f"{fmt.number(payload['blocked'], 'de')} blockiert."
+        )
+    return (
+        f"Last week: {payload['requests']:,} requests, {payload['automated_pct']}% automated, "
+        f"{payload['blocked']:,} blocked."
+    )
+
+
 async def compose_digest(
     ch: ClickHouse,
     site: Site,
@@ -412,6 +426,7 @@ async def send_weekly_digests(
     settings: Settings,
     now: datetime | None = None,
     region: str | None = None,
+    notifier: Notifier | None = None,
 ) -> list[AlertEvent]:
     """Compose + deliver the digest for every active site not yet covered this week.
 
@@ -429,8 +444,11 @@ async def send_weekly_digests(
             continue
         if await _already_sent(session, site.id, week):
             continue
-        owner = await _owner_email(session, site.org_id)
-        locale = await loc.for_email(session, owner) if owner else "en"
+        existing = await session.scalar(
+            select(AlertRule).where(AlertRule.site_id == site.id, AlertRule.kind == DIGEST_KIND)
+        )
+        targets = await system_targets(session, site, existing)
+        locale = targets[0]["locale"] if targets else "en"
         try:
             digest = await compose_digest(ch, site, settings, now, locale=locale)
         except Exception:  # ClickHouse down/erroring → skip; never fabricate numbers
@@ -441,18 +459,37 @@ async def send_weekly_digests(
         if digest.payload["requests"] == 0 and digest.payload["previous_requests"] == 0:
             log.info("weekly digest for %s skipped: no events in either week", site.id)
             continue
-        if not owner:
-            log.warning("weekly digest: no owner email for org %s; skipping", site.org_id)
+        if not targets:
+            log.warning("weekly digest: nowhere to deliver for site %s; skipping", site.id)
             continue
         rule = await _digest_rule(session, site.id)
-        try:
-            await emailer.send(
-                owner, digest.subject, digest.body, html=digest.html, kind="weekly_digest"
-            )
-            delivered = [f"email:{owner}"]
-        except Exception:  # notification failures never take the job down
-            log.exception("weekly digest email failed for %s", site.id)
-            delivered = []
+        rendered: dict[str, Digest] = {locale: digest}
+
+        async def email(lang: str, site=site, rendered=rendered) -> RenderedEmail:
+            if lang not in rendered:
+                rendered[lang] = await compose_digest(ch, site, settings, now, locale=lang)
+            d = rendered[lang]
+            return RenderedEmail(DIGEST_KIND, d.subject, d.body, d.html, lang)
+
+        notice = AlertNotice(
+            kind=DIGEST_KIND,
+            site_id=site.id,
+            site_name=site.name,
+            message=digest_summary(digest.payload, "en"),
+            payload={
+                "requests": digest.payload["requests"],
+                "automated_pct": digest.payload["automated_pct"],
+                "blocked": digest.payload["blocked"],
+            },
+            fired_at=now,
+            summary=lambda lang, payload=digest.payload: digest_summary(payload, lang),
+            email=email,
+            data={**digest.payload, "week": week},
+            link=settings.dashboard_url.rstrip("/") + "/",
+        )
+        delivered = await deliver_system_alert(
+            session, site, targets, notice, emailer=emailer, notifier=notifier, settings=settings
+        )
         event = AlertEvent(
             rule_id=rule.id,
             site_id=site.id,
@@ -460,7 +497,7 @@ async def send_weekly_digests(
             message=(
                 f"Weekly digest for {site.name} ({week}): "
                 f"{digest.payload['requests']} requests, "
-                f"{digest.payload['automated_pct']}% automated; owner emailed"
+                f"{digest.payload['automated_pct']}% automated; delivered"
             ),
             payload={**digest.payload, "week": week, "delivered": delivered},
         )

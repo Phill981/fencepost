@@ -60,6 +60,65 @@ class SlackAlert:
     counts: dict[str, Any] = field(default_factory=dict)
     dashboard_link: str | None = None
     fired_at: datetime | None = None
+    #: The org owner's language (``en``/``de``), like the emails.
+    locale: str = "en"
+
+
+_WORDS: dict[str, dict[str, str]] = {
+    "en": {
+        "on": "{title} on {site}: {summary}",
+        "open": "Open in Fencepost",
+        "open_line": "Open in Fencepost: {link}",
+        "site": "Site",
+        "now": "just now",
+        "family": "Family",
+        "route": "Route",
+        "block": "Block {family}",
+        "allow": "Allow {family}",
+    },
+    "de": {
+        "on": "{title} auf {site}: {summary}",
+        "open": "In Fencepost öffnen",
+        "open_line": "In Fencepost öffnen: {link}",
+        "site": "Website",
+        "now": "gerade eben",
+        "family": "Familie",
+        "route": "Route",
+        "block": "{family} blockieren",
+        "allow": "{family} zulassen",
+    },
+}
+
+#: Labels of the numbers an alert carries (anything else: the key, capitalised).
+_FIELDS: dict[str, dict[str, str]] = {
+    "en": {
+        "decisions": "Decisions",
+        "trailing_avg": "Trailing average",
+        "block_rate": "Block rate",
+        "trailing_rate": "Trailing rate",
+        "count": "Requests per hour",
+        "threshold": "Threshold",
+        "requests": "Requests",
+        "automated_pct": "Automated %",
+        "findings": "Findings",
+    },
+    "de": {
+        "decisions": "Entscheidungen",
+        "trailing_avg": "Durchschnitt davor",
+        "block_rate": "Blockierrate",
+        "trailing_rate": "Rate davor",
+        "count": "Anfragen pro Stunde",
+        "threshold": "Schwellenwert",
+        "requests": "Anfragen",
+        "automated_pct": "Automatisiert %",
+        "findings": "Funde",
+    },
+}
+
+
+def _w(locale: str, key: str, **params: Any) -> str:
+    words = _WORDS.get(locale, _WORDS["en"])
+    return words[key].format(**params)
 
 
 def overridable_family(family: str | None) -> bool:
@@ -134,16 +193,34 @@ def _clip(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
-def _field_label(key: str) -> str:
-    return key.replace("_", " ").capitalize()
+def _field_label(key: str, locale: str = "en") -> str:
+    label = _FIELDS.get(locale, _FIELDS["en"]).get(key)
+    return label or key.replace("_", " ").capitalize()
+
+
+def _number(value: Any, locale: str) -> str:
+    if isinstance(value, int):
+        shown = f"{value:,}"
+        return shown.replace(",", ".") if locale == "de" else shown
+    if isinstance(value, float) and locale == "de":
+        return str(value).replace(".", ",")
+    return str(value)
+
+
+def _when(fired_at: datetime | None, locale: str) -> str:
+    if fired_at is None:
+        return _w(locale, "now")
+    fmt = "%d.%m.%Y %H:%M UTC" if locale == "de" else "%Y-%m-%d %H:%M UTC"
+    return fired_at.strftime(fmt)
 
 
 def fallback_text(alert: SlackAlert) -> str:
     """Plain-text ``text`` (notifications, screen readers, old clients)."""
     title = alert.title.removeprefix("Fencepost: ")
-    parts = [f"[Fencepost] {title} on {alert.site_name}: {alert.summary}"]
+    line = _w(alert.locale, "on", title=title, site=alert.site_name, summary=alert.summary)
+    parts = [f"[Fencepost] {line}"]
     if alert.dashboard_link:
-        parts.append(f"Open in Fencepost: {alert.dashboard_link}")
+        parts.append(_w(alert.locale, "open_line", link=alert.dashboard_link))
     return " — ".join(parts)
 
 
@@ -160,16 +237,19 @@ def build_alert_message(
     values (``mode="interactive"``). Block/Allow buttons only appear when the
     alert carries an overridable family *and* both refs are given.
     """
+    lang = alert.locale
     fields: list[dict[str, str]] = []
     if alert.family:
-        fields.append({"type": "mrkdwn", "text": f"*Family*\n`{escape_mrkdwn(alert.family)}`"})
+        name = _w(lang, "family")
+        fields.append({"type": "mrkdwn", "text": f"*{name}*\n`{escape_mrkdwn(alert.family)}`"})
     if alert.route:
-        fields.append({"type": "mrkdwn", "text": f"*Route*\n`{escape_mrkdwn(alert.route)}`"})
+        name = _w(lang, "route")
+        fields.append({"type": "mrkdwn", "text": f"*{name}*\n`{escape_mrkdwn(alert.route)}`"})
     for key, value in alert.counts.items():
         if len(fields) >= 10:  # Slack's per-section limit
             break
-        shown = f"{value:,}" if isinstance(value, int) else str(value)
-        label = escape_mrkdwn(_field_label(key))
+        shown = _number(value, lang)
+        label = escape_mrkdwn(_field_label(key, lang))
         fields.append({"type": "mrkdwn", "text": f"*{label}*\n{escape_mrkdwn(shown)}"})
 
     section: dict[str, Any] = {
@@ -179,7 +259,7 @@ def build_alert_message(
     if fields:
         section["fields"] = fields
 
-    when = (alert.fired_at.strftime("%Y-%m-%d %H:%M UTC") if alert.fired_at else "just now")
+    when = _when(alert.fired_at, lang)
     blocks: list[dict[str, Any]] = [
         {
             "type": "header",
@@ -191,7 +271,7 @@ def build_alert_message(
             "elements": [
                 {
                     "type": "mrkdwn",
-                    "text": f"Site *{escape_mrkdwn(alert.site_name)}* · "
+                    "text": f"{_w(lang, 'site')} *{escape_mrkdwn(alert.site_name)}* · "
                     f"`{escape_mrkdwn(alert.site_id)}` · {when}",
                 }
             ],
@@ -207,7 +287,7 @@ def build_alert_message(
                 "action_id": f"{ACTION_ID_PREFIX}{action}",
                 "text": {
                     "type": "plain_text",
-                    "text": _clip(f"{action.capitalize()} {fam}", 75),
+                    "text": _clip(_w(lang, action, family=fam), 75),
                     "emoji": True,
                 },
             }
@@ -223,7 +303,7 @@ def build_alert_message(
             {
                 "type": "button",
                 "action_id": f"{ACTION_ID_PREFIX}open",
-                "text": {"type": "plain_text", "text": "Open in Fencepost", "emoji": True},
+                "text": {"type": "plain_text", "text": _w(lang, "open"), "emoji": True},
                 "url": alert.dashboard_link,
             }
         )
