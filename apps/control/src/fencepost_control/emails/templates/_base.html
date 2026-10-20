@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="x-apple-disable-message-reformatting" />
+<meta name="color-scheme" content="light dark" />
+<meta name="supported-color-schemes" content="light dark" />
+<title>{{ subject }}</title>
+<style>
+  /* Clients that honour prefers-color-scheme get the dashboard's dark tokens;
+     the rest keep the inline light values (mid-contrast, safe to auto-invert). */
+  @media (prefers-color-scheme: dark) {
+    .fp-bg { background-color: #1e1e1c !important; }
+    .fp-card { background-color: #282826 !important; border-color: #3a3936 !important; }
+    .fp-panel { background-color: #1e1e1c !important; border-color: #3a3936 !important; }
+    .fp-ink { color: #ece9e1 !important; }
+    .fp-muted { color: #a8a49b !important; }
+    .fp-rule { border-color: #3a3936 !important; }
+    .fp-link { color: #8fa48d !important; }
+    .fp-btn { background-color: #8fa48d !important; border-color: #8fa48d !important; }
+    .fp-btn a { color: #1e1e1c !important; }
+    .fp-btn-block { background-color: #d57d74 !important; border-color: #d57d74 !important; }
+    .fp-btn-block a { color: #1e1e1c !important; }
+    .fp-btn-ghost { background-color: transparent !important; border-color: #a8a49b !important; }
+    .fp-btn-ghost a { color: #ece9e1 !important; }
+  }
+  [data-ogsc] .fp-ink { color: #ece9e1 !important; }
+  [data-ogsc] .fp-muted { color: #a8a49b !important; }
+  [data-ogsc] .fp-link { color: #8fa48d !important; }
+</style>
+</head>
+<body class="fp-bg" style="margin:0; padding:0; background-color:{{ brand.bg }}; -webkit-text-size-adjust:100%;">
+{% if preheader %}
+<div style="display:none; max-height:0; overflow:hidden; mso-hide:all; font-size:1px; line-height:1px; color:{{ brand.bg }};">{{ preheader }}</div>
+{% endif %}
+<table role="presentation" class="fp-bg" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:{{ brand.bg }};">
+  <tr>
+    <td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px; max-width:600px;">
+        <tr>
+          <td class="fp-ink" style="padding:0 4px 16px 4px; font-family:{{ brand.mono }}; font-size:15px; font-weight:600; color:{{ brand.ink }};">fencepost</td>
+        </tr>
+        <tr>
+          <td class="fp-card" style="background-color:{{ brand.inset }}; border:1px solid {{ brand.rule }}; border-radius:4px; padding:28px 32px; font-family:{{ brand.font }}; font-size:15px; line-height:22px; color:{{ brand.ink }};">
+{% block content %}{% endblock %}
+          </td>
+        </tr>
+        <tr>
+          <td class="fp-muted" style="padding:20px 4px 0 4px; font-family:{{ brand.font }}; font-size:12px; line-height:18px; color:{{ brand.ink2 }};">
+{% if notification %}
+            <p style="margin:0 0 10px 0;">{% block why %}{% endblock %} <a class="fp-link" href="{{ manage_url }}" style="color:{{ brand.accent }};">{% block manage %}{% endblock %}</a></p>
+{% endif %}
+            <p style="margin:0;">{{ company.name }} &middot; {{ company.legal_form }} &middot; {{ company.address }}<br />
+            {{ company.register }} &middot; {% block vat %}{% endblock %} {{ company.vat_id }} &middot; {{ company.email }}<br />
+            <a class="fp-link" href="{{ imprint_url }}" style="color:{{ brand.accent }};">{% block imprint %}{% endblock %}</a> &middot; <a class="fp-link" href="{{ privacy_url }}" style="color:{{ brand.accent }};">{% block privacy %}{% endblock %}</a></p>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+</body>
+</html>

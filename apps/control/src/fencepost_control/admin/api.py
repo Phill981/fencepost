@@ -73,6 +73,7 @@ from fencepost_control.models import (
 )
 from fencepost_control.schemas import MfaCode
 from fencepost_control.services import accounts, broadcast, dataops, legal, sessions
+from fencepost_control.services import locale as loc
 from fencepost_control.services.billing import FakeStripe
 from fencepost_control.services.dataops import CONFIRM_MAX_AGE_S, DataOpsError
 from fencepost_control.services.jobs import set_sites_status
@@ -116,7 +117,7 @@ async def admin_magic_link(
         return out
     token = accounts.issue_link_token(settings, email, "/admin")
     link = f"{settings.admin_origin}/admin/login/verify?token={token}"
-    mail = magic_link_email(settings, email, link)
+    mail = magic_link_email(settings, email, link, locale=loc.pick(user.locale))
     await request.app.state.emailer.send(email, mail.subject, mail.text, html=mail.html)
     if accounts.dev_links_enabled(settings):
         out["dev_link"] = link
@@ -466,7 +467,9 @@ async def resend_link(
     if user.suspended_at is not None:
         raise HTTPException(status_code=409, detail="The user is suspended")
     token = accounts.issue_link_token(settings, user.email)
-    mail = magic_link_email(settings, user.email, accounts.link_url(settings, token))
+    mail = magic_link_email(
+        settings, user.email, accounts.link_url(settings, token), locale=loc.pick(user.locale)
+    )
     await request.app.state.emailer.send(user.email, mail.subject, mail.text, html=mail.html)
     record(db, admin, "user.resend_link", "user", user.id, None, {"sent_to": user.email})
     await db.commit()

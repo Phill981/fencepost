@@ -1,0 +1,23 @@
+Subject: [Fencepost alert] Traffic spike on example.com
+
+Traffic spike on example.com
+
+Traffic spike on example.com: 1,000 decisions in the last hour vs a trailing average of 100
+
+  last hour        1,000 decisions
+  trailing avg     100 decisions/hour
+  evaluated        12 Oct 2026, 09:00 UTC
+
+Fires when the latest full hour has more decisions than the rule's threshold times the trailing 24-hour hourly average.
+
+Open Traffic: http://localhost:5173/traffic
+
+
+--
+You receive this because this address is a destination of the "Traffic spike" alert rule on example.com.
+Manage notifications: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]
+Imprint: http://localhost:5173/legal/imprint?lang=en
+Privacy: http://localhost:5173/legal/privacy?lang=en

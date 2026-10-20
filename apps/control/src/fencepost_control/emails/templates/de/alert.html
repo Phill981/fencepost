@@ -1,0 +1,10 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, facts as fact_table, note with context %}
+{% block why %}Sie erhalten diese Nachricht, weil diese Adresse ein Ziel der Alarmregel &bdquo;{{ title }}&ldquo; auf {{ site_name }} ist.{% endblock %}
+{% block content %}
+{{ heading(title ~ " auf " ~ site_name) }}
+{% call note(tone) %}{{ message }}{% endcall %}
+{{ fact_table(facts) }}
+{% call p(muted=True) %}{{ explanation }}{% endcall %}
+{{ button(link, link_label) }}
+{% endblock %}

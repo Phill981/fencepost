@@ -1,0 +1,20 @@
+Subject: Nutzungsbedingungen: Änderung ab 01.12.2026
+
+Wir haben unsere Nutzungsbedingungen geändert
+
+Die neue Fassung (Version 2026-11-02) gilt ab 01.12.2026. Was sich
+ändert, in Kürze:
+
+Overage is billed per started 1M requests.
+
+Den vollständigen Text lesen Sie hier: http://localhost:5173/legal/terms?lang=de
+
+Beim nächsten Öffnen des Dashboards bitten wir Sie, die neue Fassung zu
+bestätigen. Diese Nachricht dient nur Ihrer Information; sie enthält keine
+Werbung.
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

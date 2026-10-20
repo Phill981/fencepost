@@ -1,0 +1,58 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, label, button, note with context %}
+{% block why %}You receive this weekly digest because you own {{ site_name }} on Fencepost.{% endblock %}
+{% block content %}
+{{ heading("Your week in bots on " ~ site_name) }}
+{% call p(muted=True) %}Week {{ week_from }} to {{ week_to }} (UTC), compared with the week before.{% endcall %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px 0;">
+  <tr>
+{% for tile in [
+  ("Requests", requests|num, requests_delta),
+  ("Automated", automated_pct|pct, "was " ~ prev_automated_pct|pct ~ " (" ~ pts_delta|signed ~ " pts)"),
+  ("Blocked", blocked|num, "limited " ~ limited|num),
+] %}
+    <td class="fp-panel" width="33%" style="width:33%; vertical-align:top; padding:12px; background-color:{{ brand.bg }}; border:1px solid {{ brand.rule }}; border-radius:4px;">
+      <p class="fp-muted" style="margin:0 0 4px 0; font-size:12px; line-height:16px; color:{{ brand.ink2 }};">{{ tile[0] }}</p>
+      <p class="fp-ink" style="margin:0 0 4px 0; font-family:{{ brand.mono }}; font-size:20px; line-height:26px; color:{{ brand.ink }};">{{ tile[1] }}</p>
+      <p class="fp-muted" style="margin:0; font-size:12px; line-height:16px; color:{{ brand.ink2 }};">{{ tile[2] }}</p>
+    </td>
+{% if not loop.last %}
+    <td width="8" style="width:8px; font-size:0; line-height:0;">&nbsp;</td>
+{% endif %}
+{% endfor %}
+  </tr>
+</table>
+{{ label("Top families this week") }}
+{% if top_families %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px 0;">
+{% for f in top_families %}
+  <tr>
+    <td class="fp-ink fp-rule" style="padding:6px 0; font-family:{{ brand.mono }}; font-size:13px; line-height:18px; color:{{ brand.ink }}; border-bottom:1px solid {{ brand.rule }};">{{ f.family }}</td>
+    <td class="fp-ink fp-rule" align="right" style="padding:6px 0; font-family:{{ brand.mono }}; font-size:13px; line-height:18px; color:{{ brand.ink }}; border-bottom:1px solid {{ brand.rule }};">{{ f.requests|num }}</td>
+    <td class="fp-muted fp-rule" align="right" style="padding:6px 0 6px 12px; width:56px; font-size:12px; line-height:18px; color:{{ brand.ink2 }}; border-bottom:1px solid {{ brand.rule }};">{{ f.trend }}</td>
+  </tr>
+{% endfor %}
+</table>
+{% else %}
+{% call p(muted=True) %}No classified bot traffic this week.{% endcall %}
+{% endif %}
+{{ label("First seen this week") }}
+{% if new_families %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 8px 0;">
+{% for f in new_families %}
+  <tr>
+    <td class="fp-ink" style="padding:4px 0; font-family:{{ brand.mono }}; font-size:13px; line-height:18px; color:{{ brand.ink }};">{{ f.family }}</td>
+    <td class="fp-muted" align="right" style="padding:4px 0; font-size:12px; line-height:18px; color:{{ brand.ink2 }};">first seen {{ f.date }}</td>
+  </tr>
+{% endfor %}
+</table>
+{% else %}
+{% call p(muted=True) %}None.{% endcall %}
+{% endif %}
+{{ label("Recommendation") }}
+{% call note() %}{{ recommendation.text }}{% endcall %}
+{% if recommendation.link %}
+{{ button(recommendation.link, "Take a look") }}
+{% endif %}
+{{ button(dashboard_url, "Open the dashboard", "ghost") }}
+{% endblock %}

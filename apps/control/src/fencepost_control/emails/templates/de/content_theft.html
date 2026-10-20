@@ -1,0 +1,12 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, note with context %}
+{% block why %}Sie erhalten diese Nachricht, weil Ihnen {{ site_name }} auf Fencepost gehört.{% endblock %}
+{% block content %}
+{{ heading(("Neue Seite schnell abgegriffen" if items|length == 1 else items|length ~ " neue Seiten schnell abgegriffen") ~ " auf " ~ site_name) }}
+{% call p() %}Automatisierte Clients haben neue Seiten auf {{ site_name }} innerhalb von Minuten abgerufen.{% endcall %}
+{% for f in items %}
+{% call note("warn") %}<strong>{{ f.summary }}</strong><br /><span class="fp-muted" style="font-size:12px; color:{{ brand.ink2 }};">Zuerst gesehen {{ f.first_seen }}; {{ f.automated_requests|num }} automatisierte Anfragen in den ersten {{ fast_minutes }} Minuten.</span><br /><a class="fp-link" href="{{ f.link }}" style="color:{{ brand.accent }}; font-size:13px;">Im Traffic öffnen</a>{% endcall %}
+{% endfor %}
+{% call p(muted=True) %}&bdquo;Erstes Auftauchen&ldquo; heißt: die erste Anfrage für diese Route, die Fencepost je aufgezeichnet hat &ndash; ein Ersatz für den Veröffentlichungszeitpunkt, kein tatsächlicher Veröffentlichungszeitstempel. Markiert, wenn {{ min_families }}+ automatisierte Familien oder {{ min_prefixes }}+ nicht verifizierte Netze eine Route innerhalb von {{ fast_minutes }} Minuten danach abrufen (verifizierte Suchmaschinen und Menschen zählen nie). Jede Route wird einmal gemeldet.{% endcall %}
+{{ button(policies_url, "Diese Clients blockieren oder drosseln") }}
+{% endblock %}

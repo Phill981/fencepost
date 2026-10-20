@@ -1,0 +1,26 @@
+{% extends "_layout.txt" %}
+{% block subject %}Zahlung erhalten: {{ amount }} für {{ org_name }}{% endblock %}
+{% block preheader %}Beleg über {{ amount }}.{% endblock %}
+{% block content %}
+Vielen Dank, Ihre Zahlung ist eingegangen
+
+  Organisation    {{ org_name }}
+  Betrag          {{ amount }}
+{% if invoice_number %}
+  Rechnung        {{ invoice_number }}
+{% endif %}
+{% if period %}
+  Zeitraum        {{ period }}
+{% endif %}
+{% if recovered %}
+
+Ihr früheres Zahlungsproblem ist gelöst: Die Kulanzfrist ist beendet und jede
+Website von {{ org_name }} ist aktiv.
+{% endif %}
+{% if invoice_url %}
+
+Rechnung: {{ invoice_url }}
+{% endif %}
+
+Abrechnung und Rechnungen: {{ billing_url }}
+{% endblock %}

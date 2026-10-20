@@ -34,12 +34,14 @@ from fencepost_control.schemas import (
     CompanyRequest,
     MagicLinkRequest,
     MeOut,
+    MeUpdate,
     ProfileUpdate,
     SignupRequest,
     TourRequest,
     VerifyRequest,
 )
 from fencepost_control.services import accounts, sessions
+from fencepost_control.services import locale as loc
 from fencepost_control.services import signup as su
 from fencepost_control.services.emailer import EmailDeliveryError
 from fencepost_control.services.plans import entitlements, normalize_plan
@@ -227,6 +229,11 @@ def _link_response(settings, token: str) -> dict:
     return body
 
 
+def _requested_locale(request: Request, sent: str | None) -> str | None:
+    """The dashboard's language for this request; None when nothing says (stays unset)."""
+    return loc.normalize(sent) or loc.from_accept_language(request.headers.get("accept-language"))
+
+
 @router.post("/magic-link", dependencies=[Depends(login_rate_limit)])
 async def request_magic_link(
     body: MagicLinkRequest, request: Request, db: AsyncSession = Depends(get_db)
@@ -234,13 +241,17 @@ async def request_magic_link(
     settings = request.app.state.settings
     email = _checked_email(settings, body.email)
     await _email_rate_limit(request, email)
-    token = accounts.issue_link_token(settings, email, body.next)
+    requested = _requested_locale(request, body.locale)
+    token = accounts.issue_link_token(settings, email, body.next, locale=requested)
     link = accounts.link_url(settings, token)
     # Opening a sign-in link for an unknown address creates the account (no
     # org: sign-up step 2 follows), so those get the sign-up wording; the
     # response is the same either way.
-    new_user = await db.scalar(select(User.id).where(User.email == email)) is None
-    mail = magic_link_email(settings, email, link, new_user=new_user)
+    stored = await db.execute(select(User.id, User.locale).where(User.email == email))
+    row = stored.first()
+    new_user = row is None
+    locale = loc.pick(row.locale if row else None, requested)
+    mail = magic_link_email(settings, email, link, new_user=new_user, locale=locale)
     await _deliver(request, email, mail)
     return _link_response(settings, token)
 
@@ -267,7 +278,8 @@ async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depen
         raise _field_error(exc) from exc
     email = _checked_email(settings, body.email)
     await _email_rate_limit(request, email)
-    exists = await db.scalar(select(User.id).where(User.email == email))
+    requested = _requested_locale(request, body.locale)
+    exists = (await db.execute(select(User.id, User.locale).where(User.email == email))).first()
     if exists:
         # An account that picked a paid plan on the pricing page lands in its
         # Billing screen with that checkout opened; the wizard is for new orgs.
@@ -276,7 +288,11 @@ async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depen
             next_path = f"/billing?checkout={body.plan}"
         token = accounts.issue_link_token(settings, email, next_path)
         mail = magic_link_email(
-            settings, email, accounts.link_url(settings, token), already_registered=True
+            settings,
+            email,
+            accounts.link_url(settings, token),
+            already_registered=True,
+            locale=loc.pick(exists.locale, requested),
         )
     else:
         signup_data = {
@@ -291,9 +307,16 @@ async def signup(body: SignupRequest, request: Request, db: AsyncSession = Depen
         }
         if body.plan:
             signup_data["plan"] = body.plan
-        token = accounts.issue_link_token(settings, email, body.next, signup=signup_data)
+        token = accounts.issue_link_token(
+            settings, email, body.next, signup=signup_data, locale=requested
+        )
         mail = magic_link_email(
-            settings, email, accounts.link_url(settings, token), new_user=True, first_name=first
+            settings,
+            email,
+            accounts.link_url(settings, token),
+            new_user=True,
+            first_name=first,
+            locale=loc.pick(requested),
         )
     await _deliver(request, email, mail)
     return _link_response(settings, token)
@@ -520,6 +543,7 @@ async def github_callback(code: str, request: Request, db: AsyncSession = Depend
         signup_data,
         consent_source="github",
         profile={"first_name": first, "last_name": last},
+        locale=loc.from_accept_language(request.headers.get("accept-language")),
     )
     next_path = accounts.safe_next(unquote(request.cookies.get(NEXT_COOKIE, "")))
     if (
@@ -669,7 +693,23 @@ async def me(
         mfa_enabled=user.totp_enabled_at is not None,
         csrf_token=csrf_token_for(request.app.state.settings.secret_key, _session_secret(request)),
         tour_completed_at=_iso(user.tour_completed_at),
+        locale=loc.normalize(user.locale),
     )
+
+
+@router.patch("/me", response_model=MeOut)
+async def update_me(
+    body: MeUpdate,
+    request: Request,
+    actor: Actor = Depends(get_actor),
+    db: AsyncSession = Depends(get_db),
+):
+    """The signed-in user's language (app + emails); ``null`` = follow the browser."""
+    user = _users_only(actor)
+    if "locale" in body.model_fields_set:
+        user.locale = body.locale
+    await db.commit()
+    return await me(request, actor, db)
 
 
 @router.patch("/profile", response_model=MeOut)

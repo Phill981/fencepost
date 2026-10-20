@@ -1,0 +1,14 @@
+{% extends "_layout.txt" %}
+{% block subject %}Fencepost test email{% endblock %}
+{% block preheader %}Your Fencepost email setup works.{% endblock %}
+{% block content %}
+Email delivery works
+
+This is a test message from `fencepost-control emails send-test`, sent to
+{{ email }} at {{ sent_at }} UTC.
+
+Sender: {{ sender }} ({{ stream }}). If this arrived in your inbox rather than
+spam, the sender domain's SPF and DKIM records are in place.
+
+Nothing needs to be done; you can delete this email.
+{% endblock %}

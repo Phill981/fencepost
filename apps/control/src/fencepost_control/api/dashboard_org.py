@@ -41,6 +41,7 @@ from fencepost_control.models import (
 )
 from fencepost_control.services import accounts, dataops, team
 from fencepost_control.services import demo_dashboard as demo
+from fencepost_control.services import locale as loc
 from fencepost_control.services.ratelimit import client_ip
 from fencepost_control.services.regions import site_region
 from fencepost_control.services.security import audit
@@ -215,12 +216,29 @@ def _invite_out(invite: OrgInvite) -> dict:
 
 
 async def _send_invite_email(
-    request: Request, org: Org, issued: team.IssuedInvite, inviter: str
+    request: Request,
+    db: AsyncSession,
+    org: Org,
+    issued: team.IssuedInvite,
+    inviter: str,
+    locale: str | None = None,
 ) -> None:
     settings = request.app.state.settings
     link = f"{settings.dashboard_url.rstrip('/')}/invite/{issued.token}"
+    language = await loc.for_email(
+        db,
+        issued.invite.email,
+        locale,
+        loc.from_accept_language(request.headers.get("accept-language")),
+    )
     mail = member_invite_email(
-        settings, issued.invite.email, org.name, inviter, issued.invite.role, accept_url=link
+        settings,
+        issued.invite.email,
+        org.name,
+        inviter,
+        issued.invite.role,
+        accept_url=link,
+        locale=language,
     )
     await request.app.state.emailer.send(
         issued.invite.email, mail.subject, mail.text, html=mail.html
@@ -254,6 +272,12 @@ async def list_invites(
 class InviteIn(BaseModel):
     email: str = Field(max_length=320)
     role: Role = "member"
+    # The inviter's language, for an invitee without an account.
+    locale: str | None = Field(default=None, max_length=16)
+
+
+class ResendIn(BaseModel):
+    locale: str | None = Field(default=None, max_length=16)
 
 
 @router.post("/org/invites", status_code=201)
@@ -274,7 +298,7 @@ async def create_invite(
         raise _team_error(exc) from exc
     audit(db, org.id, actor.label, "member.invited", email,
           {"role": body.role, "invite": issued.invite.id, "via": "dashboard"})
-    await _send_invite_email(request, org, issued, actor.label)
+    await _send_invite_email(request, db, org, issued, actor.label, body.locale)
     await db.commit()
     return _invite_out(issued.invite)
 
@@ -283,6 +307,7 @@ async def create_invite(
 async def resend_invite(
     invite_id: str,
     request: Request,
+    body: ResendIn | None = Body(default=None),  # noqa: B008
     ctx: DashCtx = Depends(dash_ctx),
     db: AsyncSession = Depends(get_db),
     actor: DashActor = Depends(dash_actor),
@@ -294,7 +319,9 @@ async def resend_invite(
         raise _team_error(exc) from exc
     audit(db, org.id, actor.label, "member.invite_resent", issued.invite.email,
           {"invite": invite_id, "via": "dashboard"})
-    await _send_invite_email(request, org, issued, actor.label)
+    await _send_invite_email(
+        request, db, org, issued, actor.label, body.locale if body else None
+    )
     await db.commit()
     return _invite_out(issued.invite)
 

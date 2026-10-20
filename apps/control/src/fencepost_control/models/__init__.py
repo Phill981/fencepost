@@ -119,6 +119,9 @@ class User(Base):
     tour_completed_at: Mapped[datetime | None] = mapped_column(DateTime())
     # Suspended by an operator (admin panel): no sign-in, no session resolves.
     suspended_at: Mapped[datetime | None] = mapped_column(DateTime())
+    # Language of the app and of every email to this user ("en" | "de");
+    # null = follow the browser, emails in English (services/locale.py).
+    locale: Mapped[str | None] = mapped_column(String(5))
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
 

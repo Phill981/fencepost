@@ -1,0 +1,33 @@
+Subject: [Fencepost] Unsicherer Traffic auf example.com: anthropic:claudebot hat /blog/* in der letzten Stunde 80× aufgerufen
+
+Fencepost ist nicht sicher, was mit anthropic:claudebot auf example.com geschehen soll.
+
+Signale (letzte Stunde, nur durchgesetzter Traffic):
+  Familie         anthropic:claudebot
+  Route           /blog/*
+  Events          80 im unsicheren Bereich (Automatisierungs-Score 20–60)
+  Beispielanfrage req_123
+  Zeitfenster     12.10.2026, 08:00–09:00 UTC
+
+Aktionen mit einem Klick (Links 7 Tage gültig):
+
+  anthropic:claudebot auf der ganzen Website blockieren:
+  http://localhost:8000/actions/low-confidence?token=SAMPLE-BLOCK-TOKEN
+
+  anthropic:claudebot auf der ganzen Website zulassen:
+  http://localhost:8000/actions/low-confidence?token=SAMPLE-ALLOW-TOKEN
+
+Jeder Link setzt eine Richtlinien-Ausnahme für diese Familie (eine neue
+Richtlinienversion, im Audit-Log protokolliert); die Decision-API übernimmt sie
+in etwa 60 Sekunden. Sie können sie jederzeit im Dashboard unter Blockiert
+prüfen oder entfernen.
+
+
+--
+Sie erhalten diese Nachricht, weil Ihnen example.com auf Fencepost gehört und die Website ihre Richtlinie durchsetzt.
+Benachrichtigungen verwalten: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

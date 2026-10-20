@@ -1,0 +1,19 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost] {% if items|length == 1 %}Neue Seite schnell abgegriffen auf {{ site_name }}: {{ items[0].route }}{% else %}{{ items|length }} neue Seiten schnell abgegriffen auf {{ site_name }}{% endif %}{% endblock %}
+{% block why %}Sie erhalten diese Nachricht, weil Ihnen {{ site_name }} auf Fencepost gehört.{% endblock %}
+{% block content %}
+Automatisierte Clients haben neue Seiten auf {{ site_name }} innerhalb von Minuten abgerufen.
+
+{% for f in items %}
+{{ loop.index }}. {{ f.summary }}
+   zuerst gesehen {{ f.first_seen }}; {{ f.automated_requests|num }} automatisierte Anfragen in den ersten {{ fast_minutes }} Minuten
+   {{ f.link }}
+
+{% endfor %}
+„Erstes Auftauchen“ heißt: die erste Anfrage für diese Route, die Fencepost je
+aufgezeichnet hat – ein Ersatz für den Veröffentlichungszeitpunkt, kein
+tatsächlicher Veröffentlichungszeitstempel.
+Markiert, wenn {{ min_families }}+ automatisierte Familien oder {{ min_prefixes }}+ nicht verifizierte Netze eine Route innerhalb von {{ fast_minutes }} Minuten danach abrufen (verifizierte Suchmaschinen und Menschen zählen nie).
+Jede Route wird einmal gemeldet.
+Um diese Clients zu blockieren oder zu drosseln, siehe {{ policies_url }}
+{% endblock %}

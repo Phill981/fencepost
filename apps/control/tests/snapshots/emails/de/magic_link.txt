@@ -1,0 +1,18 @@
+Subject: Bei Fencepost anmelden
+
+Bei Fencepost anmelden
+
+Mit diesem Link melden Sie sich als ada@example.com an. Er ist 15 Minuten
+gültig und funktioniert einmal:
+
+http://localhost:5173/login/verify?token=SAMPLE.TOKEN.signature
+
+Wenn Sie keine Anmeldung angefordert haben, können Sie diese E-Mail ignorieren.
+Ohne den Link kann sich niemand bei Ihrem Konto anmelden.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

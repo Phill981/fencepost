@@ -1,0 +1,19 @@
+Subject: Ihre Fencepost-Testphase für Example GmbH endet in 3 Tagen
+
+Ihre Growth-Testphase endet in 3 Tagen
+
+Die Growth-Testphase von Example GmbH endet am 15.10.2026, 09:00 (UTC).
+
+Um den Tarif Growth zu behalten (149 €/Monat, bis zu 10 Websites, 5.000.000 Entscheidungen
+im Monat inklusive), wählen Sie vorher einen Tarif:
+http://localhost:5173/billing
+
+Wenn Sie nichts tun, wechselt Example GmbH in den Free-Tarif (1 Website,
+50.000 Entscheidungen im Monat). Es wird nichts automatisch abgebucht.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

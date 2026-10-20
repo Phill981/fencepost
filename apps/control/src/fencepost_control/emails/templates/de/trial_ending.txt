@@ -1,0 +1,15 @@
+{% extends "_layout.txt" %}
+{% block subject %}Ihre Fencepost-Testphase für {{ org_name }} endet {{ ends_in }}{% endblock %}
+{% block preheader %}Wählen Sie einen Tarif, um {{ plan }} nach dem {{ trial_ends_day }} zu behalten.{% endblock %}
+{% block content %}
+Ihre {{ plan }}-Testphase endet {{ ends_in }}
+
+Die {{ plan }}-Testphase von {{ org_name }} endet am {{ trial_ends_at }} (UTC).
+
+Um den Tarif {{ plan }} zu behalten ({{ plan_price }}, bis zu {{ plan_sites }}, {{ plan_decisions }} Entscheidungen
+im Monat inklusive), wählen Sie vorher einen Tarif:
+{{ billing_url }}
+
+Wenn Sie nichts tun, wechselt {{ org_name }} in den Free-Tarif ({{ free_sites }},
+{{ free_decisions }} Entscheidungen im Monat). Es wird nichts automatisch abgebucht.
+{% endblock %}

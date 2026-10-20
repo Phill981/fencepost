@@ -1,7 +1,7 @@
 """``fencepost-control`` command line.
 
     fencepost-control emails list
-    fencepost-control emails preview <name>|all [--out DIR] [--env]
+    fencepost-control emails preview <name>|all [--out DIR] [--env] [--locale en|de|all]
     fencepost-control emails send-test <to> [--notifications]
 
     fencepost-control admin purge-site <site_id> [--analytics-only] [--yes]
@@ -39,6 +39,7 @@ from sqlalchemy import select
 from fencepost_control.config import get_settings
 from fencepost_control.db import make_engine, make_sessionmaker, utcnow
 from fencepost_control.emails.messages import setup_check_email
+from fencepost_control.emails.render import LOCALES
 from fencepost_control.emails.samples import SAMPLES, preview_settings, render_sample
 from fencepost_control.models import Org, Site, User
 from fencepost_control.services import dataops
@@ -70,16 +71,25 @@ def _write_index(out: Path, names: list[str]) -> Path:
     return path
 
 
-def preview(names: list[str], out: Path, use_env: bool) -> list[Path]:
+def _file_stem(name: str, locale: str) -> str:
+    return name if locale == "en" else f"{name}.{locale}"
+
+
+def preview(
+    names: list[str], out: Path, use_env: bool, locales: tuple[str, ...] = LOCALES
+) -> list[Path]:
+    """English as ``<name>.html``, other languages as ``<name>.<locale>.html``."""
     settings = get_settings() if use_env else preview_settings()
     out.mkdir(parents=True, exist_ok=True)
     written: list[Path] = []
     for name in names:
-        mail = render_sample(name, settings)
-        html_path = out / f"{name}.html"
-        html_path.write_text(mail.html, encoding="utf-8")
-        (out / f"{name}.txt").write_text(f"Subject: {mail.subject}\n\n{mail.text}", "utf-8")
-        written.append(html_path)
+        for locale in locales:
+            mail = render_sample(name, settings, locale)
+            stem = _file_stem(name, locale)
+            html_path = out / f"{stem}.html"
+            html_path.write_text(mail.html, encoding="utf-8")
+            (out / f"{stem}.txt").write_text(f"Subject: {mail.subject}\n\n{mail.text}", "utf-8")
+            written.append(html_path)
     return written
 
 
@@ -119,10 +129,11 @@ def _emails(args: argparse.Namespace) -> int:
         print(f"unknown email {unknown[0]!r}; one of: {', '.join(SAMPLES)}", file=sys.stderr)
         return 2
     out = Path(args.out)
-    for path in preview(names, out, args.env):
+    locales = LOCALES if args.locale == "all" else (args.locale,)
+    for path in preview(names, out, args.env, locales):
         print(path)
     if len(names) > 1:
-        print(_write_index(out, names))
+        print(_write_index(out, [_file_stem(n, loc) for n in names for loc in locales]))
     return 0
 
 
@@ -221,6 +232,9 @@ def _parser() -> argparse.ArgumentParser:
     prev = emails.add_parser("preview", help="render sample emails to HTML + text files")
     prev.add_argument("name", help="a name from `emails list`, or `all`")
     prev.add_argument("--out", default="email-previews", help="output directory")
+    prev.add_argument(
+        "--locale", choices=[*LOCALES, "all"], default="all", help="language (default: all)"
+    )
     prev.add_argument(
         "--env",
         action="store_true",

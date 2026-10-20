@@ -1,0 +1,12 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, note with context %}
+{% block content %}
+{{ heading("Ihre Zahlung ist nicht durchgegangen") }}
+{% call p() %}Wir konnten {{ amount or "die letzte Rechnung" }} für den Tarif <strong>{{ plan }}</strong> von <strong>{{ org_name }}</strong> nicht einziehen.{% endcall %}
+{% call note("warn") %}Noch ändert sich nichts: Fencepost filtert während einer Kulanzfrist von {{ grace_days }} Tagen weiter, bis <strong>{{ grace_until }}</strong> (UTC). Ist die Rechnung dann noch offen, werden die Websites von {{ org_name }} gesperrt. Eine gesperrte Website wird nicht mehr gefiltert: Das SDK lässt jede Anfrage durch (fail-open), Ihre Website selbst bleibt also erreichbar.{% endcall %}
+{{ button(billing_url, "Zahlungsmethode aktualisieren") }}
+{% if invoice_url %}
+{{ button(invoice_url, "Rechnung ansehen", "ghost") }}
+{% endif %}
+{% call p(muted=True) %}Inzwischen bezahlt? Dann können Sie diese E-Mail ignorieren.{% endcall %}
+{% endblock %}

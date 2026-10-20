@@ -1,0 +1,27 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost] Unsicherer Traffic auf {{ site_name }}: {{ family }} hat {{ route }} in der letzten Stunde {{ count }}× aufgerufen{% endblock %}
+{% block preheader %}{{ count }} Anfragen im unsicheren Bereich von {{ family }}: blockieren oder zulassen.{% endblock %}
+{% block why %}Sie erhalten diese Nachricht, weil Ihnen {{ site_name }} auf Fencepost gehört und die Website ihre Richtlinie durchsetzt.{% endblock %}
+{% block content %}
+Fencepost ist nicht sicher, was mit {{ family }} auf {{ site_name }} geschehen soll.
+
+Signale (letzte Stunde, nur durchgesetzter Traffic):
+  Familie         {{ family }}
+  Route           {{ route }}
+  Events          {{ count }} im unsicheren Bereich (Automatisierungs-Score {{ unsure_min }}–{{ unsure_max }})
+  Beispielanfrage {{ sample or "k. A." }}
+  Zeitfenster     {{ window_start }}–{{ window_end }} UTC
+
+Aktionen mit einem Klick (Links 7 Tage gültig):
+
+  {{ family }} auf der ganzen Website blockieren:
+  {{ block_url }}
+
+  {{ family }} auf der ganzen Website zulassen:
+  {{ allow_url }}
+
+Jeder Link setzt eine Richtlinien-Ausnahme für diese Familie (eine neue
+Richtlinienversion, im Audit-Log protokolliert); die Decision-API übernimmt sie
+in etwa 60 Sekunden. Sie können sie jederzeit im Dashboard unter Blockiert
+prüfen oder entfernen.
+{% endblock %}

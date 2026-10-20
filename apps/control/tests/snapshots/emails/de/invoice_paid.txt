@@ -1,0 +1,19 @@
+Subject: Zahlung erhalten: 79,00 € für Example GmbH
+
+Vielen Dank, Ihre Zahlung ist eingegangen
+
+  Organisation    Example GmbH
+  Betrag          79,00 €
+  Rechnung        FP-2026-0042
+  Zeitraum        12.09.2026 bis 12.10.2026
+
+Rechnung: https://invoice.stripe.local/i/sample
+
+Abrechnung und Rechnungen: http://localhost:5173/billing
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

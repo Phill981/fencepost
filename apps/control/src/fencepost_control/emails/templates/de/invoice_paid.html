@@ -1,0 +1,16 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, facts, note with context %}
+{% block content %}
+{{ heading("Vielen Dank, Ihre Zahlung ist eingegangen") }}
+{% set rows = [("Organisation", org_name), ("Betrag", amount)] %}
+{% if invoice_number %}{% set rows = rows + [("Rechnung", invoice_number)] %}{% endif %}
+{% if period %}{% set rows = rows + [("Zeitraum", period)] %}{% endif %}
+{{ facts(rows) }}
+{% if recovered %}
+{% call note() %}Ihr früheres Zahlungsproblem ist gelöst: Die Kulanzfrist ist beendet und jede Website von {{ org_name }} ist aktiv.{% endcall %}
+{% endif %}
+{% if invoice_url %}
+{{ button(invoice_url, "Rechnung ansehen") }}
+{% endif %}
+{{ button(billing_url, "Abrechnung und Rechnungen", "ghost") }}
+{% endblock %}

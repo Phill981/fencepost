@@ -1,0 +1,25 @@
+{% extends "_layout.txt" %}
+{% block subject %}Einladung zu {{ org_name }} auf Fencepost{% endblock %}
+{% block preheader %}Treten Sie {{ org_name }} auf Fencepost bei.{% endblock %}
+{% block content %}
+Sie wurden zu {{ org_name }} eingeladen
+
+{% if accept_url is defined and accept_url %}{{ inviter }} hat {{ email }} in die Organisation {{ org_name }}
+auf Fencepost eingeladen, mit der Rolle {{ role }}: {{ role_text }}
+
+Nehmen Sie die Einladung innerhalb von {{ valid_days }} Tagen an, angemeldet
+mit dieser E-Mail-Adresse:
+
+{{ accept_url }}
+
+{% else %}{{ inviter }} hat {{ email }} zur Organisation {{ org_name }}
+auf Fencepost hinzugefügt, mit der Rolle {{ role }}: {{ role_text }}
+
+Melden Sie sich mit dieser E-Mail-Adresse an, um beizutreten:
+
+{{ sign_in_url }}
+
+{% endif %}
+Wenn Sie diese Einladung nicht erwartet haben, können Sie sie ignorieren.
+Zugang erhalten Sie nur, wenn Sie sich mit dieser Adresse anmelden.
+{% endblock %}

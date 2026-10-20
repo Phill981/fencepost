@@ -1,0 +1,34 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost] Your week in bots on {{ site_name }}: {{ requests|num }} requests, {{ automated_pct|pct }} automated{% endblock %}
+{% block preheader %}{{ requests|num }} requests, {{ automated_pct|pct }} automated. {{ recommendation.text }}{% endblock %}
+{% block why %}You receive this weekly digest because you own {{ site_name }} on Fencepost.{% endblock %}
+{% block content %}
+Your week in bots on {{ site_name }}.
+Week {{ week_from }} to {{ week_to }} (UTC), vs the week before.
+
+  requests   {{ "%10s"|format(requests|num) }}   {{ requests_delta }}
+  automated  {{ "%10s"|format(automated_pct|pct) }}   was {{ prev_automated_pct|pct }} ({{ pts_delta|signed }} pts)
+  blocked    {{ "%10s"|format(blocked|num) }}   limited {{ limited|num }}
+
+Top families this week:
+{% for f in top_families %}
+  {{ "%-28s %9s   %s"|format(f.family, f.requests|num, f.trend) }}
+{% else %}
+  (no classified bot traffic this week)
+{% endfor %}
+
+First seen this week:
+{% for f in new_families %}
+  {{ "%-28s"|format(f.family) }} first seen {{ f.date }}
+{% else %}
+  (none)
+{% endfor %}
+
+Recommendation:
+  {{ recommendation.text }}
+{% if recommendation.link %}
+  {{ recommendation.link }}
+{% endif %}
+
+Full dashboard: {{ dashboard_url }}
+{% endblock %}

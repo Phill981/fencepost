@@ -207,6 +207,7 @@ async def deliver_one(
             message,
             payload,
             fired_at,
+            locale=dest.get("locale") or "en",
         )
         await emailer.send(dest["to"], mail.subject, mail.text, html=mail.html)
         return True

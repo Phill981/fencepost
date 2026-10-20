@@ -210,7 +210,7 @@ async def test_payment_failed_emails_owner_and_invoice_paid_clears_grace(
     org = await _get_org(app, org_id)
     (failed,) = _billing_mails(app, "Payment failed")
     assert failed["to"] == "owner@example.com"
-    assert org.grace_until.strftime("%Y-%m-%d") in failed["subject"]
+    assert org.grace_until.strftime("%-d %b %Y") in failed["subject"]
     assert "€79.00" in failed["body"] and "https://invoice.stripe.local/i/1" in failed["body"]
 
     # grace over -> suspended; then the invoice is paid -> active again, receipt sent

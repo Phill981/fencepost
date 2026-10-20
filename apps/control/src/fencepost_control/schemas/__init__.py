@@ -21,6 +21,8 @@ class MagicLinkRequest(BaseModel):
     # Dashboard path to land on after sign-in; anything but a same-origin
     # relative path is replaced by the default (services/accounts.safe_next).
     next: str | None = Field(default=None, max_length=2000)
+    # The dashboard's language, for the email to an address without an account.
+    locale: str | None = Field(default=None, max_length=16)
 
 
 class SignupRequest(BaseModel):
@@ -36,6 +38,8 @@ class SignupRequest(BaseModel):
     # The plan picked on the pricing page: stored on the first org as
     # ``intended_plan`` so the onboarding wizard can finish with its checkout.
     plan: Plan | None = None
+    # The dashboard's language: the confirmation email and the new account use it.
+    locale: str | None = Field(default=None, max_length=16)
 
 
 JobRole = Literal["developer", "cto", "marketing", "agency", "founder", "other"]
@@ -77,6 +81,12 @@ class ProfileUpdate(BaseModel):
     notification_emails: bool | None = None
 
 
+class MeUpdate(BaseModel):
+    """``PATCH /auth/me``. ``locale``: "en" | "de", null = follow the browser."""
+
+    locale: Literal["en", "de"] | None = None
+
+
 class UnsubscribeRequest(BaseModel):
     token: str = Field(min_length=1, max_length=2000)
 
@@ -109,6 +119,8 @@ class MeOut(BaseModel):
     csrf_token: str | None = None
     # When the dashboard tour was finished or dismissed; null = show it.
     tour_completed_at: str | None = None
+    # "en" | "de"; null = the dashboard follows the browser (services/locale.py).
+    locale: str | None = None
 
 
 class TourRequest(BaseModel):
@@ -162,6 +174,8 @@ class OrgOut(BaseModel):
 class MemberInvite(BaseModel):
     email: EmailStr
     role: Role = "member"
+    # The inviter's language, for an invitee without an account.
+    locale: str | None = Field(default=None, max_length=16)
 
 
 class MemberRoleUpdate(BaseModel):

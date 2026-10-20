@@ -1,0 +1,12 @@
+Wir haben unsere {{ title_de }} geändert
+
+Die neue Fassung (Version {{ version }}) gilt ab {{ effective_de }}. Was sich
+ändert, in Kürze:
+
+{{ summary_de }}
+
+Den vollständigen Text lesen Sie hier: {{ url_de }}
+
+Beim nächsten Öffnen des Dashboards bitten wir Sie, die neue Fassung zu
+bestätigen. Diese Nachricht dient nur Ihrer Information; sie enthält keine
+Werbung.

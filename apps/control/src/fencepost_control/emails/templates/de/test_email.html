@@ -1,0 +1,8 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p with context %}
+{% block content %}
+{{ heading("Der E-Mail-Versand funktioniert") }}
+{% call p() %}Dies ist eine Testnachricht von <strong>fencepost-control emails send-test</strong>, gesendet an <strong>{{ email }}</strong> am {{ sent_at }} UTC.{% endcall %}
+{% call p() %}Absender: <strong>{{ sender }}</strong> ({{ stream }}). Ist diese Nachricht im Posteingang statt im Spam angekommen, sind die SPF- und DKIM-Einträge der Absenderdomain korrekt.{% endcall %}
+{% call p(muted=True) %}Es ist nichts zu tun; Sie können diese E-Mail löschen.{% endcall %}
+{% endblock %}

@@ -1,0 +1,24 @@
+Subject: [Fencepost] Neue Seite schnell abgegriffen auf example.com: /blog/new-post
+
+Automatisierte Clients haben neue Seiten auf example.com innerhalb von Minuten abgerufen.
+
+1. /blog/new-post wurde innerhalb von 6 Minuten nach dem ersten Auftauchen von 3 automatisierten Clients abgerufen (GPTBot, Bytespider, python-requests).
+   zuerst gesehen 12.10.2026, 08:02 UTC; 1.180 automatisierte Anfragen in den ersten 15 Minuten
+   http://localhost:5173/traffic?route=%2Fblog%2Fnew-post
+
+„Erstes Auftauchen“ heißt: die erste Anfrage für diese Route, die Fencepost je
+aufgezeichnet hat – ein Ersatz für den Veröffentlichungszeitpunkt, kein
+tatsächlicher Veröffentlichungszeitstempel.
+Markiert, wenn 3+ automatisierte Familien oder 2+ nicht verifizierte Netze eine Route innerhalb von 15 Minuten danach abrufen (verifizierte Suchmaschinen und Menschen zählen nie).
+Jede Route wird einmal gemeldet.
+Um diese Clients zu blockieren oder zu drosseln, siehe http://localhost:5173/policies
+
+
+--
+Sie erhalten diese Nachricht, weil Ihnen example.com auf Fencepost gehört.
+Benachrichtigungen verwalten: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

@@ -1,0 +1,11 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading("E-Mail-Adresse bestätigen") }}
+{% if first_name %}{% call p() %}Hallo {{ first_name }},{% endcall %}{% endif %}
+{% call p() %}Bestätigen Sie <strong>{{ email }}</strong>, um Ihr Fencepost-Konto anzulegen. Der Link ist {{ minutes }} Minuten gültig und funktioniert einmal.{% endcall %}
+{{ button(link, "Bestätigen und Konto anlegen") }}
+{{ linkline(link) }}
+{% call p() %}Mit der Bestätigung wird Ihr Konto angelegt. Danach geben Sie Ihr Unternehmen und Ihre Website an, und Ihre Organisation startet eine {{ trial_days }}-tägige {{ trial_plan }}-Testphase. Für die Testphase brauchen Sie keine Zahlungsdaten; endet sie ohne bezahlten Tarif, wechselt die Organisation in den Free-Tarif.{% endcall %}
+{% call p(muted=True) %}Wenn Sie sich nicht bei Fencepost registriert haben, ignorieren Sie diese E-Mail: Ein Konto entsteht erst, wenn der Link geöffnet wird.{% endcall %}
+{% endblock %}

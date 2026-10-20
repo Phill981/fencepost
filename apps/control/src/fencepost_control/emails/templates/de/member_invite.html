@@ -1,0 +1,17 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, linkline with context %}
+{% block content %}
+{{ heading("Sie wurden zu " ~ org_name ~ " eingeladen") }}
+{% if accept_url is defined and accept_url %}
+{% call p() %}{{ inviter }} hat <strong>{{ email }}</strong> in die Organisation <strong>{{ org_name }}</strong> auf Fencepost eingeladen, mit der Rolle <strong>{{ role }}</strong>: {{ role_text }}{% endcall %}
+{% call p() %}Nehmen Sie die Einladung innerhalb von {{ valid_days }} Tagen an, angemeldet mit dieser E-Mail-Adresse.{% endcall %}
+{{ button(accept_url, "Einladung annehmen") }}
+{{ linkline(accept_url) }}
+{% else %}
+{% call p() %}{{ inviter }} hat <strong>{{ email }}</strong> zur Organisation <strong>{{ org_name }}</strong> auf Fencepost hinzugefügt, mit der Rolle <strong>{{ role }}</strong>: {{ role_text }}{% endcall %}
+{% call p() %}Melden Sie sich mit dieser E-Mail-Adresse an, um beizutreten.{% endcall %}
+{{ button(sign_in_url, "Anmelden und beitreten") }}
+{{ linkline(sign_in_url) }}
+{% endif %}
+{% call p(muted=True) %}Wenn Sie diese Einladung nicht erwartet haben, können Sie sie ignorieren. Zugang erhalten Sie nur, wenn Sie sich mit dieser Adresse anmelden.{% endcall %}
+{% endblock %}

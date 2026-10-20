@@ -1,0 +1,23 @@
+{% extends "_layout.txt" %}
+{% block subject %}Bestätigen Sie Ihr Fencepost-Konto{% endblock %}
+{% block preheader %}Bestätigen Sie Ihre E-Mail-Adresse und starten Sie Ihre {{ trial_days }}-tägige Testphase.{% endblock %}
+{% block content %}
+E-Mail-Adresse bestätigen
+{% if first_name %}
+
+Hallo {{ first_name }},
+{% endif %}
+
+Öffnen Sie diesen Link, um {{ email }} zu bestätigen und Ihr Fencepost-Konto
+anzulegen. Er ist {{ minutes }} Minuten gültig und funktioniert einmal:
+
+{{ link }}
+
+Mit der Bestätigung wird Ihr Konto angelegt. Danach geben Sie Ihr Unternehmen
+und Ihre Website an, und Ihre Organisation startet eine {{ trial_days }}-tägige
+{{ trial_plan }}-Testphase. Für die Testphase brauchen Sie keine Zahlungsdaten;
+endet sie ohne bezahlten Tarif, wechselt die Organisation in den Free-Tarif.
+
+Wenn Sie sich nicht bei Fencepost registriert haben, ignorieren Sie diese
+E-Mail: Ein Konto entsteht erst, wenn der Link geöffnet wird.
+{% endblock %}

@@ -67,8 +67,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
-from fencepost_control.emails import RenderedEmail, render_email
+from fencepost_control.emails import RenderedEmail, fmt, render_email
 from fencepost_control.models import AlertEvent, AlertRule, BotFamily, Site
+from fencepost_control.services import locale as loc
 from fencepost_control.services.alert_config import system_rule_state
 from fencepost_control.services.clickhouse import (
     ClickHouse,
@@ -262,6 +263,17 @@ class Anomaly:
     baseline_method: str | None = None
     samples: int = 0
     context: str | None = None  # top route (family anomalies) / top family (routes)
+    label: str | None = None  # display name of a family key
+    requests: int | None = None  # block-rate anomalies: requests in the hour
+
+    def summary_in(self, locale: str) -> str:
+        """:attr:`summary` (stored English) in another language."""
+        if locale != "de":
+            return self.summary
+        return summarize(
+            self.dimension, self.key, self.direction, self.observed, self.expected,
+            self.label, self.context, self.requests, locale=locale,
+        )
 
     @property
     def dedupe_key(self) -> tuple[str, str, str]:
@@ -282,19 +294,22 @@ class Anomaly:
             "baseline_method": self.baseline_method,
             "samples": self.samples,
             "context": self.context,
+            "label": self.label,
+            "requests": self.requests,
             "summary": self.summary,
         }
 
 
-def _n(value: float) -> str:
-    return f"{round(value):,}"
+def _n(value: float, locale: str = "en") -> str:
+    return fmt.number(round(value), locale)
 
 
-def _times(observed: float, expected: float) -> str:
+def _times(observed: float, expected: float, locale: str = "en") -> str:
     if expected <= 0:
-        return "up from nothing"
+        return "aus dem Nichts" if locale == "de" else "up from nothing"
     ratio = observed / expected
-    return f"{int(ratio)}× normal" if ratio >= 10 else f"{ratio:.1f}× normal"
+    n = str(int(ratio)) if ratio >= 10 else fmt.number(ratio, locale, 1)
+    return f"{n}× normal"
 
 
 def summarize(
@@ -306,9 +321,13 @@ def summarize(
     label: str | None = None,
     context: str | None = None,
     requests: int | None = None,
+    *,
+    locale: str = "en",
 ) -> str:
-    """The plain-language one-liner for an anomaly."""
+    """The plain-language one-liner for an anomaly (English is the stored form)."""
     name = label or key
+    if locale == "de":
+        return _summarize_de(dimension, key, direction, observed, expected, name, context, requests)
     if dimension == "block_rate":
         return (
             f"Block rate on {key} {observed * 100:.0f}% vs a usual {expected * 100:.0f}%"
@@ -334,6 +353,49 @@ def summarize(
     )
     if context:
         text += f" on {context}" if dimension == "family" else f", mostly {context}"
+    return text
+
+
+def _summarize_de(
+    dimension: str,
+    key: str,
+    direction: str,
+    observed: float,
+    expected: float,
+    name: str,
+    context: str | None,
+    requests: int | None,
+) -> str:
+    if dimension == "block_rate":
+        return (
+            f"Blockierrate auf {key} {fmt.percent(observed * 100, 'de', 0)} statt üblicherweise "
+            f"{fmt.percent(expected * 100, 'de', 0)}"
+            + (
+                f" ({fmt.number(requests, 'de')} Anfragen in der Stunde)"
+                if requests is not None
+                else ""
+            )
+        )
+    if direction == "new":
+        noun = "Familie" if dimension == "family" else "Route"
+        text = (
+            f"Neue {noun} mit viel Traffic, {name}: {_n(observed, 'de')} Anfragen in der letzten "
+            f"Stunde ohne Verlauf in den {BASELINE_DAYS} Tagen davor"
+        )
+        return text + (f" (meist auf {context})" if context and dimension == "family" else "")
+    if direction == "drop":
+        pct = 100 - (observed / expected * 100 if expected else 0)
+        return (
+            f"Traffic von {name} {_n(observed, 'de')}/h statt üblicherweise "
+            f"{_n(expected, 'de')}/h ({fmt.percent(pct, 'de', 0)} unter normal) – ein plötzlicher "
+            "Einbruch kann bedeuten, dass das Fencepost-SDK auf dieser Route nicht mehr meldet"
+        )
+    text = (
+        f"Traffic von {name} {_n(observed, 'de')}/h statt üblicherweise {_n(expected, 'de')}/h "
+        f"({_times(observed, expected, 'de')})"
+    )
+    if context:
+        text += f" auf {context}" if dimension == "family" else f", meist {context}"
     return text
 
 
@@ -369,6 +431,7 @@ def evaluate_count(
         direction=direction,
         summary=summarize(dimension, key, direction, observed, med, label, context),
         baseline_method=baseline.method, samples=baseline.samples, context=context,
+        label=label,
     )
 
 
@@ -387,7 +450,7 @@ def evaluate_block_rate(
         dimension="block_rate", key=route, observed=round(rate, 4), expected=round(med, 4),
         z=z, direction="spike",
         summary=summarize("block_rate", route, "spike", rate, med, requests=requests),
-        baseline_method=baseline.method, samples=baseline.samples,
+        baseline_method=baseline.method, samples=baseline.samples, requests=requests,
     )
 
 
@@ -491,6 +554,7 @@ def _new_key(dimension: str, key: str, observed: float, label: str, context: str
         direction="new",
         summary=summarize(dimension, key, "new", observed, 0.0, label, context),
         context=context,
+        label=label,
     )
 
 
@@ -548,11 +612,23 @@ async def fetch_hourly_data(ch: ClickHouse, site_id: str, hour_start: datetime) 
 # Email + firing
 # --------------------------------------------------------------------------
 
-def _anomaly_detail(a: Anomaly) -> str:
+def _anomaly_detail(a: Anomaly, locale: str = "en") -> str:
+    de = locale == "de"
     if a.direction == "new":
+        if de:
+            return (
+                f"keine Basislinie: weniger als {MIN_BASELINE_EVENTS} Anfragen "
+                f"in {BASELINE_DAYS} Tagen"
+            )
         return f"no baseline: under {MIN_BASELINE_EVENTS} requests in {BASELINE_DAYS} days"
+    z = "inf" if a.z is None or math.isinf(a.z) else fmt.number(a.z, locale, 1)
+    if de:
+        basis = "gleiche Tageszeit" if a.baseline_method == "hour_of_day" else "alle Stunden"
+        return (
+            f"Basislinie: {basis}, {a.samples} Werte über {BASELINE_DAYS} Tage; "
+            f"robuster z-Wert {z}"
+        )
     basis = "same hour of day" if a.baseline_method == "hour_of_day" else "all hours"
-    z = "inf" if a.z is None or math.isinf(a.z) else f"{a.z:.1f}"
     return f"baseline: {basis}, {a.samples} samples over {BASELINE_DAYS} days; robust z {z}"
 
 
@@ -562,22 +638,28 @@ def compose_email(
     hour_start: datetime,
     dashboard_url: str,
     settings: Settings | None = None,
+    locale: str = "en",
 ) -> RenderedEmail:
     """The owner email bundling every anomaly of one run."""
     hour_end = hour_start + timedelta(hours=1)
     items = [
-        {"summary": a.summary, "detail": _anomaly_detail(a), "link": a.link(dashboard_url)}
+        {
+            "summary": a.summary_in(locale),
+            "detail": _anomaly_detail(a, locale),
+            "link": a.link(dashboard_url),
+        }
         for a in anomalies
     ]
     return render_email(
         "anomaly",
         settings or get_settings(),
+        locale,
         site_name=site.name,
         items=items,
-        hour_start=f"{hour_start.isoformat()}Z",
-        hour_end=f"{hour_end.isoformat()}Z",
-        z_threshold=f"{z_threshold():g}",
-        min_delta=f"{min_delta():g}",
+        hour_start=fmt.moment(hour_start, locale),
+        hour_end=fmt.clock(hour_end),
+        z_threshold=f"{z_threshold():g}".replace(".", "," if locale == "de" else "."),
+        min_delta=fmt.number(min_delta(), locale),
         dashboard_url=dashboard_url.rstrip("/"),
         preheader=items[0]["summary"] if items else "",
     )
@@ -649,7 +731,8 @@ async def scan_anomalies(
             log.warning("anomaly: no owner email for org %s; skipping", site.org_id)
             continue
         rule = await _system_rule(session, site.id, ANOMALY_KIND)
-        mail = compose_email(site, fresh, hour_start, settings.dashboard_url, settings)
+        locale = await loc.for_email(session, owner)
+        mail = compose_email(site, fresh, hour_start, settings.dashboard_url, settings, locale)
         try:
             await emailer.send(owner, mail.subject, mail.text, html=mail.html)
             delivered = [f"email:{owner}"]

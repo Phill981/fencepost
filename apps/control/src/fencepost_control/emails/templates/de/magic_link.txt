@@ -1,0 +1,17 @@
+{% extends "_layout.txt" %}
+{% block subject %}Bei Fencepost anmelden{% endblock %}
+{% block preheader %}Ihr Anmeldelink, {{ minutes }} Minuten gültig.{% endblock %}
+{% block content %}
+Bei Fencepost anmelden
+
+{% if already_registered %}
+Sie haben bereits ein Fencepost-Konto, daher wurde kein neues angelegt.
+{% endif %}
+Mit diesem Link melden Sie sich als {{ email }} an. Er ist {{ minutes }} Minuten
+gültig und funktioniert einmal:
+
+{{ link }}
+
+Wenn Sie keine Anmeldung angefordert haben, können Sie diese E-Mail ignorieren.
+Ohne den Link kann sich niemand bei Ihrem Konto anmelden.
+{% endblock %}

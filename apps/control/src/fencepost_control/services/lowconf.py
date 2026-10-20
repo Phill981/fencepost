@@ -28,8 +28,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
-from fencepost_control.emails import RenderedEmail, render_email
+from fencepost_control.emails import RenderedEmail, fmt, render_email
 from fencepost_control.models import AlertEvent, AlertRule, Membership, Site, User
+from fencepost_control.services import locale as loc
 from fencepost_control.services.alert_config import system_rule_state
 from fencepost_control.services.clickhouse import ClickHouse, format_ch_datetime, weighted
 from fencepost_control.services.emailer import EmailSender
@@ -125,12 +126,14 @@ def compose_email(
     block_url: str,
     allow_url: str,
     settings: Settings | None = None,
+    locale: str = "en",
 ) -> RenderedEmail:
     """The owner email for one qualifying family×route group."""
     window_start = window_end - timedelta(hours=1)
     return render_email(
         "low_confidence",
         settings or get_settings(),
+        locale,
         site_name=site.name,
         family=group["family"],
         route=group["route"],
@@ -138,11 +141,10 @@ def compose_email(
         sample=group["sample"],
         unsure_min=UNSURE_MIN,
         unsure_max=UNSURE_MAX,
-        window_start=f"{window_start.isoformat()}Z",
-        window_end=f"{window_end.isoformat()}Z",
+        window_start=fmt.moment(window_start, locale),
+        window_end=fmt.clock(window_end),
         block_url=block_url,
         allow_url=allow_url,
-        preheader=f"{group['count']} unsure-band requests from {group['family']}: block or allow.",
     )
 
 
@@ -218,6 +220,7 @@ async def scan_low_confidence(
             log.warning("low-confidence: no owner email for org %s; skipping", site.org_id)
             continue
         rule = await _lowconf_rule(session, site.id)
+        locale = await loc.for_email(session, owner)
         for group in qualifying:
             block_url = action_link(
                 settings.base_url,
@@ -227,7 +230,7 @@ async def scan_low_confidence(
                 settings.base_url,
                 sign_action_token(settings.secret_key, site.id, group["family"], "allow"),
             )
-            mail = compose_email(site, group, now, block_url, allow_url, settings)
+            mail = compose_email(site, group, now, block_url, allow_url, settings, locale)
             try:
                 await emailer.send(owner, mail.subject, mail.text, html=mail.html)
                 delivered = [f"email:{owner}"]

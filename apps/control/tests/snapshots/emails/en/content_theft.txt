@@ -1,0 +1,23 @@
+Subject: [Fencepost] Fresh page scraped fast on example.com: /blog/new-post
+
+Automated clients went after new pages on example.com within minutes.
+
+1. /blog/new-post was fetched by 3 automated clients within 6 minutes of first appearing (GPTBot, Bytespider, python-requests).
+   first seen 12 Oct 2026, 08:02 UTC; 1,180 automated requests in the first 15 minutes
+   http://localhost:5173/traffic?route=%2Fblog%2Fnew-post
+
+"First appearing" means the first request for this route Fencepost ever
+recorded — a stand-in for when it was published, not a publishing timestamp.
+Flagged when 3+ automated families or 2+ unverified networks fetch a route within 15 minutes of that (verified search engines and humans never count).
+Each route is reported once.
+To block or limit these clients, see http://localhost:5173/policies
+
+
+--
+You receive this because you own example.com on Fencepost.
+Manage notifications: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]
+Imprint: http://localhost:5173/legal/imprint?lang=en
+Privacy: http://localhost:5173/legal/privacy?lang=en

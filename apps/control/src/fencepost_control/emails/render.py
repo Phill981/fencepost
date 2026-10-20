@@ -1,5 +1,6 @@
 """Render one email: subject + plain text + HTML from the Jinja2 templates."""
 
+import re
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
@@ -8,6 +9,7 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from fencepost_control.config import Settings
+from fencepost_control.emails import fmt
 from fencepost_control.services.legal import company_override
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
@@ -31,6 +33,8 @@ NOTIFICATION = frozenset(
     {"weekly_digest", "alert", "low_confidence", "anomaly", "content_theft"}
 )
 TEMPLATES = TRANSACTIONAL | NOTIFICATION
+#: Every template exists once per language (tests/test_email_templates.py).
+LOCALES = ("en", "de")
 
 # Light values of apps/dashboard/src/lib/styles/tokens.css; the dark set is in
 # templates/_layout.html (prefers-color-scheme), where clients honour it.
@@ -56,18 +60,23 @@ class RenderedEmail:
     subject: str
     text: str
     html: str
+    locale: str = "en"
 
 
-@lru_cache(maxsize=2)
-def environment(html: bool) -> Environment:
+@lru_cache(maxsize=4)
+def environment(html: bool, locale: str = "en") -> Environment:
+    # Per-language templates first (templates/<locale>/), then the shared
+    # base layouts and macros at the top level.
     env = Environment(
-        loader=FileSystemLoader(TEMPLATE_DIR),
+        loader=FileSystemLoader([TEMPLATE_DIR / locale, TEMPLATE_DIR]),
         autoescape=html,
         undefined=StrictUndefined,
         trim_blocks=True,
         lstrip_blocks=True,
     )
-    env.filters["num"] = lambda v: f"{v:,}"
+    env.filters["num"] = lambda v, decimals=0: fmt.number(v, locale, decimals)
+    env.filters["pct"] = lambda v, decimals=1: fmt.percent(v, locale, decimals)
+    env.filters["signed"] = lambda v, decimals=1: fmt.signed(v, locale, decimals)
     return env
 
 
@@ -106,27 +115,40 @@ def site_url(settings: Settings) -> str:
     return settings.public_site_url
 
 
-def render_email(name: str, settings: Settings, **context: Any) -> RenderedEmail:
+def render_email(
+    name: str, settings: Settings, locale: str = "en", **context: Any
+) -> RenderedEmail:
+    """Render ``name`` in ``locale`` (``en`` | ``de``; anything else falls back to English)."""
     if name not in TEMPLATES:
         raise KeyError(f"unknown email template {name!r}")
+    locale = locale if locale in LOCALES else "en"
     dash = settings.dashboard_url.rstrip("/")
     site = site_url(settings)
     ctx: dict[str, Any] = {
         "brand": BRAND,
         "company": company(settings),
         "dashboard_url": dash,
-        "imprint_url": f"{site}/legal/imprint",
-        "privacy_url": f"{site}/legal/privacy",
+        "imprint_url": f"{site}/legal/imprint?lang={locale}",
+        "privacy_url": f"{site}/legal/privacy?lang={locale}",
         "notification": name in NOTIFICATION,
         "manage_url": f"{dash}/alerts",
         "preheader": "",
+        "locale": locale,
         **context,
     }
-    text_tmpl = environment(False).get_template(f"{name}.txt")
-    # The subject is the text template's own `subject` block (the layout never
-    # renders it), so each email keeps subject and body in one file.
-    subject = " ".join("".join(text_tmpl.blocks["subject"](text_tmpl.new_context(ctx))).split())
+    text_tmpl = environment(False, locale).get_template(f"{name}.txt")
+    # Subject and preheader are the text template's own `subject` / `preheader`
+    # blocks (the layout never renders them), so each email keeps them with its body.
+    def block(name: str) -> str:
+        # ASCII whitespace only: the no-break spaces of German numbers stay.
+        text = "".join(text_tmpl.blocks[name](text_tmpl.new_context(ctx)))
+        return re.sub(r"[ \t\r\n]+", " ", text).strip()
+
+    subject = block("subject")
     ctx["subject"] = subject
+    # The inbox preview line: the caller's, else the template's `preheader` block.
+    if not ctx["preheader"] and "preheader" in text_tmpl.blocks:
+        ctx["preheader"] = block("preheader")
     text = text_tmpl.render(ctx).strip() + "\n"
-    html = environment(True).get_template(f"{name}.html").render(ctx).strip() + "\n"
-    return RenderedEmail(name=name, subject=subject, text=text, html=html)
+    html = environment(True, locale).get_template(f"{name}.html").render(ctx).strip() + "\n"
+    return RenderedEmail(name=name, subject=subject, text=text, html=html, locale=locale)

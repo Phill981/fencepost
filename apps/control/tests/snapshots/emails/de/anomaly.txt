@@ -1,0 +1,25 @@
+Subject: [Fencepost] 2 Traffic-Anomalien auf example.com
+
+Fencepost hat auf example.com in der Stunde 12.10.2026, 09:00–10:00 UTC ungewöhnlichen Traffic bemerkt.
+
+1. Traffic von GPTBot 1.240/h statt üblicherweise 85/h (14× normal) auf /docs/*
+   Basislinie: gleiche Tageszeit, 14 Werte über 14 Tage; robuster z-Wert 14,2
+   http://localhost:5173/traffic?family=openai%3Agptbot
+
+2. Neue Route mit viel Traffic, /pricing: 640 Anfragen in der letzten Stunde ohne Verlauf in den 14 Tagen davor
+   keine Basislinie: weniger als 50 Anfragen in 14 Tagen
+   http://localhost:5173/traffic?route=%2Fpricing
+
+Basislinien sind Median und MAD der letzten 14 Tage. Ein Alarm braucht einen
+robusten z-Wert von mindestens 4 UND eine Änderung von mindestens max(30, 50 % des Üblichen) Anfragen pro Stunde.
+Dieselbe Anomalie wird 6 Stunden lang nicht wiederholt.
+
+
+--
+Sie erhalten diese Nachricht, weil Ihnen example.com auf Fencepost gehört.
+Benachrichtigungen verwalten: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

@@ -44,8 +44,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings, get_settings
 from fencepost_control.db import utcnow
-from fencepost_control.emails import RenderedEmail, render_email
+from fencepost_control.emails import RenderedEmail, fmt, render_email
 from fencepost_control.models import AlertEvent, Site
+from fencepost_control.services import locale as loc
 from fencepost_control.services.alert_config import system_rule_state
 from fencepost_control.services.anomaly import (
     _system_rule,
@@ -124,11 +125,21 @@ class TheftFinding:
         secs = (self.last_client_at - self.first_seen).total_seconds()
         return max(1, math.ceil(secs / 60))
 
-    def summary(self, catalog: Catalog) -> str:
+    def summary(self, catalog: Catalog, locale: str = "en") -> str:
         names = [family_label(catalog, f) for f, _ in sorted(
             self.families.items(), key=lambda kv: (kv[1], kv[0])
         )]
         clients = len(self.families)
+        if locale == "de":
+            within = f"innerhalb von {self.minutes} Minute{'n' if self.minutes != 1 else ''}"
+            if self.reason == "prefixes" and clients < MIN_FAMILIES:
+                who = f"nicht verifizierter Automatisierung aus {len(self.prefixes)} Netzen"
+            else:
+                who = f"{clients} automatisierten Client{'s' if clients != 1 else ''}"
+            return (
+                f"{self.route} wurde {within} nach dem ersten Auftauchen von {who} abgerufen "
+                f"({', '.join(names)})."
+            )
         within = f"within {self.minutes} minute{'s' if self.minutes != 1 else ''}"
         if self.reason == "prefixes" and clients < MIN_FAMILIES:
             who = f"unverified automation from {len(self.prefixes)} networks"
@@ -298,13 +309,14 @@ def compose_email(
     catalog: Catalog,
     dashboard_url: str,
     settings: Settings | None = None,
+    locale: str = "en",
 ) -> RenderedEmail:
     base = dashboard_url.rstrip("/")
     items = [
         {
             "route": f.route,
-            "summary": f.summary(catalog),
-            "first_seen": f"{f.first_seen.isoformat()}Z",
+            "summary": f.summary(catalog, locale),
+            "first_seen": f"{fmt.moment(f.first_seen, locale)} UTC",
             "automated_requests": f.automated_requests,
             "link": f"{base}/traffic?route={quote(f.route, safe='')}",
         }
@@ -313,6 +325,7 @@ def compose_email(
     return render_email(
         "content_theft",
         settings or get_settings(),
+        locale,
         site_name=site.name,
         items=items,
         fast_minutes=int(FAST_WINDOW.total_seconds() // 60),
@@ -369,7 +382,8 @@ async def scan_content_theft(
             log.warning("content-theft: no owner email for org %s; skipping", site.org_id)
             continue
         rule = await _system_rule(session, site.id, THEFT_KIND)
-        mail = compose_email(site, findings, catalog, settings.dashboard_url, settings)
+        locale = await loc.for_email(session, owner)
+        mail = compose_email(site, findings, catalog, settings.dashboard_url, settings, locale)
         try:
             await emailer.send(owner, mail.subject, mail.text, html=mail.html)
             delivered = [f"email:{owner}"]

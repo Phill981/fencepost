@@ -1,0 +1,11 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, note with context %}
+{% block why %}Sie erhalten diese Nachricht, weil Ihnen {{ site_name }} auf Fencepost gehört.{% endblock %}
+{% block content %}
+{{ heading(("Traffic-Anomalie" if items|length == 1 else items|length ~ " Traffic-Anomalien") ~ " auf " ~ site_name) }}
+{% call p(muted=True) %}Ungewöhnlicher Traffic in der Stunde {{ hour_start }}–{{ hour_end }} UTC.{% endcall %}
+{% for a in items %}
+{% call note("warn") %}<strong>{{ a.summary }}</strong><br /><span class="fp-muted" style="font-size:12px; color:{{ brand.ink2 }};">{{ a.detail }}</span><br /><a class="fp-link" href="{{ a.link }}" style="color:{{ brand.accent }}; font-size:13px;">Im Traffic öffnen</a>{% endcall %}
+{% endfor %}
+{% call p(muted=True) %}Basislinien sind Median und MAD der letzten 14 Tage. Ein Alarm braucht einen robusten z-Wert von mindestens {{ z_threshold }} und eine Änderung von mindestens max({{ min_delta }}, 50 % des Üblichen) Anfragen pro Stunde. Dieselbe Anomalie wird 6 Stunden lang nicht wiederholt.{% endcall %}
+{% endblock %}

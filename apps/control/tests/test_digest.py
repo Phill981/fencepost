@@ -185,7 +185,7 @@ async def test_compose_headline_numbers_and_deltas():
         "[Fencepost] Your week in bots on example.com: 12,400 requests, 59.7% automated"
     )
     body = digest.body
-    assert "Week 2026-10-05 to 2026-10-12 (UTC)" in body
+    assert "Week 5 Oct 2026 to 12 Oct 2026 (UTC)" in body
     assert "12,400" in body and "+14.8% vs previous week" in body
     assert "59.7%" in body and "was 55.6% (+4.1 pts)" in body
     assert "limited 300" in body
@@ -226,7 +226,7 @@ async def test_compose_first_seen_detection():
     section = digest.body.split("First seen this week:", 1)[1].split("Recommendation:", 1)[0]
     # min(ts) inside the window → listed; earlier families are not.
     assert "perplexity:perplexitybot" in section
-    assert "2026-10-08" in section
+    assert "8 Oct 2026" in section
     assert "bytespider" not in section
     assert "scrapy" not in section
     assert digest.payload["new_families"] == ["perplexity:perplexitybot"]

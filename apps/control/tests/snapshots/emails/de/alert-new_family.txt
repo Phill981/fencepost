@@ -1,0 +1,22 @@
+Subject: [Fencepost-Alarm] Neue Bot-Familie im Katalog auf example.com
+
+Neue Bot-Familie im Katalog auf example.com
+
+Neue oder aktualisierte Bot-Familien im Katalog: gptbot, claude-searchbot
+
+  Familien           gptbot, claude-searchbot
+  ausgewertet        12.10.2026, 09:00 UTC
+
+Der Bot-Katalog hat diese Familien in den letzten 24 Stunden neu aufgenommen oder aktualisiert. Ihre Richtlinie entscheidet, was mit ihnen geschieht; sehen Sie unter Bots nach, ob eine davon eine eigene Aktion braucht.
+
+Bots öffnen: http://localhost:5173/bots
+
+
+--
+Sie erhalten diese Nachricht, weil diese Adresse ein Ziel der Alarmregel „Neue Bot-Familie im Katalog“ auf example.com ist.
+Benachrichtigungen verwalten: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

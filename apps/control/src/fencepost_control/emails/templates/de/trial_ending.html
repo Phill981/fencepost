@@ -1,0 +1,13 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, button, facts with context %}
+{% block content %}
+{{ heading("Ihre " ~ plan ~ "-Testphase endet " ~ ends_in) }}
+{% call p() %}Die {{ plan }}-Testphase von <strong>{{ org_name }}</strong> endet am <strong>{{ trial_ends_at }}</strong> (UTC).{% endcall %}
+{{ facts([
+  ("Tarif " ~ plan, plan_price ~ ", bis zu " ~ plan_sites ~ ", " ~ plan_decisions ~ " Entscheidungen im Monat"),
+  ("Free-Tarif", free_sites ~ ", " ~ free_decisions ~ " Entscheidungen im Monat"),
+]) }}
+{% call p() %}Um den Tarif {{ plan }} zu behalten, wählen Sie vor dem Ende der Testphase einen Tarif.{% endcall %}
+{{ button(billing_url, "Tarif wählen") }}
+{% call p(muted=True) %}Wenn Sie nichts tun, wechselt {{ org_name }} in den Free-Tarif. Es wird nichts automatisch abgebucht.{% endcall %}
+{% endblock %}

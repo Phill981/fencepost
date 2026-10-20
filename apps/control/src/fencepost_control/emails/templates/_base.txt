@@ -1,0 +1,14 @@
+{% block content %}{% endblock %}
+
+
+--
+{% if notification %}
+{% block why %}{% endblock %}
+
+{% block manage %}{% endblock %}: {{ manage_url }}
+
+{% endif %}
+{{ company.name }} · {{ company.legal_form }} · {{ company.address }}
+{{ company.register }} · {% block vat %}{% endblock %} {{ company.vat_id }} · {{ company.email }}
+{% block imprint %}{% endblock %}: {{ imprint_url }}
+{% block privacy %}{% endblock %}: {{ privacy_url }}

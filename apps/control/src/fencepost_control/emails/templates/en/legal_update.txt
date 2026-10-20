@@ -1,0 +1,6 @@
+{% extends "_layout.txt" %}
+{% block subject %}{{ title_en }}: changes from {{ effective_en }}{% endblock %}
+{% block preheader %}{{ title_en }}: changes from {{ effective_en }}{% endblock %}
+{% block content %}
+{% include "en/_legal_body.txt" %}
+{% endblock %}

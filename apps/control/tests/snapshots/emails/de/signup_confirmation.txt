@@ -1,0 +1,25 @@
+Subject: Bestätigen Sie Ihr Fencepost-Konto
+
+E-Mail-Adresse bestätigen
+
+Hallo Ada,
+
+Öffnen Sie diesen Link, um ada@example.com zu bestätigen und Ihr Fencepost-Konto
+anzulegen. Er ist 15 Minuten gültig und funktioniert einmal:
+
+http://localhost:5173/login/verify?token=SAMPLE.TOKEN.signature
+
+Mit der Bestätigung wird Ihr Konto angelegt. Danach geben Sie Ihr Unternehmen
+und Ihre Website an, und Ihre Organisation startet eine 14-tägige
+Growth-Testphase. Für die Testphase brauchen Sie keine Zahlungsdaten;
+endet sie ohne bezahlten Tarif, wechselt die Organisation in den Free-Tarif.
+
+Wenn Sie sich nicht bei Fencepost registriert haben, ignorieren Sie diese
+E-Mail: Ein Konto entsteht erst, wenn der Link geöffnet wird.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

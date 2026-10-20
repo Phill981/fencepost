@@ -1,0 +1,19 @@
+Subject: Payment received: €79.00 for Example GmbH
+
+Thank you, your payment was received
+
+  organisation    Example GmbH
+  amount          €79.00
+  invoice         FP-2026-0042
+  period          12 Sep 2026 to 12 Oct 2026
+
+Invoice: https://invoice.stripe.local/i/sample
+
+Billing and invoices: http://localhost:5173/billing
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]
+Imprint: http://localhost:5173/legal/imprint?lang=en
+Privacy: http://localhost:5173/legal/privacy?lang=en

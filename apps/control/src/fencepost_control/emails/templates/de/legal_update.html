@@ -1,0 +1,8 @@
+{% extends "_layout.html" %}
+{% block content %}
+{% include "de/_legal_body.html" %}
+{% if languages == "both" %}
+<hr style="border:0; border-top:1px solid {{ brand.rule }}; margin:24px 0;" />
+{% include "en/_legal_body.html" %}
+{% endif %}
+{% endblock %}

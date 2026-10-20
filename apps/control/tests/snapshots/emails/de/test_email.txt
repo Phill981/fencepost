@@ -1,0 +1,18 @@
+Subject: Fencepost-Test-E-Mail
+
+Der E-Mail-Versand funktioniert
+
+Dies ist eine Testnachricht von `fencepost-control emails send-test`, gesendet
+an ada@example.com am 12.10.2026, 09:00 UTC.
+
+Absender: Fencepost <login@example.com> (transactional). Ist diese Nachricht im Posteingang statt
+im Spam angekommen, sind die SPF- und DKIM-Einträge der Absenderdomain korrekt.
+
+Es ist nichts zu tun; Sie können diese E-Mail löschen.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

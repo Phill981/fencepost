@@ -1,0 +1,23 @@
+Subject: [Fencepost-Alarm] Traffic-Spitze auf example.com
+
+Traffic-Spitze auf example.com
+
+Traffic-Spitze auf example.com: 1.000 Entscheidungen in der letzten Stunde, sonst im Schnitt 100 pro Stunde
+
+  letzte Stunde      1.000 Entscheidungen
+  Ø 24 Stunden       100 Entscheidungen/Stunde
+  ausgewertet        12.10.2026, 09:00 UTC
+
+Wird ausgelöst, wenn die letzte volle Stunde mehr Entscheidungen hat als der Schwellenwert der Regel mal der stündliche Durchschnitt der letzten 24 Stunden.
+
+Traffic öffnen: http://localhost:5173/traffic
+
+
+--
+Sie erhalten diese Nachricht, weil diese Adresse ein Ziel der Alarmregel „Traffic-Spitze“ auf example.com ist.
+Benachrichtigungen verwalten: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

@@ -29,6 +29,7 @@ from fencepost_control.models import (
     User,
 )
 from fencepost_control.services import legal
+from fencepost_control.services import locale as loc
 from fencepost_control.services import regions as rg
 from fencepost_control.services import signup as su
 from fencepost_control.services.plans import PLANS, TRIAL_PLAN
@@ -83,6 +84,7 @@ def issue_link_token(
     email: str,
     next_path: str | None = None,
     signup: dict[str, Any] | None = None,
+    locale: str | None = None,
 ) -> str:
     payload: dict[str, Any] = {
         "email": email.strip().lower(),
@@ -91,6 +93,9 @@ def issue_link_token(
     }
     if signup:
         payload["signup"] = signup
+    if locale:
+        # The language the link was requested in; a new account starts with it.
+        payload["locale"] = locale
     return magic_link_serializer(settings.secret_key).dumps(payload)
 
 
@@ -214,6 +219,7 @@ async def login_or_create(
     *,
     consent_source: str = "signup",
     profile: dict[str, str | None] | None = None,
+    locale: str | None = None,
 ) -> tuple[User, bool]:
     """Fetch or create the user (no org: sign-up step 2 creates it). Commits.
 
@@ -234,6 +240,7 @@ async def login_or_create(
             first_name=first,
             last_name=last,
             name=su.display_name(first, last) or signup.get("name") or None,
+            locale=loc.normalize(locale),
         )
         db.add(user)
         await db.flush()
@@ -296,7 +303,7 @@ async def redeem_link(
     await db.commit()
 
     signup = data.get("signup") if isinstance(data.get("signup"), dict) else None
-    user, created = await login_or_create(db, settings, email, signup)
+    user, created = await login_or_create(db, settings, email, signup, locale=data.get("locale"))
     if user.suspended_at is not None:
         raise LinkError("suspended", "This account is suspended. Contact support.")
     next_path = safe_next(data.get("next"))

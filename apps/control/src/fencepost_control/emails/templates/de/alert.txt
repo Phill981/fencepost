@@ -1,0 +1,16 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost-Alarm] {{ title }} auf {{ site_name }}{% endblock %}
+{% block why %}Sie erhalten diese Nachricht, weil diese Adresse ein Ziel der Alarmregel „{{ title }}“ auf {{ site_name }} ist.{% endblock %}
+{% block content %}
+{{ title }} auf {{ site_name }}
+
+{{ message }}
+
+{% for name, value in facts %}
+  {{ "%-18s"|format(name) }} {{ value }}
+{% endfor %}
+
+{{ explanation }}
+
+{{ link_label }}: {{ link }}
+{% endblock %}

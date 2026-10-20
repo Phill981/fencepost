@@ -47,5 +47,5 @@
 {%- endmacro %}
 
 {% macro linkline(url) -%}
-<p class="fp-muted" style="margin:0 0 14px 0; font-size:12px; line-height:18px; color:{{ brand.ink2 }}; word-break:break-all;">If the button does not work, copy this link into your browser:<br /><a class="fp-link" href="{{ url }}" style="color:{{ brand.accent }};">{{ url }}</a></p>
+<p class="fp-muted" style="margin:0 0 14px 0; font-size:12px; line-height:18px; color:{{ brand.ink2 }}; word-break:break-all;">{{ "Falls der Button nicht funktioniert, kopieren Sie diesen Link in Ihren Browser:" if locale == "de" else "If the button does not work, copy this link into your browser:" }}<br /><a class="fp-link" href="{{ url }}" style="color:{{ brand.accent }};">{{ url }}</a></p>
 {%- endmacro %}

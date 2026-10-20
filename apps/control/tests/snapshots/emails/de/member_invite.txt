@@ -1,0 +1,20 @@
+Subject: Einladung zu Example GmbH auf Fencepost
+
+Sie wurden zu Example GmbH eingeladen
+
+ada@example.com hat grace@example.com zur Organisation Example GmbH
+auf Fencepost hinzugefügt, mit der Rolle Admin: verwaltet Websites, Schlüssel, Mitglieder und Management-Tokens.
+
+Melden Sie sich mit dieser E-Mail-Adresse an, um beizutreten:
+
+http://localhost:5173
+
+Wenn Sie diese Einladung nicht erwartet haben, können Sie sie ignorieren.
+Zugang erhalten Sie nur, wenn Sie sich mit dieser Adresse anmelden.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

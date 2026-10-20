@@ -1,0 +1,19 @@
+Subject: Zahlung erhalten: 79,00 € für Example GmbH
+
+Vielen Dank, Ihre Zahlung ist eingegangen
+
+  Organisation    Example GmbH
+  Betrag          79,00 €
+  Rechnung        FP-2026-0043
+
+Ihr früheres Zahlungsproblem ist gelöst: Die Kulanzfrist ist beendet und jede
+Website von Example GmbH ist aktiv.
+
+Abrechnung und Rechnungen: http://localhost:5173/billing
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

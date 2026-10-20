@@ -1,0 +1,23 @@
+Subject: [Fencepost-Alarm] Sprung der Blockierrate auf example.com
+
+Sprung der Blockierrate auf example.com
+
+Sprung der Blockierrate auf example.com: 31,0 % in der letzten Stunde, in den 24 Stunden davor 4,2 %
+
+  letzte Stunde      31,0 % blockiert
+  letzte 24 Stunden  4,2 % blockiert
+  ausgewertet        12.10.2026, 09:00 UTC
+
+Wird ausgelöst, wenn die Blockierrate der letzten Stunde über 5 % liegt und über dem Schwellenwert der Regel mal der Blockierrate der letzten 24 Stunden.
+
+Traffic öffnen: http://localhost:5173/traffic
+
+
+--
+Sie erhalten diese Nachricht, weil diese Adresse ein Ziel der Alarmregel „Sprung der Blockierrate“ auf example.com ist.
+Benachrichtigungen verwalten: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

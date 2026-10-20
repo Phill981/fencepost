@@ -1,0 +1,19 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, label, button, facts with context %}
+{% block why %}Sie erhalten diese Nachricht, weil Ihnen {{ site_name }} auf Fencepost gehört und die Website ihre Richtlinie durchsetzt.{% endblock %}
+{% block content %}
+{{ heading("Unsicherer Traffic auf " ~ site_name) }}
+{% call p() %}Fencepost ist nicht sicher, was mit <strong>{{ family }}</strong> auf {{ site_name }} geschehen soll: {{ count }} Anfragen der letzten Stunde lagen im unsicheren Bereich.{% endcall %}
+{{ label("Signale (letzte Stunde, nur durchgesetzter Traffic)") }}
+{{ facts([
+  ("Familie", family),
+  ("Route", route),
+  ("Events", count ~ " im unsicheren Bereich (Automatisierungs-Score " ~ unsure_min ~ "–" ~ unsure_max ~ ")"),
+  ("Beispielanfrage", sample or "k. A."),
+  ("Zeitfenster", window_start ~ "–" ~ window_end ~ " UTC"),
+]) }}
+{{ label("Aktionen mit einem Klick (Links 7 Tage gültig)") }}
+{{ button(block_url, family ~ " überall blockieren", "block") }}
+{{ button(allow_url, family ~ " überall zulassen", "ghost") }}
+{% call p(muted=True) %}Jeder Link setzt eine Richtlinien-Ausnahme für diese Familie (eine neue Richtlinienversion, im Audit-Log protokolliert); die Decision-API übernimmt sie in etwa 60 Sekunden. Sie können sie jederzeit im Dashboard unter <a class="fp-link" href="{{ dashboard_url }}/blocked" style="color:{{ brand.accent }};">Blockiert</a> prüfen oder entfernen.{% endcall %}
+{% endblock %}

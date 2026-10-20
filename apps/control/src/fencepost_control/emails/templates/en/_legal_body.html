@@ -1,0 +1,9 @@
+{% from "_macros.html" import heading, p, button, facts, note with context %}
+<div lang="en">
+{{ heading("We have changed our " ~ title_en) }}
+{{ facts([("Version", version), ("Applies from", effective_en)]) }}
+{% call p() %}What changes, in short:{% endcall %}
+{% call note() %}{{ summary_en }}{% endcall %}
+{{ button(url_en, "Read the full text") }}
+{% call p(muted=True) %}The next time you open the dashboard we will ask you to confirm the new version. This message is for your information only; it contains no advertising.{% endcall %}
+</div>

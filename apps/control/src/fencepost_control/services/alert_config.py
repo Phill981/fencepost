@@ -30,7 +30,11 @@ from fencepost_control.models import (
     EVALUATED_ALERT_KINDS,
     AlertDestination,
     AlertRule,
+    Membership,
+    Site,
+    User,
 )
+from fencepost_control.services import locale as loc
 
 SYSTEM_ALERT_KINDS = tuple(k for k in ALERT_KINDS if k not in EVALUATED_ALERT_KINDS)
 
@@ -280,7 +284,29 @@ async def expand_destinations(session: AsyncSession, rule: AlertRule) -> list[di
         )
         rows = {d.id: d for d in found.all()}
     out = [as_inline(rows[r]) for r in refs if r in rows and rows[r].enabled]
-    return out + inline_destinations(rule)
+    return await with_locales(session, rule.site_id, out + inline_destinations(rule))
+
+
+async def with_locales(
+    session: AsyncSession, site_id: str, dests: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Email destinations get the language of the address's account, else the org owner's."""
+    if not any(d.get("type") == "email" for d in dests):
+        return dests
+    owner_locale = await session.scalar(
+        select(User.locale)
+        .join(Membership, Membership.user_id == User.id)
+        .join(Site, Site.org_id == Membership.org_id)
+        .where(Site.id == site_id, Membership.role == "owner")
+        .order_by(User.created_at, User.id)
+        .limit(1)
+    )
+    out = []
+    for d in dests:
+        if d.get("type") == "email" and d.get("to"):
+            d = {**d, "locale": await loc.for_email(session, str(d["to"]), owner_locale)}
+        out.append(d)
+    return out
 
 
 def delivered_label(dest: dict[str, Any]) -> str:

@@ -438,7 +438,7 @@ async def test_destination(
     )
     try:
         await deliver_one(
-            cfg.as_inline(dest),
+            (await cfg.with_locales(db, site.id, [cfg.as_inline(dest)]))[0],
             kind="test",
             site_id=site.id,
             site_name=site.name,

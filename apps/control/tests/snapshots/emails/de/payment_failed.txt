@@ -1,0 +1,25 @@
+Subject: Zahlung für Example GmbH fehlgeschlagen: bitte aktualisieren Sie Ihre Zahlungsmethode bis 19.10.2026
+
+Ihre Zahlung ist nicht durchgegangen
+
+Wir konnten 79,00 € für den Tarif Growth von Example GmbH nicht einziehen.
+
+Noch ändert sich nichts: Fencepost filtert während einer Kulanzfrist von
+7 Tagen weiter, bis 19.10.2026 (UTC). Ist die Rechnung dann noch offen,
+werden die Websites von Example GmbH gesperrt. Eine gesperrte Website wird nicht
+mehr gefiltert: Das SDK lässt jede Anfrage durch (fail-open), Ihre Website selbst
+bleibt also erreichbar.
+
+Aktualisieren Sie Ihre Zahlungsmethode oder bezahlen Sie die Rechnung:
+http://localhost:5173/billing
+
+Rechnung: https://invoice.stripe.local/i/sample
+
+Inzwischen bezahlt? Dann können Sie diese E-Mail ignorieren.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

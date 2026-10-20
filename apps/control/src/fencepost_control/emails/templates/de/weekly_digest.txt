@@ -1,0 +1,34 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost] Ihre Bot-Woche auf {{ site_name }}: {{ requests|num }} Anfragen, {{ automated_pct|pct }} automatisiert{% endblock %}
+{% block preheader %}{{ requests|num }} Anfragen, {{ automated_pct|pct }} automatisiert. {{ recommendation.text }}{% endblock %}
+{% block why %}Sie erhalten diesen Wochenbericht, weil Ihnen {{ site_name }} auf Fencepost gehört.{% endblock %}
+{% block content %}
+Ihre Bot-Woche auf {{ site_name }}.
+Woche vom {{ week_from }} bis {{ week_to }} (UTC), verglichen mit der Woche davor.
+
+  Anfragen       {{ "%10s"|format(requests|num) }}   {{ requests_delta }}
+  automatisiert  {{ "%10s"|format(automated_pct|pct) }}   vorher {{ prev_automated_pct|pct }} ({{ pts_delta|signed }} Pkt.)
+  blockiert      {{ "%10s"|format(blocked|num) }}   gedrosselt {{ limited|num }}
+
+Top-Familien dieser Woche:
+{% for f in top_families %}
+  {{ "%-28s %9s   %s"|format(f.family, f.requests|num, f.trend) }}
+{% else %}
+  (diese Woche kein klassifizierter Bot-Traffic)
+{% endfor %}
+
+Diese Woche zum ersten Mal gesehen:
+{% for f in new_families %}
+  {{ "%-28s"|format(f.family) }} zuerst gesehen am {{ f.date }}
+{% else %}
+  (keine)
+{% endfor %}
+
+Empfehlung:
+  {{ recommendation.text }}
+{% if recommendation.link %}
+  {{ recommendation.link }}
+{% endif %}
+
+Zum Dashboard: {{ dashboard_url }}
+{% endblock %}

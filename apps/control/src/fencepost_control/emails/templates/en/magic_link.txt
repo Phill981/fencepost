@@ -1,0 +1,17 @@
+{% extends "_layout.txt" %}
+{% block subject %}Sign in to Fencepost{% endblock %}
+{% block preheader %}Your sign-in link, valid for {{ minutes }} minutes.{% endblock %}
+{% block content %}
+Sign in to Fencepost
+
+{% if already_registered %}
+You already have a Fencepost account, so no new one was created.
+{% endif %}
+Use this link to sign in as {{ email }}. It is valid for {{ minutes }} minutes
+and works once:
+
+{{ link }}
+
+If you did not ask to sign in, you can ignore this email. Nobody can sign in
+to your account without the link.
+{% endblock %}

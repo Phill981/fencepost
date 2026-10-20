@@ -1,0 +1,13 @@
+{% extends "_layout.txt" %}
+{% block subject %}{% if languages == "both" %}{{ title_de }} / {{ title_en }}: Änderung ab / changes from {{ effective_de }}{% else %}{{ title_de }}: Änderung ab {{ effective_de }}{% endif %}{% endblock %}
+{% block preheader %}{% if languages == "both" %}{{ title_de }} / {{ title_en }}: {{ effective_de }}{% else %}{{ title_de }}: Änderung ab {{ effective_de }}{% endif %}{% endblock %}
+{% block content %}
+{% include "de/_legal_body.txt" %}
+{% if languages == "both" %}
+
+
+----------------------------------------------------------------------
+
+{% include "en/_legal_body.txt" %}
+{% endif %}
+{% endblock %}

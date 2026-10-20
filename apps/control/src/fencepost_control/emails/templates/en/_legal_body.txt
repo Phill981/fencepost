@@ -1,0 +1,12 @@
+We have changed our {{ title_en }}
+
+The new version ({{ version }}) applies from {{ effective_en }}. What changes,
+in short:
+
+{{ summary_en }}
+
+Read the full text: {{ url_en }}
+
+The next time you open the dashboard we will ask you to confirm the new
+version. This message is for your information only; it contains no
+advertising.

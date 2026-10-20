@@ -1,0 +1,34 @@
+Subject: [Fencepost] Your week in bots on example.com: 12,400 requests, 59.7% automated
+
+Your week in bots on example.com.
+Week 5 Oct 2026 to 12 Oct 2026 (UTC), vs the week before.
+
+  requests       12,400   +14.8% vs previous week
+  automated       59.7%   was 55.6% (+4.1 pts)
+  blocked           400   limited 300
+
+Top families this week:
+  anthropic:claudebot              4,200   up
+  openai:gptbot                    2,100   down
+  scrapy                             400   flat
+  bytespider                         300   up
+  perplexity:perplexitybot           250   new
+
+First seen this week:
+  perplexity:perplexitybot     first seen 8 Oct 2026
+
+Recommendation:
+  You have 42 days of monitor data — consider enforcing content routes.
+  http://localhost:5173/policies
+
+Full dashboard: http://localhost:5173
+
+
+--
+You receive this weekly digest because you own example.com on Fencepost.
+Manage notifications: http://localhost:5173/alerts
+
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]
+Imprint: http://localhost:5173/legal/imprint?lang=en
+Privacy: http://localhost:5173/legal/privacy?lang=en

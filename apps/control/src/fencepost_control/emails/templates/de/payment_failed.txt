@@ -1,0 +1,23 @@
+{% extends "_layout.txt" %}
+{% block subject %}Zahlung für {{ org_name }} fehlgeschlagen: bitte aktualisieren Sie Ihre Zahlungsmethode bis {{ grace_until }}{% endblock %}
+{% block preheader %}Ihre Websites laufen bis {{ grace_until }} weiter.{% endblock %}
+{% block content %}
+Ihre Zahlung ist nicht durchgegangen
+
+Wir konnten {{ amount or "die letzte Rechnung" }} für den Tarif {{ plan }} von {{ org_name }} nicht einziehen.
+
+Noch ändert sich nichts: Fencepost filtert während einer Kulanzfrist von
+{{ grace_days }} Tagen weiter, bis {{ grace_until }} (UTC). Ist die Rechnung dann noch offen,
+werden die Websites von {{ org_name }} gesperrt. Eine gesperrte Website wird nicht
+mehr gefiltert: Das SDK lässt jede Anfrage durch (fail-open), Ihre Website selbst
+bleibt also erreichbar.
+
+Aktualisieren Sie Ihre Zahlungsmethode oder bezahlen Sie die Rechnung:
+{{ billing_url }}
+{% if invoice_url %}
+
+Rechnung: {{ invoice_url }}
+{% endif %}
+
+Inzwischen bezahlt? Dann können Sie diese E-Mail ignorieren.
+{% endblock %}

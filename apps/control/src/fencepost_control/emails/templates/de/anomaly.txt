@@ -1,0 +1,16 @@
+{% extends "_layout.txt" %}
+{% block subject %}[Fencepost] {% if items|length == 1 %}Anomalie auf {{ site_name }}: {{ items[0].summary }}{% else %}{{ items|length }} Traffic-Anomalien auf {{ site_name }}{% endif %}{% endblock %}
+{% block why %}Sie erhalten diese Nachricht, weil Ihnen {{ site_name }} auf Fencepost gehört.{% endblock %}
+{% block content %}
+Fencepost hat auf {{ site_name }} in der Stunde {{ hour_start }}–{{ hour_end }} UTC ungewöhnlichen Traffic bemerkt.
+
+{% for a in items %}
+{{ loop.index }}. {{ a.summary }}
+   {{ a.detail }}
+   {{ a.link }}
+
+{% endfor %}
+Basislinien sind Median und MAD der letzten 14 Tage. Ein Alarm braucht einen
+robusten z-Wert von mindestens {{ z_threshold }} UND eine Änderung von mindestens max({{ min_delta }}, 50 % des Üblichen) Anfragen pro Stunde.
+Dieselbe Anomalie wird 6 Stunden lang nicht wiederholt.
+{% endblock %}

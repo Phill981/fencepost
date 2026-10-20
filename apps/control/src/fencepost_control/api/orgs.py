@@ -20,6 +20,7 @@ from fencepost_control.schemas import (
     OrgOut,
     OrgUpdate,
 )
+from fencepost_control.services import locale as loc
 from fencepost_control.services import regions as rg
 from fencepost_control.services import signup as su
 from fencepost_control.services import team
@@ -148,7 +149,18 @@ async def invite_member(
     audit(db, org_id, actor.label, "member.invited", email, {"role": body.role})
     org = await db.get(Org, org_id)
     settings = request.app.state.settings
-    mail = member_invite_email(settings, email, org.name, actor.label, body.role)
+    mail = member_invite_email(
+        settings,
+        email,
+        org.name,
+        actor.label,
+        body.role,
+        locale=loc.pick(
+            user.locale,
+            body.locale,
+            loc.from_accept_language(request.headers.get("accept-language")),
+        ),
+    )
     await request.app.state.emailer.send(email, mail.subject, mail.text, html=mail.html)
     await db.commit()
     return MemberOut(user_id=user.id, email=email, role=body.role)

@@ -35,8 +35,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
-from fencepost_control.emails import render_email
+from fencepost_control.emails import fmt, render_email
 from fencepost_control.models import AlertEvent, AlertRule, Site
+from fencepost_control.services import locale as loc
 from fencepost_control.services.alert_config import system_rule_state
 from fencepost_control.services.classification import (
     HUMAN_SCORE_MAX,
@@ -177,8 +178,32 @@ async def _unsure_counts(
 @dataclass(frozen=True)
 class Recommendation:
     kind: str  # enforce / unsure_family / unverified_rise / quiet
-    text: str
+    text: str  # English, as stored in the alert history
     link: str | None
+    params: dict[str, Any] = field(default_factory=dict)
+
+    def text_in(self, locale: str) -> str:
+        if locale != "de":
+            return self.text
+        p = self.params
+        if self.kind == "enforce":
+            return (
+                f"Sie haben {p['days']} Tage Überwachungsdaten – erwägen Sie, "
+                "Inhaltsrouten durchzusetzen."
+            )
+        if self.kind == "unsure_family":
+            return (
+                f"{p['family']} hat diese Woche {fmt.number(p['count'], 'de')} Anfragen im "
+                f"unsicheren Bereich (Score {UNSURE_MIN}–{UNSURE_MAX}) gesendet – eine "
+                "Entscheidung lohnt sich."
+            )
+        if self.kind == "unverified_rise":
+            return (
+                "Nicht verifizierte Automatisierung stieg im Wochenvergleich von "
+                f"{fmt.percent(p['previous'], 'de')} auf {fmt.percent(p['current'], 'de')} "
+                "der Anfragen."
+            )
+        return "Diese Woche braucht nichts Ihre Aufmerksamkeit."
 
 
 def _dash_link(settings: Settings, path: str) -> str:
@@ -202,6 +227,7 @@ def choose_recommendation(
                 "enforce",
                 f"You have {days} days of monitor data — consider enforcing content routes.",
                 _dash_link(settings, "/policies"),
+                {"days": days},
             )
     # (b) A family with a pile of unsure-band events waiting for a decision.
     if unsure and unsure[0][1] > settings.lowconf_min:
@@ -211,6 +237,7 @@ def choose_recommendation(
             f"{family} sent {count:,} unsure-band requests "
             f"(score {UNSURE_MIN}-{UNSURE_MAX}) this week — worth a decision.",
             _dash_link(settings, "/blocked"),
+            {"family": family, "count": count},
         )
     # (c) Unverified automation share up >20% relative to the previous week.
     cur_share, prev_share = cur.unverified_share, prev.unverified_share
@@ -220,6 +247,7 @@ def choose_recommendation(
             f"Unverified automation rose from {prev_share * 100:.1f}% to "
             f"{cur_share * 100:.1f}% of requests week over week.",
             _dash_link(settings, "/traffic"),
+            {"previous": round(prev_share * 100, 1), "current": round(cur_share * 100, 1)},
         )
     return Recommendation("quiet", "Nothing needs your attention this week.", None)
 
@@ -236,20 +264,30 @@ class Digest:
     html: str = ""
 
 
-def _trend(current: int, before: int) -> str:
+_TREND_DE = {"new": "neu", "up": "steigend", "down": "fallend", "flat": "gleich"}
+
+
+def _trend(current: int, before: int, locale: str = "en") -> str:
     if before == 0:
-        return "new"
-    if current > before:
-        return "up"
-    if current < before:
-        return "down"
-    return "flat"
+        trend = "new"
+    elif current > before:
+        trend = "up"
+    elif current < before:
+        trend = "down"
+    else:
+        trend = "flat"
+    return _TREND_DE[trend] if locale == "de" else trend
 
 
-def _requests_delta(cur: int, prev: int) -> str:
+def _requests_delta(cur: int, prev: int, locale: str = "en") -> str:
+    de = locale == "de"
     if prev == 0:
+        if de:
+            return "k. A. zur Vorwoche (keine früheren Daten)"
         return "n/a vs previous week (no earlier data)"
     pct = round((cur - prev) / prev * 100, 1)
+    if de:
+        return f"{fmt.signed(pct, 'de')}{fmt.NBSP}% zur Vorwoche"
     return f"{pct:+.1f}% vs previous week"
 
 
@@ -259,6 +297,7 @@ async def compose_digest(
     settings: Settings,
     now: datetime | None = None,
     window_days: int = WINDOW_DAYS,
+    locale: str = "en",
 ) -> Digest:
     """The digest email for one site: last `window_days` vs the period before."""
     now = (now or utcnow()).replace(microsecond=0)
@@ -271,7 +310,7 @@ async def compose_digest(
     site_first = await _site_first_event(ch, site.id)
     unsure = await _unsure_counts(ch, site.id, start, now)
     reco = choose_recommendation(site, settings, now, site_first, unsure, cur, prev)
-    return build_digest(site, settings, start, now, cur, prev, first_seen, reco)
+    return build_digest(site, settings, start, now, cur, prev, first_seen, reco, locale)
 
 
 def build_digest(
@@ -283,6 +322,7 @@ def build_digest(
     prev: WeekStats,
     first_seen: dict[str, datetime],
     reco: Recommendation,
+    locale: str = "en",
 ) -> Digest:
     """Render the digest from already-pulled numbers (pure; the preview CLI uses it)."""
     top = sorted(cur.families.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_FAMILIES]
@@ -293,23 +333,23 @@ def build_digest(
     mail = render_email(
         DIGEST_KIND,
         settings,
+        locale,
         site_name=site.name,
-        week_from=start.date().isoformat(),
-        week_to=now.date().isoformat(),
+        week_from=fmt.day(start, locale),
+        week_to=fmt.day(now, locale),
         requests=cur.requests,
-        requests_delta=_requests_delta(cur.requests, prev.requests),
+        requests_delta=_requests_delta(cur.requests, prev.requests, locale),
         automated_pct=cur.automated_pct,
         prev_automated_pct=prev.automated_pct,
         pts_delta=round(cur.automated_pct - prev.automated_pct, 1),
         blocked=cur.blocked,
         limited=cur.limited,
         top_families=[
-            {"family": f, "requests": c, "trend": _trend(c, prev.families.get(f, 0))}
+            {"family": f, "requests": c, "trend": _trend(c, prev.families.get(f, 0), locale)}
             for f, c in top
         ],
-        new_families=[{"family": f, "date": ts.date().isoformat()} for f, ts in new_families],
-        recommendation={"text": reco.text, "link": reco.link},
-        preheader=f"{cur.requests:,} requests, {cur.automated_pct}% automated. {reco.text}",
+        new_families=[{"family": f, "date": fmt.day(ts, locale)} for f, ts in new_families],
+        recommendation={"text": reco.text_in(locale), "link": reco.link},
     )
 
     payload: dict[str, Any] = {
@@ -322,7 +362,12 @@ def build_digest(
         "limited": cur.limited,
         "top_families": [{"family": f, "requests": c} for f, c in top],
         "new_families": [f for f, _ in new_families],
-        "recommendation": {"kind": reco.kind, "text": reco.text, "link": reco.link},
+        "recommendation": {
+            "kind": reco.kind,
+            "text": reco.text,
+            "link": reco.link,
+            "params": reco.params,
+        },
     }
     return Digest(subject=mail.subject, body=mail.text, payload=payload, html=mail.html)
 
@@ -384,8 +429,10 @@ async def send_weekly_digests(
             continue
         if await _already_sent(session, site.id, week):
             continue
+        owner = await _owner_email(session, site.org_id)
+        locale = await loc.for_email(session, owner) if owner else "en"
         try:
-            digest = await compose_digest(ch, site, settings, now)
+            digest = await compose_digest(ch, site, settings, now, locale=locale)
         except Exception:  # ClickHouse down/erroring → skip; never fabricate numbers
             log.warning(
                 "weekly digest for %s skipped: ClickHouse pull failed", site.id, exc_info=True
@@ -394,7 +441,6 @@ async def send_weekly_digests(
         if digest.payload["requests"] == 0 and digest.payload["previous_requests"] == 0:
             log.info("weekly digest for %s skipped: no events in either week", site.id)
             continue
-        owner = await _owner_email(session, site.org_id)
         if not owner:
             log.warning("weekly digest: no owner email for org %s; skipping", site.org_id)
             continue

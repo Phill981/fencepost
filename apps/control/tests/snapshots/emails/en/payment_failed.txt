@@ -1,0 +1,24 @@
+Subject: Payment failed for Example GmbH: please update your payment method by 19 Oct 2026
+
+Your payment did not go through
+
+We could not collect €79.00 for the Growth plan of Example GmbH.
+
+Nothing changes yet: Fencepost keeps filtering for a 7-day grace period,
+until 19 Oct 2026 (UTC). If the invoice is still unpaid then, the sites of
+Example GmbH are suspended. A suspended site is not filtered any more: the SDK
+lets every request through (fail-open), so your website itself stays up.
+
+Update your payment method or pay the invoice:
+http://localhost:5173/billing
+
+Invoice: https://invoice.stripe.local/i/sample
+
+Paid in the meantime? Then you can ignore this email.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · VAT ID [UID-Nummer] · [Kontakt-E-Mail]
+Imprint: http://localhost:5173/legal/imprint?lang=en
+Privacy: http://localhost:5173/legal/privacy?lang=en
