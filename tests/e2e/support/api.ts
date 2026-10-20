@@ -122,7 +122,8 @@ export class Api {
 		const email = opts.email ?? uniqueEmail(tag);
 		const org = opts.org ?? uniqueName(`${tag} org`);
 		await this.verify(await this.signupLink(email));
-		await this.company(org);
+		// A known address (e.g. a seeded admin) only signs in: no second org.
+		if ((await this.me()).needs_company) await this.company(org);
 		if (!opts.tour) await this.send('POST', '/auth/tour', { state: 'dismissed' });
 		const me = await this.me();
 		return { email, org, orgId: me.orgs[0].id, userId: me.id };
