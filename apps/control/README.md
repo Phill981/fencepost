@@ -62,6 +62,9 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_RATE_LIMIT_LOGIN_PER_IP` | `30` | sign-in steps (magic link, sign-up, verify, callback, GitHub, MFA verify) per client IP per 10 minutes |
 | `FENCEPOST_RATE_LIMIT_LOGIN_PER_EMAIL` | `5` | magic links / sign-up mails per address per 15 minutes |
 | `FENCEPOST_RATE_LIMIT_API_PER_MINUTE` | `600` | `/api/v1` + `/auth` requests per session or per management token per minute |
+| `FENCEPOST_RATE_LIMIT_RADAR_PER_IP` | `20` | Scraper Radar scans (`GET /public/radar`) per client IP per 10 minutes; cached answers do not count |
+| `FENCEPOST_RATE_LIMIT_INQUIRY_PER_IP` | `5` | agency inquiries (`POST /public/agency-inquiry`) per client IP per hour |
+| `FENCEPOST_AGENCY_INQUIRY_TO` | `""` | where the website's agency form is delivered (console emailer until sending is on); empty → `FENCEPOST_COMPANY_EMAIL` |
 | `FENCEPOST_TRUSTED_PROXY_HOPS` | `0` | proxies in front of the control plane that append to `X-Forwarded-For`; `0` = use the socket address (never trust the header) |
 | `FENCEPOST_BASE_URL` | `http://localhost:8000` | used in magic links / OAuth redirects |
 | `FENCEPOST_DASHBOARD_URL` | `http://localhost:5173` | post-login redirect target |
@@ -213,6 +216,33 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
   the 90-day default. Expiry is enforced on every request (401
   `Management token expired`); tokens created before expiry existed have
   `expires_at = null` and never expire. `last_used_at` is updated on every use.
+
+### Public website endpoints (`api/public.py`)
+
+No session, rate limited per client IP, CORS like everything else.
+
+- `GET /public/radar?domain=<host>` — the website's **Scraper Radar**
+  (`services/radar.py`): fetches the domain's `robots.txt` and `llms.txt` and
+  evaluates the bot catalog (`packages/bots/bots.json`, `FENCEPOST_BOTS_FILE`
+  in a container) against them: per family `allowed` / `blocked` / `partial`
+  for the site root plus whether the family is named at all (otherwise the
+  `*` group applies), the same for the verified search engines, and a
+  summary. Nothing is measured — it only reads what the site publishes, and
+  the dashboard says so. Fetch fencing against SSRF: the input must be a
+  hostname (no IP literals, ports, paths or userinfo); it is resolved first
+  and **every** address must be public (loopback, private, link-local,
+  multicast, reserved, unspecified and IPv4-mapped equivalents → `400
+  not_public`; no address → `422 unresolvable`); the connection is pinned to
+  the checked address with the hostname as SNI and `Host`; redirects are
+  followed by hand (3 hops, each re-checked, http(s) on default ports only);
+  5 s per request, 256 KB per body, a deadline per scan; answers are cached
+  per domain for 10 minutes (`cached: true`). File states: `ok`, `missing`
+  (404/410), `not_text` (an HTML page), `too_large`, `unreachable`, `error`.
+- `POST /public/agency-inquiry` `{email, company?, sites?, message?}` — the
+  `/agencies` waitlist form. `202`; the message goes through the configured
+  emailer to `FENCEPOST_AGENCY_INQUIRY_TO` (console emailer: logged, never
+  sent). A filled hidden `website` field is a bot: `202`, nothing delivered.
+  Nothing is stored.
 
 ### Two-factor authentication (TOTP)
 

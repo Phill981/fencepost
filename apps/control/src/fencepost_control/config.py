@@ -43,6 +43,13 @@ class Settings(BaseSettings):
     rate_limit_login_per_ip: int = 30
     # Magic links per email address per 15 minutes.
     rate_limit_login_per_email: int = 5
+    # Public website endpoints (api/public.py): Scraper Radar scans per client
+    # IP per 10 minutes, agency inquiries per client IP per hour.
+    rate_limit_radar_per_ip: int = 20
+    rate_limit_inquiry_per_ip: int = 5
+    # Where the website's agency inquiry form is delivered (console emailer
+    # until sending is switched on). Empty → company_email.
+    agency_inquiry_to: str = ""
     # Proxies in front of the control plane that append to X-Forwarded-For.
     # 0 = use the socket peer address (never trust the header).
     trusted_proxy_hops: int = 0

@@ -32,6 +32,7 @@ from fencepost_control.api import (
     orgs,
     policies,
     portfolio,
+    public,
     regions,
     report,
     report_render,
@@ -117,6 +118,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     app.include_router(actions.router)
     app.include_router(slack.router)
     app.include_router(metrics.router)
+    app.include_router(public.router)  # website: Scraper Radar, agency inquiry (rate limited)
 
     api_v1_routers = (
         orgs.router,
