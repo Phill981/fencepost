@@ -119,7 +119,7 @@ async def test_checkout_success_emits_stripe_events_and_activates_plan(client, a
     assert len(invoices) == 1
     assert invoices[0]["status"] == "paid"
     assert (invoices[0]["subtotal_cents"], invoices[0]["tax_cents"]) == (14_900, 2_980)  # AT 20%
-    assert invoices[0]["total_cents"] == 9_480
+    assert invoices[0]["total_cents"] == 17_880
 
     # A completed session cannot be paid twice; a second checkout is refused.
     assert (await client.get(f"/fake-stripe/api/checkout/{sid}")).json()["status"] == "complete"
@@ -355,25 +355,25 @@ async def test_upgrade_and_downgrade_with_proration(client, app, session_user):
     assert (await _org(app, org_id)).plan == "growth"
     proration_invoice = (await fake.list_invoices((await _org(app, org_id)).stripe_customer_id))[0]
     assert proration_invoice["billing_reason"] == "subscription_update"
-    assert proration_invoice["status"] == "paid" and proration_invoice["total_cents"] == 3_600
+    assert proration_invoice["status"] == "paid" and proration_invoice["total_cents"] == 7_200
     async with app.state.sessionmaker() as s:
         actions = (await s.scalars(select(AuditLog.action).where(AuditLog.org_id == org_id))).all()
     assert "billing.plan_changed" in actions
 
     down = (await client.post(f"/fake-stripe/api/portal/{pid}/preview",
                               json={"plan": "starter"})).json()
-    assert down["direction"] == "downgrade" and down["credit_to_balance_cents"] == 3_600
+    assert down["direction"] == "downgrade" and down["credit_to_balance_cents"] == 7_200
     await client.post(f"/fake-stripe/api/portal/{pid}/plan", json={"plan": "starter"})
     assert (await _org(app, org_id)).plan == "starter"
     portal = (await client.get(f"/fake-stripe/api/portal/{pid}")).json()
-    assert portal["customer"]["balanceCents"] == -3_600
+    assert portal["customer"]["balanceCents"] == -7_200
 
     # The credit is applied to the next renewal invoice.
     resp = await client.post(f"/fake-stripe/api/portal/{pid}/test/advance-period")
     assert resp.status_code == 200
     renewal = (await fake.list_invoices((await _org(app, org_id)).stripe_customer_id))[0]
     assert renewal["billing_reason"] == "subscription_cycle"
-    assert renewal["total_cents"] == 2_280 and renewal["amount_due_cents"] == 0
+    assert renewal["total_cents"] == 3_480 and renewal["amount_due_cents"] == 0
     assert (await _org(app, org_id)).current_period_end == datetime(2026, 12, 1, 12, 0, 0)
 
 
@@ -607,8 +607,9 @@ async def test_dashboard_billing_flow(open_app):
     transport = httpx.ASGITransport(app=open_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         before = (await c.get("/api/v1/billing")).json()
-        assert before["planId"] == "growth" and before["subscription"] is None
-        assert 13 <= before["trialDaysLeft"] <= 14 and before["trialEndsAt"].endswith("Z")
+        # The lab org is seeded on Agency (every feature on show), without a trial.
+        assert before["planId"] == "agency" and before["subscription"] is None
+        assert before["trialDaysLeft"] == 0 and before["trialEndsAt"] is None
         assert before["canManage"] is True and before["hasBillingAccount"] is False
         assert [p["id"] for p in before["plans"]] == ["free", "starter", "growth", "agency"]
 

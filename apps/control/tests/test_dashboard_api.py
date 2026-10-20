@@ -435,9 +435,9 @@ async def test_alerts_billing_org_shapes(open_client):
     assert (await open_client.get("/api/v1/alerts/events")).json() == []
 
     billing = (await open_client.get("/api/v1/billing")).json()
-    assert billing["plan"] == "Growth"
-    assert billing["includedRequests"] == 5_000_000
-    assert 0 <= billing["trialDaysLeft"] <= 14
+    assert billing["plan"] == "Agency"  # the lab org shows every feature
+    assert billing["includedRequests"] == 15_000_000
+    assert billing["trialDaysLeft"] == 0
     assert isinstance(billing["invoices"], list)
 
     members = (await open_client.get("/api/v1/org/members")).json()

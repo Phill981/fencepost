@@ -14,14 +14,13 @@ import json
 import logging
 import os
 import sys
-from datetime import timedelta
 from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import DEV_ENVIRONMENTS, Settings, get_settings
-from fencepost_control.db import Base, make_engine, make_sessionmaker, utcnow
+from fencepost_control.db import Base, make_engine, make_sessionmaker
 from fencepost_control.models import (
     ApiKey,
     BotFamily,

@@ -1,0 +1,149 @@
+{
+  "plans": [
+    {
+      "id": "free",
+      "name": "Free",
+      "price_eur": 0,
+      "price_from": false,
+      "max_sites": 1,
+      "included_requests": 50000,
+      "audience": "indie devs, side projects",
+      "features": {
+        "enforce": false,
+        "analytics_export": false,
+        "alerts": false,
+        "pay_per_crawl": false,
+        "benchmarks": false,
+        "portfolio": false,
+        "white_label": false,
+        "sla": false,
+        "eu_compute": false
+      }
+    },
+    {
+      "id": "starter",
+      "name": "Starter",
+      "price_eur": 29,
+      "price_from": false,
+      "max_sites": 3,
+      "included_requests": 500000,
+      "audience": "SaaS and content sites",
+      "features": {
+        "enforce": true,
+        "analytics_export": true,
+        "alerts": true,
+        "pay_per_crawl": false,
+        "benchmarks": false,
+        "portfolio": false,
+        "white_label": false,
+        "sla": false,
+        "eu_compute": false
+      }
+    },
+    {
+      "id": "growth",
+      "name": "Growth",
+      "price_eur": 149,
+      "price_from": false,
+      "max_sites": 10,
+      "included_requests": 5000000,
+      "audience": "mid-size publishers and e-commerce",
+      "features": {
+        "enforce": true,
+        "analytics_export": true,
+        "alerts": true,
+        "pay_per_crawl": true,
+        "benchmarks": true,
+        "portfolio": false,
+        "white_label": false,
+        "sla": false,
+        "eu_compute": false
+      }
+    },
+    {
+      "id": "agency",
+      "name": "Agency",
+      "price_eur": 399,
+      "price_from": true,
+      "max_sites": null,
+      "included_requests": 15000000,
+      "audience": "agencies and enterprise",
+      "features": {
+        "enforce": true,
+        "analytics_export": true,
+        "alerts": true,
+        "pay_per_crawl": true,
+        "benchmarks": true,
+        "portfolio": true,
+        "white_label": true,
+        "sla": true,
+        "eu_compute": true
+      }
+    }
+  ],
+  "features": [
+    {
+      "key": "enforce",
+      "min_plan": "starter",
+      "kind": "feature",
+      "label": "Enforcement (block, limit, cache, tarpit)"
+    },
+    {
+      "key": "analytics_export",
+      "min_plan": "starter",
+      "kind": "feature",
+      "label": "GA4 / Plausible bot-filter exports"
+    },
+    {
+      "key": "alerts",
+      "min_plan": "starter",
+      "kind": "feature",
+      "label": "Alert rules with email and Slack destinations"
+    },
+    {
+      "key": "pay_per_crawl",
+      "min_plan": "growth",
+      "kind": "feature",
+      "label": "Pay-per-crawl (beta): charge rules and the ledger"
+    },
+    {
+      "key": "benchmarks",
+      "min_plan": "growth",
+      "kind": "feature",
+      "label": "Benchmarks and industry recommendations"
+    },
+    {
+      "key": "portfolio",
+      "min_plan": "agency",
+      "kind": "feature",
+      "label": "Multi-tenant portfolio dashboard"
+    },
+    {
+      "key": "white_label",
+      "min_plan": "agency",
+      "kind": "feature",
+      "label": "White-label client reports"
+    },
+    {
+      "key": "sla",
+      "min_plan": "agency",
+      "kind": "note",
+      "label": "SLA"
+    },
+    {
+      "key": "eu_compute",
+      "min_plan": "agency",
+      "kind": "note",
+      "label": "Dedicated EU compute"
+    }
+  ],
+  "paid_plans": [
+    "starter",
+    "growth",
+    "agency"
+  ],
+  "trial_plan": "growth",
+  "trial_days": 14,
+  "overage_cents_per_1m": 1200,
+  "commission_pct": 15
+}

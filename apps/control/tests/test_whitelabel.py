@@ -2,10 +2,10 @@
 
 Covers: branding validation (https-only logo, hex normalisation, WCAG contrast
 floor on white + dark advisory, footer/display-name length and single line),
-agency-plan gating of white-label (branding, report, badge removal) (on save and again at render after a
-downgrade), admin-only management, the client report's org scoping (another
-org's site → 404, mixed orgs → 400, the report never names another org's
-site), its content (exact weighted totals, top routes, same shares as the
+agency-plan gating of white-label (branding, report, badge removal; on save
+and again at render after a downgrade), admin-only management, the client
+report's org scoping (another org's site → 404, mixed orgs → 400, the report
+never names another org's site), its content (exact weighted totals, top routes, same shares as the
 public report, branding applied and escaped, CSP/no-store headers, print
 stylesheet), two ClickHouse queries for N sites, the no-demo 503, and a
 drift-free migration that defaults the badge on.

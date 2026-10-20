@@ -10,6 +10,7 @@ from fencepost_control.api.deps import (
     get_actor,
     get_db,
     get_site_checked,
+    require_feature,
     require_org,
 )
 from fencepost_control.models import Org, Site
@@ -40,6 +41,8 @@ async def create_site(
 ):
     await require_org(db, actor, org_id, min_role="admin")
     org = await db.get(Org, org_id)
+    if body.default_mode == "enforce":
+        require_feature(org, "enforce")
     plan = plan_spec(org.plan)
     if plan.max_sites is not None:
         count = await db.scalar(select(func.count()).select_from(Site).where(Site.org_id == org_id))
@@ -84,6 +87,8 @@ async def update_site(
 ):
     site = await get_site_checked(db, actor, site_id, min_role="admin")
     changes = body.model_dump(exclude_none=True)
+    if changes.get("default_mode") == "enforce":
+        require_feature(await db.get(Org, site.org_id), "enforce")
     region = changes.pop("data_region", None)
     if region is not None:
         before = rg.site_region(site)

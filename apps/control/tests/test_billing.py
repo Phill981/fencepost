@@ -211,7 +211,7 @@ async def test_payment_failed_emails_owner_and_invoice_paid_clears_grace(
     (failed,) = _billing_mails(app, "Payment failed")
     assert failed["to"] == "owner@example.com"
     assert org.grace_until.strftime("%Y-%m-%d") in failed["subject"]
-    assert "€149.00" in failed["body"] and "https://invoice.stripe.local/i/1" in failed["body"]
+    assert "€79.00" in failed["body"] and "https://invoice.stripe.local/i/1" in failed["body"]
 
     # grace over -> suspended; then the invoice is paid -> active again, receipt sent
     await _run_daily(app, now=utcnow() + timedelta(days=8))
@@ -233,7 +233,7 @@ async def test_payment_failed_emails_owner_and_invoice_paid_clears_grace(
     async with app.state.sessionmaker() as s:
         assert (await s.get(Site, site["id"])).status == "active"
     (paid,) = _billing_mails(app, "Payment received")
-    assert paid["subject"] == f"Payment received: €149.00 for {org.name}"
+    assert paid["subject"] == f"Payment received: €79.00 for {org.name}"
     assert "FP-1" in paid["body"] and "payment problem is resolved" in paid["body"]
 
 

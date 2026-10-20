@@ -10,8 +10,8 @@ from sqlalchemy.pool import StaticPool
 from fencepost_control.db import Base
 from fencepost_control.main import create_app
 from fencepost_control.models import Membership, Org, User
-from fencepost_control.services.accounts import (
 from fencepost_control.services import plans
+from fencepost_control.services.accounts import (
     DEFAULT_NEXT,
     create_org_with_owner,
     dev_links_enabled,
