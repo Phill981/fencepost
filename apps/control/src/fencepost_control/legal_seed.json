@@ -1,5 +1,29 @@
 {
  "version": "2026-10-20",
+ "company": {
+  "name": "[Firmenname]",
+  "legalForm": "[Rechtsform, z. B. GmbH]",
+  "managingDirectors": "[Geschäftsführer:in]",
+  "street": "[Straße Hausnummer]",
+  "postalCode": "[PLZ]",
+  "city": "[Ort]",
+  "country": "Österreich",
+  "seat": "[Sitz, z. B. Wien]",
+  "email": "[Kontakt-E-Mail]",
+  "phone": "[Telefonnummer]",
+  "registerNumber": "[Firmenbuchnummer]",
+  "registerCourt": "[Firmenbuchgericht]",
+  "vatId": "[UID-Nummer]",
+  "businessPurpose": "[Unternehmensgegenstand, z. B. Dienstleistungen in der automatischen Datenverarbeitung und Informationstechnik]",
+  "supervisoryAuthority": "[Aufsichtsbehörde, z. B. Magistratisches Bezirksamt …]",
+  "chamber": "[Kammer/Berufsrecht, z. B. Mitglied der WKÖ, Fachgruppe UBIT]",
+  "professionalRules": "[Gewerbeordnung (GewO), abrufbar unter https://www.ris.bka.gv.at]",
+  "privacyEmail": "[Datenschutz-E-Mail]",
+  "hosting": "[Hosting-Anbieter, Sitz, Serverstandort]",
+  "emailProvider": "[E-Mail-Versanddienstleister, Sitz]",
+  "venue": "[Gerichtsstand, z. B. das sachlich zuständige Gericht in Wien Innere Stadt]",
+  "lastUpdated": "[Datum der letzten Prüfung]"
+ },
  "documents": {
   "imprint": {
    "de": {

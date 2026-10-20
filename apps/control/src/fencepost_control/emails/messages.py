@@ -242,3 +242,41 @@ def invoice_paid_email(
         billing_url=f"{settings.dashboard_url.rstrip('/')}/billing",
         preheader=f"Receipt for {amount}.",
     )
+
+
+LEGAL_TITLES = {
+    "terms": {"de": "Nutzungsbedingungen", "en": "Terms of Service"},
+    "privacy": {"de": "Datenschutzerklärung", "en": "Privacy Policy"},
+    "imprint": {"de": "Impressum", "en": "Imprint"},
+}
+
+
+def legal_update_email(
+    settings: Settings,
+    *,
+    document: str,
+    version: str,
+    locale: str,
+    summaries: dict[str, str],
+    effective_at: datetime | None,
+    titles: dict[str, str] | None = None,
+) -> RenderedEmail:
+    """Informational notice of a material change (``locale``: de, en or both)."""
+    either = summaries.get("de") or summaries.get("en") or ""
+    names = {**LEGAL_TITLES.get(document, {"de": document, "en": document}), **(titles or {})}
+    site = settings.public_site_url
+    effective = _date(effective_at) if effective_at else version
+    return render_email(
+        "legal_update",
+        settings,
+        locale=locale if locale in ("de", "en") else "both",
+        version=version,
+        effective=effective,
+        summary_de=summaries.get("de") or either,
+        summary_en=summaries.get("en") or either,
+        title_de=names["de"],
+        title_en=names["en"],
+        url_de=f"{site}/legal/{document}?lang=de",
+        url_en=f"{site}/legal/{document}?lang=en",
+        preheader=f"{names['de']} / {names['en']}: {effective}",
+    )

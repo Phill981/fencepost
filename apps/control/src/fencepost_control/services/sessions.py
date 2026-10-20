@@ -22,9 +22,16 @@ TOUCH_INTERVAL = timedelta(minutes=5)
 
 
 async def create_session(
-    db: AsyncSession, settings: Settings, user: User, user_agent: str | None = None
+    db: AsyncSession,
+    settings: Settings,
+    user: User,
+    user_agent: str | None = None,
+    mfa_verified: bool = False,
 ) -> str:
-    """Store a new session and return the secret that goes into the cookie."""
+    """Store a new session and return the secret that goes into the cookie.
+
+    ``mfa_verified``: the sign-in passed the TOTP step (stamps ``mfa_verified_at``).
+    """
     secret = new_session_secret()
     now = utcnow()
     db.add(
@@ -35,6 +42,7 @@ async def create_session(
             created_at=now,
             last_seen_at=now,
             expires_at=now + timedelta(seconds=settings.session_max_age),
+            mfa_verified_at=now if mfa_verified else None,
         )
     )
     await db.commit()
@@ -49,7 +57,7 @@ async def resolve(db: AsyncSession, secret: str | None) -> tuple[UserSession, Us
     if sess is None or sess.revoked_at is not None or sess.expires_at <= now:
         return None
     user = await db.get(User, sess.user_id)
-    if user is None:
+    if user is None or user.suspended_at is not None:
         return None
     if now - sess.last_seen_at >= TOUCH_INTERVAL:
         sess.last_seen_at = now

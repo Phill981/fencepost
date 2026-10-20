@@ -16,7 +16,11 @@ import {
 const SEED = resolve(__dirname, '../../../../control/src/fencepost_control/legal_seed.json');
 
 describe('the control plane seed', () => {
-	const expected = JSON.stringify({ version: SEED_VERSION, documents: seedDocuments() }, null, 1);
+	const expected = JSON.stringify(
+		{ version: SEED_VERSION, company: COMPANY, documents: seedDocuments() },
+		null,
+		1
+	);
 
 	it('matches the bundled texts (UPDATE_LEGAL_SEED=1 rewrites it)', () => {
 		if (process.env.UPDATE_LEGAL_SEED === '1') writeFileSync(SEED, expected + '\n');

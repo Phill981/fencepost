@@ -8,6 +8,7 @@ from typing import Any
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from fencepost_control.config import Settings
+from fencepost_control.services.legal import company_override
 
 TEMPLATE_DIR = Path(__file__).parent / "templates"
 
@@ -20,6 +21,8 @@ TRANSACTIONAL = frozenset(
         "payment_failed",
         "trial_ending",
         "invoice_paid",
+        # A material change to the terms or the privacy policy (services/broadcast.py).
+        "legal_update",
     }
 )
 #: Sent on a schedule or a trigger; these carry the manage-notifications link.
@@ -68,8 +71,13 @@ def environment(html: bool) -> Environment:
 
 
 def company(settings: Settings) -> dict[str, str]:
-    """The Impressum block of the footer (placeholders until the operator fills them)."""
-    return {
+    """The Impressum block of the footer (placeholders until the operator fills them).
+
+    The company profile edited in the admin panel wins field by field;
+    FENCEPOST_COMPANY_* is the fallback (services/legal.company_override).
+    """
+    c = company_override()
+    out = {
         "name": settings.company_name,
         "legal_form": settings.company_legal_form,
         "address": settings.company_address,
@@ -77,6 +85,20 @@ def company(settings: Settings) -> dict[str, str]:
         "vat_id": settings.company_vat_id,
         "email": settings.company_email,
     }
+    if c.get("name"):
+        out["name"] = c["name"]
+    if c.get("legalForm"):
+        out["legal_form"] = c["legalForm"]
+    if all(c.get(k) for k in ("street", "postalCode", "city")):
+        country = c.get("country") or "Österreich"
+        out["address"] = f"{c['street']}, {c['postalCode']} {c['city']}, {country}"
+    if c.get("registerNumber") and c.get("registerCourt"):
+        out["register"] = f"{c['registerNumber']}, {c['registerCourt']}"
+    if c.get("vatId"):
+        out["vat_id"] = c["vatId"]
+    if c.get("email"):
+        out["email"] = c["email"]
+    return out
 
 
 def site_url(settings: Settings) -> str:

@@ -168,4 +168,6 @@ async def redeem_link(
 
     signup = data.get("signup") if isinstance(data.get("signup"), dict) else None
     user, created = await login_or_create(db, settings, email, signup)
+    if user.suspended_at is not None:
+        raise LinkError("suspended", "This account is suspended. Contact support.")
     return user, safe_next(data.get("next")), created
