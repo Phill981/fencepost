@@ -19,7 +19,7 @@ import { ACTION_LABELS, type FamilyGroup, type TimeRange } from '../types';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 
-const TIMEOUT_MS = 2500;
+const TIMEOUT_MS = 10_000;
 
 function baseUrl(): string {
 	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
