@@ -110,12 +110,44 @@ Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTT
   Sites, Datenregion, Audit-Log.
 
 **Rund um das Dashboard**
-- Registrierung und Login per Einmal-Link (15 min) oder GitHub, optional **TOTP-Zweitfaktor**.
-- Einrichtungs-Assistent: Organisation → Site (mit Region) → Key → Installation → erstes Event → Plan.
+- **Login** per Einmal-Link (15 min) oder GitHub; es gibt keinen Demo-Zugang mehr. Ohne Session
+  zeigt das Dashboard nichts an, ohne Control Plane „nicht verbunden“ statt Beispieldaten.
+- **Registrierung in drei Schritten:**
+  1. Geschäfts-E-Mail, Vor- und Nachname, Zustimmung zu AGB und Datenschutz, optional Newsletter.
+     Wegwerf-Adressen werden abgelehnt.
+  2. Firma: Name, Website, Land, USt-IdNr. (Formatprüfung je Land), Rolle, Größe, Ziele,
+     „Wie hast du von uns gehört?“. Das Land bestimmt die Datenregion.
+  3. Einrichtungs-Assistent: Site → Key → Installation → erstes Event → Plan.
+
+  Jede Zustimmung wird mit Version, Zeit, IP-Präfix und User-Agent-Hash gespeichert.
+  Eingeladene überspringen Schritt 2.
+- **Einstellungen:** Profil, Firma, TOTP-Zweitfaktor mit QR-Code und Wiederherstellungscodes.
+- **E-Mails über Resend**, sobald der Key in der `.env` steht; sonst nur im Konsolen-Log.
+  Benachrichtigungen haben einen Ein-Klick-Abmeldelink, Transaktionsmails nicht.
 - **Geführte Tour** beim ersten Login (10 Stationen, wiederholbar).
 - **Öffentlicher Bot-Report** unter `/r/<token>` mit Link-Vorschau, jederzeit widerrufbar.
 - Verwaltetes `llms.txt`, das der Richtlinie folgt.
 - Deutsch und Englisch, heller und dunkler Modus, Barrierefreiheit nach WCAG 2.2 AA (automatisch geprüft).
+
+---
+
+## 5a. Drei Adressen und das Admin-Panel
+
+| Adresse lokal | Produktion | Inhalt |
+|---|---|---|
+| `localhost:5173` | `fencepost.dev` | Website, Docs, Rechtstexte |
+| `app.localhost:5173` | `app.fencepost.dev` | Login, Registrierung, Dashboard |
+| `admin.localhost:5173/admin` | `admin.fencepost.dev` | Admin-Panel |
+
+Das **Admin-Panel** ist nur für Admins (`FENCEPOST_ADMIN_EMAILS`) mit TOTP-Code der letzten 8 Stunden:
+- KPIs aus der Datenbank: Nutzer, Organisationen, Aktivierungs-Funnel, MRR/ARR, Testphasen,
+  Kündigungen, Overage, Nutzung, Pay-per-Crawl, Systemzustand, Herkunft der Registrierungen.
+- Nutzer und Organisationen verwalten: sperren, Plan überschreiben, Testphase verlängern,
+  Sessions beenden, Admin-Rechte, löschen. Jede Aktion steht im Audit-Log.
+- Impressum, AGB und Datenschutz (de/en) mit Versionen, Vorschau und Diff bearbeiten. Die Website
+  zeigt die veröffentlichte Fassung.
+- Wesentliche Änderung an AGB oder Datenschutz: Sammel-Mail an alle Nutzer oder Owner, mit
+  Fortschritt pro Empfänger. Nutzer bestätigen die neue Fassung beim nächsten Login.
 
 ---
 
@@ -128,14 +160,16 @@ Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTT
   Datenschutz als Vorlagen mit Platzhaltern).
 - **Docs:** Getting started, Erkennung, Richtlinien, Connectivity & API, Management-API,
   SDK-Seiten (Next.js, Worker, FastAPI, Go, Ruby, PHP), CLI, MCP, Privacy, Trust.
-- In Arbeit (GTM-Umsetzung): Scraper-Radar, öffentliches Bot Directory pro Familie,
-  Agentur-Seite, DSGVO-Seite, Ressourcen-Hub, neue Positionierungstexte.
+- Scraper-Radar (funktioniert ohne installiertes Fencepost), Bot Directory pro Familie,
+  DSGVO-Seite, Ressourcen-Hub, neue Positionierungstexte.
+- Die Agentur-Seite ist fertig, aber ausgeblendet (`SHOW_AGENCIES = false`).
+- Statt „Zum Dashboard“ stehen überall „Anmelden“ und „Registrieren“.
 
 ---
 
 ## 7. Pläne
 
-Umgesetzt (Branch `gtm-pricing`); alle Zahlen stehen als Konstanten in
+Alle Zahlen stehen als Konstanten in
 `apps/control/src/fencepost_control/services/plans.py`, serverseitig durchgesetzt (402
 `plan_required` mit Upgrade-Link in die Abrechnung). Neue Organisationen testen 14 Tage Growth
 ohne Karte. Der frühere Tarif „Scale“ heißt jetzt „Agency“ (Migration vorhanden).
@@ -178,9 +212,9 @@ sind bisher nur Text.
 | `services/trainer` | Python, scikit-learn | ML-Training (Schattenmodus) |
 | `packages/*` | 6 SDKs, Bot-Katalog, CLI, MCP | Integration |
 | `apps/testbed` | Next.js | Test-Site mit Live-Konsole und Troubleshooting |
-| `sim/` | Docker Compose | komplettes Labor mit Simulator (`make up-login`) |
+| `sim/` | Docker Compose | komplettes Labor mit Simulator (`make up`) |
 | `deploy/coolify` | Docker Compose | Produktions-Stack, Anleitung in `docs/deploy/coolify.md` |
-| `tests/e2e` | Playwright | ~120 Browser-Tests inkl. Barrierefreiheit |
+| `tests/e2e` | Playwright | ~190 Browser-Tests inkl. Barrierefreiheit |
 
 Speicher: Postgres (Konten, Richtlinien), ClickHouse (Events, pro Region), Redis (Raten,
 Reputation), Redpanda (Event-Bus).
@@ -256,7 +290,10 @@ neue Farbtöne werden nicht eingeführt.
 
 - Last- und Chaostest, Verteiler für die Bot-Tabellen an mehrere PoPs.
 - Pay-per-Crawl-Abrechnung (Stufe 0: Belege und Monatsreport je Crawler-Betreiber).
-- Echter Produktiv-Deploy auf Hetzner/Coolify, Resend für Mails, echte Stripe-Keys.
+- Echter Produktiv-Deploy auf Hetzner/Coolify, echte Stripe-Keys. Resend ist eingebaut und
+  braucht nur noch Key und Absender in der `.env`.
+- E-Mail-Vorlagen nur auf Englisch; Abmelden schaltet alle Benachrichtigungen auf einmal ab.
+- Support-Übernahme eines Nutzerkontos im Admin-Panel.
 - Firmendaten in den Rechtsvorlagen, anwaltliche Prüfung, externer Penetrationstest.
 - SDK-Option für vertrauenswürdige Proxys; SDK-Status „stale“ nach 10 Minuten.
 - Produkt-Screenshots der Landing Page im neuen Design neu aufnehmen.
