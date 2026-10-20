@@ -56,17 +56,25 @@ afterEach(() => {
 
 describe('usage and overage', () => {
 	it('computes the meter and overage blocks', () => {
-		expect(usagePct({ usedRequests: 6_384_000, includedRequests: 30_000_000 })).toBe(21);
-		expect(overageCents(30_000_000, 30_000_000)).toBe(0);
-		expect(overageCents(30_000_001, 30_000_000)).toBe(100);
-		expect(overageCents(30_250_000, 30_000_000)).toBe(300);
+		expect(usagePct({ usedRequests: 1_064_000, includedRequests: 5_000_000 })).toBe(21);
+		// 12 € per additional 1M, pro-rated to the cent (services/plans.py overage_cost_cents)
+		expect(overageCents(5_000_000, 5_000_000)).toBe(0);
+		expect(overageCents(5_000_001, 5_000_000)).toBe(1);
+		expect(overageCents(5_250_000, 5_000_000)).toBe(300);
+		expect(overageCents(6_000_000, 5_000_000)).toBe(1_200);
+		expect(overageCents(6_000_000, 5_000_000, 1_500)).toBe(1_500);
 	});
 
 	it('projects the month linearly as an estimate', () => {
 		// 16 Oct noon = 15.5 / 31 of the month
 		const p = projectMonth(info({ usedRequests: 15_500_000, includedRequests: 5_000_000 }), NOW);
 		expect(p.projectedRequests).toBe(31_000_000);
-		expect(p.projectedOverageCents).toBe(26_000);
+		expect(p.projectedOverageCents).toBe(31_200); // 26M over × 12 €
+		const free = projectMonth(
+			info({ planId: 'free', usedRequests: 900_000, includedRequests: 50_000 }),
+			NOW
+		);
+		expect(free.projectedOverageCents).toBe(0); // free is never billed, never cut off
 	});
 
 	it('formats euros', () => {
@@ -137,7 +145,7 @@ describe('plan actions', () => {
 			label: 'Keep Growth',
 			disabled: false
 		});
-		expect(planAction(trial, plan('scale'))).toMatchObject({ kind: 'checkout', label: 'Upgrade' });
+		expect(planAction(trial, plan('agency'))).toMatchObject({ kind: 'checkout', label: 'Upgrade' });
 		expect(planAction(trial, plan('starter'))).toMatchObject({ kind: 'checkout', label: 'Choose' });
 		expect(planAction(trial, plan('free')).kind).toBe('none');
 	});
@@ -145,7 +153,7 @@ describe('plan actions', () => {
 	it('routes plan changes of a subscriber through the portal', () => {
 		const subbed = info({ planId: 'growth', subscription: ACTIVE });
 		expect(planAction(subbed, plan('growth'))).toMatchObject({ kind: 'current', disabled: true });
-		expect(planAction(subbed, plan('scale'))).toMatchObject({ kind: 'portal', label: 'Upgrade' });
+		expect(planAction(subbed, plan('agency'))).toMatchObject({ kind: 'portal', label: 'Upgrade' });
 		expect(planAction(subbed, plan('starter'))).toMatchObject({
 			kind: 'portal',
 			label: 'Downgrade'
@@ -158,7 +166,7 @@ describe('plan actions', () => {
 
 	it('disables purchase actions for non-owners with the reason', () => {
 		const viewer = info({ canManage: false, manageReason: 'Only an org owner can…' });
-		const a = planAction(viewer, plan('scale'));
+		const a = planAction(viewer, plan('agency'));
 		expect(a.disabled).toBe(true);
 		expect(a.reason).toBe('Only an org owner can…');
 	});
@@ -196,9 +204,9 @@ describe('checkout intent (/billing?checkout=<plan>)', () => {
 
 	it('sends a subscribed org to the portal instead of a second checkout', () => {
 		const subbed = info({ planId: 'growth', subscription: ACTIVE });
-		expect(checkoutIntent(subbed, 'scale')).toEqual({
+		expect(checkoutIntent(subbed, 'agency')).toEqual({
 			kind: 'portal',
-			plan: 'scale',
+			plan: 'agency',
 			banner: null
 		});
 		const same = checkoutIntent(subbed, 'growth');
@@ -212,7 +220,7 @@ describe('checkout intent (/billing?checkout=<plan>)', () => {
 			banner: { kind: 'info', title: 'Free checkout' }
 		});
 		const viewer = info({ canManage: false, manageReason: 'Only an org owner can…' });
-		expect(checkoutIntent(viewer, 'scale')).toMatchObject({
+		expect(checkoutIntent(viewer, 'agency')).toMatchObject({
 			kind: 'none',
 			banner: { text: 'Only an org owner can…' }
 		});
@@ -248,19 +256,19 @@ describe('control plane calls', () => {
 		});
 		vi.stubGlobal('fetch', fn);
 		expect(await startCheckout('starter')).toContain('/fake-stripe/checkout/cs_1');
-		expect(await openPortal('scale')).toContain('/fake-stripe/portal/bps_1');
+		expect(await openPortal('agency')).toContain('/fake-stripe/portal/bps_1');
 		expect(await saveSpendCap(5000)).toBe(5000);
 		const [url, init] = fn.mock.calls[0] as [string, RequestInit];
 		expect(url).toBe('http://control/api/v1/billing/checkout?site=site_1');
 		expect(init.credentials).toBe('include');
 		expect(JSON.parse(String(init.body))).toEqual({ plan: 'starter', return_to: 'billing' });
 		expect(JSON.parse(String((fn.mock.calls[1] as [string, RequestInit])[1].body))).toEqual({
-			plan: 'scale'
+			plan: 'agency'
 		});
 		// From the onboarding wizard, Checkout's "← Back" returns to its plan step.
-		await startCheckout('scale', 'onboarding');
+		await startCheckout('agency', 'onboarding');
 		expect(JSON.parse(String((fn.mock.calls[3] as [string, RequestInit])[1].body))).toEqual({
-			plan: 'scale',
+			plan: 'agency',
 			return_to: 'onboarding'
 		});
 	});

@@ -31,6 +31,7 @@
 		type Step
 	} from '$lib/onboarding/wizard';
 	import type { PlanId, SdkStatus } from '$lib/types';
+	import type { PaidPlanId } from '$lib/plans';
 	import { timeAgo } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 
@@ -241,8 +242,7 @@
 			window.location.assign(await url());
 		});
 	}
-	const checkout = () =>
-		leaveFor(() => startCheckout(chosen as 'starter' | 'growth' | 'scale', 'onboarding'));
+	const checkout = () => leaveFor(() => startCheckout(chosen as PaidPlanId, 'onboarding'));
 	const portal = () => leaveFor(() => openPortal());
 
 	function summary(s: Step): string {

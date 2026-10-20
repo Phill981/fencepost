@@ -12,19 +12,27 @@
  * Growth is the trial plan: a new org already runs it for 14 days without a
  * card, so its checkout is deferred to Billing (the trial-ending email and the
  * "Keep Growth" button) instead of being asked for during setup. Starter and
- * Scale are paid from day one.
+ * Agency are paid from day one. Plan ids come from `$lib/plans` (the control
+ * plane's catalogue); a stored legacy `scale` reads as `agency`.
  */
-import type { PlanId } from '$lib/types';
+import { PAID_PLANS, PLAN_IDS, TRIAL_PLAN, type PaidPlanId, type PlanId } from '$lib/plans';
 
-export const PLAN_IDS: readonly PlanId[] = ['free', 'starter', 'growth', 'scale'];
-export const PAID_PLANS: readonly PlanId[] = ['starter', 'growth', 'scale'];
+export { PAID_PLANS, PLAN_IDS };
+
+const LEGACY: Record<string, PlanId> = { scale: 'agency' };
+
+/** A plan id from the server (possibly legacy), as a current id; unknown = Free. */
+export function parsePlanId(raw: string | null | undefined): PlanId {
+	return parsePlan(raw) ?? 'free';
+}
 
 /** The plan named in a query parameter, or null for anything else. */
 export function parsePlan(raw: string | null | undefined): PlanId | null {
-	return raw && (PLAN_IDS as readonly string[]).includes(raw) ? (raw as PlanId) : null;
+	const id = raw ? (LEGACY[raw] ?? raw) : raw;
+	return id && (PLAN_IDS as readonly string[]).includes(id) ? (id as PlanId) : null;
 }
 
-export function isPaid(plan: PlanId | null): plan is 'starter' | 'growth' | 'scale' {
+export function isPaid(plan: PlanId | null): plan is PaidPlanId {
 	return plan !== null && (PAID_PLANS as readonly string[]).includes(plan);
 }
 
@@ -69,7 +77,7 @@ export function trialActive(
 	now: Date
 ) {
 	return (
-		org.plan === 'growth' &&
+		parsePlan(org.plan) === TRIAL_PLAN &&
 		!org.subscribed &&
 		typeof org.trial_ends_at === 'string' &&
 		Date.parse(org.trial_ends_at) > now.getTime()
@@ -85,6 +93,6 @@ export function planStepAction(org: PlanOrg, chosen: PlanId, now: Date = new Dat
 	if (org.role !== 'owner') return 'not-owner';
 	if (org.subscribed) return 'portal';
 	if (chosen === 'free') return 'free';
-	if (chosen === 'growth' && trialActive(org, now)) return 'trial';
+	if (chosen === TRIAL_PLAN && trialActive(org, now)) return 'trial';
 	return 'checkout';
 }

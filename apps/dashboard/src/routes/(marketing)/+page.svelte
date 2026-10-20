@@ -74,12 +74,6 @@ export default fencepost({
 	] as const;
 	const CMP_COLS = ['robots', 'cdn', 'toll', 'fp'] as const;
 
-	/** Audience tagline per tier; names, prices, features and the highlight come from tiers(). */
-	const tierTag = (name: string) =>
-		['Free', 'Starter', 'Growth', 'Scale'].includes(name)
-			? t(`home.tag.${name as 'Free' | 'Starter' | 'Growth' | 'Scale'}`)
-			: '';
-
 	// Shared FAQ items (pricing.ts) plus the questions that belong on the home page.
 	const HOME_FAQ = $derived([
 		{ id: 'google', q: t('home.faq.googleQ'), a: t('home.faq.googleA') },
@@ -424,7 +418,7 @@ export default fencepost({
 							<span class="amount">{tier.price}</span>
 							{#if tier.period}<span class="per">{tier.period}</span>{/if}
 						</span>
-						<p class="tier-tag">{tierTag(tier.name)}</p>
+						<p class="tier-tag">{tier.audience}</p>
 						<ul class="tier-feats">
 							{#each tier.features.slice(0, 4) as f (f)}
 								<li>{f}</li>

@@ -72,7 +72,7 @@ describe('branding validation (mirrors services/whitelabel.py)', () => {
 		expect(brandingView({ ...EMPTY, hideBadge: true }, 'growth', 'O').effective.showBadge).toBe(
 			true
 		);
-		expect(brandingView({ ...EMPTY, hideBadge: true }, 'scale', 'O').effective.showBadge).toBe(
+		expect(brandingView({ ...EMPTY, hideBadge: true }, 'agency', 'O').effective.showBadge).toBe(
 			false
 		);
 	});

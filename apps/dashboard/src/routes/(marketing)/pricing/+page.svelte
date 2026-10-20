@@ -2,7 +2,15 @@
 	import { onMount } from 'svelte';
 	import { auth, hasControlPlane } from '$lib/api/auth';
 	import Reveal from '$lib/marketing/Reveal.svelte';
-	import { comparison, faq, overageNote, tiers } from '$lib/marketing/pricing';
+	import {
+		commissionNote,
+		comparison,
+		faq,
+		overageNote,
+		tiers,
+		trialNote
+	} from '$lib/marketing/pricing';
+	import { planAllows } from '$lib/plans';
 	import { planHref } from '$lib/onboarding/plan';
 	import { t } from '$lib/i18n';
 
@@ -48,11 +56,15 @@
 								>{tier.period}</span
 							>{/if}
 					</p>
+					<p class="audience muted">{tier.audience}</p>
 					<ul>
 						{#each tier.features as feat (feat)}
 							<li>{feat}</li>
 						{/each}
 					</ul>
+					{#if planAllows(tier.id, 'pay_per_crawl')}
+						<p class="commission muted" data-testid="commission">{commissionNote()}</p>
+					{/if}
 					<a
 						class="btn tier-cta"
 						class:btn-primary={tier.highlight}
@@ -64,7 +76,8 @@
 		{/each}
 	</section>
 
-	<p class="muted note">{overageNote()}</p>
+	<p class="muted note" data-testid="overage-note">{overageNote()}</p>
+	<p class="muted note">{trialNote()} {t('plan.requestsNote')}</p>
 
 	<section class="compare" aria-labelledby="compare-title">
 		<h2 id="compare-title">{t('pricing.everything')}</h2>
@@ -124,6 +137,15 @@
 </main>
 
 <style>
+	.audience {
+		margin: -4px 0 12px;
+		font-size: var(--text-sm);
+	}
+	.commission {
+		margin: 12px 0 0;
+		font-size: var(--text-xs);
+		line-height: 1.45;
+	}
 	.compare :global(table.data td) {
 		white-space: normal;
 	}

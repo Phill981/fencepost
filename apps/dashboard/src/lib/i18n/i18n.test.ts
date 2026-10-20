@@ -84,18 +84,18 @@ describe('detectLocale', () => {
 
 describe('localized marketing data', () => {
 	it('pricing has the same shape in every language', async () => {
-		const { PRICING } = await import('$lib/marketing/pricing');
-		const en = PRICING.en;
-		const de = PRICING.de;
-		expect(de.tiers.map((t) => t.name)).toEqual(en.tiers.map((t) => t.name));
-		expect(de.tiers.map((t) => t.id)).toEqual(en.tiers.map((t) => t.id));
-		expect(en.tiers.map((t) => t.id)).toEqual(['free', 'starter', 'growth', 'scale']);
-		expect(de.tiers.map((t) => t.features.length)).toEqual(en.tiers.map((t) => t.features.length));
-		for (const tier of [...en.tiers, ...de.tiers]) {
+		const { PRICING, tiersFor, comparisonFor } = await import('$lib/marketing/pricing');
+		const en = tiersFor('en');
+		const de = tiersFor('de');
+		expect(de.map((t) => t.name)).toEqual(en.map((t) => t.name));
+		expect(de.map((t) => t.id)).toEqual(en.map((t) => t.id));
+		expect(en.map((t) => t.id)).toEqual(['free', 'starter', 'growth', 'agency']);
+		expect(de.map((t) => t.features.length)).toEqual(en.map((t) => t.features.length));
+		for (const tier of [...en, ...de]) {
 			expect(tier.cta).not.toBe('');
 			expect(tier.ctaSignedIn).not.toBe('');
 		}
-		expect(de.comparison.length).toBe(en.comparison.length);
-		expect(de.faq.map((f) => f.id)).toEqual(en.faq.map((f) => f.id));
+		expect(comparisonFor('de').length).toBe(comparisonFor('en').length);
+		expect(PRICING.de.faq.map((f) => f.id)).toEqual(PRICING.en.faq.map((f) => f.id));
 	});
 });

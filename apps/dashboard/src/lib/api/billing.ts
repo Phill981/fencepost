@@ -13,6 +13,7 @@ import { t } from '$lib/i18n/translate';
 import { fmtMoney } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
 import { parsePlan } from '$lib/onboarding/plan';
+import { OVERAGE_CENTS_PER_1M, PLAN_IDS, type PaidPlanId } from '$lib/plans';
 import type { BillingInfo, PlanId, PlanOption } from '../types';
 import { csrfHeaders } from './csrf';
 import * as mock from './mock';
@@ -71,7 +72,7 @@ export async function fetchBilling(): Promise<BillingInfo | null> {
  * or the onboarding wizard's plan step (`/onboarding?status=cancelled`).
  */
 export async function startCheckout(
-	plan: PlanId,
+	plan: PaidPlanId,
 	returnTo: 'billing' | 'onboarding' = 'billing'
 ): Promise<string> {
 	return (await call<{ url: string }>('POST', '/billing/checkout', { plan, return_to: returnTo }))
@@ -79,7 +80,7 @@ export async function startCheckout(
 }
 
 /** URL of a Customer Portal session; with `plan` it opens on confirming that change. */
-export async function openPortal(plan?: PlanId): Promise<string> {
+export async function openPortal(plan?: PaidPlanId): Promise<string> {
 	return (await call<{ url: string }>('POST', '/billing/portal', plan ? { plan } : {})).url;
 }
 
@@ -94,7 +95,7 @@ export async function saveSpendCap(spendCapCents: number | null): Promise<number
 /* ------------------------------------------------------------------ */
 
 const DAY = 86_400_000;
-const PLAN_ORDER: PlanId[] = ['free', 'starter', 'growth', 'scale'];
+const PLAN_ORDER: readonly PlanId[] = PLAN_IDS;
 
 export function fmtEur(cents: number, fraction = cents % 100 !== 0): string {
 	return fmtMoney(cents / 100, 'EUR', {
@@ -117,10 +118,18 @@ export function usagePct(b: Pick<BillingInfo, 'usedRequests' | 'includedRequests
 	return Math.round((b.usedRequests / b.includedRequests) * 100);
 }
 
-/** Overage cost for a number of decisions: €1 per started 100k over the included amount. */
-export function overageCents(used: number, included: number, per100kCents = 100): number {
+/**
+ * Overage cost for a number of requests (decisions) over the included amount:
+ * `per1mCents` per additional 1M, pro-rated and rounded up to the cent, the
+ * same as services/plans.py overage_cost_cents.
+ */
+export function overageCents(
+	used: number,
+	included: number,
+	per1mCents: number = OVERAGE_CENTS_PER_1M
+): number {
 	const over = used - included;
-	return over > 0 ? Math.ceil(over / 100_000) * per100kCents : 0;
+	return over > 0 ? Math.ceil((over * per1mCents) / 1_000_000) : 0;
 }
 
 /**
@@ -134,7 +143,10 @@ export function projectMonth(b: BillingInfo, now: Date = new Date()) {
 	const projected = Math.round(b.usedRequests / elapsed);
 	return {
 		projectedRequests: projected,
-		projectedOverageCents: overageCents(projected, b.includedRequests, b.overagePer100kCents)
+		projectedOverageCents:
+			b.planId === 'free'
+				? 0
+				: overageCents(projected, b.includedRequests, b.overagePer1mCents ?? OVERAGE_CENTS_PER_1M)
 	};
 }
 
