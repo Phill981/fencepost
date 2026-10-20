@@ -40,6 +40,7 @@ wiederholt das nicht; sie beschreibt, was an der Coolify-Installation hängt.
 8. [Erste Site, erster Key, SDK anbinden](#8-erste-site-erster-key-sdk-anbinden)
 9. [Verifizieren mit curl](#9-verifizieren-mit-curl)
 10. [Datenregion](#10-datenregion)
+    - [10a. Mehrere Decide-PoPs: Tabellen-Publisher](#10a-mehrere-decide-pops-tabellen-publisher)
 11. [Leichtere Variante ohne Redpanda und Scorer](#11-leichtere-variante-ohne-redpanda-und-scorer)
 12. [Backups und Wiederherstellung](#12-backups-und-wiederherstellung)
 13. [Updates und Rollback](#13-updates-und-rollback)
@@ -241,6 +242,8 @@ Compose-Datei setzt `production` fest.
 | `FENCEPOST_OTEL_ENDPOINT`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER_ARG` | Tracing (Abschnitt 14) |
 | `EVENTS_SINK` | `kafka` (Default) oder `clickhouse` (Abschnitt 11) |
 | `REDIS_HOT_PATH_TIMEOUT` | Redis-Budget pro Entscheidung, Default `10ms` |
+| `REDIS_BREAKER_FAILURES` | Default `50`: so viele Netzwerkfehler in Folge (ohne Erfolg seit 100 ms), dann fragt Decide Redis 1 s lang gar nicht mehr (fail-fast statt 10 ms Warten pro Entscheidung); `0` schaltet das ab |
+| `FENCEPOST_TABLES_S3_*`, `FENCEPOST_TABLES_SIGNING_KEY`, `TABLES_S3_ACCESS_KEY`, `TABLES_S3_SECRET_KEY`, `TABLES_PUBLIC_KEY` | Tabellen-Publisher für mehrere PoPs ([10a](#10a-mehrere-decide-pops-tabellen-publisher)) |
 | `CLICKHOUSE_MEMORY_LIMIT`, `REDPANDA_MEMORY`, `REDIS_MAXMEMORY` | Speicher-Limits (`3g` / `1G` / `256mb`) |
 | `DECIDE_LOG_LEVEL` | `debug` für Request-Logs von Decide |
 | `FENCEPOST_CLICKHOUSE_URL_US`, `CLICKHOUSE_URL_US`, `KAFKA_TOPIC_US`, `REPUTATION_REDIS_URL_US` | zweite Datenregion (Abschnitt 10) |
@@ -514,6 +517,63 @@ mit `REGION=us`, `CLICKHOUSE_URL=http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse-u
 `CLICKHOUSE_URL_US` (gleicher Wert), `KAFKA_TOPIC_US=fencepost.events.us`,
 `REPUTATION_REDIS_URL_US=redis://redis:6379/1`. Details: `services/decide/README.md`
 „Data residency“, `sim/README.md` „Data regions“.
+
+## 10a. Mehrere Decide-PoPs: Tabellen-Publisher
+
+Mit **einem** Decide neben der Control-Plane brauchst du das nicht: Decide liest
+die ins Image gebackene `bots.json` und holt Policies pro Site alle 60 s bei der
+Control-Plane. Sobald Decide an mehreren Orten läuft (weitere Coolify-Server,
+Fly.io), verteilt die Control-Plane **versionierte, signierte Bundles** (Bot-
+Tabellen + die Policies aller Sites) über S3-kompatiblen Object Storage
+(Hetzner Object Storage, R2, AWS S3, MinIO) und meldet jedes neue Bundle per
+Redis Pub/Sub. Jeder Decide prüft Ed25519-Signatur, SHA-256 jeder Datei und
+dass die Sequenznummer nur steigt, tauscht dann Tabellen und Policies aus und
+behält bei jedem Fehler das letzte gute Bundle. Verpasst er eine Meldung,
+holt er das Bundle beim nächsten Poll (60 s).
+
+1. **Bucket anlegen** (z. B. Hetzner Object Storage `fsn1`, Name
+   `fencepost-tables`, privat) und zwei Zugangsschlüssel: einen mit Schreib-
+   rechten für die Control-Plane, einen nur lesenden für die PoPs.
+2. **Signierschlüssel erzeugen** (lokal oder im Control-Container):
+
+   ```sh
+   docker compose exec control fencepost-control tables keygen
+   # FENCEPOST_TABLES_SIGNING_KEY=…   → nur Control (Secret, Passwort-Manager)
+   # TABLES_PUBLIC_KEY=…              → jeder Decide (öffentlich)
+   ```
+3. **Variablen in Coolify** (die Compose-Datei reicht sie an beide Services):
+
+   | Variable | Wert |
+   | --- | --- |
+   | `FENCEPOST_TABLES_S3_ENDPOINT` | `https://fsn1.your-objectstorage.com` |
+   | `FENCEPOST_TABLES_S3_BUCKET` | `fencepost-tables` (leer = Publisher aus) |
+   | `FENCEPOST_TABLES_S3_REGION` | Default `us-east-1`; bei Hetzner z. B. `fsn1` |
+   | `FENCEPOST_TABLES_S3_ACCESS_KEY`, `FENCEPOST_TABLES_S3_SECRET_KEY` | Schlüssel **mit** Schreibrecht (nur Control) |
+   | `FENCEPOST_TABLES_SIGNING_KEY` | aus Schritt 2 (nur Control) |
+   | `TABLES_S3_ACCESS_KEY`, `TABLES_S3_SECRET_KEY` | **nur lesender** Schlüssel (Decide) |
+   | `TABLES_PUBLIC_KEY` | aus Schritt 2 (Decide) |
+
+   Ein Decide außerhalb dieser Compose-Datei bekommt dieselben `TABLES_*`-
+   Variablen (ohne `FENCEPOST_`-Präfix: `TABLES_S3_ENDPOINT`, `TABLES_S3_BUCKET`,
+   `TABLES_S3_REGION`, …) und für die Meldungen `TABLES_REDIS_URL` auf die
+   Redis-Instanz der Control-Plane (über ein privates Netz/WireGuard, nie offen
+   ins Internet); ohne erreichbares Redis pollt er nur. Alle Variablen und
+   Defaults: `services/decide/README.md` → „Table publisher (multiple PoPs)“.
+4. **Deployen und prüfen:**
+
+   ```sh
+   docker compose exec control fencepost-control tables publish   # erstes Bundle
+   docker compose exec control fencepost-control tables status    # Manifest + Signatur
+   docker compose logs decide | grep "published bundle applied"
+   ```
+
+Danach veröffentlicht die Control-Plane von selbst: wenige Sekunden nach jeder
+kompilierten Policy, Plan-Änderung oder gelöschten Site und alle 5 Minuten
+(`FENCEPOST_TABLES_PUBLISH_INTERVAL`, nimmt eine aktualisierte `bots.json` mit;
+unveränderte Inhalte werden nicht neu geschrieben). Ein Decide mit gesetztem
+`TABLES_S3_BUCKET`, aber ohne `TABLES_PUBLIC_KEY` **startet in `production`
+nicht**. Ist der Bucket beim Start nicht erreichbar, nimmt Decide das zuletzt
+geprüfte Bundle aus `TABLES_CACHE_DIR`, sonst die eingebackene `bots.json`.
 
 ## 11. Leichtere Variante ohne Redpanda und Scorer
 

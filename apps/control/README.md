@@ -102,6 +102,12 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed), in addition to `FENCEPOST_DASHBOARD_URL` and `FENCEPOST_SITE_URL` |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
 | `FENCEPOST_AUTO_CREATE_DB` | `true` | create tables at startup (use alembic in prod) |
+| `FENCEPOST_TABLES_S3_BUCKET` | `""` | switches on the [table publisher](#table-publisher-multiple-pops); empty = off (decide reads bots.json from disk and pulls policies per site) |
+| `FENCEPOST_TABLES_S3_ENDPOINT` / `_REGION` / `_ACCESS_KEY` / `_SECRET_KEY` | `""` / `us-east-1` | the S3-compatible store (write credentials) |
+| `FENCEPOST_TABLES_S3_PREFIX` / `_PATH_STYLE` | `fencepost/tables/` / `true` | key prefix; `false` = virtual-host addressing |
+| `FENCEPOST_TABLES_SIGNING_KEY` | `""` | base64 Ed25519 seed the manifest is signed with (`fencepost-control tables keygen`); required outside `dev`/`test` |
+| `FENCEPOST_TABLES_CHANNEL` | `fencepost:tables` | Redis channel (on `FENCEPOST_REDIS_URL`) announcing each bundle |
+| `FENCEPOST_TABLES_PUBLISH_INTERVAL` | `300` | seconds between periodic publishes (unchanged content is skipped); `0` = only on changes and from the CLI |
 
 ## Emails
 
@@ -470,6 +476,38 @@ Bearer <mgmt token>`, org-scoped):
 - `orgs/{id}/billing` — summary, `POST …/checkout`, `POST …/portal` (`{"plan"?}` deep-links
   to confirming a plan change), `GET …/invoices`, `PUT …/spend-cap`; `GET /api/v1/billing/plans`.
   Checkout, portal and spend cap are owner-only.
+
+## Table publisher (multiple PoPs)
+
+`services/table_publisher.py` ships the bot tables (`FENCEPOST_BOTS_FILE`,
+else `packages/bots/bots.json`) and every site's latest compiled policy —
+exactly what `/internal/v1/policies/{site}` serves, monitor-only on a plan
+without enforce — to every decide PoP through S3-compatible object storage:
+
+1. `bundles/<seq>/bots.json` and `bundles/<seq>/policies.json`, then
+   `latest.json`: a manifest naming both files with SHA-256 and size, signed
+   with Ed25519 (`FENCEPOST_TABLES_SIGNING_KEY`). Payloads first, pointer last.
+2. `PUBLISH <channel> <seq>` on `FENCEPOST_REDIS_URL`; a failed notification
+   is only logged, decide's poll catches up.
+3. `seq` is the publish time in ms, never below the previous seq + 1, so
+   several control replicas can publish without coordinating. A bundle whose
+   two checksums equal the published ones is not written again.
+
+Triggers: any commit that writes a non-draft policy, changes an org's `plan`
+or deletes a site (SQLAlchemy `after_flush`/`after_commit` hooks, debounced
+2 s; bulk `UPDATE` statements bypass them and are covered by the periodic
+publish), every `FENCEPOST_TABLES_PUBLISH_INTERVAL` seconds, and the CLI:
+
+```sh
+uv run fencepost-control tables keygen            # FENCEPOST_TABLES_SIGNING_KEY + decide's TABLES_PUBLIC_KEY
+uv run fencepost-control tables publish [--force] # publish now (and notify)
+uv run fencepost-control tables status            # the live manifest, signature checked
+```
+
+`services/s3.py` is a small SigV4 client (no SDK; verified against the AWS
+signature example and a real MinIO). Decide's side, the bundle format and
+the verification steps: `services/decide/README.md` → "Table publisher";
+deployment: `docs/deploy/coolify.md` §10a.
 
 ## Serving the dashboard
 

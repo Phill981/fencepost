@@ -77,6 +77,18 @@ forced to 200; `enforce`: SDK acts on it).
 | `FEATURE_LOGGING` | `0` | `1` logs a sample of feature vectors + the served verdict to the ClickHouse `features` table (`infra/clickhouse/006_features.sql`). See [ML scoring](#ml-scoring-shadow-mode) |
 | `FEATURE_LOG_RATE` | `0.01` | Sampling probability for feature rows, (0, 1]; out of range → default. Rows carry `sample_rate` = 1/rate |
 | `MODEL_FILE` | unset | Shadow model (`fencepost-tree-ensemble` JSON from `services/trainer`). Validated at boot; a bad file is logged and decide runs without shadow scoring. **Never changes a verdict** |
+| `REDIS_BREAKER_FAILURES` | `50` | Consecutive Redis network failures (with no success for 100 ms) that open the fail-fast breaker for 1 s; `0` or negative switches it off. See [Hot path and Redis](#hot-path-and-redis) |
+| `TABLES_S3_BUCKET` | unset | Switches on the [table publisher](#table-publisher-multiple-pops): bot tables and site policies come from published bundles. Unset → `BOTS_FILE` / bots.json from disk and per-site policy pulls, exactly as before |
+| `TABLES_S3_ENDPOINT` | — | S3-compatible endpoint (`https://fsn1.your-objectstorage.com`, `http://minio:9000`); required with the bucket |
+| `TABLES_S3_REGION` | `us-east-1` | SigV4 region |
+| `TABLES_S3_ACCESS_KEY` / `TABLES_S3_SECRET_KEY` | unset | Read-only credentials for the bucket |
+| `TABLES_S3_PREFIX` | `fencepost/tables/` | Key prefix (letters, digits, `/ . - _`) |
+| `TABLES_S3_PATH_STYLE` | `1` | `0` = virtual-host addressing (`<bucket>.<host>`) |
+| `TABLES_PUBLIC_KEY` | unset | Base64 Ed25519 key that verifies the manifest (`fencepost-control tables keygen`). **Required** outside `dev`/`test`: decide refuses to start with a bucket and no key; in dev an unset key means checksums only |
+| `TABLES_REDIS_URL` | `REDIS_URL` | Redis whose `TABLES_CHANNEL` announces new bundles (the control plane's); unset and no `REDIS_URL` → poll only |
+| `TABLES_CHANNEL` | `fencepost:tables` | Pub/sub channel |
+| `TABLES_POLL_INTERVAL` | `60s` | Fallback poll for missed notifications (Go duration, ≥ 1s); a conditional GET of `latest.json` |
+| `TABLES_CACHE_DIR` | unset | Keeps the last verified bundle on disk, so a restart while the bucket is unreachable still serves it |
 
 ### Data residency (regions)
 
@@ -556,6 +568,9 @@ pipeline.
   `{"verdict":"allow","reason":"error:..."}` with HTTP 200.
 - **Hot reload**: `kill -HUP <pid>` or a changed mtime (polled every 60 s)
   reloads the bot tables file; a broken file never replaces a good snapshot.
+  With the [table publisher](#table-publisher-multiple-pops) on, the file is
+  only the boot fallback: once a published bundle is live, file changes and
+  SIGHUP are ignored.
 - **Metering**: per-site decision counters flush to the log (and Redis
   `fp:meter:<site>:<hour>` when available) every minute.
 - **Graceful shutdown**: SIGINT/SIGTERM drains HTTP, flushes events and
@@ -608,6 +623,70 @@ Six round trips in series became two. The zero-latency row is the cost of
 the goroutines themselves (start and wake-up on idle cores in a benchmark
 that runs one request at a time); it is only paid when the stores are
 remote, against at least four saved round trips.
+
+### Redis breaker
+
+A Redis that is frozen (a paused container, a fork stall, a partition) used to
+cost every decision the full `REDIS_HOT_PATH_TIMEOUT`, and every timed-out
+call closed its connection and dialled a new one: a 10 s pause at 2,000
+decisions/s turned into ~15,000 connection attempts. `internal/redisx.Breaker`
+is a go-redis hook on the `REDIS_URL` and `REPUTATION_REDIS_URL_<R>` clients:
+after `REDIS_BREAKER_FAILURES` (50) consecutive network failures with no
+success for 100 ms it fails every call (dial, command, pipeline) at once for
+1 s, then lets calls through again; a success closes it, 50 more failures
+reopen it. Replies (misses, error replies) and cancelled contexts never count.
+While it is open the decision comes from layers 1-3 in well under a
+millisecond instead of 10 ms. Measured in [docs/perf](../../docs/perf/README.md).
+
+### Load test
+
+`go run ./cmd/loadtest` drives `/v1/decide` open-loop with a realistic mix
+(browsers, declared bots from bots.json ranges and spoofed, raw tools, Web
+Bot Auth signed agents) at increasing rates and prints p50/p95/p99/p99.9,
+throughput, error and decide-fail-open rates; `scripts/load/run.sh` runs it
+in-process with memory stores, against Redis in Docker, and with that Redis
+paused. Method, machine and results: [docs/perf/README.md](../../docs/perf/README.md).
+
+## Table publisher (multiple PoPs)
+
+With one decide next to the control plane nothing changes: bots.json from
+disk, policies pulled per site every 60 s. With several PoPs the control
+plane publishes **versioned bundles** to S3-compatible object storage
+(`apps/control` → `services/table_publisher.py`, `fencepost-control tables
+publish`) and announces each on Redis pub/sub; `internal/tablesync` keeps
+every decide in step:
+
+```
+<prefix>bundles/<seq>/bots.json       bot tables (the bots.json document)
+<prefix>bundles/<seq>/policies.json   {"sites": {"<site id>": <policy as /internal/v1/policies serves it>}}
+<prefix>latest.json                   {"manifest": "<base64>", "signature": "<base64 Ed25519>", "key_id": "…"}
+```
+
+1. **Boot**: fetch `latest.json` (5 s budget); unreachable → the bundle in
+   `TABLES_CACHE_DIR`; none → the local tables until a bundle arrives.
+2. **Verify**: the Ed25519 signature over the exact manifest bytes
+   (`TABLES_PUBLIC_KEY`), each file's SHA-256 and size, `seq` strictly
+   greater than the bundle in use (an older one is refused as a rollback),
+   both documents parse.
+3. **Swap**: only after everything verified, the tables snapshot and the
+   published policy set are swapped in back to back (two atomic pointers;
+   no request ever sees a half-written table). A site listed in the bundle is
+   served from it; any other site keeps the per-site control-plane pull.
+4. **Keep last good**: any failure (store down, bad signature, tampered file,
+   older seq, broken JSON) logs `tables: sync failed, keeping the current
+   bundle` and changes nothing.
+5. **Follow**: a `TABLES_CHANNEL` message carrying a seq above the current one
+   triggers a sync (measured ~10 ms from publish to live against MinIO +
+   Redis); the poll every `TABLES_POLL_INTERVAL` (a conditional GET) catches
+   missed messages.
+
+`seq` is the publish time in milliseconds (never below the previous + 1), so
+several control replicas need no coordination. Tests:
+`go test -race ./internal/tablesync/` (unit, a cross-language fixture written
+by the control plane's publisher, and `TestIntegrationMinIORedis`, which
+starts MinIO and Redis in Docker, also runs the real `fencepost-control
+tables publish` when `uv` is installed, and is skipped without Docker or with
+`-short`; `TABLES_IT_MINIO_IMAGE` picks the MinIO image).
 
 ## Tracing (OpenTelemetry)
 
