@@ -22,7 +22,9 @@ describe('strict control-plane calls', () => {
 			'fetch',
 			vi.fn(async () => Response.json({ detail: GATE }, { status: 402 }))
 		);
-		const err = await call('PUT', '/policy', { default_mode: 'enforce' }).catch((e: ApiError) => e);
+		const err = (await call('PUT', '/policy', { default_mode: 'enforce' }).catch(
+			(e: unknown) => e
+		)) as ApiError;
 		expect(err).toBeInstanceOf(ApiError);
 		expect(err.status).toBe(402);
 		expect(err.message).toBe(GATE.message);
@@ -36,7 +38,7 @@ describe('strict control-plane calls', () => {
 			'fetch',
 			vi.fn(async () => Response.json({ detail: 'Rule not found' }, { status: 404 }))
 		);
-		const err = await call('GET', '/x').catch((e: ApiError) => e);
+		const err = (await call('GET', '/x').catch((e: unknown) => e)) as ApiError;
 		expect(err.message).toBe('Rule not found');
 		expect(err.gate).toBeNull();
 	});
