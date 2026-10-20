@@ -147,6 +147,14 @@ export const en = {
 	'admin.ppcTitle': 'Pay-per-crawl ledger, 30 days',
 	'admin.ppcBillable': 'Pay-per-crawl, would be billed',
 	'admin.ppcCommission': 'Our {pct}% commission on it',
+	'admin.ppcMonthsTitle': 'Pay-per-crawl statements per month',
+	'admin.ppcMonth': 'Month',
+	'admin.ppcBillableRequests': 'Billable requests',
+	'admin.ppcGross': 'Gross (USD)',
+	'admin.ppcCommissionCol': 'Commission {pct}% (USD)',
+	'admin.ppcSites': 'Sites',
+	'admin.ppcMonthsNote':
+		'Informational: what the sites’ statements would bill (charged, verified and Web Bot Auth signed requests with a receipt) and the commission that would apply once settlement is live. Nothing has been paid.',
 	'admin.ppcNote':
 		'Beta: nothing is settled. “Would be billed” is charged plus would-charge (monitor mode); the commission is what Fencepost would keep.',
 	'admin.controlPlane': 'Control plane',
@@ -463,6 +471,14 @@ export const de: Translation<typeof en> = {
 	'admin.ppcTitle': 'Pay-per-Crawl-Ledger, 30 Tage',
 	'admin.ppcBillable': 'Pay-per-Crawl, würde berechnet',
 	'admin.ppcCommission': 'Unsere {pct}-%-Provision darauf',
+	'admin.ppcMonthsTitle': 'Pay-per-Crawl-Aufstellungen pro Monat',
+	'admin.ppcMonth': 'Monat',
+	'admin.ppcBillableRequests': 'Abrechenbare Anfragen',
+	'admin.ppcGross': 'Brutto (USD)',
+	'admin.ppcCommissionCol': 'Provision {pct} % (USD)',
+	'admin.ppcSites': 'Websites',
+	'admin.ppcMonthsNote':
+		'Zur Information: was die Aufstellungen der Websites abrechnen würden (berechnete, verifizierte und per Web Bot Auth signierte Anfragen mit Beleg) und die Provision, die mit Live-Abrechnung anfiele. Es wurde nichts bezahlt.',
 	'admin.ppcNote':
 		'Beta: Es wird nichts abgerechnet. „Würde berechnet“ ist berechnet plus würde berechnen (Überwachungsmodus); die Provision ist der Anteil, den Fencepost behielte.',
 	'admin.controlPlane': 'Control Plane',
