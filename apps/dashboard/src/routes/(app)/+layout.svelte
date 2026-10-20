@@ -121,7 +121,12 @@
 	/* An org requires two-factor and its deadline passed (a data call answered
 	   403 org_mfa_required, or /auth/me says so): only enrolment renders. The
 	   control plane enforces it; this is the screen that goes with it. */
-	const locked = $derived(mfaLocked(session.me));
+	// Sticky: activating two-factor flips `mfa_enabled` before the recovery
+	// codes have been shown; the gate closes only once they are acknowledged.
+	let locked = $state(false);
+	$effect(() => {
+		if (mfaLocked(session.me)) locked = true;
+	});
 	const mfaDeadline = $derived(mfaDue(session.me));
 	async function refreshMe() {
 		const me = await auth.me().catch(() => null);
@@ -134,7 +139,9 @@
 	});
 	async function afterEnrol() {
 		await refreshMe();
+		locked = mfaLocked(session.me);
 		resetHealth();
+		loadSites();
 		refreshData();
 	}
 
@@ -227,8 +234,7 @@
 	// and switching to the first site afterwards would remount it (see the
 	// {#key} below) and drop whatever the user clicked in between.
 	let siteResolved = $state(Boolean(remembered));
-	$effect(() => {
-		if (!ready) return;
+	function loadSites() {
 		api
 			.sites()
 			.then((s) => {
@@ -239,6 +245,9 @@
 			})
 			.catch(() => undefined)
 			.finally(() => (siteResolved = true));
+	}
+	$effect(() => {
+		if (ready) loadSites();
 	});
 
 	/* Keyboard: "/" focuses search, "g" then m/o/t/b/p/k/v/e/f jumps, Esc handled by drawers. */
