@@ -11,8 +11,9 @@
 
 ## Product
 - Desktop MVP: no phone layouts.
-- Emails are implemented but never sent: `FENCEPOST_RESEND_API_KEY` and
-  `FENCEPOST_ALERT_FROM` stay empty (console emailer).
+- Emails go out through Resend only when the owner has set `FENCEPOST_RESEND_API_KEY`
+  (and the sender addresses) in their local/production `.env`. Never commit keys or
+  real addresses; without a key everything falls back to the console emailer.
 - No real Stripe keys anywhere; FakeStripe is the offline gateway.
 - Schema changes go through Alembic migrations, never `create_all`.
 - UI text goes into the i18n catalogue (en + de); the parity test fails otherwise.
