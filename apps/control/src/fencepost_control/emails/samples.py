@@ -14,6 +14,7 @@ from fencepost_control.emails.messages import (
     magic_link_email,
     member_invite_email,
     payment_failed_email,
+    setup_check_email,
     trial_ending_email,
 )
 from fencepost_control.emails.render import RenderedEmail
@@ -151,6 +152,9 @@ SAMPLES: dict[str, Callable[[Settings], RenderedEmail]] = {
     "magic_link": lambda s: magic_link_email(s, "ada@example.com", SAMPLE_LINK),
     "signup_confirmation": lambda s: magic_link_email(
         s, "ada@example.com", SAMPLE_LINK, new_user=True, first_name="Ada"
+    ),
+    "test_email": lambda s: setup_check_email(
+        s, "ada@example.com", "Fencepost <login@example.com>", "transactional", NOW
     ),
     "member_invite": lambda s: member_invite_email(
         s, "grace@example.com", "Example GmbH", "ada@example.com", "admin"

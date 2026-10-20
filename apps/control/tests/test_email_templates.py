@@ -34,6 +34,10 @@ EXPECTED: dict[str, tuple[str, list[str]]] = {
         "Confirm your Fencepost account",
         ["ada@example.com", "Hi Ada", "14-day", "Growth", "Free plan", "login/verify?token="],
     ),
+    "test_email": (
+        "Fencepost test email",
+        ["ada@example.com", "Fencepost <login@example.com>", "transactional", "SPF and DKIM"],
+    ),
     "member_invite": (
         "You've been invited to Example GmbH on Fencepost",
         ["ada@example.com", "grace@example.com", "admin", "http://localhost:5173"],

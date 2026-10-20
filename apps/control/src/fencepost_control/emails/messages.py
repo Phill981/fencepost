@@ -97,6 +97,19 @@ def magic_link_email(
     )
 
 
+def setup_check_email(settings: Settings, email: str, sender: str, stream: str, sent_at: datetime):
+    """The setup check sent by ``fencepost-control emails send-test``."""
+    return render_email(
+        "test_email",
+        settings,
+        email=email,
+        sender=sender,
+        stream=stream,
+        sent_at=_datetime(sent_at),
+        preheader="Your Fencepost email setup works.",
+    )
+
+
 def member_invite_email(
     settings: Settings,
     email: str,

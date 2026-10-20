@@ -40,6 +40,8 @@ function controlPlane(
 		reuseExistingServer: false,
 		timeout: 120_000,
 		env: {
+			// Never the operator's apps/control/.env (a real Resend key would send mail).
+			FENCEPOST_ENV_FILE: '',
 			FENCEPOST_ENVIRONMENT: 'test',
 			FENCEPOST_DATABASE_URL: `sqlite+aiosqlite:///${db}`,
 			FENCEPOST_AUTO_CREATE_DB: 'false',

@@ -180,13 +180,17 @@ services:
     build:
       context: .. # repo root: the image bakes in packages/bots/bots.json
       dockerfile: apps/control/Dockerfile
+    # The operator's settings (Resend key + senders, FENCEPOST_ADMIN_EMAILS, …);
+    # everything under `environment:` below wins over the file.
+    env_file:
+      - path: ../apps/control/.env
+        required: false
     environment:
+      FENCEPOST_ENVIRONMENT: dev
       FENCEPOST_DATABASE_URL: postgresql+psycopg://fencepost:fencepost@postgres:5432/fencepost
       FENCEPOST_INTERNAL_TOKEN: dev-internal-token
-      # Dashboard-compat API: no-auth lab mode + CORS for the static SPA.
-      # FENCEPOST_OPEN_DASHBOARD=0 (make up-login) turns on the real sign-in
-      # flow; sign-in links then show up as a dev-only button (no email sent).
-      FENCEPOST_OPEN_DASHBOARD: ${FENCEPOST_OPEN_DASHBOARD:-1}
+      # Real sign-in: without a Resend key, sign-in links show up as a
+      # dev-only button (no email sent); with one, they are emailed.
       FENCEPOST_CORS_ORIGINS: http://localhost:8080
       # Userinfo becomes basic auth; `fp` is the SQL user created by the
       # ClickHouse init script whose default database is `fencepost`, so the
@@ -204,7 +208,7 @@ services:
       # Traces (needs the control image built with the otel extra; harmless
       # when it is not — setup logs a warning and the app boots regardless).
       FENCEPOST_OTEL_ENDPOINT: http://jaeger:4318
-      # A deterministic management token for the Demo Org, so the testbed's
+      # A deterministic management token for the lab org, so the testbed's
       # /troubleshoot checks can read the policy and the traffic API. Only
       # honoured in dev/test environments.
       FENCEPOST_SEED_MGMT_TOKEN: ${SIM_MGMT_TOKEN:-fpm_simlab_testbed_token_0000000000000000}

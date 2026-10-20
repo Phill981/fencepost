@@ -20,6 +20,7 @@ TRANSACTIONAL = frozenset(
         "payment_failed",
         "trial_ending",
         "invoice_paid",
+        "test_email",
     }
 )
 #: Sent on a schedule or a trigger; these carry the manage-notifications link.

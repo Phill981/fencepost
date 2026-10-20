@@ -8,8 +8,11 @@
 # The browser never talks to the control plane's own port: Vite proxies
 # /_control/* to it on whichever host the page is on (vite.config.ts), so the
 # session cookie is first-party on app.localhost and SameSite=Lax holds
-# (localhost:8000 would be a different site from app.localhost). Sign-in links
-# show up as the dashed "dev only" button; nothing is emailed.
+# (localhost:8000 would be a different site from app.localhost). The control
+# plane reads apps/control/.env (Resend key, senders, admin addresses; see
+# apps/control/.env.example); the URLs below override what that file says.
+# Without a Resend key, sign-in links show up as the dashed "dev only" button
+# and nothing is emailed; with one, they arrive by email.
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
@@ -27,6 +30,7 @@ trap cleanup EXIT INT TERM
 
 (
 	cd "$repo/apps/control"
+	[ -f .env ] && echo "  control plane: reading apps/control/.env"
 	FENCEPOST_DASHBOARD_URL="$app" \
 		FENCEPOST_SITE_URL="$site" \
 		FENCEPOST_BASE_URL="$app/_control" \

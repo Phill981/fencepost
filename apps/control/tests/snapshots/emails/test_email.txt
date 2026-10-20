@@ -1,0 +1,18 @@
+Subject: Fencepost test email
+
+Email delivery works
+
+This is a test message from `fencepost-control emails send-test`, sent to
+ada@example.com at 2026-10-12 09:00 UTC.
+
+Sender: Fencepost <login@example.com> (transactional). If this arrived in your inbox rather than
+spam, the sender domain's SPF and DKIM records are in place.
+
+Nothing needs to be done; you can delete this email.
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint
+Privacy: http://localhost:5173/legal/privacy

@@ -9,7 +9,13 @@ an empty value reads no file at all (the test suites do that).
 import os
 from functools import lru_cache
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import ValidationInfo, field_validator
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 DEV_SECRET_KEY = "dev-secret-change-me"
 DEV_INTERNAL_TOKEN = "dev-internal-token"
@@ -17,8 +23,42 @@ DEV_INTERNAL_TOKEN = "dev-internal-token"
 DEV_ENVIRONMENTS = frozenset({"dev", "test"})
 
 
+class _DotEnvWithoutBlanks(DotEnvSettingsSource):
+    """``FOO=`` in the .env file means "not set" (the .env.example ships them
+    blank); an empty value in the real environment still counts."""
+
+    def _load_env_vars(self):
+        return {k: v for k, v in super()._load_env_vars().items() if v not in (None, "")}
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="FENCEPOST_", env_file=".env", extra="ignore")
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        dotenv = _DotEnvWithoutBlanks(
+            settings_cls,
+            env_file=getattr(dotenv_settings, "env_file", None),
+            env_file_encoding=getattr(dotenv_settings, "env_file_encoding", None),
+        )
+        return init_settings, env_settings, dotenv, file_secret_settings
+
+    @field_validator("*", mode="before")
+    @classmethod
+    def _blank_number_or_flag_is_default(cls, value, info: ValidationInfo):
+        # Compose's env_file turns `FOO=` into an empty variable; for a flag
+        # or a number that can only mean "not set".
+        field = cls.model_fields.get(info.field_name or "")
+        if value == "" and field is not None and field.annotation in (bool, int, float):
+            return field.default
+        return value
 
     environment: str = "dev"
     base_url: str = "http://localhost:8000"

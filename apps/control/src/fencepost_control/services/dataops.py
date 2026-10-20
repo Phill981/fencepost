@@ -33,7 +33,16 @@ from sqlalchemy import Table, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.db import Base, utcnow
-from fencepost_control.models import AuditLog, MagicLinkRedemption, Membership, Org, Site, User
+from fencepost_control.models import (
+    AuditLog,
+    EmailSuppression,
+    LegalConsent,
+    MagicLinkRedemption,
+    Membership,
+    Org,
+    Site,
+    User,
+)
 from fencepost_control.services.clickhouse import ClickHouse, ClickHouseError, weighted
 from fencepost_control.services.regions import site_region
 from fencepost_control.services.security import audit, confirm_serializer
@@ -259,6 +268,7 @@ async def delete_user(
     await db.execute(update(AuditLog).where(AuditLog.actor == email).values(actor=alias))
     await db.execute(update(AuditLog).where(AuditLog.target == email).values(target=alias))
     await db.execute(delete(MagicLinkRedemption).where(MagicLinkRedemption.email == email))
+    await db.execute(delete(EmailSuppression).where(EmailSuppression.email == email))
     db.expunge_all()
     counts = await cascade(db, _t(User), _t(User).c.id == user_id)
     for org_id in remaining:
@@ -304,15 +314,46 @@ async def export_org(
     tables: dict[str, list] = {}
     await _collect(db, _t(Org), _t(Org).c.id == org.id, tables)
     members = (
-        await db.execute(
-            select(User.id, User.email, User.created_at, User.totp_enabled_at)
+        await db.scalars(
+            select(User)
             .join(Membership, Membership.user_id == User.id)
             .where(Membership.org_id == org.id)
         )
     ).all()
+    consents: dict[str, list] = {}
+    for c in (
+        await db.scalars(
+            select(LegalConsent)
+            .where(LegalConsent.user_id.in_([u.id for u in members]))
+            .order_by(LegalConsent.accepted_at)
+        )
+    ).all():
+        consents.setdefault(c.user_id, []).append(
+            {
+                "document": c.document,
+                "version": c.version,
+                "accepted_at": _jsonable(c.accepted_at),
+                "ip_prefix": c.ip_prefix,
+                "source": c.source,
+            }
+        )
     tables["users"] = [
-        {"id": i, "email": e, "created_at": _jsonable(c), "mfa_enabled": t is not None}
-        for i, e, c, t in members
+        {
+            "id": u.id,
+            "email": u.email,
+            "name": u.name,
+            "first_name": u.first_name,
+            "last_name": u.last_name,
+            "job_role": u.job_role,
+            "heard_about": u.heard_about,
+            "email_verified_at": _jsonable(u.email_verified_at),
+            "marketing_opt_in": bool(u.marketing_opt_in),
+            "marketing_opt_in_at": _jsonable(u.marketing_opt_in_at),
+            "created_at": _jsonable(u.created_at),
+            "mfa_enabled": u.totp_enabled_at is not None,
+            "legal_consents": consents.get(u.id, []),
+        }
+        for u in members
     ]
     out: dict[str, Any] = {
         "format": "fencepost-org-export/1",

@@ -73,6 +73,8 @@ VAT_PATTERNS: dict[str, tuple[str, re.Pattern[str]]] = {
     )
 }
 
+_VAT_COUNTRY_PREFIXES = frozenset(p[:2] for p, _ in VAT_PATTERNS.values())
+
 #: Throwaway-mail providers refused at sign-up (FENCEPOST_BLOCK_DISPOSABLE_EMAILS).
 #: A short list of the big ones, not a blocklist service.
 DISPOSABLE_DOMAINS = frozenset(
@@ -156,6 +158,10 @@ def normalize_vat(country: str, raw: str | None) -> str | None:
         )
     prefix, pattern = spec
     if not value.startswith(prefix):
+        if value[:2] in _VAT_COUNTRY_PREFIXES and not prefix.startswith(value[:2]):
+            raise SignupError(
+                "vat_id", "vat_format", f"This VAT ID belongs to another country than {country}."
+            )
         # "ATU…" without the AT, or a bare number.
         short = prefix[2:]
         value = prefix + (value[len(short) :] if short and value.startswith(short) else value)

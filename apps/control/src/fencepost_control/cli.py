@@ -2,6 +2,7 @@
 
     fencepost-control emails list
     fencepost-control emails preview <name>|all [--out DIR] [--env]
+    fencepost-control emails send-test <to> [--notifications]
 
     fencepost-control admin purge-site <site_id> [--analytics-only] [--yes]
     fencepost-control admin delete-org <org_id> [--yes]
@@ -11,6 +12,11 @@
 ``emails preview`` renders sample data through the real templates and writes
 ``<name>.html`` plus ``<name>.txt`` (subject on the first line) to ``--out``,
 and an ``index.html`` linking them all. Nothing is ever sent.
+
+``emails send-test`` sends one real message through the configured emailer
+(apps/control/.env: FENCEPOST_RESEND_API_KEY + FENCEPOST_EMAIL_FROM, or
+FENCEPOST_ALERT_FROM with ``--notifications``) and exits non-zero when Resend
+refuses it. Without a key it says so and only logs the message.
 
 ``admin`` runs the DPA data operations (services/dataops.py) against the
 configured database (FENCEPOST_DATABASE_URL), ClickHouse stores
@@ -31,12 +37,19 @@ from pathlib import Path
 from sqlalchemy import select
 
 from fencepost_control.config import get_settings
-from fencepost_control.db import make_engine, make_sessionmaker
+from fencepost_control.db import make_engine, make_sessionmaker, utcnow
+from fencepost_control.emails.messages import setup_check_email
 from fencepost_control.emails.samples import SAMPLES, preview_settings, render_sample
 from fencepost_control.models import Org, Site, User
 from fencepost_control.services import dataops
 from fencepost_control.services.billing import make_stripe
 from fencepost_control.services.clickhouse import clients_for
+from fencepost_control.services.emailer import (
+    ConsoleEmailer,
+    EmailDeliveryError,
+    make_alert_emailer,
+    make_emailer,
+)
 from fencepost_control.services.security import audit
 
 # --- emails -----------------------------------------------------------------
@@ -70,7 +83,33 @@ def preview(names: list[str], out: Path, use_env: bool) -> list[Path]:
     return written
 
 
+async def send_test(to: str, notifications: bool, settings=None) -> int:
+    settings = settings or get_settings()
+    emailer = make_alert_emailer(settings) if notifications else make_emailer(settings)
+    stream = "notifications" if notifications else "transactional"
+    sender = (settings.alert_from if notifications else settings.email_from) or "(none)"
+    if isinstance(emailer, ConsoleEmailer):
+        need = "FENCEPOST_ALERT_FROM" if notifications else "FENCEPOST_EMAIL_FROM"
+        print(
+            f"No Resend delivery configured for {stream} mail: set FENCEPOST_RESEND_API_KEY "
+            f"and {need} in apps/control/.env. The message is only logged.",
+            file=sys.stderr,
+        )
+    mail = setup_check_email(settings, to, sender, stream, utcnow())
+    try:
+        await emailer.send(to, mail.subject, mail.text, html=mail.html)
+    except EmailDeliveryError as exc:
+        print(f"not sent: {exc}", file=sys.stderr)
+        return 1
+    if isinstance(emailer, ConsoleEmailer):
+        return 3
+    print(f"sent {stream} test email from {sender} to {to}")
+    return 0
+
+
 def _emails(args: argparse.Namespace) -> int:
+    if args.command == "send-test":
+        return asyncio.run(send_test(args.to.strip(), args.notifications))
     if args.command == "list":
         print("\n".join(SAMPLES))
         return 0
@@ -186,6 +225,14 @@ def _parser() -> argparse.ArgumentParser:
         "--env",
         action="store_true",
         help="use the FENCEPOST_* environment (company details, URLs) instead of defaults",
+    )
+
+    test = emails.add_parser("send-test", help="send one real email via the configured emailer")
+    test.add_argument("to", help="recipient address")
+    test.add_argument(
+        "--notifications",
+        action="store_true",
+        help="use the notification sender (FENCEPOST_ALERT_FROM) instead of FENCEPOST_EMAIL_FROM",
     )
 
     admin = sub.add_parser("admin", help="data operations (purge, delete, export)")
