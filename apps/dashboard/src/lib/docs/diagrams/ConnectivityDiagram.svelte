@@ -8,20 +8,38 @@
 	 * design tokens, so the drawing follows the theme; `alt` is the accessible
 	 * name and the page lists the same hops in words.
 	 */
+	import { t } from '$lib/i18n';
+
 	let { alt }: { alt: string } = $props();
 
-	const boxes = [
-		{ id: 'visitor', x: 16, y: 16, w: 140, h: 58, title: 'Visitor', sub: 'browser or bot' },
+	const boxes = $derived([
+		{
+			id: 'visitor',
+			x: 16,
+			y: 16,
+			w: 140,
+			h: 58,
+			title: t('docs.dia.visitor'),
+			sub: t('docs.dia.browserOrBot')
+		},
 		{
 			id: 'app',
 			x: 210,
 			y: 16,
 			w: 190,
 			h: 58,
-			title: 'Your app + SDK',
-			sub: 'server-side, holds the key'
+			title: t('docs.dia.yourApp'),
+			sub: t('docs.dia.holdsKey')
 		},
-		{ id: 'spa', x: 560, y: 16, w: 184, h: 58, title: 'Dashboard SPA', sub: 'browser · lab :8080' },
+		{
+			id: 'spa',
+			x: 560,
+			y: 16,
+			w: 184,
+			h: 58,
+			title: 'Dashboard SPA',
+			sub: t('docs.dia.browserLab')
+		},
 		{
 			id: 'decide',
 			x: 180,
@@ -38,11 +56,11 @@
 			y: 160,
 			w: 224,
 			h: 80,
-			title: 'control plane (FastAPI)',
+			title: t('docs.dia.control'),
 			sub: '/api/v1 · /auth · /internal/v1',
 			sub2: '/docs (OpenAPI) · lab :8000'
 		},
-		{ id: 'redis', x: 16, y: 330, w: 112, h: 58, title: 'Redis', sub: 'counters · fp:rep:*' },
+		{ id: 'redis', x: 16, y: 330, w: 112, h: 58, title: 'Redis', sub: t('docs.dia.counters') },
 		{ id: 'kafka', x: 160, y: 330, w: 96, h: 58, title: 'Kafka', sub: 'fencepost.events' },
 		{ id: 'scorer', x: 288, y: 330, w: 96, h: 58, title: 'scorer', sub: 'lab :9100' },
 		{
@@ -54,8 +72,16 @@
 			title: 'ClickHouse',
 			sub: 'events · eu / us'
 		},
-		{ id: 'postgres', x: 616, y: 330, w: 128, h: 58, title: 'Postgres', sub: 'orgs · sites · keys' }
-	];
+		{
+			id: 'postgres',
+			x: 616,
+			y: 330,
+			w: 128,
+			h: 58,
+			title: 'Postgres',
+			sub: t('docs.dia.orgsSitesKeys')
+		}
+	]);
 </script>
 
 <svg
@@ -103,8 +129,8 @@
 	<!-- your app → decide (secret key → JWT; decide, tables, events) -->
 	<path d="M 305 74 V 158" class="edge" />
 	<text x="312" y="100" class="label left">HTTPS :443</text>
-	<text x="312" y="114" class="label left">key → license JWT</text>
-	<text x="312" y="128" class="label left">25 ms decide budget</text>
+	<text x="312" y="114" class="label left">{t('docs.dia.keyToJwt')}</text>
+	<text x="312" y="128" class="label left">{t('docs.dia.decideBudget')}</text>
 
 	<!-- dashboard → control (session cookie + CSRF, CORS) -->
 	<path d="M 652 74 V 158" class="edge browser" />
@@ -119,7 +145,7 @@
 
 	<!-- decide → Redis (rate, behaviour, reputation reads) -->
 	<path d="M 200 240 L 84 328" class="edge" />
-	<text x="92" y="286" class="label">10 ms budget</text>
+	<text x="92" y="286" class="label">{t('docs.dia.redisBudget')}</text>
 
 	<!-- decide → Kafka (events, EVENTS_SINK=kafka) -->
 	<path d="M 258 240 L 214 328" class="edge" />
@@ -133,18 +159,18 @@
 	<path d="M 258 359 H 286" class="edge" />
 	<path d="M 386 359 H 414" class="edge" />
 	<path d="M 336 390 V 420 H 72 V 390" class="edge" />
-	<text x="204" y="414" class="label">scorer writes fp:rep:* (reputation)</text>
+	<text x="204" y="414" class="label">{t('docs.dia.scorerWrites')}</text>
 
 	<!-- control → ClickHouse (reads, per region) and Postgres -->
 	<path d="M 580 242 L 500 328" class="edge" />
-	<text x="565" y="290" class="label">reads</text>
+	<text x="565" y="290" class="label">{t('docs.dia.reads')}</text>
 	<path d="M 680 242 V 328" class="edge" />
 
 	<!-- legend -->
 	<path d="M 470 418 H 510" class="edge nohead" />
-	<text x="516" y="422" class="label left">server-to-server, carries a secret</text>
+	<text x="516" y="422" class="label left">{t('docs.dia.serverToServer')}</text>
 	<path d="M 470 438 H 510" class="edge browser nohead" />
-	<text x="516" y="442" class="label left">from a browser</text>
+	<text x="516" y="442" class="label left">{t('docs.dia.fromBrowser')}</text>
 </svg>
 
 <style>

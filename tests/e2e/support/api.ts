@@ -94,6 +94,7 @@ export class Api {
 		id: string;
 		email: string;
 		needs_company?: boolean;
+		locale?: string | null;
 		orgs: { id: string; name: string }[];
 	}> {
 		return this.send('GET', '/auth/me');

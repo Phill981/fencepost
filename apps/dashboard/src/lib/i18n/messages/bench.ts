@@ -14,6 +14,15 @@ export const en = {
 	'bench.cohort.size': '{range} sites',
 	'bench.cohort.allInline': 'all consenting sites',
 	'bench.cohort.tierInline': 'consenting sites on the {plan} plan',
+	'bench.share.0':
+		'Per-site shares of your traffic: automated, verified AI crawlers, unverified automation, blocked, and AI-assistant referrals (percentages, not counts)',
+	'bench.share.1':
+		'The action your current policy takes per family group and per bot family (block / limit / allow)',
+	'bench.share.2': 'Your plan tier, to compare like with like',
+	'bench.never.0': 'Routes or page paths',
+	'bench.never.1': 'IP addresses, ASNs, countries, fingerprints or user agents',
+	'bench.never.2': 'Request counts of any kind',
+	'bench.never.3': 'Site names, domains, org names or ids',
 	'bench.title': 'Benchmarks',
 	'bench.demoData': 'demo data',
 	'bench.demo': 'demo',
@@ -98,6 +107,15 @@ export const de: Translation<typeof en> = {
 	'bench.cohort.size': '{range} Websites',
 	'bench.cohort.allInline': 'allen teilnehmenden Websites',
 	'bench.cohort.tierInline': 'den teilnehmenden Websites im Tarif {plan}',
+	'bench.share.0':
+		'Anteile Ihres Traffics je Website: automatisiert, verifizierte KI-Crawler, nicht verifizierte Automatisierung, blockiert und Verweise von KI-Assistenten (Prozentwerte, keine Zahlen)',
+	'bench.share.1':
+		'Die Aktion, die Ihre aktuelle Richtlinie je Familiengruppe und je Bot-Familie ausführt (blockieren / drosseln / zulassen)',
+	'bench.share.2': 'Ihre Tarifstufe, damit Gleiches mit Gleichem verglichen wird',
+	'bench.never.0': 'Routen oder Seitenpfade',
+	'bench.never.1': 'IP-Adressen, ASNs, Länder, Fingerprints oder User-Agents',
+	'bench.never.2': 'Anfragezahlen jeder Art',
+	'bench.never.3': 'Namen von Websites, Domains, Organisationsnamen oder IDs',
 	'bench.title': 'Benchmarks',
 	'bench.demoData': 'Demodaten',
 	'bench.demo': 'Demo',

@@ -14,7 +14,7 @@
  */
 import { env } from '$env/dynamic/public';
 import { catalogue, type MessageKey } from '$lib/i18n/catalogue';
-import { t } from '$lib/i18n/translate';
+import { labelList, t } from '$lib/i18n/translate';
 import { fmtPct } from '$lib/utils/format';
 import { ACTION_LABELS, type FamilyGroup, type TimeRange } from '../types';
 import { csrfHeaders } from './csrf';
@@ -289,12 +289,12 @@ export const DEMO_RECOMMENDATIONS: Recommendation[] = [
 	}
 ];
 
-const DEMO_SHARED = [
+const SERVER_SHARED = [
 	'Per-site shares of your traffic: automated, verified AI crawlers, unverified automation, blocked, and AI-assistant referrals (percentages, not counts)',
 	'The action your current policy takes per family group and per bot family (block / limit / allow)',
 	'Your plan tier, to compare like with like'
 ];
-const DEMO_NEVER = [
+const SERVER_NEVER = [
 	'Routes or page paths',
 	'IP addresses, ASNs, countries, fingerprints or user agents',
 	'Request counts of any kind',
@@ -401,6 +401,23 @@ export async function applyRecommendation(r: Recommendation): Promise<ApplyResul
 	return call<ApplyResult>('POST', '/blocked/action', r.apply);
 }
 
+const SHARED_KEYS = ['bench.share.0', 'bench.share.1', 'bench.share.2'] as const;
+const NEVER_KEYS = ['bench.never.0', 'bench.never.1', 'bench.never.2', 'bench.never.3'] as const;
+
+/** The consent copy is fixed server text (api/benchmarks.py SHARED / NEVER_SHARED):
+ *  worded from the catalogue when it is the known list, kept as sent otherwise. */
+export function localizeConsent(c: Consent): Consent {
+	const same = (got: string[], want: string[]) =>
+		got.length === want.length && got.every((x, i) => x === want[i]);
+	return {
+		...c,
+		shared: same(c.shared, SERVER_SHARED) ? (labelList([...SHARED_KEYS]) as string[]) : c.shared,
+		neverShared: same(c.neverShared, SERVER_NEVER)
+			? (labelList([...NEVER_KEYS]) as string[])
+			: c.neverShared
+	};
+}
+
 export const consentApi = {
 	get: async (): Promise<Consent> => {
 		if (!hasControlPlane()) {
@@ -408,19 +425,19 @@ export const consentApi = {
 				shareBenchmarks: demoConsent,
 				minSites: 5,
 				minOrgs: 3,
-				shared: DEMO_SHARED,
-				neverShared: DEMO_NEVER,
+				shared: labelList([...SHARED_KEYS]) as string[],
+				neverShared: labelList([...NEVER_KEYS]) as string[],
 				demo: true
 			};
 		}
-		return call<Consent>('GET', '/benchmarks/consent');
+		return localizeConsent(await call<Consent>('GET', '/benchmarks/consent'));
 	},
 	set: async (shareBenchmarks: boolean): Promise<Consent> => {
 		if (!hasControlPlane()) {
 			demoConsent = shareBenchmarks;
 			return consentApi.get();
 		}
-		return call<Consent>('PUT', '/benchmarks/consent', { shareBenchmarks });
+		return localizeConsent(await call<Consent>('PUT', '/benchmarks/consent', { shareBenchmarks }));
 	}
 };
 

@@ -2,6 +2,21 @@ import type { Translation } from '../types';
 
 /** Docs shell: sidebar, index, page chrome, search. */
 export const en = {
+	'docs.dia.visitor': 'Visitor',
+	'docs.dia.browserOrBot': 'browser or bot',
+	'docs.dia.yourApp': 'Your app + SDK',
+	'docs.dia.holdsKey': 'server-side, holds the key',
+	'docs.dia.browserLab': 'browser · lab :8080',
+	'docs.dia.control': 'control plane (FastAPI)',
+	'docs.dia.counters': 'counters · fp:rep:*',
+	'docs.dia.orgsSitesKeys': 'orgs · sites · keys',
+	'docs.dia.keyToJwt': 'key → license JWT',
+	'docs.dia.decideBudget': '25 ms decide budget',
+	'docs.dia.redisBudget': '10 ms budget',
+	'docs.dia.scorerWrites': 'scorer writes fp:rep:* (reputation)',
+	'docs.dia.reads': 'reads',
+	'docs.dia.serverToServer': 'server-to-server, carries a secret',
+	'docs.dia.fromBrowser': 'from a browser',
 	'docs.nav': 'Documentation',
 	'docs.home': 'docs',
 	'docs.service': 'Service',
@@ -32,6 +47,21 @@ export const en = {
 };
 
 export const de: Translation<typeof en> = {
+	'docs.dia.visitor': 'Besucher',
+	'docs.dia.browserOrBot': 'Browser oder Bot',
+	'docs.dia.yourApp': 'Ihre App + SDK',
+	'docs.dia.holdsKey': 'serverseitig, hält den Schlüssel',
+	'docs.dia.browserLab': 'Browser · Labor :8080',
+	'docs.dia.control': 'Control Plane (FastAPI)',
+	'docs.dia.counters': 'Zähler · fp:rep:*',
+	'docs.dia.orgsSitesKeys': 'Organisationen · Websites · Schlüssel',
+	'docs.dia.keyToJwt': 'Schlüssel → Lizenz-JWT',
+	'docs.dia.decideBudget': 'Budget für Decide: 25 ms',
+	'docs.dia.redisBudget': 'Budget: 10 ms',
+	'docs.dia.scorerWrites': 'Scorer schreibt fp:rep:* (Reputation)',
+	'docs.dia.reads': 'liest',
+	'docs.dia.serverToServer': 'Server zu Server, trägt ein Geheimnis',
+	'docs.dia.fromBrowser': 'aus einem Browser',
 	'docs.nav': 'Dokumentation',
 	'docs.home': 'Doku',
 	'docs.service': 'Dienst',

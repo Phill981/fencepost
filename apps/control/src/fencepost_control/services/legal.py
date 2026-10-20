@@ -55,6 +55,13 @@ MAX_TEXT = 20_000
 BLOCK_TYPES = ("p", "list", "rows", "note")
 
 
+#: The change note of the bundled first version, in the document's language.
+FIRST_SUMMARY = {
+    "en": "First published version (the texts bundled with the website).",
+    "de": "Erste veröffentlichte Fassung (die mit der Website ausgelieferten Texte).",
+}
+
+
 class LegalError(Exception):
     def __init__(self, message: str, status: int = 422):
         super().__init__(message)
@@ -213,7 +220,7 @@ async def ensure_seeded(db: AsyncSession) -> None:
                 version=data["version"],
                 status="published",
                 body=data["documents"][document][locale],
-                summary_of_changes="First published version (the texts bundled with the website).",
+                summary_of_changes=FIRST_SUMMARY.get(locale, FIRST_SUMMARY["en"]),
                 material_change=False,
                 effective_at=datetime.fromisoformat(data["version"]),
                 published_at=now,

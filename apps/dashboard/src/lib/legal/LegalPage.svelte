@@ -109,7 +109,8 @@
 
 	<section id="sources" class="sources">
 		<h2>{lang === 'de' ? 'Rechtsgrundlagen' : 'Sources'}</h2>
-		<ul>
+		<!-- Statutes and regulations are cited under their official titles, in either language. -->
+		<ul data-i18n-skip>
 			{#each content.sources as src (src.href)}
 				<li><a href={src.href} rel="noopener noreferrer">{src.label}</a></li>
 			{/each}

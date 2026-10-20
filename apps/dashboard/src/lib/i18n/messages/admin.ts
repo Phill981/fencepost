@@ -46,6 +46,11 @@ export const en = {
 	'admin.testModeLong': 'Test mode: FakeStripe, no real money',
 	'admin.sessionUntil': 'Admin access until {at}',
 	'admin.language': 'Language',
+	'admin.why.notCollected': 'not collected yet (needs the registration columns)',
+	'admin.why.noClickhouse': 'no ClickHouse configured',
+	'admin.why.noDecideUrl': 'FENCEPOST_DECIDE_URL is not set',
+	'admin.why.liveStripe':
+		'live Stripe: invoices are not mirrored into the database; see the Stripe dashboard',
 	'admin.notMeasurable': 'Not measurable here',
 	'admin.notCollected': 'Not collected yet',
 	'admin.notGiven': 'Not given',
@@ -370,6 +375,11 @@ export const de: Translation<typeof en> = {
 	'admin.testModeLong': 'Testmodus: FakeStripe, kein echtes Geld',
 	'admin.sessionUntil': 'Admin-Zugang bis {at}',
 	'admin.language': 'Sprache',
+	'admin.why.notCollected': 'noch nicht erfasst (braucht die Spalten der Registrierung)',
+	'admin.why.noClickhouse': 'kein ClickHouse eingerichtet',
+	'admin.why.noDecideUrl': 'FENCEPOST_DECIDE_URL ist nicht gesetzt',
+	'admin.why.liveStripe':
+		'Live-Stripe: Rechnungen werden nicht in die Datenbank gespiegelt; siehe das Stripe-Dashboard',
 	'admin.notMeasurable': 'Hier nicht messbar',
 	'admin.notCollected': 'Noch nicht erhoben',
 	'admin.notGiven': 'Keine Angabe',
