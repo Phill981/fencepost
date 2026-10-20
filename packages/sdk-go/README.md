@@ -61,7 +61,7 @@ A runnable server lives in [`examples/basic`](./examples/basic/main.go):
 
 ```sh
 FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 \
-  go run ./examples/basic -addr :8080 -trust-proxy
+  go run ./examples/basic -addr :8080 -trusted-proxies loopback
 curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.9' localhost:8080/blog/hello
 ```
 
@@ -76,7 +76,8 @@ curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.9' localhost:8080/blog/hello
 | `Routes` | all | Route patterns. Requests that match none pass with **no** processing. |
 | `OnError` | `"allow"` | What to do when decide times out or fails: `"allow"`, or `"allow-flagged"`, which adds `X-Fencepost-Flagged: 1`. |
 | `TarpitDelay` | `2s` | Tarpit delay, capped at 5 s. |
-| `TrustProxy` | `false` | Take the client IP from the leftmost `X-Forwarded-For` entry (see below). |
+| `TrustedProxies` | `nil` | Proxies whose `X-Forwarded-For` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies). |
+| `TrustProxy` | `false` | Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `TrustedProxies` is set. |
 | `MaxCacheEntries` | `10000` | Upper bound on the per-`ip+ua` verdict LRU. |
 | `ReadyTimeout` | `500ms` | How long the first requests after `New` wait for the boot license. |
 | `FlushInterval` | `5s` | Event batch flush interval. |
@@ -99,16 +100,58 @@ calls, no events and no headers. It is the emergency switch: wire it to an
 env var (`Mode: os.Getenv("FENCEPOST_MODE")`, where unset means
 `"monitor"`), then set `FENCEPOST_MODE=off` and restart.
 
-### Client IP and `TrustProxy`
+### Client IP and proxies
 
-By default the client IP is the socket peer (`r.RemoteAddr`). In
-`net/http` that value always exists, so this matches the Node SDK, which
-prefers the platform-provided IP. Set `TrustProxy: true` only when a proxy
-you control (a load balancer, a CDN, nginx) sets `X-Forwarded-For`. Any
-client can write that header itself, and trusting it without a proxy lets
-anyone claim an IP inside GPTBot's published ranges and pass the fast-path
-IP check. (The Python SDK trusts `X-Forwarded-For` by default; the Go SDK
-deliberately does not.)
+The fast path checks a crawler's IP against its operator's published ranges,
+so the client IP must be one a client cannot pick. `X-Forwarded-For` is
+client-controlled: every proxy appends the address it saw, so only the
+entries your own proxies added are trustworthy, and those are on the right.
+
+`TrustedProxies` lists those proxies. Entries:
+
+| entry | means |
+| --- | --- |
+| `"10.0.0.0/8"`, `"2001:db8::/32"`, `"198.51.100.7"` | a CIDR or a single address |
+| `"loopback"` | `127.0.0.0/8`, `::1/128` |
+| `"private"` | `10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`, `fc00::/7`, `fe80::/10` |
+| `"cloudflare"` | the platform header `CF-Connecting-IP` is the client |
+| `"vercel"` | `X-Vercel-Forwarded-For` is the client |
+| `"fly"` | `Fly-Client-IP` is the client |
+| `"netlify"` | `X-Nf-Client-Connection-Ip` is the client |
+
+Resolution, identical in every Fencepost SDK (shared test vectors in
+[`packages/testdata/client-ip.json`](../testdata/client-ip.json)):
+
+1. A configured platform header that holds one valid address wins (first
+   configured first). Use a platform preset only when the origin is reachable
+   through that platform alone; anyone who can reach it directly can set the
+   header.
+2. A peer (`r.RemoteAddr`) outside the trusted ranges is the client; its
+   `X-Forwarded-For` is ignored.
+3. Otherwise `X-Forwarded-For` (all such headers, in order) is walked from
+   the right: the first address outside the trusted ranges is the client. A
+   malformed or empty entry stops the walk at the nearest trusted hop. When
+   every hop is trusted, the leftmost entry is the client.
+4. An unknown peer (no socket address, or not an address such as a Unix
+   socket) counts as trusted: the walk starts at the rightmost entry.
+
+Addresses lose surrounding blanks, brackets, a port and an IPv6 zone;
+IPv6 is lower-cased and `::ffff:a.b.c.d` becomes `a.b.c.d`. Unknown preset
+names and invalid CIDRs are ignored with a warning at start.
+
+```go
+TrustedProxies: []string{"loopback"}           // nginx on the same host
+TrustedProxies: []string{"private"}            // a load balancer in your VPC
+TrustedProxies: []string{"cloudflare"}         // origin only reachable via Cloudflare
+TrustedProxies: []string{"fly", "private"}
+TrustedProxies: []string{}                     // trust nothing: always r.RemoteAddr
+```
+
+**Unset (`nil`, the default) keeps the old rule** for compatibility: the
+socket peer, or with the legacy `TrustProxy: true` the leftmost
+`X-Forwarded-For` entry, which any client can set. `TrustProxy` is ignored
+once `TrustedProxies` is set. The SDK logs one warning through `Logf` when a
+request carries `X-Forwarded-For` and `TrustedProxies` is nil.
 
 ### Route patterns
 
@@ -124,7 +167,7 @@ deliberately does not.)
 ## The six behaviours
 
 1. **extract**: builds a compact feature set from the request. It holds the
-   ip (socket, or `X-Forwarded-For` with `TrustProxy`), the ua, and selected
+   ip (see [Client IP and proxies](#client-ip-and-proxies)), the ua, and selected
    headers as ordered `[name, value]` pairs: `accept`, `accept-language`,
    `accept-encoding`, `referer`, `sec-fetch-*`, and the Web Bot Auth headers
    `signature`, `signature-input`, `signature-agent`, and the pay-per-crawl
