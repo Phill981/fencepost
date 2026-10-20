@@ -185,9 +185,9 @@
 	}
 	.tier-highlight,
 	.tier-highlight:hover {
-		border-color: var(--accent);
+		border-color: var(--accent-text);
 		box-shadow:
-			0 0 0 3px var(--accent-soft),
+			0 0 0 3px var(--accent-tint),
 			var(--shadow-md);
 	}
 	.tier-highlight {
@@ -259,8 +259,8 @@
 		place-items: center;
 		font-size: 10px;
 		font-weight: 700;
-		color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--accent-text);
+		background: var(--accent-tint);
 		border-radius: 50%;
 	}
 	.tier-cta {
@@ -312,7 +312,7 @@
 	}
 	td.hl,
 	th.hl {
-		background: var(--accent-soft) !important;
+		background: var(--accent-tint) !important;
 	}
 	th.hl {
 		color: var(--accent) !important;
@@ -382,8 +382,8 @@
 	}
 	.faq-card[open] .marker {
 		transform: rotate(45deg);
-		color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--accent-text);
+		background: var(--accent-tint);
 	}
 	.faq details p {
 		padding: 0 20px 20px;

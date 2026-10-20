@@ -235,7 +235,9 @@
 		margin-bottom: 16px;
 	}
 	.big {
-		font-size: var(--text-xl);
+		font-size: var(--text-2xl);
+		font-weight: 600;
+		letter-spacing: -0.02em;
 	}
 	.lines {
 		width: 100%;
@@ -256,7 +258,7 @@
 		border-bottom: none;
 	}
 	.form {
-		padding: 24px;
+		padding: 28px;
 	}
 	form,
 	.form {
@@ -271,15 +273,16 @@
 	}
 	label span {
 		font-size: var(--text-xs);
+		font-weight: 500;
 		color: var(--ink-2);
 	}
 	label .input {
-		height: 32px;
 		width: 100%;
 	}
 	.pay {
-		height: 36px;
+		height: 40px;
 		justify-content: center;
+		font-size: var(--text-md);
 	}
 	.error {
 		color: var(--block);

@@ -375,8 +375,8 @@
 		margin: 0 0 10px;
 		font-size: 11px;
 		font-weight: 600;
-		color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--accent-text);
+		background: var(--accent-tint);
 		border-radius: var(--radius-pill);
 	}
 	h2 {

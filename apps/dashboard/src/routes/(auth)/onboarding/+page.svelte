@@ -606,9 +606,9 @@
 			color var(--dur) var(--ease);
 	}
 	.current .num {
-		border-color: var(--accent);
-		color: var(--accent);
-		box-shadow: 0 0 0 4px var(--accent-soft);
+		border-color: var(--accent-text);
+		color: var(--accent-text);
+		box-shadow: 0 0 0 4px var(--accent-tint);
 	}
 	.done .num {
 		background: var(--accent);
@@ -740,7 +740,7 @@
 	}
 	.wait.ok {
 		border: 1px solid var(--accent);
-		background: var(--accent-soft);
+		background: var(--accent-tint);
 	}
 	.dot {
 		flex: none;

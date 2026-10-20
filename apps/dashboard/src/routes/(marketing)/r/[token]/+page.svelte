@@ -124,11 +124,12 @@
 	.wrap {
 		max-width: 760px;
 		margin: 0 auto;
-		padding-left: var(--gutter);
-		padding-right: var(--gutter);
+		padding-left: 24px;
+		padding-right: 24px;
+		padding-bottom: 96px;
 	}
 	.head {
-		padding: 48px 0 20px;
+		padding: 64px 0 24px;
 	}
 	.kicker {
 		font-size: var(--text-xs);
@@ -153,11 +154,11 @@
 		vertical-align: middle;
 	}
 	h1 {
-		font-size: var(--text-xl);
+		font-size: var(--text-3xl);
 		font-weight: 600;
-		letter-spacing: -0.01em;
-		line-height: 1.25;
-		margin: 0 0 10px;
+		letter-spacing: -0.025em;
+		line-height: 1.1;
+		margin: 0 0 14px;
 		overflow-wrap: anywhere;
 	}
 	.site {
@@ -244,8 +245,9 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 16px;
-		margin-top: 40px;
-		padding: 20px;
+		margin-top: 48px;
+		padding: 28px 32px;
+		border-radius: var(--radius-xl);
 	}
 	.cta h2 {
 		font-size: var(--text-lg);

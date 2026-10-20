@@ -303,8 +303,8 @@
 		border-radius: var(--radius-pill);
 	}
 	.step.active {
-		color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--accent-text);
+		background: var(--accent-tint);
 	}
 	.body {
 		padding: 20px;

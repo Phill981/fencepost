@@ -3,8 +3,9 @@
 SvelteKit customer dashboard for Fencepost, the hosted AI-scraper filtering
 service. Svelte 5 + SvelteKit 2 + TypeScript + Tailwind CSS v4, with
 hand-rolled inline-SVG charts (line/stacked bar/sparkline) and a design-token
-system in `src/lib/styles/tokens.css` — "a well-set technical report, not a
-security operations centre".
+system in `src/lib/styles/tokens.css` (the visual system is described in
+`DESIGN.md`: warm cream and sage, layered surfaces, Inter for words and
+JetBrains Mono for data).
 
 ## Run
 
@@ -227,12 +228,21 @@ Desktop only; phone layouts are out of scope.
 
 ## Conventions
 
-- All colors, type sizes (12/13/15/20/28), radius (4px) and density values come
-  from the custom properties in `src/lib/styles/tokens.css`; Tailwind is used
-  for layout only.
-- Inter for UI, JetBrains Mono for anything that is data.
-- No shadows, no pills, no chart libraries; depth comes from `--rule` borders
-  and `--bg-panel` fills.
+- The visual system is documented in `DESIGN.md` (v2, 2026): typography
+  scale, layered surfaces, radii, shadows, motion and the component set.
+  All colors, type sizes, radii, shadows and density values come from the
+  custom properties in `src/lib/styles/tokens.css`; Tailwind is used for
+  layout only.
+- Inter for UI, JetBrains Mono only for code, keys, IDs and data values —
+  never for labels or eyebrows.
+- Depth comes from layered surfaces (`.panel`/`.card` on the page, `.well`
+  and `.panel-inset` inside), 1px alpha borders (`--border`) and the
+  two-stop shadows; no chart libraries; icons are the inline set in
+  `src/lib/components/Icon.svelte`.
+- Controls are the global classes in `app.css`: `.btn` (+ `-primary`,
+  `-ghost`, `-danger`, `-sm`, `-lg`), `.input`, `.switch` and the drawn
+  radios/checkboxes, `.tabs`/`.tab`, `.seg`/`.seg-btn`, `.badge`, `.chip`,
+  `.tag`, `table.data`.
 - Monitor mode renders with dashed borders and "would have" labels.
 - Every destructive or enforcing change shows a one-line plain-language summary
   (`ConfirmLine`, or the policy diff preview from `src/lib/utils/diff.ts`)

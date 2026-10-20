@@ -44,12 +44,26 @@
 	--on-accent: #ffffff; /* text/icons sitting on an --accent fill */
 	--scrim: rgba(43, 43, 43, 0.28); /* drawer/modal overlay (--ink at 28%, blurred) */
 
-	/* Soft tints: badge fills, active nav pill, callouts, focus rings */
-	--accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
-	--accent-ring: color-mix(in srgb, var(--accent) 28%, transparent);
-	--warn-soft: color-mix(in srgb, var(--warn) 12%, transparent);
-	--block-soft: color-mix(in srgb, var(--block) 12%, transparent);
+	/* Text on a tinted fill: one shade darker than the state colour so 12px
+	   badge text passes 4.5:1 on every tint below (light: accent-text on
+	   accent-soft 6.45, on accent-tint over --bg-panel 5.44; warn 6.28 / 5.28;
+	   block 6.46 / 5.75). */
+	--accent-text: #4a5a49;
+	--warn-text: #7b4d1f;
+	--block-text: #8a3b3b;
+
+	/* Soft fills. *-soft is OPAQUE (mixed on --surface) for badges, tags and
+	   pills, so a badge on a hovered or active row keeps its contrast; *-tint
+	   is translucent for nav pills, callouts, rings and row highlights that
+	   must follow whatever surface they sit on. */
+	--accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
+	--warn-soft: color-mix(in srgb, var(--warn) 10%, var(--surface));
+	--block-soft: color-mix(in srgb, var(--block) 10%, var(--surface));
 	--ink-soft: color-mix(in srgb, var(--ink) 6%, transparent);
+	--accent-tint: color-mix(in srgb, var(--accent) 10%, transparent);
+	--warn-tint: color-mix(in srgb, var(--warn) 10%, transparent);
+	--block-tint: color-mix(in srgb, var(--block) 10%, transparent);
+	--accent-ring: color-mix(in srgb, var(--accent) 28%, transparent);
 
 	/* Glows behind hero / auth / CTA areas (radial, see .glow-bg in app.css) */
 	--glow-accent: color-mix(in srgb, var(--accent) 22%, transparent);
@@ -151,6 +165,9 @@
 		--warn: #d09050;
 		--block: #d57d74;
 		--on-accent: #1e1e1c;
+		--accent-text: #9fb39d;
+		--warn-text: #dba468;
+		--block-text: #e3938b;
 		--scrim: rgba(0, 0, 0, 0.5);
 		--glow-accent: color-mix(in srgb, var(--accent) 14%, transparent);
 		--glow-warm: color-mix(in srgb, #b47638 9%, transparent);
@@ -183,6 +200,9 @@
 	--warn: #d09050;
 	--block: #d57d74;
 	--on-accent: #1e1e1c;
+	--accent-text: #9fb39d;
+	--warn-text: #dba468;
+	--block-text: #e3938b;
 	--scrim: rgba(0, 0, 0, 0.5);
 	--glow-accent: color-mix(in srgb, var(--accent) 14%, transparent);
 	--glow-warm: color-mix(in srgb, #b47638 9%, transparent);

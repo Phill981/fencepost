@@ -33,8 +33,8 @@
 		place-items: center;
 		margin-bottom: 8px;
 		border-radius: 12px;
-		color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--accent-text);
+		background: var(--accent-tint);
 	}
 	.title {
 		font-weight: 600;

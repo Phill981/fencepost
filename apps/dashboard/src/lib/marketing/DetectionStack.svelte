@@ -197,8 +197,8 @@
 			box-shadow var(--dur) var(--ease);
 	}
 	.layer.fired {
-		border-left-color: var(--accent);
-		box-shadow: 0 0 0 3px var(--accent-soft);
+		border-left-color: var(--accent-text);
+		box-shadow: 0 0 0 3px var(--accent-tint);
 	}
 	.layer.skipped {
 		border-style: dashed;

@@ -99,7 +99,6 @@
 		font-size: 11px;
 		font-weight: 600;
 		color: var(--ink-2);
-		opacity: 0.85;
 	}
 	nav ul {
 		margin: 0;
@@ -126,9 +125,9 @@
 		background: var(--ink-soft);
 	}
 	nav a[aria-current='page'] {
-		color: var(--accent);
+		color: var(--accent-text);
 		font-weight: 600;
-		background: var(--accent-soft);
+		background: var(--accent-tint);
 	}
 	.main {
 		min-width: 0;

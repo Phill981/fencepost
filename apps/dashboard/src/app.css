@@ -551,7 +551,7 @@ table.data tbody tr.clickable {
 }
 
 table.data tbody tr.active {
-	background: var(--accent-soft);
+	background: var(--accent-tint);
 }
 
 /* Scroll wells keep their header in view */
@@ -603,7 +603,7 @@ td.mono {
 }
 
 .badge-allow {
-	color: var(--accent);
+	color: var(--accent-text);
 	background: var(--accent-soft);
 }
 .badge-allow::before {
@@ -611,7 +611,7 @@ td.mono {
 }
 
 .badge-warn {
-	color: var(--warn);
+	color: var(--warn-text);
 	background: var(--warn-soft);
 }
 .badge-warn::before {
@@ -619,7 +619,7 @@ td.mono {
 }
 
 .badge-block {
-	color: var(--block);
+	color: var(--block-text);
 	background: var(--block-soft);
 }
 .badge-block::before {
@@ -652,11 +652,11 @@ td.mono {
 	vertical-align: middle;
 }
 .tag-warn {
-	color: var(--warn);
+	color: var(--warn-text);
 	background: var(--warn-soft);
 }
 .tag-accent {
-	color: var(--accent);
+	color: var(--accent-text);
 	background: var(--accent-soft);
 }
 

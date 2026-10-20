@@ -163,7 +163,7 @@
 		background: var(--warn);
 	}
 	tr.pending-row td {
-		background: var(--accent-soft);
+		background: var(--accent-tint);
 	}
 	.hint {
 		padding: 10px 14px;

@@ -455,7 +455,6 @@
 		font-size: 11px;
 		font-weight: 600;
 		color: var(--ink-2);
-		opacity: 0.8;
 	}
 	ul {
 		list-style: none;
@@ -495,8 +494,8 @@
 		color: var(--ink);
 	}
 	li a.active {
-		background: var(--accent-soft);
-		color: var(--accent);
+		background: var(--accent-tint);
+		color: var(--accent-text);
 		font-weight: 600;
 	}
 	li a.active :global(.icon) {
@@ -522,8 +521,8 @@
 		place-items: center;
 		padding: 0 6px;
 		border-radius: var(--radius-pill);
-		background: var(--warn-soft);
-		color: var(--warn);
+		background: var(--warn-tint);
+		color: var(--warn-text);
 	}
 	.help-row {
 		flex: none;

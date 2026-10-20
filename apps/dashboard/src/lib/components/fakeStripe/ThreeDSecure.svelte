@@ -18,7 +18,7 @@
 		aria-describedby="tds-body"
 		use:focusTrap
 	>
-		<p class="tag mono">{t('fs.tdsTag')}</p>
+		<p class="tag tag-warn">{t('fs.tdsTag')}</p>
 		<h2 id="tds-title">{t('fs.tdsTitle')}</h2>
 		<p class="muted" id="tds-body">{t('fs.tdsBody', { amount })}</p>
 		<div class="actions">
@@ -35,21 +35,28 @@
 		position: fixed;
 		inset: 0;
 		background: var(--scrim);
+		backdrop-filter: blur(4px);
+		-webkit-backdrop-filter: blur(4px);
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		z-index: 50;
+		animation: fade-in var(--dur) var(--ease) both;
 	}
 	.dialog {
-		width: 400px;
-		padding: 20px;
+		width: 420px;
+		padding: 24px;
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 12px;
+		border-radius: var(--radius-xl);
+		box-shadow:
+			inset 0 1px 0 var(--highlight),
+			var(--shadow-lg);
+		animation: pop-in var(--dur) var(--ease) both;
 	}
 	.tag {
-		color: var(--warn);
-		font-size: var(--text-xs);
+		align-self: flex-start;
 	}
 	.actions {
 		display: flex;

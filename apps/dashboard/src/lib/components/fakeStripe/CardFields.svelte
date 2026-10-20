@@ -123,6 +123,7 @@
 	}
 	legend {
 		font-size: var(--text-xs);
+		font-weight: 500;
 		color: var(--ink-2);
 		margin-bottom: 4px;
 	}
@@ -133,18 +134,17 @@
 	}
 	.row .input {
 		width: 100%;
-		height: 32px;
 	}
 	.split .input {
 		flex: 1;
 	}
 	.brand {
 		position: absolute;
-		right: 8px;
-		top: 8px;
+		right: 10px;
+		top: 10px;
 		font-size: var(--text-xs);
+		font-weight: 600;
 		color: var(--ink-2);
-		text-transform: uppercase;
 	}
 	.input[aria-invalid='true'] {
 		border-color: var(--block);

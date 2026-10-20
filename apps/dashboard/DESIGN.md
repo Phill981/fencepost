@@ -80,8 +80,13 @@ screen (and the 97 scoped style blocks) inherit it:
   sizes `.btn-sm` 28px and `.btn-lg` 42px. Hover lifts 1px with
   `--shadow-sm`, press returns to 0 — 150ms.
 - `.input` / `select.input` 36px, `--radius`, focus ring = 3px accent at 25%.
-- `.badge` pills with a soft tint of their colour (accent/warn/block at 12%)
-  and a dot; `.chip` pills for filters.
+- `.badge` pills with a soft tint of their colour and a dot; `.chip` pills
+  for filters. Tints come in two kinds: `--*-soft` is opaque (mixed on
+  `--surface`) for badges, tags and pills, so a badge keeps its contrast on
+  a hovered or active row; `--*-tint` is translucent for nav pills,
+  callouts, rings and row highlights. Text on either uses `--*-text`, one
+  shade darker (lighter in dark mode) than the state colour, which is what
+  keeps 12px badge text at AA.
 - `.switch` — a real `<input type="checkbox">` drawn as a 36×20 toggle.
 - `.radio` — a real `<input type="radio">` drawn as a 18px ring with a sage
   dot (policy matrix).

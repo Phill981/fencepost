@@ -96,11 +96,11 @@
 		color: var(--ink-2);
 	}
 	.delta.good {
-		background: var(--accent-soft);
-		color: var(--accent);
+		background: var(--accent-tint);
+		color: var(--accent-text);
 	}
 	.delta.bad {
-		background: var(--warn-soft);
-		color: var(--warn);
+		background: var(--warn-tint);
+		color: var(--warn-text);
 	}
 </style>

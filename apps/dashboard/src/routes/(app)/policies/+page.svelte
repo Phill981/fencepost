@@ -629,8 +629,8 @@
 	.diff {
 		margin-top: 20px;
 		padding: 18px 22px;
-		border-color: var(--accent);
-		box-shadow: 0 0 0 3px var(--accent-soft);
+		border-color: var(--accent-text);
+		box-shadow: 0 0 0 3px var(--accent-tint);
 		animation: fade-up var(--dur) var(--ease) both;
 	}
 	.diff h2 {

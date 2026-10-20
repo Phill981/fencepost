@@ -149,7 +149,7 @@
 	}
 	.notice {
 		border-left: 3px solid var(--warn);
-		background: var(--warn-soft);
+		background: var(--warn-tint);
 		border-radius: 0 var(--radius) var(--radius) 0;
 		padding: 12px 16px;
 		font-size: var(--text-sm);

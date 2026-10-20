@@ -111,12 +111,12 @@
 		font-size: var(--text-sm);
 		line-height: 1.6;
 		border-left: 3px solid var(--accent);
-		background: var(--accent-soft);
+		background: var(--accent-tint);
 		border-radius: 0 var(--radius) var(--radius) 0;
 	}
 	.note.warn {
-		border-left-color: var(--warn);
-		background: var(--warn-soft);
+		border-left-color: var(--warn-text);
+		background: var(--warn-tint);
 	}
 	.diagram {
 		margin: 16px 0 20px;

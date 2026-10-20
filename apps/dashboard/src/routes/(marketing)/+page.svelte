@@ -685,8 +685,8 @@ export default fencepost({
 		margin-bottom: 16px;
 		font-size: var(--text-sm);
 		font-weight: 600;
-		color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--accent-text);
+		background: var(--accent-tint);
 		border-radius: var(--radius-pill);
 	}
 	.step-visual {
@@ -1019,7 +1019,7 @@ export default fencepost({
 	.cmp td.fp,
 	.cmp th.fp {
 		color: var(--ink);
-		background: var(--accent-soft) !important;
+		background: var(--accent-tint) !important;
 	}
 	.cmp thead th.fp {
 		color: var(--accent);
@@ -1069,9 +1069,9 @@ export default fencepost({
 		border-color: var(--border-strong);
 	}
 	.tier.hot {
-		border-color: var(--accent);
+		border-color: var(--accent-text);
 		box-shadow:
-			0 0 0 3px var(--accent-soft),
+			0 0 0 3px var(--accent-tint),
 			var(--shadow-md);
 		transform: translateY(-6px);
 	}
@@ -1145,8 +1145,8 @@ export default fencepost({
 		place-items: center;
 		font-size: 10px;
 		font-weight: 700;
-		color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--accent-text);
+		background: var(--accent-tint);
 		border-radius: 50%;
 	}
 	.tier-go {
@@ -1218,8 +1218,8 @@ export default fencepost({
 	}
 	.faq-card[open] .marker {
 		transform: rotate(45deg);
-		color: var(--accent);
-		background: var(--accent-soft);
+		color: var(--accent-text);
+		background: var(--accent-tint);
 	}
 	.faq-card p {
 		margin: 0;
