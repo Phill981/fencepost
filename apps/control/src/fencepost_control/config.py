@@ -15,6 +15,9 @@ class Settings(BaseSettings):
 
     environment: str = "dev"
     base_url: str = "http://localhost:8000"
+    # The product's origin (app.<domain>): sign-in links, invites, Checkout
+    # returns and every email link into the dashboard. The website's origin is
+    # site_url below; one origin serving both is the default.
     dashboard_url: str = "http://localhost:5173"
 
     database_url: str = "sqlite+aiosqlite:///./dev.db"
@@ -74,8 +77,23 @@ class Settings(BaseSettings):
     @property
     def trusted_origins(self) -> set[str]:
         """Origins allowed to send cookie-authenticated state-changing requests."""
-        origins = {*self.cors_origin_list, self.dashboard_url, self.base_url}
+        origins = {*self.cors_allowed_origins, self.base_url}
         return {o.rstrip("/").lower() for o in origins if o}
+
+    @property
+    def cors_allowed_origins(self) -> list[str]:
+        """Browser origins for CORS: the configured list plus the app and the website."""
+        found: list[str] = []
+        for origin in (*self.cors_origin_list, self.dashboard_url, self.site_url):
+            origin = origin.rstrip("/")
+            if origin and origin not in found:
+                found.append(origin)
+        return found
+
+    @property
+    def public_site_url(self) -> str:
+        """The website's origin (Impressum links, public report URLs)."""
+        return (self.site_url or self.dashboard_url).rstrip("/")
 
     resend_api_key: str | None = None
     email_from: str = "Fencepost <login@fencepost.dev>"
@@ -103,8 +121,9 @@ class Settings(BaseSettings):
     company_register: str = "[Firmenbuchnummer], [Firmenbuchgericht]"
     company_vat_id: str = "[UID-Nummer]"
     company_email: str = "[Kontakt-E-Mail]"
-    # Public website (Impressum / privacy links in emails). Empty → dashboard_url,
-    # which serves the marketing pages too.
+    # Public website (fencepost.dev): Impressum / privacy links in emails and
+    # the public report share URLs (/r/<token>). Empty → dashboard_url, for a
+    # deployment that serves website and product from one origin.
     site_url: str = ""
 
     # Slack alerts. Incoming-webhook destinations always work (Block/Allow are

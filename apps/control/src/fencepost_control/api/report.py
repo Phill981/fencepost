@@ -94,8 +94,8 @@ async def _active_share(db: AsyncSession, site_id: str) -> ReportShare | None:
 
 
 def _report_url(request: Request, token: str) -> str:
-    base = request.app.state.settings.dashboard_url.rstrip("/")
-    return f"{base}/r/{token}"
+    # Public reports are website pages (fencepost.dev/r/…), not product screens.
+    return f"{request.app.state.settings.public_site_url}/r/{token}"
 
 
 # --------------------------------------------------------------------------

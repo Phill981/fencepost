@@ -80,7 +80,7 @@ def company(settings: Settings) -> dict[str, str]:
 
 
 def site_url(settings: Settings) -> str:
-    return (settings.site_url or settings.dashboard_url).rstrip("/")
+    return settings.public_site_url
 
 
 def render_email(name: str, settings: Settings, **context: Any) -> RenderedEmail:

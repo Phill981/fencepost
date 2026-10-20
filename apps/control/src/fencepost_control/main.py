@@ -100,7 +100,7 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     # Added last → runs first, so CORS headers are set even on auth failures.
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.cors_origin_list,
+        allow_origins=settings.cors_allowed_origins,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

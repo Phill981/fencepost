@@ -11,7 +11,8 @@ no-store``. Live shares answer ``Cache-Control: public, max-age=300`` like the
 JSON and share its 5-minute in-process aggregate cache. ClickHouse absent or
 failing → 503 (never demo numbers), like the JSON.
 
-The share URL stays ``{dashboard_url}/r/{token}``: the dashboard's web server
+The share URL stays ``{site_url}/r/{token}`` (the website; ``dashboard_url``
+when website and product share one origin): its web server
 (sim/nginx.conf in the lab) proxies ``/r/*`` here unless ``?view=1`` is set.
 Approach, data rules and the SVG-vs-PNG decision: services/report_render.py.
 """
@@ -34,7 +35,7 @@ _SVG_CSP = "default-src 'none'; style-src 'unsafe-inline'"
 
 
 def _share_url(request: Request, token: str) -> str:
-    return f"{request.app.state.settings.dashboard_url.rstrip('/')}/r/{token}"
+    return f"{request.app.state.settings.public_site_url}/r/{token}"
 
 
 @router.api_route("/r/{token}", methods=["GET", "HEAD"], response_class=HTMLResponse)
