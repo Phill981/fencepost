@@ -83,6 +83,17 @@ type Config struct {
 	FlushInterval time.Duration
 	// LicenseRefresh interval (default 6 h).
 	LicenseRefresh time.Duration
+	// LicenseRetry is the first retry delay while no license was obtained
+	// yet (default 5 s); it doubles per try, at most 5 min apart, ±20 %.
+	LicenseRetry time.Duration
+	// DisableKeepAlive switches off the idle keep-alive: by default a
+	// Client sends POST /v1/heartbeat about every 5 minutes when nothing
+	// else reached decide, so an idle site does not show "stale". It is off
+	// on its own in AWS Lambda and Cloud Functions (frozen between
+	// invocations). README "Keep-alive".
+	DisableKeepAlive bool
+	// KeepAliveInterval overrides the 5 minute keep-alive interval.
+	KeepAliveInterval time.Duration
 	// HTTPClient overrides the client used for API calls. Its Timeout is
 	// not relied on: every call carries its own deadline.
 	HTTPClient *http.Client
@@ -113,6 +124,11 @@ type Client struct {
 	cache *verdictCache
 	lic   *licenseManager
 	rep   *reporter
+	ka    *keepAlive
+
+	// lastContact is the unix nano time of the last decide call or event
+	// batch (the keep-alive only pings when there was none for a while).
+	lastContact atomic.Int64
 
 	stop        chan struct{}
 	closeOnce   sync.Once
@@ -217,10 +233,20 @@ func newClient(cfg Config, o options) (c *Client) {
 		c.lic = &licenseManager{
 			key: cfg.Key, apiURL: apiURL, client: hc, now: now, logf: logf,
 			refresh: refresh, ready: make(chan struct{}),
+			retryBase: cfg.LicenseRetry,
 		}
 		c.readyBy = time.Now().Add(ready)
 		go c.lic.run(c.stop)
 		c.rep = newReporter(apiURL, hc, c.lic.jwt, cfg.FlushInterval)
+		c.rep.lastContact = &c.lastContact
+		if !cfg.DisableKeepAlive && keepAliveUnavailable(os.Getenv) == "" {
+			interval := cfg.KeepAliveInterval
+			if interval <= 0 {
+				interval = KeepAliveInterval
+			}
+			c.ka = &keepAlive{apiURL: apiURL, client: hc, jwt: c.lic.jwt, interval: interval, lastContact: &c.lastContact}
+			go c.ka.run(c.stop)
+		}
 	}
 	return c
 }
@@ -465,6 +491,7 @@ func (c *Client) callDecide(parent context.Context, f Features, rid, jwt string)
 	}
 	req.Header.Set("Authorization", "Bearer "+jwt)
 	req.Header.Set("Content-Type", "application/json")
+	c.lastContact.Store(time.Now().UnixNano())
 	res, err := c.http.Do(req)
 	if err != nil {
 		return verdictInfo{}, false

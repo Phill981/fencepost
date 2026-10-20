@@ -82,6 +82,9 @@ curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.9' localhost:8080/blog/hello
 | `ReadyTimeout` | `500ms` | How long the first requests after `New` wait for the boot license. |
 | `FlushInterval` | `5s` | Event batch flush interval. |
 | `LicenseRefresh` | `6h` | License refresh interval. |
+| `LicenseRetry` | `5s` | First retry delay while no license was obtained yet; doubles per try, at most 5 min apart, ±20 %. |
+| `DisableKeepAlive` | `false` | Switch off the idle keep-alive (see [Keep-alive](#keep-alive-idle-sites)). |
+| `KeepAliveInterval` | `5m` | Interval of the idle keep-alive. |
 | `HTTPClient` | pooled client | Client for API calls. Each call carries its own deadline. |
 | `Logf` | `log.Printf` | Where warnings go. |
 
@@ -207,7 +210,22 @@ request carries `X-Forwarded-For` and `TrustedProxies` is nil.
    `GET /v1/tables/{version}` (gzip). A **402** makes the SDK a no-op: it
    fails open and warns at most once per hour. If the API is unreachable,
    the cached jwt and tables keep working until the jwt expires (its `exp`,
-   or 24 h), and then the SDK becomes a no-op.
+   or 24 h), and then the SDK becomes a no-op. One fetch (tables included)
+   gets 10 s. While no license has been obtained at all (the API was down at
+   start), the fetch is retried after 5 s, doubling, at most 5 min apart,
+   each wait ±20 %, instead of waiting for the 6 h refresh.
+
+### Keep-alive (idle sites)
+
+The dashboard marks a site **stale** when decide has heard nothing from its
+SDK for over 10 minutes. A site without traffic makes no decide calls, so a
+goroutine sends `POST /v1/heartbeat` (license jwt, no body) about every
+5 minutes (±10 %), only when no decide call or event batch went out in that
+time. It has a 5 s deadline, never touches the request path, fails silently,
+stops on `Close` and never keeps the program alive. It is off with
+`DisableKeepAlive`, and on its own in AWS Lambda and Cloud Functions
+(`AWS_LAMBDA_FUNCTION_NAME` / `FUNCTION_TARGET`): the process is frozen
+between invocations there, so an idle site shows stale; that is expected.
 
 ## Fail-open guarantees
 

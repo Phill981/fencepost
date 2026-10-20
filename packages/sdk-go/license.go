@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net/http"
 	"net/url"
 	"strings"
@@ -20,7 +21,11 @@ const (
 	jwtFallbackTTL        = 24 * time.Hour
 	warnInterval          = time.Hour
 	licenseFetchTimeout   = 10 * time.Second
-	maxTablesBytes        = 16 << 20
+	// While no license was obtained yet: retry after 5 s, doubling, at most
+	// 5 min apart, each wait ±20 % (the same schedule in every SDK).
+	licenseRetryDefault = 5 * time.Second
+	licenseRetryMax     = 5 * time.Minute
+	maxTablesBytes      = 16 << 20
 )
 
 type licenseState struct {
@@ -40,6 +45,8 @@ type licenseManager struct {
 	now     func() time.Time
 	logf    func(format string, args ...any)
 	refresh time.Duration
+	// retryBase is the first bootstrap retry delay (0 = licenseRetryDefault).
+	retryBase time.Duration
 
 	mu              sync.RWMutex
 	state           *licenseState
@@ -71,21 +78,51 @@ func decodeJWTExpiry(jwt string) (time.Time, bool) {
 }
 
 // run fetches once, marks ready, then refreshes on the interval until stop.
+// While there is no license at all (and no 402) it retries with a capped
+// backoff instead of waiting for the 6 h refresh.
 func (m *licenseManager) run(stop <-chan struct{}) {
 	defer func() { _ = recover() }()
 	defer m.markReady()
 	m.refreshOnce(stop)
 	m.markReady()
-	t := time.NewTicker(m.refresh)
-	defer t.Stop()
+	attempt := 0
 	for {
+		wait := m.refresh
+		if m.needsBootstrap() {
+			wait = m.retryDelay(attempt)
+			attempt++
+		} else {
+			attempt = 0
+		}
+		t := time.NewTimer(wait)
 		select {
 		case <-stop:
+			t.Stop()
 			return
 		case <-t.C:
 			m.refreshOnce(stop)
 		}
 	}
+}
+
+func (m *licenseManager) needsBootstrap() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.state == nil && !m.paymentRequired
+}
+
+// retryDelay is the wait before bootstrap retry attempt (0-based): capped
+// doubling with ±20 % jitter.
+func (m *licenseManager) retryDelay(attempt int) time.Duration {
+	base := m.retryBase
+	if base <= 0 {
+		base = licenseRetryDefault
+	}
+	d := base << min(attempt, 30)
+	if d <= 0 || d > licenseRetryMax {
+		d = max(licenseRetryMax, base)
+	}
+	return time.Duration(float64(d) * (0.8 + rand.Float64()*0.4))
 }
 
 func (m *licenseManager) markReady() { m.readyOnce.Do(func() { close(m.ready) }) }
