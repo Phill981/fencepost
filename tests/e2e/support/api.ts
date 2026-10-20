@@ -50,12 +50,16 @@ export function tokenOf(devLink: string): string {
 }
 
 export class Api {
-	constructor(readonly request: APIRequestContext) {}
+	/** `base`: another control plane than the default one (the two-host project). */
+	constructor(
+		readonly request: APIRequestContext,
+		readonly base: string = CONTROL
+	) {}
 
 	async send<T = unknown>(method: string, path: string, data?: unknown): Promise<T> {
 		const headers: Record<string, string> = {};
 		if (method !== 'GET') headers['x-csrf-token'] = await csrfToken(this.request);
-		const res = await this.request.fetch(`${CONTROL}${path}`, { method, data, headers });
+		const res = await this.request.fetch(`${this.base}${path}`, { method, data, headers });
 		expect(res.ok(), `${method} ${path} -> ${res.status()} ${await res.text()}`).toBeTruthy();
 		return (res.status() === 204 ? undefined : await res.json()) as T;
 	}

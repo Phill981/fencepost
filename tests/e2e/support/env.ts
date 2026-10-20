@@ -24,11 +24,28 @@ export const DASHBOARD = host(base + 1);
 export const LAB_CONTROL = host(base + 12);
 export const LAB_DASHBOARD = host(base + 2);
 
+/**
+ * Website and product on two hosts (PUBLIC_SITE_URL + PUBLIC_APP_URL), shaped
+ * like production: site.test and app.site.test on one dashboard server,
+ * control.site.test for the control plane — all one site (site.test), so the
+ * SameSite=Lax session cookie travels. Chromium maps the names to 127.0.0.1
+ * (`--host-resolver-rules`, the `split` project in playwright.config.ts).
+ */
+export const SPLIT_SITE = `http://site.test:${base + 3}`;
+export const SPLIT_APP = `http://app.site.test:${base + 3}`;
+export const SPLIT_CONTROL = `http://control.site.test:${base + 13}`;
+/** The same control plane for Node-side setup calls (no custom resolver there). */
+export const SPLIT_CONTROL_LOCAL = host(base + 13);
+export const SPLIT_HOST_RULES =
+	'MAP site.test 127.0.0.1, MAP app.site.test 127.0.0.1, MAP control.site.test 127.0.0.1';
+
 export const PORTS = {
 	control: base + 11,
 	labControl: base + 12,
+	splitControl: base + 13,
 	dashboard: base + 1,
-	labDashboard: base + 2
+	labDashboard: base + 2,
+	splitDashboard: base + 3
 };
 
 /** Not the shipped dev values, so nothing here relies on them. */

@@ -11,7 +11,11 @@ import {
 	PORTS,
 	REPO,
 	RUN_DIR,
-	SECRET_KEY
+	SECRET_KEY,
+	SPLIT_APP,
+	SPLIT_CONTROL,
+	SPLIT_HOST_RULES,
+	SPLIT_SITE
 } from './support/env';
 
 const CI = Boolean(process.env.CI);
@@ -82,10 +86,27 @@ export default defineConfig({
 		screenshot: 'only-on-failure',
 		video: 'off'
 	},
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+	projects: [
+		{ name: 'chromium', use: { ...devices['Desktop Chrome'] }, testIgnore: /split\.spec\.ts/ },
+		{
+			// Website and product on two hosts (support/env.ts, SPLIT_*).
+			name: 'split',
+			testMatch: /split\.spec\.ts/,
+			use: {
+				...devices['Desktop Chrome'],
+				baseURL: SPLIT_SITE,
+				launchOptions: { args: [`--host-resolver-rules=${SPLIT_HOST_RULES}`] }
+			}
+		}
+	],
 	webServer: [
 		controlPlane('control', PORTS.control, DASHBOARD, {}),
 		controlPlane('lab', PORTS.labControl, LAB_DASHBOARD, { FENCEPOST_OPEN_DASHBOARD: '1' }),
+		controlPlane('split', PORTS.splitControl, SPLIT_APP, {
+			FENCEPOST_BASE_URL: SPLIT_CONTROL,
+			FENCEPOST_SITE_URL: SPLIT_SITE,
+			FENCEPOST_CORS_ORIGINS: `${SPLIT_APP},${SPLIT_SITE}`
+		}),
 		{
 			command: 'node support/serve-dashboard.mjs',
 			cwd: join(REPO, 'tests/e2e'),
@@ -94,7 +115,11 @@ export default defineConfig({
 			timeout: 240_000,
 			stdout: 'ignore',
 			env: {
-				E2E_DASHBOARDS: `${PORTS.dashboard}=${CONTROL},${PORTS.labDashboard}=${LAB_CONTROL}`,
+				E2E_DASHBOARDS: [
+					`${PORTS.dashboard}=${CONTROL}`,
+					`${PORTS.labDashboard}=${LAB_CONTROL}`,
+					`${PORTS.splitDashboard}=${SPLIT_CONTROL}|${SPLIT_SITE}|${SPLIT_APP}`
+				].join(','),
 				E2E_SKIP_BUILD: process.env.E2E_SKIP_BUILD ?? ''
 			}
 		}
