@@ -12,7 +12,10 @@ import { env } from '$env/dynamic/public';
 import { csrfHeaders } from './csrf';
 import { reportFailure } from './health.svelte';
 
-const TIMEOUT_MS = 2500;
+// Generous on purpose: a failed call no longer falls back to example data, so
+// a slow answer (a month-long ClickHouse aggregate, a busy control plane) is
+// better than an error banner.
+const TIMEOUT_MS = 10_000;
 
 export class ControlError extends Error {
 	constructor(

@@ -21,7 +21,7 @@ import { csrfHeaders } from './csrf';
 import { withSite } from './site';
 import { liveGet } from './live';
 
-const TIMEOUT_MS = 2500;
+const TIMEOUT_MS = 10_000;
 
 function baseUrl(): string {
 	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
