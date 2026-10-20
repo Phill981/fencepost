@@ -177,7 +177,11 @@ export interface Decision {
 
 /** Minimal structural shape of an inbound request handed to `handle`. */
 export interface IncomingRequestLike {
-  /** Socket/platform-provided client IP. Preferred over x-forwarded-for. */
+  /**
+   * Socket/platform-provided address. Without `trustedProxies` it is the
+   * client IP (x-forwarded-for only when absent); with it, it is the peer the
+   * x-forwarded-for walk starts from.
+   */
   ip?: string | null;
   method?: string;
   /** Path (preferred). When absent, derived from `url`. */
@@ -217,7 +221,7 @@ export type HeadersInput =
 export interface DecisionContext {
   path: string;
   method: string;
-  /** Client IP as extracted (socket, else leftmost x-forwarded-for); null before extraction (bypass, no key, off). */
+  /** Client IP as extracted (see `trustedProxies`); null before extraction (bypass, no key, off). */
   ip: string | null;
   ua: string | null;
   /** Wall time `handle()` took in ms, tarpit delay included. */
@@ -325,6 +329,16 @@ export interface FencepostConfig {
   exposeTrafficClass?: boolean;
   /** HTTP/2 fingerprint sources (proxy header, node:http2 capture). */
   h2?: H2Options;
+  /**
+   * Proxies whose x-forwarded-for entries are believed: CIDRs or addresses,
+   * `"loopback"`, `"private"`, or a platform whose client-IP header is
+   * authoritative (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`).
+   * x-forwarded-for is walked from the right; the first address outside these
+   * ranges is the client. Unset: the legacy rule (socket address, else the
+   * leftmost x-forwarded-for, spoofable) with a one-time warning. `[]`: trust
+   * nothing, always the socket address. README "Client IP and proxies".
+   */
+  trustedProxies?: string[];
   /**
    * Called after every decision (bypassed, no-op and kill-switch ones too)
    * with the decision and the request facts it was made from, for logging

@@ -141,7 +141,7 @@ export function Console() {
             </div>
           ))}
           <p className="note">
-            <strong>What is real:</strong> the header sets (User-Agent, Accept*, Sec-Fetch-*, crawler-*) are what those clients send. <strong>What is not:</strong> the source address. All requests come from this server; each profile sets <code>X-Forwarded-For</code>, which the SDK uses because Next.js gives it no socket address, and the decision API verifies the address it is told. In the sim lab the fixture ranges make &quot;verified GPTBot&quot; reproducible; against production the real operator ranges apply and these addresses are unverified. TLS fingerprints are never seen; the HTTP/2 fingerprint only via the <code>x-h2-fingerprint</code> header. The proxy chain in front of your real site is not tested by any of this.
+            <strong>What is real:</strong> the header sets (User-Agent, Accept*, Sec-Fetch-*, crawler-*) are what those clients send. <strong>What is not:</strong> the source address. All requests come from this server; each profile sets <code>X-Forwarded-For</code>, which the SDK believes because the testbed configures <code>trustedProxies</code> to trust every address on purpose (<code>FENCEPOST_TRUSTED_PROXIES</code> overrides it), and the decision API verifies the address it is told. In the sim lab the fixture ranges make &quot;verified GPTBot&quot; reproducible; against production the real operator ranges apply and these addresses are unverified. TLS fingerprints are never seen; the HTTP/2 fingerprint only via the <code>x-h2-fingerprint</code> header. The proxy chain in front of your real site is not tested by any of this.
           </p>
         </section>
       </div>

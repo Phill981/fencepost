@@ -1,3 +1,4 @@
+import { resolveClientIp, type TrustConfig } from "./clientip.js";
 import { h2Fingerprint } from "./h2.js";
 import type { Features, H2Options, HeadersInput, IncomingRequestLike } from "./types.js";
 
@@ -59,6 +60,35 @@ function headerGetter(headers: HeadersInput | undefined): Getter {
     if (typeof v === "string") lower.set(key.toLowerCase(), v);
   }
   return (name) => lower.get(name.toLowerCase()) ?? null;
+}
+
+/** Every value of a header, in request order (fetch Headers joins them already). */
+export function headerValues(headers: HeadersInput | undefined, name: string): string[] {
+  if (!headers) return [];
+  try {
+    if (typeof (headers as { get?: unknown }).get === "function") {
+      const v = (headers as { get(name: string): string | null }).get(name);
+      return typeof v === "string" ? [v] : [];
+    }
+    const out: string[] = [];
+    if (Array.isArray(headers)) {
+      for (const pair of headers) {
+        if (Array.isArray(pair) && typeof pair[0] === "string" && pair[0].toLowerCase() === name) {
+          if (typeof pair[1] === "string") out.push(pair[1]);
+        }
+      }
+      return out;
+    }
+    for (const [key, value] of Object.entries(headers)) {
+      if (key.toLowerCase() !== name) continue;
+      for (const v of Array.isArray(value) ? value : [value]) {
+        if (typeof v === "string") out.push(v);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
 }
 
 function cookieValue(cookieHeader: string | null, name: string): string | null {
@@ -147,13 +177,22 @@ export function refererHost(
   }
 }
 
-/** Behaviour 1: compact feature set from the inbound request. */
-export function extract(req: IncomingRequestLike, h2?: H2Options): Features {
+/**
+ * Behaviour 1: compact feature set from the inbound request. `trust` is the
+ * compiled `trustedProxies`; null keeps the legacy client IP (socket/platform
+ * address, else the leftmost x-forwarded-for).
+ */
+export function extract(
+  req: IncomingRequestLike,
+  h2?: H2Options,
+  trust: TrustConfig | null = null
+): Features {
   const get = headerGetter(req.headers);
 
-  // IP: socket/platform-provided first, else leftmost x-forwarded-for.
   let ip: string | null = null;
-  if (typeof req.ip === "string" && req.ip.trim().length > 0) {
+  if (trust) {
+    ip = resolveClientIp(req.ip, get, headerValues(req.headers, "x-forwarded-for"), trust) || null;
+  } else if (typeof req.ip === "string" && req.ip.trim().length > 0) {
     ip = req.ip.trim();
   } else {
     const xff = get("x-forwarded-for");

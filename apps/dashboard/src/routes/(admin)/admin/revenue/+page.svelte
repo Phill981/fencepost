@@ -3,7 +3,7 @@
 	import DataTable from '$lib/admin/DataTable.svelte';
 	import Unavailable from '$lib/admin/Unavailable.svelte';
 	import { admin, type Revenue } from '$lib/admin/api';
-	import { count, eur, type Column } from '$lib/admin/format';
+	import { count, eur, usdMicros, type Column } from '$lib/admin/format';
 	import { load } from '$lib/admin/state.svelte';
 	import { t } from '$lib/i18n';
 
@@ -25,6 +25,24 @@
 			value: (r) => r.amount_cents / 100,
 			numeric: true
 		}
+	];
+	type PpcRow = Extract<Revenue['pay_per_crawl'], { available: true }>['months'][number];
+	const ppcColumns = (pct: number): Column<PpcRow>[] => [
+		{ key: 'month', label: t('admin.ppcMonth'), value: (r) => r.month },
+		{
+			key: 'requests',
+			label: t('admin.ppcBillableRequests'),
+			value: (r) => r.requests,
+			numeric: true
+		},
+		{ key: 'gross', label: t('admin.ppcGross'), value: (r) => r.gross_micros / 1e6, numeric: true },
+		{
+			key: 'commission',
+			label: t('admin.ppcCommissionCol', { pct: String(pct) }),
+			value: (r) => r.commission_micros / 1e6,
+			numeric: true
+		},
+		{ key: 'sites', label: t('admin.ppcSites'), value: (r) => r.sites, numeric: true }
 	];
 </script>
 
@@ -88,6 +106,33 @@
 			{/if}
 		</section>
 	</div>
+
+	<section class="panel section ppc" data-testid="ppc-months">
+		<div class="head-row">
+			<h2>{t('admin.ppcMonthsTitle')}</h2>
+			{#if r.test_mode}<span class="badge badge-warn">{t('admin.testModeLong')}</span>{/if}
+		</div>
+		{#if r.pay_per_crawl.available}
+			<DataTable
+				columns={ppcColumns(r.pay_per_crawl.commission_pct)}
+				rows={r.pay_per_crawl.months}
+				name="pay-per-crawl-months"
+				label={t('admin.ppcMonthsTitle')}
+				key={(m) => m.month}
+			>
+				{#snippet cell(row, c)}
+					{#if c.key === 'gross'}{usdMicros(
+							row.gross_micros
+						)}{:else if c.key === 'commission'}{usdMicros(
+							row.commission_micros
+						)}{:else if c.key === 'requests'}{count(row.requests)}{:else}{c.value(row)}{/if}
+				{/snippet}
+			</DataTable>
+		{:else}
+			<Unavailable reason={r.pay_per_crawl.reason} />
+		{/if}
+		<p class="note-line">{t('admin.ppcMonthsNote')}</p>
+	</section>
 {:catch e}
 	<h1 class="page-title">{t('admin.navRevenue')}</h1>
 	<p role="alert">{e.message}</p>

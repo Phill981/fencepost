@@ -18,6 +18,14 @@ export const en = {
 	'install.rotateKey': 'Rotate key',
 	'install.sdkStatus': 'SDK status',
 	'install.heartbeat': 'heartbeat',
+	'install.hbOk': 'Connected',
+	'install.hbStale': 'Stale',
+	'install.hbNever': 'Never seen',
+	'install.hbOkHint': 'The SDK reported within the last 10 minutes.',
+	'install.hbStaleHint':
+		'No report from the SDK for more than 10 minutes. Check the deployment and its key; a site without any traffic shows this too.',
+	'install.hbNeverHint':
+		'The SDK has never reported for this site. Install it with the site key and send a request through it.',
 	'install.sdkVersion': 'sdk version',
 	'install.fastPath': 'fast-path table',
 	'install.frameworks': 'Framework',
@@ -43,6 +51,14 @@ export const de: Translation<typeof en> = {
 	'install.rotateKey': 'Schlüssel rotieren',
 	'install.sdkStatus': 'SDK-Status',
 	'install.heartbeat': 'Heartbeat',
+	'install.hbOk': 'Verbunden',
+	'install.hbStale': 'Veraltet',
+	'install.hbNever': 'Nie gesehen',
+	'install.hbOkHint': 'Das SDK hat sich in den letzten 10 Minuten gemeldet.',
+	'install.hbStaleHint':
+		'Seit über 10 Minuten keine Meldung vom SDK. Prüfen Sie das Deployment und seinen Schlüssel; eine Website ganz ohne Traffic zeigt das ebenfalls.',
+	'install.hbNeverHint':
+		'Das SDK hat sich für diese Website noch nie gemeldet. Installieren Sie es mit dem Site-Key und schicken Sie eine Anfrage hindurch.',
 	'install.sdkVersion': 'SDK-Version',
 	'install.fastPath': 'Fast-Path-Tabelle',
 	'install.frameworks': 'Framework',

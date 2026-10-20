@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "client_ip"
+
 module Fencepost
   # Behaviour 1: the compact feature set of a Rack request.
   module Extract
@@ -37,11 +39,14 @@ module Fencepost
 
     module_function
 
-    # The socket peer, or the leftmost X-Forwarded-For entry when trust_proxy
-    # is set. X-Forwarded-For is client-controlled: trusting it without a
-    # proxy in front lets anyone pick the IP the fast path verifies against a
-    # crawler's published ranges.
-    def client_ip(env, trust_proxy)
+    # The client IP: +trusted_proxies+ (a ClientIp::Trust) when configured.
+    # Otherwise (legacy) the socket peer, or the leftmost X-Forwarded-For
+    # entry when trust_proxy is set. X-Forwarded-For is client-controlled:
+    # trusting its leftmost entry lets anyone pick the IP the fast path
+    # verifies against a crawler's published ranges.
+    def client_ip(env, trust_proxy, trust = nil)
+      return ClientIp.resolve(env, trust) if trust
+
       if trust_proxy
         xff = env["HTTP_X_FORWARDED_FOR"].to_s
         unless xff.empty?
@@ -91,7 +96,7 @@ module Fencepost
       ""
     end
 
-    def extract(env, trust_proxy)
+    def extract(env, trust_proxy, trust = nil)
       hdr = []
       ENV_KEYS.each do |name, key|
         next unless env.key?(key)
@@ -103,7 +108,7 @@ module Fencepost
       method = "GET" if method.empty?
 
       f = Features.new(
-        ip: client_ip(env, trust_proxy),
+        ip: client_ip(env, trust_proxy, trust),
         ua: env["HTTP_USER_AGENT"].to_s,
         hdr: hdr,
         path: request_path(env),

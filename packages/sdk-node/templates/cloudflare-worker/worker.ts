@@ -241,10 +241,10 @@ function refererHost(referer: string | null, requestHost: string): string {
 
 function extract(request: Request) {
   const h = request.headers;
-  const ip =
-    h.get("cf-connecting-ip") ??
-    h.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    null;
+  // The "cloudflare" trusted-proxy preset: Cloudflare sets cf-connecting-ip
+  // on every request (wrangler dev too), and a client cannot. X-Forwarded-For
+  // is never read here: its leftmost entry is whatever the client sent.
+  const ip = h.get("cf-connecting-ip")?.trim() || null;
   const hdr: Array<[string, string]> = [];
   for (const name of SELECTED_HEADERS) {
     const value = h.get(name);

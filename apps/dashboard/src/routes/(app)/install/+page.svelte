@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { api } from '$lib/api';
 	import ConfirmLine from '$lib/components/ConfirmLine.svelte';
+	import SdkHeartbeat from '$lib/components/install/SdkHeartbeat.svelte';
 	import SdkSnippets from '$lib/components/install/SdkSnippets.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import type { SdkStatus } from '$lib/types';
-	import { timeAgo } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
 
 	let status: SdkStatus | null = $state(null);
@@ -93,12 +93,12 @@
 			<dl class="status">
 				<dt>{t('install.heartbeat')}</dt>
 				<dd>
-					<span
-						class="dot"
-						style:background={status.heartbeat === 'ok' ? 'var(--accent)' : 'var(--warn)'}
-					></span>
-					{status.heartbeat}
-					{#if status.lastSeen}· {timeAgo(status.lastSeen)}{/if}
+					<SdkHeartbeat heartbeat={status.heartbeat} lastSeen={status.lastSeen} />
+					{#if status.heartbeat !== 'ok'}
+						<p class="hb-hint">
+							{t(status.heartbeat === 'stale' ? 'install.hbStaleHint' : 'install.hbNeverHint')}
+						</p>
+					{/if}
 				</dd>
 				<dt>{t('install.sdkVersion')}</dt>
 				<dd>{status.sdkVersion ?? '—'}</dd>
@@ -141,11 +141,9 @@
 		font-family: var(--font-mono);
 		font-size: var(--text-sm);
 	}
-	.dot {
-		display: inline-block;
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		margin-right: 4px;
+	.hb-hint {
+		margin: 4px 0 0;
+		font-family: var(--font-sans);
+		color: var(--ink-2);
 	}
 </style>

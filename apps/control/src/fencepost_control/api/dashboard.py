@@ -44,6 +44,7 @@ from fencepost_control.services import dashboard_stats as stats
 from fencepost_control.services import demo_dashboard as demo
 from fencepost_control.services.clickhouse import ClickHouse, RegionalClickHouse, clients_for
 from fencepost_control.services.dashboard_stats import Catalog, CatalogFamily
+from fencepost_control.services.heartbeat import heartbeat_state, last_seen_by_site
 from fencepost_control.services.plans import policy_features
 from fencepost_control.services.policy_compiler import (
     PolicyValidationError,
@@ -642,21 +643,13 @@ async def sdk_status(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depend
         .limit(1)
     )
     policy = await latest_compiled(db, ctx.site.id)
-    if key is None:
-        heartbeat, last_seen, site_key = "never", None, ""
-    elif key.last_seen_at is None:
-        heartbeat, last_seen, site_key = "never", None, f"{key.prefix}…"
-    else:
-        fresh = now - key.last_seen_at <= timedelta(minutes=10)
-        heartbeat = "ok" if fresh else "stale"
-        last_seen = key.last_seen_at.isoformat() + "Z"
-        site_key = f"{key.prefix}…"
+    seen = (await last_seen_by_site(db, [ctx.site])).get(ctx.site.id)
     return {
-        "heartbeat": heartbeat,
-        "lastSeen": last_seen,
+        "heartbeat": heartbeat_state(seen, now),
+        "lastSeen": seen.isoformat() + "Z" if seen else None,
         "sdkVersion": None,
         "fastPathVersion": policy.version if policy else None,
-        "siteKey": site_key,
+        "siteKey": f"{key.prefix}…" if key else "",
     }
 
 

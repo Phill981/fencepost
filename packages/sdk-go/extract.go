@@ -50,12 +50,22 @@ type Features struct {
 	RefererHost string
 }
 
-// clientIP returns the socket peer, or the leftmost X-Forwarded-For entry
-// when trustProxy is set. X-Forwarded-For is client-controlled: trusting it
-// without a proxy in front lets anyone pick the IP the fast path verifies
-// against a crawler's published ranges.
-func clientIP(r *http.Request, trustProxy bool) string {
-	if trustProxy {
+// ipPolicy is how the client IP is chosen: TrustedProxies when set
+// (trust != nil), else the legacy TrustProxy switch.
+type ipPolicy struct {
+	trustProxy bool
+	trust      *trustConfig
+}
+
+// clientIP applies TrustedProxies when configured. Otherwise (legacy) it is
+// the socket peer, or the leftmost X-Forwarded-For entry when trustProxy is
+// set. X-Forwarded-For is client-controlled: trusting its leftmost entry lets
+// anyone pick the IP the fast path verifies against a crawler's ranges.
+func clientIP(r *http.Request, p ipPolicy) string {
+	if p.trust != nil {
+		return p.trust.resolve(r.RemoteAddr, r.Header)
+	}
+	if p.trustProxy {
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
 			if left := strings.TrimSpace(strings.Split(xff, ",")[0]); left != "" {
 				return left
@@ -96,7 +106,7 @@ func tokenFrom(r *http.Request) string {
 }
 
 // extract is behaviour 1: the compact feature set of the request.
-func extract(r *http.Request, trustProxy bool) Features {
+func extract(r *http.Request, p ipPolicy) Features {
 	hdr := make([][2]string, 0, len(selectedHeaders))
 	for _, name := range selectedHeaders {
 		// Repeated lines are joined with ", ", as RFC 9421 and fetch's
@@ -112,7 +122,7 @@ func extract(r *http.Request, trustProxy bool) Features {
 	}
 
 	f := Features{
-		IP:     clientIP(r, trustProxy),
+		IP:     clientIP(r, p),
 		UA:     r.Header.Get("User-Agent"),
 		Hdr:    hdr,
 		Path:   requestPath(r),

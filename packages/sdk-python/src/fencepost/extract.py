@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fencepost.challenge import token_from_headers
+from fencepost.clientip import TrustConfig, resolve_client_ip
 from fencepost.types import Extracted
 
 #: Headers forwarded to the decision API, besides any ``sec-fetch-*`` header.
@@ -73,10 +74,14 @@ def referer_host(referer: str | None, request_host: str | None = None) -> str:
         return ""
 
 
-def extract(scope: dict[str, Any]) -> Extracted:
-    """Pull ip, ua, selected headers (in request order), path and method."""
+def extract(scope: dict[str, Any], trust: TrustConfig | None = None) -> Extracted:
+    """Pull ip, ua, selected headers (in request order), path and method.
+
+    ``trust`` is the compiled ``trusted_proxies``; None keeps the legacy
+    client IP (leftmost X-Forwarded-For, else the socket peer).
+    """
     ua = ""
-    xff: str | None = None
+    xff: list[str] = []
     selected: list[list[str]] = []
     all_headers: list[list[str]] = []
 
@@ -85,24 +90,28 @@ def extract(scope: dict[str, Any]) -> Extracted:
         value = raw_value.decode("latin-1")
         if name == "user-agent" and not ua:
             ua = value
-        elif name == "x-forwarded-for" and xff is None:
-            xff = value
+        elif name == "x-forwarded-for":
+            xff.append(value)
         all_headers.append([name, value])
         if _is_selected(name):
             selected.append([name, value])
 
-    if xff:
-        # Leftmost entry: the client as seen by the first proxy.
-        ip = xff.split(",")[0].strip()
+    # First occurrence of each header wins.
+    lookup = {name: value for name, value in reversed(all_headers)}
+    client = scope.get("client")
+    peer = str(client[0]) if client else ""
+
+    if trust is not None:
+        ip = resolve_client_ip(peer, lookup.get, xff, trust)
+    elif xff and xff[0]:
+        # Legacy: the leftmost entry, which any client can set.
+        ip = xff[0].split(",")[0].strip()
     else:
-        client = scope.get("client")
-        ip = client[0] if client else ""
+        ip = peer
 
     # Only a signed request needs the host and query: the signature base
     # covers them. Everything else keeps sending the bare path (data
     # minimisation — query strings can carry personal parameters).
-    # First occurrence of each header wins.
-    lookup = {name: value for name, value in reversed(all_headers)}
     signed = "signature-input" in lookup
     authority = query = None
     if signed:

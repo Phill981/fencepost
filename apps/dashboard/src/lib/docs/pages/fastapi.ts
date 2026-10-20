@@ -13,6 +13,7 @@ app.add_middleware(
     routes=["/blog/*", "/docs/*"],       # omit to cover every route
     on_error="allow",                    # or "allow-flagged"
     api_url="https://decide.fencepost.dev",
+    trusted_proxies=["loopback"],        # see "Client IP and proxies"
 )`;
 
 export const PY_MODE = {
@@ -138,8 +139,36 @@ export const fastapi: DocPage = {
 							'On decide timeout or error: `"allow"` or `"allow-flagged"`.'
 						],
 						['`api_url`', '`"https://decide.fencepost.dev"`', 'Decision API base URL.'],
-						['`site`', '`None`', 'Site identifier.']
+						['`site`', '`None`', 'Site identifier.'],
+						[
+							'`trusted_proxies`',
+							'`None`',
+							'Proxies whose `X-Forwarded-For` entries are believed. See [Client IP and proxies](#client-ip-and-proxies).'
+						]
 					]
+				}
+			]
+		},
+		{
+			heading: 'Client IP and proxies',
+			blocks: [
+				{
+					type: 'p',
+					text: '`trusted_proxies` lists the proxies whose `X-Forwarded-For` entries are believed: CIDRs or addresses, `loopback`, `private`, or a platform whose client-IP header is authoritative (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). A peer (`scope["client"]`) outside the trusted ranges is the client; otherwise `X-Forwarded-For` is walked from the right and the first untrusted address wins. Exact rules, presets and the shared test vectors: [Proxies and forwarded headers](/docs/connectivity#proxies).'
+				},
+				{
+					type: 'code',
+					lang: 'python',
+					code: `trusted_proxies=["loopback"]     # uvicorn behind nginx on the same host
+trusted_proxies=["private"]      # a load balancer in your VPC
+trusted_proxies=["cloudflare"]   # origin only reachable via Cloudflare
+trusted_proxies=["fly", "private"]
+trusted_proxies=[]               # trust nothing: always the socket peer`
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Unset (`None`, the default) keeps the old rule for compatibility: the leftmost `X-Forwarded-For` entry, else the socket peer, which lets any client pick its IP; the middleware logs one warning (logger `fencepost`) when a request carries `X-Forwarded-For`. Uvicorn’s `--forwarded-allow-ips` rewrites only `scope["client"]`; with it in front, `trusted_proxies=[]` takes that peer as is.'
 				}
 			]
 		},
@@ -150,7 +179,7 @@ export const fastapi: DocPage = {
 					type: 'list',
 					ordered: true,
 					items: [
-						'**extract** — client IP (leftmost `X-Forwarded-For`, else the socket peer), User-Agent, a small ordered set of headers (`accept*`, `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path and method. No bodies, no cookies, no auth headers.',
+						'**extract** — client IP (see [Client IP and proxies](#client-ip-and-proxies)), User-Agent, a small ordered set of headers (`accept*`, `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path and method. No bodies, no cookies, no auth headers.',
 						'**fast-path** — UA + IP check against cached crawler tables fetched by version from the API. CIDR matching is stdlib `ipaddress`, IPv4 and IPv6. Raw tooling UAs (`curl`, `python-requests`, `Scrapy`, …) are classified locally as unverified automation.',
 						'**decide** — `POST /v1/decide` with a **hard 25 ms budget**. Verdicts are cached per ip+ua for the server-provided TTL (bounded, max 10k entries); a TTL of 0 and every pay-per-crawl decision are never cached. On error or timeout the request proceeds per `on_error`.',
 						'**enforce** — see the table below. Responses the SDK generates or annotates carry `X-Fencepost-Request-Id`. When the effective mode is monitor (see [Mode](#mode)) nothing is ever enforced.',

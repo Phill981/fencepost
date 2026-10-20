@@ -105,7 +105,7 @@ func TestExtractBasics(t *testing.T) {
 	r := newReq("get", "/blog/x?utm=1", "Mozilla/5.0",
 		"Referer", "https://ex.com/", "Accept", "text/html", "Sec-Fetch-Mode", "navigate",
 		"Accept-Language", "en", "X-Other", "dropped", "X-Forwarded-For", "1.1.1.1")
-	f := extract(r, false)
+	f := extract(r, ipPolicy{})
 	if f.IP != "203.0.113.7" {
 		t.Errorf("ip = %q, want RemoteAddr host", f.IP)
 	}
@@ -126,19 +126,19 @@ func TestExtractBasics(t *testing.T) {
 
 func TestExtractTrustProxy(t *testing.T) {
 	r := newReq("GET", "/", "ua", "X-Forwarded-For", " 198.51.100.4 , 10.0.0.1")
-	if ip := extract(r, false).IP; ip != "203.0.113.7" {
+	if ip := extract(r, ipPolicy{}).IP; ip != "203.0.113.7" {
 		t.Errorf("TrustProxy off: ip = %q, want socket peer", ip)
 	}
-	if ip := extract(r, true).IP; ip != "198.51.100.4" {
+	if ip := extract(r, ipPolicy{trustProxy: true}).IP; ip != "198.51.100.4" {
 		t.Errorf("TrustProxy on: ip = %q, want leftmost XFF", ip)
 	}
 	r2 := newReq("GET", "/", "ua")
-	if ip := extract(r2, true).IP; ip != "203.0.113.7" {
+	if ip := extract(r2, ipPolicy{trustProxy: true}).IP; ip != "203.0.113.7" {
 		t.Errorf("TrustProxy on without XFF: ip = %q", ip)
 	}
 	r3 := newReq("GET", "/", "ua")
 	r3.RemoteAddr = "[2001:db8::1]:443"
-	if ip := extract(r3, false).IP; ip != "2001:db8::1" {
+	if ip := extract(r3, ipPolicy{}).IP; ip != "2001:db8::1" {
 		t.Errorf("v6 RemoteAddr: ip = %q", ip)
 	}
 }
@@ -148,7 +148,7 @@ func TestExtractWebBotAuthSigned(t *testing.T) {
 		"Signature-Input", `sig1=("@authority" "signature-agent");created=1;keyid="k";tag="web-bot-auth"`,
 		"Signature", "sig1=:AAAA:",
 		"Signature-Agent", `"https://chatgpt.com"`)
-	f := extract(r, false)
+	f := extract(r, ipPolicy{})
 	want := map[string]bool{"signature": false, "signature-input": false, "signature-agent": false}
 	for _, h := range f.Hdr {
 		if _, ok := want[h[0]]; ok {
@@ -168,21 +168,21 @@ func TestExtractWebBotAuthSigned(t *testing.T) {
 	}
 	// Repeated signature lines are joined, every occurrence kept.
 	r.Header.Add("Signature", "sig2=:BBBB:")
-	if v := headerValue(extract(r, false).Hdr, "signature"); v != "sig1=:AAAA:, sig2=:BBBB:" {
+	if v := headerValue(extract(r, ipPolicy{}).Hdr, "signature"); v != "sig1=:AAAA:, sig2=:BBBB:" {
 		t.Errorf("repeated signature = %q", v)
 	}
 }
 
 func TestExtractToken(t *testing.T) {
 	r := newReq("GET", "/", "ua", "Cookie", "a=1; _fencepost=tok.abc%2Edef.42; b=2")
-	if tok := extract(r, false).Tok; tok != "tok.abc.def.42" {
+	if tok := extract(r, ipPolicy{}).Tok; tok != "tok.abc.def.42" {
 		t.Errorf("cookie tok = %q", tok)
 	}
 	r.Header.Set("X-Fencepost-Token", "from-header")
-	if tok := extract(r, false).Tok; tok != "from-header" {
+	if tok := extract(r, ipPolicy{}).Tok; tok != "from-header" {
 		t.Errorf("header should win, tok = %q", tok)
 	}
-	if tok := extract(newReq("GET", "/", "ua"), false).Tok; tok != "" {
+	if tok := extract(newReq("GET", "/", "ua"), ipPolicy{}).Tok; tok != "" {
 		t.Errorf("no token expected, got %q", tok)
 	}
 }

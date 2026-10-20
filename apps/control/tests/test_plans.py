@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from fencepost_control.db import utcnow
 from fencepost_control.models import Org
 from fencepost_control.services import plans
 
@@ -162,6 +163,7 @@ async def test_legacy_scale_row_reads_as_agency(client, app, session_user, site)
 def _calls(site_id: str):
     """(feature, request) per gated endpoint; each returns the response."""
     q = f"?site={site_id}"
+    month = utcnow().strftime("%Y-%m")
     return [
         ("enforce", lambda c: c.put(f"/api/v1/policy{q}", json=ENFORCE)),
         ("enforce", lambda c: c.put(f"/api/v1/policy{q}", json=ROUTE_ENFORCE)),
@@ -175,6 +177,10 @@ def _calls(site_id: str):
                                     json={"kind": "spike", "threshold": 3})),
         ("pay_per_crawl", lambda c: c.put(f"/api/v1/policy{q}", json=CHARGE)),
         ("pay_per_crawl", lambda c: c.get(f"/api/v1/monetize{q}")),
+        ("pay_per_crawl", lambda c: c.get(f"/api/v1/monetize/statements{q}")),
+        ("pay_per_crawl", lambda c: c.get(f"/api/v1/monetize/statements/{month}/openai{q}")),
+        ("pay_per_crawl", lambda c: c.get(
+            f"/api/v1/monetize/statements/{month}/openai/export{q}&format=pdf")),
         ("benchmarks", lambda c: c.get(f"/api/v1/benchmarks{q}")),
         ("benchmarks", lambda c: c.get(f"/api/v1/recommendations{q}")),
         ("portfolio", lambda c: c.get(f"/api/v1/portfolio{q}")),

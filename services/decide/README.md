@@ -230,13 +230,13 @@ the fallback (`internal/policy/charge.go`).
 
 | Request | Mode | Response |
 |---|---|---|
-| verified, `crawler-max-price` ≥ price, or `crawler-exact-price` = price | enforce | `verdict:"allow"`, `status:200`, `charged:true`, `headers:{"crawler-charged":"USD 0.002"}` |
+| verified, `crawler-max-price` ≥ price, or `crawler-exact-price` = price | enforce | `verdict:"allow"`, `status:200`, `charged:true`, `headers:{"crawler-charged":"USD 0.002"}`; when the identity came from a verified Web Bot Auth signature also `"crawler-receipt":"fpr_…"` (billable, see below) |
 | verified, no intent / too low / unparseable / both headers sent | enforce | `verdict:"block"`, `status:402`, `headers:{"crawler-price":"USD 0.002"}` (+ `crawler-error: InvalidCrawlerExactPrice` for a wrong exact price), `body` explaining the retry |
 | verified | monitor | would-be verdict (allow if the offer covers the price, else block), `status:200`, no headers — passes through |
 | not verified (IP range or Web Bot Auth), or spoofed | any | the `charge.fallback` action (default `block`), normal TTL |
 
 Every charge response also carries `charge: {outcome, price_usd, currency,
-offer_usd?, beta: true}` and `ttl: 0`, and appends `;charge:<outcome>` to
+offer_usd?, receipt?, beta: true}` and `ttl: 0`, and appends `;charge:<outcome>` to
 `reason`. The crawler is charged the configured price, never its max.
 Fail-open as always: any internal error is an allow, i.e. a free page.
 
@@ -268,6 +268,23 @@ IP or UA, `sample_rate` 1). The control plane serves it at
 `GET /api/v1/monetize?range=` (sample-weighted, demo fallback flagged
 `demo: true`) and the dashboard shows it at `/monetize`.
 
+**Receipts (settlement stage 0, nothing settled).** A charged request is
+*billable* only when the identity was proven by a verified Web Bot Auth
+signature (`wba:verified`), not just a published IP range: a range names a
+network, a signature names the operator who agreed to the price. Such a
+request gets a receipt id — `fpr_` + 120 random bits, lower-case base32
+(`^fpr_[a-z2-7]{24}$`), generated once at the charge — in the
+`crawler-receipt` response header (a Fencepost addition; no published
+convention has one) and in `charge.receipt`. The ledger row stores it with
+`signed` and `currency` (`infra/clickhouse/007_crawl_receipts.sql`); unsigned
+charges keep `crawler-charged` exactly as before but carry no receipt and are
+reported separately on the statements. The `crawler-` prefix is deliberate:
+every shipped SDK already forwards `^crawler-[a-z0-9-]{1,48}$` response
+headers unchanged, so no SDK change is needed. Ledger inserts set
+`input_format_skip_unknown_fields=1`, so a ClickHouse that has not applied
+007 yet keeps the known columns instead of rejecting the batch. Monthly
+statements per operator: apps/control/README.md "Pay-per-crawl statements".
+
 **Header convention and sources.** There is no IETF standard for crawler
 payments. The header names and the `USD 0.01` value format follow
 Cloudflare's pay per crawl, the most established public convention:
@@ -296,10 +313,13 @@ Cloudflare's pay per crawl, the most established public convention:
   published, so none are emitted (e.g. when both request headers are sent the
   402 carries no error code).
 - Cloudflare requires the payment header to be covered by the Web Bot Auth
-  signature. Decide does not check that (and also accepts IP-range-verified
-  crawlers, which carry no signature at all).
+  signature. Decide does not check that: a valid signature over the standard
+  components makes a charge billable (receipt). IP-range-verified crawlers
+  are still charged (`crawler-charged`) but never get a receipt and never
+  count as billable.
 - Currency is USD only; other currencies are treated as no intent.
-- No settlement, no per-crawler accounts or budgets, no invoicing.
+- No settlement, no per-crawler accounts or budgets, no invoicing (stage 0 is
+  receipts + statements only; stages 1–2 in TODO.md).
 
 ### Web Bot Auth (signed bots)
 
@@ -573,8 +593,16 @@ pipeline.
   SIGHUP are ignored.
 - **Metering**: per-site decision counters flush to the log (and Redis
   `fp:meter:<site>:<hour>` when available) every minute.
-- **Graceful shutdown**: SIGINT/SIGTERM drains HTTP, flushes events and
-  metering.
+- **SDK heartbeats**: every call that passes the license check
+  (`/v1/decide`, `/v1/events`, `/v1/tables`) marks its site as seen
+  (`internal/heartbeat`, a map write); once a minute the latest time per site
+  goes to `POST {CONTROL_URL}/internal/v1/heartbeats`, which the dashboard
+  turns into connected / stale (no report for over 10 minutes) / never seen.
+  A failed flush is retried with the next one; without `CONTROL_URL` nothing
+  is recorded. An SDK without traffic makes no such calls, so an idle site
+  shows stale as well.
+- **Graceful shutdown**: SIGINT/SIGTERM drains HTTP, flushes events,
+  metering and the pending heartbeats.
 - **Rate-limited warnings**: Redis errors of the rate counter, behaviour,
   JA4 and reputation stores, and late-layer timeouts/panics, log at most one
   line per source per 10 s (`internal/ratelog`) with `suppressed` (lines

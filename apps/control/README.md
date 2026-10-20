@@ -410,6 +410,47 @@ talks to `/admin/v1/*` (`admin/api.py`; endpoint list in its docstring).
   resumed at startup. A recipient left `sending` by a crash is marked failed,
   never re-sent on its own; "Retry failed" in the panel requeues those.
 
+### Pay-per-crawl statements (stage 0, `services/crawl_statements.py`)
+
+Nothing is settled: a statement is what one site would bill one crawler
+operator for one calendar month (UTC) — a negotiation basis and evidence for
+the site owner's own invoice. Gated by `pay_per_crawl` (Growth+).
+
+- **Source**: the append-only ClickHouse `crawl_ledger` decide writes, read
+  from the site's own data region only, aggregated at read time. Not copied
+  into Postgres: the ledger already lives where the site's data must live, is
+  kept 400 days, and is the row each `crawler-receipt` header points at; a
+  frozen monthly snapshot comes with stage 1 (invoicing).
+- **Billable** = `outcome = 'charged' AND verified = 1 AND signed = 1` with a
+  `receipt_id` (Web Bot Auth signature, not only an IP range;
+  `infra/clickhouse/007_crawl_receipts.sql`). Reported separately and never
+  billed: charged but unsigned, unverified/spoofed claims, HTTP 402 not
+  accepted, monitor would-charge. Commission: `PAY_PER_CRAWL_COMMISSION_PCT`
+  of the gross, rounded down to the micro-dollar, labelled "would apply once
+  settlement is live". Amounts are integer micro-dollars.
+- `GET /api/v1/monetize/statements?month=YYYY-MM` (default: the current month;
+  the last 12 months) → operators with line items per (family, price), gross,
+  commission, net, unsigned/declined/monitor/unverified counts, site-level
+  `notBillable`, totals.
+- `GET /api/v1/monetize/statements/{month}/{operator}?offset=&limit=` → the
+  operator's statement plus one page (≤ 500) of receipts, oldest first.
+- `GET …/{operator}/export?format=csv|pdf&lang=en|de` → **CSV**: every receipt,
+  streamed in keyset pages of 50k (stable header
+  `crawl_statements.CSV_COLUMNS`, formula cells neutralised). **PDF**: fpdf2
+  (pure Python, core font, no system libraries — simpler and sturdier than a
+  print-styled page, and an actual file to attach): summary sentence, line
+  items, commission, not-billable counts, the first 1,000 receipts and the
+  SHA-256 over the CSV's `receipt_id` column (one id + `\n` per line, file
+  order), so the PDF attests to its CSV.
+- **No ClickHouse configured** (dev, tests, e2e): a deterministic demo
+  (41,200 signed OpenAI requests at $0.002), `demo: true`, header
+  `X-Fencepost-Demo: 1`, `-demo` file names, a DEMO line in the PDF. **A
+  configured store that fails is a 503**, never demo numbers: statements are
+  evidence (a ledger without 007 says which migration to apply).
+- **Admin**: `GET /admin/api/kpis/revenue` has `pay_per_crawl.months` (last 6:
+  billable requests, gross, commission, sites, over every region), shown on
+  the admin Revenue screen with the test-mode label.
+
 ### Data deletion and export (DPA)
 
 Owner-only, signed-in users only (management tokens are refused). Destructive
@@ -683,6 +724,12 @@ Internal API (`/internal/v1/*`, header `X-Internal-Token`):
   402 when suspended; updates `last_seen_at/_host`
 - `GET /policies/{site_id}` → latest compiled policy JSON
 - `POST /usage` → batched hourly counters, upserted into `usage_hourly`
+- `POST /heartbeats` → `{sites: [{site_id, seen_at}]}` from decide (about once
+  a minute): moves `sites.sdk_last_seen_at` forward (never back, never past
+  now; unknown sites skipped). `GET /api/v1/sdk/status` and the portfolio rows
+  (`sdkHeartbeat`, `sdkLastSeen`) take the later of it and the keys'
+  `last_seen_at`: `ok` within 10 minutes, `stale` after, `never` before the
+  first report (`services/heartbeat.py`)
 
 Webhooks: `POST /webhooks/stripe` (`services/jobs.apply_stripe_event`) —
 `checkout.session.completed` and `customer.subscription.created` activate the
@@ -832,8 +879,9 @@ the product has no references yet; raising one is a one-constant change.
   arrears. The customer's spend cap (the daily job suspends above it) stays
   the only stop. Free has no card, so nothing is billed and nothing is cut.
 - **Pay-per-crawl commission**: `PAY_PER_CRAWL_COMMISSION_PCT = 15` of every
-  settled toll — shown in the product and the terms; settlement itself is not
-  built.
+  settled toll — shown in the product, the terms and (informational) on every
+  monthly statement; settlement itself is not built (stage 0 = receipts and
+  statements, see "Pay-per-crawl statements").
 - **Trial**: a user's first org runs `TRIAL_PLAN = "growth"` for
   `trial_days` (14) without a card, enforcement included (zero-friction
   entry), then drops to free unless a plan was bought.
@@ -845,7 +893,7 @@ the product has no references yet; raising one is a one-constant change.
   | `enforce` | starter | policy publish/compile (site default and route modes), site create/update with `default_mode=enforce`; free orgs are additionally served a monitor-only policy by `/internal/v1/policies/{site}` |
   | `analytics_export` | starter | `GET /export/human-traffic` |
   | `alerts` | starter | creating alert rules and destinations (email and Slack: Slack is a webhook POST, gating it apart buys only friction) |
-  | `pay_per_crawl` | growth | `charge` actions / pricing in a policy, `GET /monetize` |
+  | `pay_per_crawl` | growth | `charge` actions / pricing in a policy, `GET /monetize`, `GET /monetize/statements…` (+ exports) |
   | `benchmarks` | growth | `GET /benchmarks`, `GET /recommendations` (consent stays editable) |
   | `portfolio` | agency | `GET /portfolio` |
   | `white_label` | agency | `PUT /whitelabel`, `GET /whitelabel/report` (and hiding the badge) |

@@ -3,7 +3,8 @@ import {
   challengeHeaders,
   challengePage,
 } from "./challenge.js";
-import { extract, resolvePath, resolveQuery } from "./extract.js";
+import { compileTrustedProxies, type TrustConfig } from "./clientip.js";
+import { extract, headerValues, resolvePath, resolveQuery } from "./extract.js";
 import { applyTrafficClass } from "./analytics.js";
 import { fastPath } from "./fastpath.js";
 import { EventReporter } from "./events.js";
@@ -32,6 +33,19 @@ import type {
 export const DECIDE_TIMEOUT_MS = 25;
 export const MAX_TARPIT_MS = 5000;
 const DEFAULT_TARPIT_MS = 2000;
+
+const FORWARDED_FOR_WARNING =
+  "[fencepost] requests carry X-Forwarded-For but trustedProxies is not set: the client IP " +
+  "is the socket address or else the leftmost X-Forwarded-For entry, which a client can " +
+  "spoof. Set trustedProxies (README \"Client IP and proxies\").";
+
+function warn(message: string): void {
+  try {
+    console.warn(message.startsWith("[fencepost]") ? message : `[fencepost] ${message}`);
+  } catch {
+    /* ignore */
+  }
+}
 const DEFAULT_API_URL = "https://api.fencepost.dev";
 const DEFAULT_READY_TIMEOUT_MS = 500;
 
@@ -173,6 +187,8 @@ class FencepostCore implements Fencepost {
   private readonly onDecision: FencepostConfig["onDecision"];
   private readonly hasKey: boolean;
   private warnedNoKey = false;
+  private readonly trust: TrustConfig | null;
+  private warnedForwardedFor = false;
   private closed = false;
   private readonly decideStats: DecideStats = {
     calls: 0,
@@ -204,6 +220,12 @@ class FencepostCore implements Fencepost {
     this.cache = new VerdictCache<VerdictInfo>(config.maxCacheEntries ?? 10_000);
     this.site = config.site;
     this.h2 = config.h2;
+    this.trust = Array.isArray(config.trustedProxies)
+      ? compileTrustedProxies(config.trustedProxies)
+      : null;
+    if (this.trust && this.trust.invalid.length > 0) {
+      warn(`trustedProxies: ignoring ${this.trust.invalid.map((e) => JSON.stringify(e)).join(", ")} (not a preset, address or CIDR)`);
+    }
     this.exposeTrafficClass = config.exposeTrafficClass === true;
     this.onDecision = typeof config.onDecision === "function" ? config.onDecision : undefined;
     const key = typeof config.key === "string" && config.key.length > 0 ? config.key : null;
@@ -329,7 +351,7 @@ class FencepostCore implements Fencepost {
       method = (request.method ?? "GET").toUpperCase();
       // Bypass, no-op and off decisions never extracted anything; the hook
       // still gets the two facts needed to tell requests apart.
-      const f = extract(request);
+      const f = extract(request, undefined, this.trust);
       ip = f.ip;
       ua = f.ua;
     } catch {
@@ -373,6 +395,15 @@ class FencepostCore implements Fencepost {
       };
     }
 
+    if (
+      !this.trust &&
+      !this.warnedForwardedFor &&
+      headerValues(request.headers, "x-forwarded-for").length > 0
+    ) {
+      this.warnedForwardedFor = true;
+      warn(FORWARDED_FOR_WARNING);
+    }
+
     // No key configured, or instance closed: warn once, no-op.
     if (!this.license || this.closed) {
       if (!this.warnedNoKey && !this.closed) {
@@ -397,7 +428,7 @@ class FencepostCore implements Fencepost {
       return this.passDecision(requestId, "noop", this.mode);
     }
 
-    const features = extract(request, this.h2);
+    const features = extract(request, this.h2, this.trust);
 
     let info: VerdictInfo;
     let source: DecisionSource;
