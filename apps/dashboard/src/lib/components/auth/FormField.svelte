@@ -32,7 +32,7 @@
 
 <div class="form-field" class:has-error={!!error}>
 	<label class="ff-label" for={id}
-		>{label}{#if optional}<span class="opt"> · {t('reg.optional')}</span>{/if}</label
+		>{label}{#if optional}<span class="opt">&nbsp;· {t('reg.optional')}</span>{/if}</label
 	>
 	{@render children()}
 	{#if hint}<p class="ff-hint" id="{id}-hint">{hint}</p>{/if}

@@ -41,7 +41,7 @@
 	role={multiple ? 'group' : 'radiogroup'}
 >
 	<legend
-		>{legend}{#if optional}<span class="opt"> · {t('reg.optional')}</span>{/if}</legend
+		>{legend}{#if optional}<span class="opt">&nbsp;· {t('reg.optional')}</span>{/if}</legend
 	>
 	<div class="pills">
 		{#each options as o (o.value)}

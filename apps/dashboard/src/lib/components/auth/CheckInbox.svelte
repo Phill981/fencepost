@@ -89,7 +89,7 @@
 			<button type="button" class="link-btn" onclick={onreset}>{t('reg.changeIt')}</button></span
 		>
 	</div>
-	<p class="note" id="resend-note" aria-live="polite">
+	<p class="inbox-note" id="resend-note" aria-live="polite">
 		{resent ? t('reg.resent') : t('reg.spamHint')}
 	</p>
 
@@ -142,7 +142,7 @@
 		text-decoration: underline;
 		cursor: pointer;
 	}
-	.note {
+	.inbox-note {
 		margin-top: 12px;
 		font-size: var(--text-xs);
 		color: var(--ink-2);
