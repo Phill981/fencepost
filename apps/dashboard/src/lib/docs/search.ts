@@ -31,7 +31,7 @@ export function buildIndex(pages: DocPage[]): SearchEntry[] {
 function normalize(s: string): string {
 	return s
 		.toLowerCase()
-		.replace(/[^a-z0-9.+/]+/g, ' ')
+		.replace(/[^\p{L}\p{N}.+/]+/gu, ' ')
 		.trim();
 }
 

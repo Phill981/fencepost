@@ -1,13 +1,17 @@
 /**
- * German docs. The shell (navigation, index cards, page titles and leads) is
- * German for every page; the body is German only for the pages in FULL_DE.
- * Every other page keeps its English body, marked `lang="en"` and introduced
- * by an "English only" note (README: "Docs in German").
+ * German docs. The shell (navigation, index cards, page titles and leads) and
+ * the body of every page are German; code samples stay as they are. The
+ * German words of each page live in ./pages/de and are laid over the English
+ * page (./pages/de/text.ts), so code and anchors cannot drift apart. A page
+ * missing from FULL_DE would fall back to its English body, marked
+ * `lang="en"` with an "English only" note (README: "Docs in German").
  */
 import type { Locale } from '$lib/i18n/locale.svelte';
+import { PAGES, type NavGroup } from './content';
+import { DE_TEXT } from './pages/de';
+import { germanPage } from './pages/de/text';
 import { NEXT_INSTALL, NEXT_MIDDLEWARE } from './pages/nextjs';
 import type { DocPage } from './types';
-import type { NavGroup } from './content';
 
 export const GROUP_DE: Record<string, string> = {
 	'Start here': 'Erste Schritte',
@@ -217,8 +221,24 @@ const gettingStartedDe: DocPage = {
 	]
 };
 
-/** Pages translated in full; every other page keeps its English body. */
-export const FULL_DE: Record<string, DocPage> = { 'getting-started': gettingStartedDe };
+function headDe(page: DocPage) {
+	return {
+		title: META_DE[page.slug]?.title ?? page.title,
+		lead: META_DE[page.slug]?.lead ?? page.lead,
+		group: GROUP_DE[page.group] ?? page.group
+	};
+}
+
+/** Pages translated in full; a page not listed keeps its English body. */
+export const FULL_DE: Record<string, DocPage> = {
+	'getting-started': gettingStartedDe,
+	...Object.fromEntries(
+		PAGES.filter((p) => DE_TEXT[p.slug]).map((p) => [
+			p.slug,
+			germanPage(p, DE_TEXT[p.slug], headDe(p))
+		])
+	)
+};
 
 export interface LocalizedDoc {
 	doc: DocPage;

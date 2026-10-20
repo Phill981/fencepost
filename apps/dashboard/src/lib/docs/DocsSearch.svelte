@@ -2,9 +2,13 @@
 	import { goto } from '$app/navigation';
 	import { PAGES } from './content';
 	import { buildIndex, hitHref, searchDocs } from './search';
-	import { t } from '$lib/i18n';
+	import { i18n, t } from '$lib/i18n';
+	import { FULL_DE } from './de';
 
-	const index = buildIndex(PAGES);
+	// German headings in German, so a German query finds them (anchors stay the same).
+	const index = $derived(
+		buildIndex(i18n.locale === 'de' ? PAGES.map((p) => FULL_DE[p.slug] ?? p) : PAGES)
+	);
 
 	let query = $state('');
 	let active = $state(0);
