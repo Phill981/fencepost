@@ -2,8 +2,11 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base32"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,6 +39,9 @@ type ChargeInfo struct {
 	OfferUSD float64 `json:"offer_usd,omitempty"`
 	// Beta is always true: nothing is settled, charged means "would be billed".
 	Beta bool `json:"beta"`
+	// Receipt is the ledger receipt id of a billable charge (also sent as
+	// the crawler-receipt header); empty for every other outcome.
+	Receipt string `json:"receipt,omitempty"`
 }
 
 // Ledger outcomes (also the crawl_ledger.outcome column values).
@@ -50,9 +56,9 @@ const paymentRequiredBody = "Payment required (Fencepost pay-per-crawl, beta).\n
 	"This content is available to verified crawlers for the price in the crawler-price header.\n" +
 	"Retry with crawler-exact-price set to that value, or with crawler-max-price at or above it.\n"
 
-// billable reports whether the classified identity can be billed: verified
+// chargeable reports whether the classified identity can be priced: verified
 // (published IP range or Web Bot Auth) and a real, non-spoofed family.
-func billable(res score.Result) bool {
+func chargeable(res score.Result) bool {
 	fam := strings.ToLower(res.Family)
 	return res.Verified && fam != "" && fam != "unknown" && !strings.HasPrefix(fam, "spoofed:") &&
 		policy.Chargeable(res.Group)
@@ -70,7 +76,7 @@ func (s *Server) applyCharge(
 	resp.Charge = info
 	resp.TTL = 0 // never cached by an SDK: every request is priced and ledgered
 
-	if !billable(res) {
+	if !chargeable(res) {
 		// Unidentified party: cannot bill, so the configured fallback applies.
 		info.Outcome = outcomeUnverified
 		resp.Verdict = dec.Fallback
@@ -111,6 +117,10 @@ func (s *Server) applyCharge(
 		resp.Charged = true
 		resp.Reason += ";charge:charged"
 		resp.Headers = map[string]string{paycrawl.HeaderCharged: price}
+		if signed(res) {
+			info.Receipt = newReceiptID()
+			resp.Headers[paycrawl.HeaderReceipt] = info.Receipt
+		}
 	} else {
 		info.Outcome = outcomePaymentRequired
 		resp.Verdict = "block" // see the SDK compatibility note above
@@ -125,8 +135,31 @@ func (s *Server) applyCharge(
 	s.ledger(ctx, site, req, res, dec, info, ev.OfferMicros)
 }
 
-// ledgerRow is one crawl_ledger row (infra/clickhouse/004_crawl_ledger.sql).
-// No IP and no UA are stored; the family is the billing identity.
+// signed reports whether the identity was proven by a verified Web Bot Auth
+// signature (not only a published IP range). Only a signed charged request
+// is billable and gets a receipt: an IP range names a network, a signature
+// names the operator who agreed to the price.
+func signed(res score.Result) bool {
+	return res.Verified && slices.Contains(res.Evidence, "wba:verified")
+}
+
+// receiptEncoding is lower-case RFC 4648 base32 without padding: header-,
+// URL- and CSV-safe, case-insensitive when read back.
+var receiptEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+
+// newReceiptID returns "fpr_" + 120 random bits. It is generated once, at the
+// charge, and stored in the ledger row, so the header, the ledger, the
+// statement and its exports all carry the same id; it encodes nothing, so it
+// cannot be guessed or derived from the request.
+func newReceiptID() string {
+	var b [15]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails on supported platforms
+	return paycrawl.ReceiptPrefix + receiptEncoding.EncodeToString(b[:])
+}
+
+// ledgerRow is one crawl_ledger row (infra/clickhouse/004_crawl_ledger.sql,
+// receipt_id / signed / currency from 007_crawl_receipts.sql). No IP and no
+// UA are stored; the family is the billing identity.
 type ledgerRow struct {
 	TS          string `json:"ts"`
 	SiteID      string `json:"site_id"`
@@ -141,6 +174,9 @@ type ledgerRow struct {
 	OfferMicros int64  `json:"offer_micros"`
 	Rule        string `json:"rule"`
 	SampleRate  int    `json:"sample_rate"`
+	ReceiptID   string `json:"receipt_id"`
+	Signed      uint8  `json:"signed"`
+	Currency    string `json:"currency"`
 }
 
 func (s *Server) ledger(
@@ -150,9 +186,12 @@ func (s *Server) ledger(
 	if s.Ledger == nil {
 		return
 	}
-	verified := uint8(0)
+	verified, sig := uint8(0), uint8(0)
 	if res.Verified {
 		verified = 1
+	}
+	if signed(res) {
+		sig = 1
 	}
 	row, err := json.Marshal(ledgerRow{
 		TS:     time.Now().UTC().Format("2006-01-02 15:04:05.000"),
@@ -161,6 +200,7 @@ func (s *Server) ledger(
 		Outcome: info.Outcome, PriceMicros: dec.PriceMicros,
 		OfferMicros: offer, Rule: dec.Rule,
 		SampleRate: 1, // every charge decision is ledgered, none sampled
+		ReceiptID:  info.Receipt, Signed: sig, Currency: info.Currency,
 	})
 	if err != nil {
 		return

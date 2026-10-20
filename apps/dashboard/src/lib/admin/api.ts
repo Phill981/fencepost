@@ -139,6 +139,7 @@ export interface Revenue {
 	in_grace: number;
 	trials: { running: number; started: number; converted: number; expired: number };
 	overage: { projected_month_cents: number };
+	pay_per_crawl: PayPerCrawlMonths | Unavailable;
 	invoices:
 		| {
 				available: true;
@@ -146,6 +147,22 @@ export interface Revenue {
 				overage_cents: number;
 		  }
 		| Unavailable;
+}
+
+/** Pay-per-crawl stage 0 per month (informational, nothing settled). */
+export interface PayPerCrawlMonths {
+	available: true;
+	settlement: 'not_live';
+	currency: 'usd';
+	commission_pct: number;
+	months: {
+		month: string;
+		requests: number;
+		gross_micros: number;
+		commission_micros: number;
+		sites: number;
+	}[];
+	errors: string[];
 }
 
 export interface CrawlLedger {

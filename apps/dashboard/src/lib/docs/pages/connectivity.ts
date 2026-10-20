@@ -69,10 +69,13 @@ export const connectivity: DocPage = {
 	group: 'Reference',
 	lead: 'What talks to what, the decision API on the wire, what every part needs to reach, the timeouts and caches between them, and how to tell which hop is broken.',
 	sources: [
+		'packages/testdata/client-ip.json',
 		'services/decide/README.md',
 		'services/decide/internal/api/api.go',
 		'services/decide/internal/license/license.go',
 		'services/decide/internal/policy/policy.go',
+		'services/decide/internal/heartbeat/heartbeat.go',
+		'apps/control/src/fencepost_control/services/heartbeat.py',
 		'services/decide/internal/events/region.go',
 		'services/decide/cmd/decide/main.go',
 		'apps/control/README.md',
@@ -113,7 +116,7 @@ export const connectivity: DocPage = {
 					items: [
 						'**Visitor → your app.** Plain web traffic. Fencepost is not a proxy or a CDN; it sees request metadata, never the request itself ([Privacy & data](/docs/privacy#metadata-only)).',
 						'**Your app (SDK) → decide.** Server to server, outbound HTTPS. `GET /v1/license` trades the secret key for a 24 h JWT; `POST /v1/decide`, `GET /v1/tables/{version}` and `POST /v1/events` use the JWT. The key never leaves your server and never reaches a browser.',
-						'**decide → control plane.** `GET /internal/v1/entitlements` (key → site, plan, status, region), `GET /internal/v1/policies/{site}` (the compiled policy) and `POST /internal/v1/usage`. Authenticated with `X-Internal-Token`; the secret key being checked travels in the `X-Fencepost-Key` header, never in the URL.',
+						'**decide → control plane.** `GET /internal/v1/entitlements` (key → site, plan, status, region), `GET /internal/v1/policies/{site}` (the compiled policy), `POST /internal/v1/usage` and `POST /internal/v1/heartbeats` (when each site’s SDK last called, about once a minute). Authenticated with `X-Internal-Token`; the secret key being checked travels in the `X-Fencepost-Key` header, never in the URL.',
 						'**decide → stores.** Redis for rate counters, behaviour and JA4 state, metering and the read-only reputation keys; ClickHouse and/or a Kafka topic for events, one sink per data region; the scorer consumes the topic, inserts into ClickHouse and writes `fp:rep:*` reputation back into Redis.',
 						'**Dashboard SPA → control plane.** From the user’s browser to `PUBLIC_CONTROL_URL`: `/auth/*` for sign-in and sessions, `/api/v1/*` for everything else, with the session cookie and a CSRF token, subject to CORS. The status page also polls `GET /healthz` of both services.',
 						'**control plane → stores.** Postgres for orgs, sites, keys, policies, sessions and usage; ClickHouse (per region) for stats and events, read only; Redis, optionally, for rate-limit counters shared across replicas.'
@@ -536,39 +539,82 @@ export const connectivity: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: 'Detection depends on the **real client IP**. Each SDK picks it differently, and `X-Forwarded-For` is client-controlled: trusting it without a proxy of your own lets anyone claim an address inside GPTBot’s published ranges and pass the fast path as verified.'
+					text: 'Detection depends on the **real client IP**: the fast path checks it against a crawler’s published ranges. `X-Forwarded-For` is client-controlled: every proxy appends the address it saw, so only the entries your own proxies added are trustworthy, and those are on the right. Every SDK takes a **trusted-proxies** list with the same semantics (`trustedProxies` in Node and PHP, `trusted_proxies` in Python and Ruby, `TrustedProxies` in Go).'
 				},
 				{
 					type: 'table',
-					head: ['SDK', 'client IP', 'behind a proxy'],
+					head: ['entry', 'means'],
+					rows: [
+						[
+							'a CIDR or address: `10.0.0.0/8`, `2001:db8::/32`, `198.51.100.7`',
+							'that range is a trusted proxy'
+						],
+						['`loopback`', '`127.0.0.0/8`, `::1/128`'],
+						[
+							'`private`',
+							'`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`, `fc00::/7`, `fe80::/10`'
+						],
+						['`cloudflare`', 'the platform header `CF-Connecting-IP` is the client'],
+						['`vercel`', '`X-Vercel-Forwarded-For` is the client'],
+						['`fly`', '`Fly-Client-IP` is the client'],
+						['`netlify`', '`X-Nf-Client-Connection-Ip` is the client']
+					]
+				},
+				{
+					type: 'list',
+					ordered: true,
+					items: [
+						'A configured platform header that holds one valid address wins (first configured first). Use a platform preset only when the origin is reachable through that platform alone: anyone who reaches it directly can set the header.',
+						'A peer (the socket address) outside the trusted ranges is the client; its `X-Forwarded-For` is ignored.',
+						'Otherwise `X-Forwarded-For` (every such header, in order) is walked **from the right**: the first address outside the trusted ranges is the client. A malformed or empty entry stops the walk at the nearest trusted hop; when every hop is trusted, the leftmost entry is the client.',
+						'An unknown peer (Next.js middleware has no socket address; a Unix socket is not an address) counts as trusted: the walk starts at the rightmost entry.',
+						'Addresses lose surrounding blanks, brackets, a port and an IPv6 zone; IPv6 is lower-cased and `::ffff:a.b.c.d` becomes `a.b.c.d`. Unknown preset names and invalid CIDRs are ignored with a warning at start; `[]` trusts nothing (always the peer).'
+					]
+				},
+				{
+					type: 'p',
+					text: 'The rules are pinned by one file, `packages/testdata/client-ip.json`, that every SDK’s test suite runs (presets included), so the languages cannot drift apart.'
+				},
+				{
+					type: 'table',
+					head: ['SDK', 'option', 'unset (legacy, warned once)'],
 					rows: [
 						[
 							'Node / Next.js',
-							'the platform-provided `ip` first, else the leftmost `x-forwarded-for`',
-							'pass the socket/platform IP when you have it; strip or overwrite `x-forwarded-for` at your edge'
+							'`trustedProxies: ["vercel"]`',
+							'the `ip` you pass, else the leftmost `x-forwarded-for`'
 						],
 						[
 							'Python (ASGI)',
-							'the leftmost `X-Forwarded-For` when present, else the ASGI `client`',
-							'**trusts the header by default**: make your proxy overwrite it'
+							'`trusted_proxies=["loopback"]`',
+							'the leftmost `X-Forwarded-For`, else the ASGI `client`'
 						],
 						[
 							'Go',
-							'`r.RemoteAddr`; `TrustProxy: true` → leftmost `X-Forwarded-For`',
-							'set `TrustProxy` only behind a proxy you control'
+							'`TrustedProxies: []string{"private"}`',
+							'`r.RemoteAddr`; legacy `TrustProxy: true` → leftmost `X-Forwarded-For`'
 						],
 						[
 							'Ruby (Rack)',
-							'`REMOTE_ADDR`; `trust_proxy: true` → leftmost `X-Forwarded-For`',
-							'same rule'
+							'`trusted_proxies: ["loopback"]`',
+							'`REMOTE_ADDR`; legacy `trust_proxy: true` → leftmost `X-Forwarded-For`'
 						],
-						['PHP', '`REMOTE_ADDR`; `trustProxy: true` → leftmost `X-Forwarded-For`', 'same rule'],
+						[
+							'PHP',
+							"`'trustedProxies' => ['private']`",
+							'`REMOTE_ADDR`; legacy `trustProxy: true` → leftmost `X-Forwarded-For`'
+						],
 						[
 							'Cloudflare Worker',
-							'`cf-connecting-ip`, else leftmost `x-forwarded-for`',
-							'Cloudflare sets it; nothing to do'
+							'(built in: `cloudflare`)',
+							'`cf-connecting-ip` only, never `X-Forwarded-For`'
 						]
 					]
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Without a trusted-proxies setting the SDKs keep their old rule for compatibility, and Node and Python then take the **leftmost** `X-Forwarded-For` entry, which any client can set. Each SDK logs one warning per instance when a request carries `X-Forwarded-For` and nothing is configured. The install testbed sets `0.0.0.0/0` and `::/0` on purpose so its simulated visitors can pick their addresses; never copy that.'
 				},
 				{
 					type: 'list',
@@ -820,7 +866,7 @@ export const connectivity: DocPage = {
 				},
 				{
 					type: 'p',
-					text: '**SDK status in the dashboard.** The Install screen reads `GET /api/v1/sdk/status` → `{heartbeat, lastSeen, sdkVersion, fastPathVersion, siteKey}`. `heartbeat` is `ok` when the site’s newest key was seen within 10 minutes, `stale` after that, `never` before the first use. “Seen” is `last_seen_at` on the key, which only the entitlements lookup updates — a license fetch, at SDK start and every 6 h — not a decision. A healthy, long-running SDK therefore shows `stale` most of the time; use the Traffic screen or `GET /api/v1/sdk/health` (decision latency and sampled events from ClickHouse, `demo: true` without it) for liveness. `fastPathVersion` is the compiled policy version.'
+					text: '**SDK status in the dashboard.** The Install screen, the Overview’s SDK health panel and the Portfolio read `GET /api/v1/sdk/status` → `{heartbeat, lastSeen, sdkVersion, fastPathVersion, siteKey}` (the Portfolio rows carry `sdkHeartbeat` / `sdkLastSeen`). `heartbeat` is `ok` (connected) when the site reported within 10 minutes, `stale` after that, `never` before the first report. “Reported” is the later of two times: every call that passes decide’s license check (`/v1/decide`, `/v1/events`, `/v1/tables`) marks the site as seen and decide flushes the latest time per site to `POST /internal/v1/heartbeats` about once a minute; a license fetch (SDK start and every 6 h) updates `last_seen_at` on the key. An SDK without any traffic makes no decide or event calls, so an idle site shows `stale` too. For latency and sampled events use the Traffic screen or `GET /api/v1/sdk/health` (ClickHouse, `demo: true` without it). `fastPathVersion` is the compiled policy version.'
 				}
 			]
 		},
@@ -955,7 +1001,7 @@ export const connectivity: DocPage = {
 					type: 'list',
 					items: [
 						'**Management API** (`/api/v1/*`, session cookie or `Authorization: Bearer fp_mgmt_…`, org-scoped, admin rights): sites, keys, policies, allowlists, usage, events, alerts and billing. Reference: [Management API](/docs/management-api). The dashboard’s own flat endpoints (`/stats/*`, `/traffic`, `/sdk/status`, …) are listed under [Dashboard stats](/docs/management-api#stats).',
-						'**Internal API** (`/internal/v1/*`): for decide only. `X-Internal-Token` compared in constant time; `GET /entitlements` takes the secret key in `X-Fencepost-Key` (the deprecated `?key=` query form is kept for older decide builds and should not be used: URLs end up in access logs); `GET /policies/{site_id}`; `POST /usage`. Exempt from CSRF and never reachable from a browser in a sane deployment.',
+						'**Internal API** (`/internal/v1/*`): for decide only. `X-Internal-Token` compared in constant time; `GET /entitlements` takes the secret key in `X-Fencepost-Key` (the deprecated `?key=` query form is kept for older decide builds and should not be used: URLs end up in access logs); `GET /policies/{site_id}`; `POST /usage`; `POST /heartbeats`. Exempt from CSRF and never reachable from a browser in a sane deployment.',
 						'**OpenAPI** for everything the control plane serves is at `/docs` on the control plane (`http://localhost:8000/docs` in the lab).'
 					]
 				}

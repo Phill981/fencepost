@@ -18,16 +18,23 @@ import (
 func main() {
 	addr := flag.String("addr", ":8080", "listen address")
 	mode := flag.String("mode", "enforce", "monitor | enforce | off")
-	trustProxy := flag.Bool("trust-proxy", false, "take the client IP from X-Forwarded-For (only behind your own proxy)")
+	trusted := flag.String("trusted-proxies", "", "comma-separated TrustedProxies (e.g. loopback, private, cloudflare, 10.0.0.0/8)")
 	flag.Parse()
 
+	var trustedProxies []string
+	if *trusted != "" {
+		for _, e := range strings.Split(*trusted, ",") {
+			trustedProxies = append(trustedProxies, strings.TrimSpace(e))
+		}
+	}
+
 	fp := fencepost.New(fencepost.Config{
-		Key:        os.Getenv("FENCEPOST_KEY"),
-		Site:       "site_dev",
-		Mode:       *mode,
-		Routes:     []string{"/blog/:path*", "/docs/*"},
-		OnError:    "allow-flagged",
-		TrustProxy: *trustProxy,
+		Key:            os.Getenv("FENCEPOST_KEY"),
+		Site:           "site_dev",
+		Mode:           *mode,
+		Routes:         []string{"/blog/:path*", "/docs/*"},
+		OnError:        "allow-flagged",
+		TrustedProxies: trustedProxies,
 	})
 	defer fp.Close()
 

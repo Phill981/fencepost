@@ -178,7 +178,9 @@ async def kpi_funnel(_: Admin = Depends(require_admin), db: AsyncSession = Depen
 async def kpi_revenue(
     request: Request, _: Admin = Depends(require_admin), db: AsyncSession = Depends(get_db)
 ):
-    return await kpis.revenue(db, utcnow(), isinstance(request.app.state.stripe, FakeStripe))
+    return await kpis.revenue(
+        db, utcnow(), isinstance(request.app.state.stripe, FakeStripe), _clickhouses(request)
+    )
 
 
 @router.get("/kpis/usage")

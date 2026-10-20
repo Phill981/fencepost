@@ -3,7 +3,7 @@
 // A PSR-15 pipeline behind Fencepost\Middleware, served by `php -S`.
 // Uses nyholm/psr7 (a dev dependency here; any PSR-7/PSR-17 implementation works).
 //
-//   FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 FENCEPOST_TRUST_PROXY=1 \
+//   FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 FENCEPOST_TRUSTED_PROXIES=loopback \
 //     php -S 127.0.0.1:8082 examples/psr15.php
 
 declare(strict_types=1);
@@ -21,7 +21,10 @@ $fp = new Fencepost\Client([
     'key' => getenv('FENCEPOST_KEY') ?: null,
     'mode' => getenv('FENCEPOST_MODE') ?: 'monitor',
     'routes' => ['/blog/:path*', '/docs/*'],
-    'trustProxy' => getenv('FENCEPOST_TRUST_PROXY') === '1',
+    // e.g. "loopback" or "private,cloudflare"; unset keeps the legacy rule.
+    'trustedProxies' => getenv('FENCEPOST_TRUSTED_PROXIES') === false
+        ? null
+        : array_map('trim', explode(',', (string) getenv('FENCEPOST_TRUSTED_PROXIES'))),
 ]);
 $middleware = new Fencepost\Middleware($fp, $psr17, $psr17);
 

@@ -74,6 +74,11 @@ und bewertet parallel, ändert aber nie ein Urteil (ADR 0003).
 Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTTP/2-Fingerprint
 über Proxy-Header, `onDecision`-Hook und `status()` im Node-SDK.
 
+Client-IP hinter Proxys: jedes SDK nimmt eine Liste vertrauenswürdiger Proxys (`trustedProxies`,
+CIDRs, `loopback`, `private`, Plattformen `cloudflare`/`vercel`/`fly`/`netlify`) und liest
+`X-Forwarded-For` von rechts; dieselben Testvektoren (`packages/testdata/client-ip.json`) in allen
+Sprachen. Ohne Einstellung bleibt die alte Regel, mit einer einmaligen Warnung.
+
 ---
 
 ## 5. Das Dashboard (Produkt)
@@ -81,7 +86,10 @@ Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTT
 **Monitor**
 - **Übersicht:** Requests, Anteil automatisiert, blockiert, unverifiziert, jeweils mit Veränderung;
   Klassifikation über die Zeit, Top-Familien mit Trend und Aktion, Verifikations-Verlauf,
-  Benchmarks, Herkunft (Länder, Netze, TLS-Fingerprints), HTTP- und Entscheidungs-Mix, SDK-Zustand.
+  Benchmarks, Herkunft (Länder, Netze, TLS-Fingerprints), HTTP- und Entscheidungs-Mix, SDK-Zustand
+  mit Status „verbunden“ / „veraltet“ (über 10 Minuten keine Meldung) / „nie gesehen“, der auch in
+  Installation und Portfolio steht (Heartbeat: decide meldet jede SDK-Anfrage je Site minütlich
+  an die Control-Plane).
 - **Traffic:** jede gesampelte Anfrage, filterbar (Familie, Klasse, Aktion, Route, Land, ASN,
   Freitext), gespeicherte Ansichten, Drawer mit allen Signalen und der Regel, die gegriffen hat.
 - **Bots:** eine Zeile pro Betreiber-Familie mit Zweck, Verifikation, Trend, Aktion; darüber
@@ -101,6 +109,18 @@ Optional: `exposeTrafficClass` (human/automated-Flag für eigene Analytics), HTT
 - **Analytics-Check:** bot-freier Export (CSV/JSON) zum Abgleich mit GA4 und Plausible.
 - **Pay-per-Crawl (Beta):** Preise pro Gruppe/Route, 402 mit `crawler-price`, Ledger pro
   Crawler. Abrechnung ist noch nicht live („würde abgerechnet“).
+  - *Stufe 0 – Belege und Export (fertig, es fließt kein Geld):* Abrechenbar ist nur eine
+    berechnete Anfrage eines per Web Bot Auth signierten und verifizierten Crawlers; sie
+    bekommt eine nicht erratbare Beleg-ID (`crawler-receipt: fpr_…`, auch im Ledger).
+    Monatsaufstellung je Crawler-Betreiber auf „Monetize“, z. B. „OpenAI hat im Oktober
+    41.200 Seiten abgerufen, zu je 0,002 $ = 82,40 $“, mit Positionen, Fencepost-Provision
+    15 % als Info-Zeile, separat ausgewiesen: nur per IP verifiziert, nicht verifiziert,
+    402 abgelehnt, Überwachungsmodus. Export als CSV (alle Belege) und PDF (Aufstellung +
+    SHA-256 über die Belegspalte der CSV) – Verhandlungsgrundlage und Nachweis für die
+    eigene Rechnung des Website-Betreibers. Im Admin-Umsatz eine Zeile pro Monat.
+  - *Stufe 1 (geplant):* Betreiber-Konten und Rechnungen über Stripe Billing.
+  - *Stufe 2 (geplant):* Auszahlung über Stripe Connect, Provision wird einbehalten.
+    Auslöser für beide: der erste zahlende Crawler-Betreiber.
 
 **Account**
 - **Portfolio:** alle Sites einer Organisation auf einem Bildschirm, White-Label-Kundenberichte.
@@ -295,12 +315,12 @@ neue Farbtöne werden nicht eingeführt.
 ## 11. Offen
 
 - Last- und Chaostest, Verteiler für die Bot-Tabellen an mehrere PoPs.
-- Pay-per-Crawl-Abrechnung (Stufe 0: Belege und Monatsreport je Crawler-Betreiber).
+- Pay-per-Crawl-Abrechnung Stufe 1 (Stripe Billing) und 2 (Stripe Connect); Stufe 0
+  (Belege, Monatsaufstellung, CSV/PDF) ist fertig.
 - Echter Produktiv-Deploy auf Hetzner/Coolify, echte Stripe-Keys. Resend ist eingebaut und
   braucht nur noch Key und Absender in der `.env`.
 - E-Mail-Vorlagen nur auf Englisch.
 - Support-Übernahme eines Nutzerkontos im Admin-Panel.
 - Firmendaten in den Rechtsvorlagen, anwaltliche Prüfung, externer Penetrationstest.
-- SDK-Option für vertrauenswürdige Proxys; SDK-Status „stale“ nach 10 Minuten.
 - Produkt-Screenshots der Landing Page im neuen Design neu aufnehmen.
 - Marketplace-Listings (Vercel, Netlify, WordPress, Shopify).

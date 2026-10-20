@@ -7,7 +7,7 @@
  */
 import { t } from '$lib/i18n/translate';
 import { fmtPct } from '$lib/utils/format';
-import type { TimeRange } from '../types';
+import type { SdkHeartbeat, TimeRange } from '../types';
 import { liveGet } from './live';
 
 /** Same fixed anchor as mock.ts, so relative times are stable. */
@@ -40,6 +40,9 @@ export interface PortfolioSite {
 	topFamily: string | null;
 	alerts24h: number;
 	lastEvent: string | null;
+	/** SDK heartbeat (absent from older servers): connected / stale (> 10 min) / never seen. */
+	sdkHeartbeat?: SdkHeartbeat;
+	sdkLastSeen?: string | null;
 	delta: PortfolioDelta;
 }
 
@@ -175,6 +178,8 @@ export function getPortfolio(range: TimeRange): Portfolio {
 			topFamily: d.topFamily,
 			alerts24h: d.alerts24h,
 			lastEvent: new Date(PORTFOLIO_ANCHOR - d.lastMinAgo * 60_000).toISOString(),
+			sdkHeartbeat: d.lastMinAgo > 10 ? 'stale' : 'ok',
+			sdkLastSeen: new Date(PORTFOLIO_ANCHOR - d.lastMinAgo * 60_000).toISOString(),
 			delta: {
 				requests: round1((1 / d.prev - 1) * 100),
 				automatedPct: round1(1.5 - i),
@@ -213,8 +218,11 @@ export type SortKey =
 	| 'verifiedPct'
 	| 'topFamily'
 	| 'alerts24h'
-	| 'lastEvent';
+	| 'lastEvent'
+	| 'sdk';
 export type SortDir = 'asc' | 'desc';
+
+const HEARTBEAT_RANK: Record<SdkHeartbeat, number> = { ok: 0, stale: 1, never: 2 };
 
 /** Text columns start ascending; numbers and recency start busiest/newest first. */
 export function defaultDir(key: SortKey): SortDir {
@@ -231,6 +239,9 @@ function sortValue(s: PortfolioSite, key: SortKey): string | number {
 			return (s.topFamily ?? '').toLowerCase();
 		case 'lastEvent':
 			return s.lastEvent ? Date.parse(s.lastEvent) : -Infinity;
+		case 'sdk':
+			// Descending (the default) puts the sites that need a look first.
+			return HEARTBEAT_RANK[s.sdkHeartbeat ?? 'never'];
 		default:
 			return s[key];
 	}

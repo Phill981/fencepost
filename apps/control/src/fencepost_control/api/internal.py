@@ -10,7 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from fencepost_control.api.deps import get_db
 from fencepost_control.db import utcnow
 from fencepost_control.models import ApiKey, Org, Policy, Site
-from fencepost_control.schemas import UsageCounterIn
+from fencepost_control.schemas import HeartbeatsIn, UsageCounterIn
+from fencepost_control.services.heartbeat import record_heartbeats
 from fencepost_control.services.plans import monitor_only, normalize_plan, plan_allows
 from fencepost_control.services.regions import site_region
 from fencepost_control.services.security import sha256_hex
@@ -104,3 +105,14 @@ async def ingest_usage(
     touched = await upsert_usage(db, counters)
     await db.commit()
     return {"upserted": touched}
+
+
+@router.post("/heartbeats", dependencies=[Depends(check_internal_token)])
+async def ingest_heartbeats(body: HeartbeatsIn, db: AsyncSession = Depends(get_db)):
+    """decide's per-site "last authenticated SDK call" times (about once a
+    minute). Unknown sites are skipped, not refused: decide would only resend."""
+    updated = await record_heartbeats(
+        db, [(h.site_id, h.seen_at) for h in body.sites], utcnow()
+    )
+    await db.commit()
+    return {"updated": updated}

@@ -53,7 +53,7 @@ $this->app->singleton(\\Fencepost\\Client::class, fn () => new \\Fencepost\\Clie
     'key' => env('FENCEPOST_KEY'),
     'mode' => env('FENCEPOST_MODE', 'monitor'),
     'routes' => ['/blog/:path*'],
-    'trustProxy' => true, // behind a load balancer you control
+    'trustedProxies' => ['private'], // behind a load balancer you control
 ]));
 
 // bootstrap/app.php (Laravel 11+)
@@ -87,7 +87,7 @@ if (Fencepost\\Guard::protect($fp)) {
 }
 // ... your page`;
 
-export const PHP_EXAMPLE = `FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 FENCEPOST_TRUST_PROXY=1 \\
+export const PHP_EXAMPLE = `FENCEPOST_KEY=fp_test_dev FENCEPOST_API_URL=http://localhost:8100 FENCEPOST_TRUSTED_PROXIES=loopback \\
   php -S 127.0.0.1:8081 examples/plain.php
 curl -A 'GPTBot/1.1' -H 'X-Forwarded-For: 203.0.113.10' localhost:8081/blog/x`;
 
@@ -136,9 +136,14 @@ export const PHP_CONFIG = {
 		],
 		['`tarpitMs`', '`2000`', 'Tarpit delay, capped at 5000.'],
 		[
+			'`trustedProxies`',
+			'unset',
+			"Proxies whose `X-Forwarded-For` entries are believed: CIDRs, addresses, `'loopback'`, `'private'`, or a platform (`'cloudflare'`, `'vercel'`, `'fly'`, `'netlify'`). See [Client IP and proxies](#client-ip-and-proxies)."
+		],
+		[
 			'`trustProxy`',
 			'`false`',
-			'Take the client IP from the leftmost `X-Forwarded-For` entry (see below).'
+			'Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `trustedProxies` is set.'
 		],
 		['`maxCacheEntries`', '`10000`', 'Upper bound on the in-process `ip+ua` verdict LRU.'],
 		['`readyTimeoutMs`', '`500`', 'Budget of the inline first license fetch.'],
@@ -334,14 +339,7 @@ export const php: DocPage = {
 		},
 		{
 			heading: 'Configuration',
-			blocks: [
-				{ type: 'table', ...PHP_CONFIG },
-				{
-					type: 'note',
-					tone: 'warn',
-					text: 'The client IP is the socket peer (`REMOTE_ADDR`) by default, the same default as the Go SDK. Set `trustProxy: true` only when a proxy you control (a load balancer, a CDN, nginx) sets `X-Forwarded-For`: any client can write that header itself, and trusting it without a proxy lets anyone claim an IP inside GPTBot’s published ranges and pass the fast-path IP check.'
-				}
-			]
+			blocks: [{ type: 'table', ...PHP_CONFIG }]
 		},
 		{
 			heading: 'Mode precedence and the kill switch',
@@ -354,6 +352,29 @@ export const php: DocPage = {
 				{
 					type: 'note',
 					text: "Emergency switch: `mode: \"off\"` takes Fencepost out of the path entirely. The middleware calls your handler directly, `Guard::protect()` returns `false` at once, no license is fetched, and there are no decide calls, no events and no headers. Wire it to an env var (`'mode' => getenv('FENCEPOST_MODE') ?: 'monitor'`) and set `FENCEPOST_MODE=off` in an emergency."
+				}
+			]
+		},
+		{
+			heading: 'Client IP and proxies',
+			blocks: [
+				{
+					type: 'p',
+					text: '`trustedProxies` lists the proxies whose `X-Forwarded-For` entries are believed: CIDRs or addresses, `loopback`, `private`, or a platform whose client-IP header is authoritative (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). A peer (`REMOTE_ADDR`) outside the trusted ranges is the client; otherwise `X-Forwarded-For` is walked from the right and the first untrusted address wins. Exact rules, presets and the shared test vectors: [Proxies and forwarded headers](/docs/connectivity#proxies).'
+				},
+				{
+					type: 'code',
+					lang: 'php',
+					code: `'trustedProxies' => ['loopback'],         // php-fpm behind nginx on the same host
+'trustedProxies' => ['private'],          // a load balancer in your VPC
+'trustedProxies' => ['cloudflare'],       // origin only reachable via Cloudflare
+'trustedProxies' => ['fly', 'private'],
+'trustedProxies' => [],                   // trust nothing: always REMOTE_ADDR`
+				},
+				{
+					type: 'note',
+					tone: 'warn',
+					text: 'Unset (the default) keeps the old rule for compatibility: the socket peer, or with the legacy `trustProxy => true` the leftmost `X-Forwarded-For` entry, which any client can set. The SDK logs one warning per `Client` when a request carries `X-Forwarded-For` and `trustedProxies` is unset. `[]` trusts nothing.'
 				}
 			]
 		},

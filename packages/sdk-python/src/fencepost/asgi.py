@@ -35,6 +35,7 @@ from fencepost.challenge import (
     challenge_headers,
     challenge_page,
 )
+from fencepost.clientip import TrustConfig, compile_trusted_proxies
 from fencepost.core import Fencepost
 from fencepost.extract import extract
 from fencepost.routes import RouteMatcher
@@ -94,6 +95,24 @@ class FencepostMiddleware:
         )
         self._matcher = RouteMatcher(routes)
         self.core = Fencepost(self.config, transport=transport)
+        self._trust: TrustConfig | None = None
+        self._warned_xff = False
+        if self.config.trusted_proxies is not None:
+            self._trust = compile_trusted_proxies(self.config.trusted_proxies)
+            if self._trust.invalid:
+                logger.warning(
+                    "fencepost: trusted_proxies ignores %s (not a preset, address or CIDR)",
+                    ", ".join(repr(e) for e in self._trust.invalid),
+                )
+
+    def _warn_forwarded_for(self, scope: Scope) -> None:
+        if any(name.lower() == b"x-forwarded-for" for name, _ in scope.get("headers") or []):
+            self._warned_xff = True
+            logger.warning(
+                "fencepost: requests carry X-Forwarded-For but trusted_proxies is not set: "
+                "the client IP is the leftmost X-Forwarded-For entry, which a client can "
+                'spoof. Set trusted_proxies (README "Client IP and proxies").'
+            )
 
     # -- ASGI entry point ----------------------------------------------------
 
@@ -112,8 +131,10 @@ class FencepostMiddleware:
             if not self._matcher.matches(scope.get("path", "/")):
                 await self.app(scope, receive, send)
                 return
+            if self._trust is None and not self._warned_xff:
+                self._warn_forwarded_for(scope)
             await self.core.ensure_started()
-            decision, rid = await self.core.process(extract(scope))
+            decision, rid = await self.core.process(extract(scope, self._trust))
         except Exception:
             logger.debug("fencepost middleware failed open", exc_info=True)
             await self.app(scope, receive, send)

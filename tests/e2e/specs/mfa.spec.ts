@@ -67,11 +67,17 @@ test('Settings: enrol with the QR/manual key, recovery codes shown once, turn it
 	const api = new Api(page.request);
 	await api.account('mfa-ui');
 	await page.goto('/settings');
+	// The shell remounts the page once the site switcher picked its site; let it settle.
+	await page.waitForLoadState('networkidle');
 	const section = page.getByTestId('mfa-section');
 	await expect(section.getByRole('heading', { name: 'Two-factor authentication' })).toBeVisible();
 	await expect(section.getByText('Off', { exact: true })).toBeVisible();
 
+	const enrolled = page.waitForResponse(
+		(r) => r.url().endsWith('/auth/mfa/enroll') && r.request().method() === 'POST'
+	);
 	await section.getByRole('button', { name: 'Set up two-factor authentication' }).click();
+	expect((await enrolled).ok()).toBe(true);
 	await expect(
 		section.getByRole('img', { name: 'QR code for your authenticator app' })
 	).toBeVisible();

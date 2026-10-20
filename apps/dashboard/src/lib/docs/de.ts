@@ -182,7 +182,7 @@ const gettingStartedDe: DocPage = {
 				},
 				{
 					type: 'note',
-					text: 'Im Simulationslabor läuft das Testbed als Dienst `testbed` unter http://localhost:8090 gegen die Demo Site. Seine simulierten Besucher setzen `X-Forwarded-For`, dem das SDK vertraut, wenn die Plattform keine Socket-Adresse liefert: Ein „verifizierter GPTBot“ aus dem Fixture-Bereich des Labors ist für SDK und Decision-API echt, sagt aber nichts über Ihre Proxy-Kette aus. Die README des Testbeds enthält die vollständige Tabelle „Was jede Lampe bedeutet“.'
+					text: 'Im Simulationslabor läuft das Testbed als Dienst `testbed` unter http://localhost:8090 gegen die Demo Site. Seine simulierten Besucher setzen `X-Forwarded-For`, dem das SDK glaubt, weil das Testbed `trustedProxies` absichtlich so setzt, dass es jeder Adresse vertraut: Ein „verifizierter GPTBot“ aus dem Fixture-Bereich des Labors ist für SDK und Decision-API echt, sagt aber nichts über Ihre Proxy-Kette aus. Die README des Testbeds enthält die vollständige Tabelle „Was jede Lampe bedeutet“.'
 				}
 			]
 		},

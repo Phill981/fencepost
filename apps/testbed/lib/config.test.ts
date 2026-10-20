@@ -11,6 +11,14 @@ describe("config", () => {
     expect(c.onError).toBe("allow");
     expect(c.selfUrl).toBe("http://127.0.0.1:8090");
     expect(c.dashboardOrigin).toBe("http://localhost:8080");
+    expect(c.trustedProxies).toEqual(["0.0.0.0/0", "::/0"]);
+  });
+
+  it("reads FENCEPOST_TRUSTED_PROXIES instead of the spoofable default", () => {
+    expect(loadConfig({ FENCEPOST_TRUSTED_PROXIES: "loopback, private" }).trustedProxies).toEqual([
+      "loopback",
+      "private",
+    ]);
   });
 
   it("reads every variable and strips trailing slashes", () => {

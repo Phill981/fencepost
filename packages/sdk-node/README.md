@@ -28,6 +28,7 @@ export default fencepost({
   mode: "monitor", // flip routes to enforce in the dashboard, no redeploy
   routes: ["/blog/:path*"],
   onError: "allow",
+  trustedProxies: ["vercel"], // see "Client IP and proxies"
 });
 
 export const config = { matcher: ["/((?!_next|static).*)"] };
@@ -50,7 +51,7 @@ const fp = createFencepost({
 
 // e.g. in an http/express/fastify handler:
 const decision = await fp.handle({
-  ip: req.socket.remoteAddress, // optional; falls back to x-forwarded-for
+  ip: req.socket.remoteAddress, // the peer; see "Client IP and proxies"
   method: req.method,
   path: req.url,
   headers: req.headers,
@@ -97,6 +98,7 @@ fp.close();
 | `tarpitMs` | `2000` | Tarpit delay, capped at 5000 ms. |
 | `maxCacheEntries` | `10000` | Bound of the per-`ip+ua` verdict LRU cache. |
 | `exposeTrafficClass` | `false` | Bot-free analytics: put a coarse `human` / `automated` flag on pass decisions (`decision.trafficClass`, `x-fencepost-traffic` header). See [Bot-free analytics](#bot-free-analytics-opt-in). |
+| `trustedProxies` | unset | Proxies whose `x-forwarded-for` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies). |
 | `onDecision` | — | `(decision, context) => void`, called after every decision (bypassed, no-op and kill-switch ones too) with the request facts it was made from. See [Status and the decision hook](#status-and-the-decision-hook). |
 
 ### Status and the decision hook
@@ -151,6 +153,58 @@ through. It is the emergency switch: wire it to an env var, for example
 `mode: process.env.FENCEPOST_MODE === "off" ? "off" : "monitor"`, then set
 `FENCEPOST_MODE=off` and redeploy or restart.
 
+### Client IP and proxies
+
+The fast path checks a crawler's IP against its operator's published ranges,
+so the client IP must be one a client cannot pick. `x-forwarded-for` is
+client-controlled: every proxy appends the address it saw, so only the
+entries your own proxies added are trustworthy, and those are on the right.
+
+`trustedProxies` lists those proxies. Entries:
+
+| entry | means |
+| --- | --- |
+| `"10.0.0.0/8"`, `"2001:db8::/32"`, `"198.51.100.7"` | a CIDR or a single address |
+| `"loopback"` | `127.0.0.0/8`, `::1/128` |
+| `"private"` | `10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`, `fc00::/7`, `fe80::/10` |
+| `"cloudflare"` | the platform header `cf-connecting-ip` is the client |
+| `"vercel"` | `x-vercel-forwarded-for` is the client |
+| `"fly"` | `fly-client-ip` is the client |
+| `"netlify"` | `x-nf-client-connection-ip` is the client |
+
+Resolution, identical in every Fencepost SDK (shared test vectors in
+[`packages/testdata/client-ip.json`](../testdata/client-ip.json)):
+
+1. A configured platform header that holds one valid address wins (first
+   configured first). Use a platform preset only when the origin is reachable
+   through that platform alone; anyone who can reach it directly can set the
+   header.
+2. A peer (`ip` passed to `handle`) outside the trusted ranges is the client;
+   its `x-forwarded-for` is ignored.
+3. Otherwise `x-forwarded-for` (all such headers, in order) is walked from
+   the right: the first address outside the trusted ranges is the client. A
+   malformed or empty entry stops the walk at the nearest trusted hop. When
+   every hop is trusted, the leftmost entry is the client.
+4. No peer (Next.js middleware has no socket address) counts as a trusted
+   peer: the walk starts at the rightmost entry.
+
+Addresses lose surrounding blanks, brackets, a port and an IPv6 zone;
+IPv6 is lower-cased and `::ffff:a.b.c.d` becomes `a.b.c.d`. Unknown preset
+names and invalid CIDRs are ignored with a warning at start.
+
+```ts
+trustedProxies: ["loopback"]            // nginx on the same host
+trustedProxies: ["private"]             // a load balancer in your VPC
+trustedProxies: ["cloudflare"]          // origin only reachable via Cloudflare
+trustedProxies: ["vercel"]              // Next.js on Vercel
+trustedProxies: []                      // trust nothing: always the peer
+```
+
+**Unset (the default) keeps the old rule** for compatibility: the peer
+address, else the leftmost `x-forwarded-for` entry, which any client can set.
+The SDK warns once per instance when a request carries `x-forwarded-for`
+and `trustedProxies` is unset.
+
 ### Route patterns
 
 ```
@@ -164,8 +218,8 @@ through. It is the emergency switch: wire it to an env var, for example
 
 ## The six behaviours
 
-1. **extract** — compact feature set from the inbound request: ip (socket, or
-   leftmost `x-forwarded-for`), ua, selected headers in order as
+1. **extract** — compact feature set from the inbound request: ip (see
+   [Client IP and proxies](#client-ip-and-proxies)), ua, selected headers in order as
    `[name, value]` pairs (`accept`, `accept-language`, `accept-encoding`,
    `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the
    pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method,

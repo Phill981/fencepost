@@ -19,6 +19,7 @@ import (
 	"github.com/fencepost-dev/fencepost/services/decide/internal/api"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/behaviour"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/heartbeat"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/ja4"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/model"
@@ -135,6 +136,12 @@ func main() {
 	}
 	reputations := regionalReputation(ctx, rdb)
 
+	// SDK heartbeats to the control plane (connected / stale in the dashboard).
+	heartbeats := heartbeat.New(controlURL, internalToken)
+	hbCtx, hbStop := context.WithCancel(context.Background())
+	hbDone := make(chan struct{})
+	go func() { heartbeats.Run(hbCtx, heartbeat.DefaultInterval); close(hbDone) }()
+
 	srv := &api.Server{
 		JWTSecret:    []byte(jwtSecret),
 		Tables:       store,
@@ -148,6 +155,7 @@ func main() {
 		JA4:          ja4Tracker,
 		Reputations:  reputations,
 		StoreTimeout: storeTimeout(),
+		Heartbeats:   heartbeats,
 	}
 	if !wbaDisabled {
 		srv.WBA = wba.NewService(store.Current, wbaExtra)
@@ -181,6 +189,8 @@ func main() {
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		slog.Warn("shutdown: forced", "err", err)
 	}
+	hbStop() // final heartbeat flush, after the last request
+	<-hbDone
 	sink.Close()
 	ledger.Close()
 	srv.Shadow.Close()

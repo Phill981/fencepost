@@ -33,6 +33,12 @@ from fencepost_control.models import (
     UserSession,
 )
 from fencepost_control.services.clickhouse import WEIGHT, ClickHouse, ClickHouseError, weighted
+from fencepost_control.services.crawl_statements import (
+    BILLABLE,
+    commission_micros,
+    month_window,
+    recent_months,
+)
 from fencepost_control.services.plans import (
     PAID_PLANS,
     PAY_PER_CRAWL_COMMISSION_PCT,
@@ -278,7 +284,12 @@ def _invoice_bucket(inv: dict[str, Any]) -> str:
     return status if status in ("paid", "open", "void", "uncollectible", "draft") else "other"
 
 
-async def revenue(db: AsyncSession, now: datetime, test_mode: bool) -> dict[str, Any]:
+async def revenue(
+    db: AsyncSession,
+    now: datetime,
+    test_mode: bool,
+    clickhouses: dict[str, ClickHouse] | None = None,
+) -> dict[str, Any]:
     orgs = list((await db.scalars(select(Org))).all())
     by_plan = {
         p: {"plan": p, "subscriptions": 0, "mrr_cents": 0, "price_from": plan_spec(p).price_from}
@@ -384,6 +395,7 @@ async def revenue(db: AsyncSession, now: datetime, test_mode: bool) -> dict[str,
         },
         "overage": {"projected_month_cents": projected_overage},
         "invoices": invoices,
+        "pay_per_crawl": await pay_per_crawl_months(clickhouses or {}, now),
     }
 
 
@@ -504,6 +516,65 @@ async def crawl_ledger_totals(
         "billable_micros": billable,
         "commission_pct": PAY_PER_CRAWL_COMMISSION_PCT,
         "commission_micros": billable * PAY_PER_CRAWL_COMMISSION_PCT // 100,
+        "errors": errors,
+    }
+
+
+#: Months of pay-per-crawl statements the revenue view lists (newest first).
+PPC_MONTHS = 6
+
+
+async def pay_per_crawl_months(
+    clickhouses: dict[str, ClickHouse], now: datetime, months: int = PPC_MONTHS
+) -> dict[str, Any]:
+    """Pay-per-crawl stage 0, per month over every site and region: what the
+    sites' statements would bill (signed, verified, charged requests with a
+    receipt — services/crawl_statements.BILLABLE) and Fencepost's commission.
+    Informational: settlement is not live, nothing here was paid."""
+    keys = recent_months(now, months)
+    if not clickhouses:
+        return _unavailable("no ClickHouse configured")
+    since, _ = month_window(keys[-1])
+    sql = (
+        f"SELECT formatDateTime(toStartOfMonth(ts), '%Y-%m') AS month, {weighted()} AS requests, "
+        f"sum(price_micros * {WEIGHT}) AS micros, uniqExact(site_id) AS sites "
+        f"FROM crawl_ledger WHERE ts >= toDateTime({{from:String}}) AND {BILLABLE} "
+        "GROUP BY month FORMAT JSON"
+    )
+    per: dict[str, dict[str, int]] = {k: {"requests": 0, "micros": 0, "sites": 0} for k in keys}
+    errors = []
+    answered = False
+    for region, ch in sorted(clickhouses.items()):
+        try:
+            rows = await ch.rows(sql, {"from": since.strftime("%Y-%m-%d %H:%M:%S")})
+            answered = True
+        except (ClickHouseError, httpx.HTTPError) as exc:
+            errors.append(f"{region}: {str(exc)[:200]}")
+            continue
+        for row in rows:
+            bucket = per.get(str(row["month"]))
+            if bucket is None:
+                continue
+            bucket["requests"] += int(float(row["requests"]))
+            bucket["micros"] += int(float(row["micros"]))
+            bucket["sites"] += int(float(row["sites"]))  # a site lives in one region only
+    if not answered:
+        return _unavailable("; ".join(errors))
+    return {
+        "available": True,
+        "settlement": "not_live",
+        "currency": "usd",
+        "commission_pct": PAY_PER_CRAWL_COMMISSION_PCT,
+        "months": [
+            {
+                "month": k,
+                "requests": per[k]["requests"],
+                "gross_micros": per[k]["micros"],
+                "commission_micros": commission_micros(per[k]["micros"]),
+                "sites": per[k]["sites"],
+            }
+            for k in keys
+        ],
         "errors": errors,
     }
 

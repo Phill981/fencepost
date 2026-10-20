@@ -28,7 +28,12 @@ use Psr\Http\Message\ServerRequestInterface;
  *   routes           path patterns; requests matching none bypass the SDK
  *   onError          "allow" (default) | "allow-flagged"
  *   tarpitMs         tarpit delay (default 2000, capped at 5000)
- *   trustProxy       take the client IP from the leftmost X-Forwarded-For
+ *   trustedProxies   proxies whose X-Forwarded-For entries are believed: CIDRs,
+ *                    addresses, "loopback", "private", or a platform
+ *                    ("cloudflare", "vercel", "fly", "netlify"); unset keeps
+ *                    the legacy rule (warned once), [] trusts nothing
+ *   trustProxy       legacy, ignored with trustedProxies: the leftmost
+ *                    X-Forwarded-For, which any client can set
  *   maxCacheEntries  verdict LRU bound (default 10000)
  *   readyTimeoutMs   budget of the inline first license fetch (default 500)
  *   flushIntervalMs  event batch interval for long-lived workers (default 5000)
@@ -69,6 +74,8 @@ final class Client
     private array $routes = [];
     private float $tarpit = self::DEFAULT_TARPIT;
     private bool $trustProxy = false;
+    private ?ClientIp $trust = null;
+    private bool $warnedForwardedFor = false;
     private bool $closed = false;
     private bool $warnedNoKey = false;
     private bool $autoFlush = true;
@@ -138,6 +145,14 @@ final class Client
         }
         $this->tarpit = min(max($this->tarpit, 0.0), self::MAX_TARPIT);
         $this->trustProxy = ($c['trustProxy'] ?? false) === true;
+        if (is_array($c['trustedProxies'] ?? null)) {
+            $this->trust = ClientIp::compile($c['trustedProxies']);
+            if ($this->trust->invalid !== []) {
+                $this->log('[fencepost] trustedProxies ignores '
+                    . implode(', ', array_map(static fn (string $e): string => json_encode($e) ?: '?', $this->trust->invalid))
+                    . ' (not a preset, address or CIDR)');
+            }
+        }
         $this->autoFlush = ($c['autoFlush'] ?? true) !== false;
         $this->finishRequest = ($c['finishRequest'] ?? true) !== false;
 
@@ -203,7 +218,8 @@ final class Client
     {
         return $this->run(
             static fn (): string => $request->getUri()->getPath() ?: '/',
-            fn (): Features => Extract::fromPsr($request, $this->trustProxy),
+            fn (): Features => Extract::fromPsr($request, $this->trustProxy, $this->trust),
+            static fn (): bool => $request->hasHeader('X-Forwarded-For'),
         );
     }
 
@@ -220,7 +236,8 @@ final class Client
         $cookies ??= $_COOKIE;
         return $this->run(
             fn (): string => Extract::fromServer($server, [], false)->path,
-            fn (): Features => Extract::fromServer($server, $cookies, $this->trustProxy),
+            fn (): Features => Extract::fromServer($server, $cookies, $this->trustProxy, $this->trust),
+            static fn (): bool => isset($server['HTTP_X_FORWARDED_FOR']),
         );
     }
 
@@ -311,11 +328,12 @@ final class Client
      * @param callable(): string $path
      * @param callable(): Features $extract
      */
-    private function run(callable $path, callable $extract): Decision
+    /** @param callable(): bool $hasForwardedFor */
+    private function run(callable $path, callable $extract, callable $hasForwardedFor): Decision
     {
         $rid = self::requestId(($this->clock)());
         try {
-            return $this->decideInner($path, $extract, $rid);
+            return $this->decideInner($path, $extract, $hasForwardedFor, $rid);
         } catch (\Throwable) {
             return $this->passDecision($rid, Decision::SOURCE_ERROR);
         }
@@ -339,8 +357,9 @@ final class Client
     /**
      * @param callable(): string $pathFn
      * @param callable(): Features $extractFn
+     * @param callable(): bool $hasForwardedFor
      */
-    private function decideInner(callable $pathFn, callable $extractFn, string $rid): Decision
+    private function decideInner(callable $pathFn, callable $extractFn, callable $hasForwardedFor, string $rid): Decision
     {
         if ($this->off) {
             return new Decision('allow', $rid, self::MODE_OFF, false, Decision::SOURCE_OFF, new Plan());
@@ -348,6 +367,12 @@ final class Client
         $this->stage('routes');
         if (!Routes::matches($pathFn(), $this->routes)) {
             return new Decision('allow', $rid, $this->mode, false, Decision::SOURCE_BYPASS, new Plan());
+        }
+        if ($this->trust === null && !$this->warnedForwardedFor && $hasForwardedFor()) {
+            $this->warnedForwardedFor = true;
+            $this->log('[fencepost] requests carry X-Forwarded-For but trustedProxies is not set: the client IP '
+                . 'is the socket peer, or with trustProxy the leftmost X-Forwarded-For entry, which a client '
+                . 'can spoof. Set trustedProxies (README "Client IP and proxies").');
         }
         if ($this->license === null || $this->closed) {
             if ($this->license === null && !$this->warnedNoKey) {

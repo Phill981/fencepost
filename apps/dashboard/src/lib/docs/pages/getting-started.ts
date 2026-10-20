@@ -101,7 +101,7 @@ export const gettingStarted: DocPage = {
 				},
 				{
 					type: 'note',
-					text: 'In the sim lab the testbed runs as the `testbed` service at http://localhost:8090 against the Demo Site. Its simulated visitors set `X-Forwarded-For`, which the SDK trusts when the platform gives it no socket address, so a “verified GPTBot” from the lab’s fixture range is real for the SDK and the decision API, but says nothing about your proxy chain. The testbed’s README has the full “what each light means” table.'
+					text: 'In the sim lab the testbed runs as the `testbed` service at http://localhost:8090 against the Demo Site. Its simulated visitors set `X-Forwarded-For`, which the SDK believes because the testbed deliberately configures `trustedProxies` to trust every address, so a “verified GPTBot” from the lab’s fixture range is real for the SDK and the decision API, but says nothing about your proxy chain. The testbed’s README has the full “what each light means” table.'
 				}
 			]
 		},

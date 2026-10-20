@@ -6,6 +6,7 @@
 	import HowItWorks from '$lib/components/monetize/HowItWorks.svelte';
 	import LedgerTable from '$lib/components/monetize/LedgerTable.svelte';
 	import PricingSummary from '$lib/components/monetize/PricingSummary.svelte';
+	import StatementsPanel from '$lib/components/monetize/StatementsPanel.svelte';
 	import { ui } from '$lib/ui.svelte';
 	import { fmtNum } from '$lib/utils/format';
 	import { t } from '$lib/i18n';
@@ -87,6 +88,10 @@
 				<LedgerTable rows={view.perFamily} />
 			{/if}
 		</section>
+
+		<div class="col-span-12">
+			<StatementsPanel />
+		</div>
 	{/if}
 </div>
 

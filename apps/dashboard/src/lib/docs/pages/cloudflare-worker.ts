@@ -37,7 +37,7 @@ export const WORKER_BEHAVIOUR = {
 	rows: [
 		[
 			'extract',
-			'ip (`cf-connecting-ip`), ua, selected headers in order (including the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, fencepost token/cookie'
+			'ip (`cf-connecting-ip` only, the `cloudflare` trusted-proxy preset; `X-Forwarded-For` is never read), ua, selected headers in order (including the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, fencepost token/cookie'
 		],
 		[
 			'fast-path',

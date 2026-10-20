@@ -79,6 +79,13 @@ describe('sortSites', () => {
 		expect(sorted.at(-1)?.id).toBe('silent');
 	});
 
+	it('sorts by SDK heartbeat with the sites that need a look first', () => {
+		const states = ['ok', 'never', 'stale', undefined] as const;
+		const mixed = sites.slice(0, 4).map((s, i) => ({ ...s, sdkHeartbeat: states[i] }));
+		const order = sortSites(mixed, 'sdk', defaultDir('sdk')).map((s) => s.sdkHeartbeat ?? 'never');
+		expect(order).toEqual(['never', 'never', 'stale', 'ok']);
+	});
+
 	it('breaks ties by name', () => {
 		const tied = sites.map((s) => ({ ...s, alerts24h: 1 }));
 		const names = sortSites(tied, 'alerts24h', 'desc').map((s) => s.name);

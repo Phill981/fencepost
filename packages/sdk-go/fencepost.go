@@ -62,9 +62,17 @@ type Config struct {
 	OnError string
 	// TarpitDelay defaults to 2 s and is capped at 5 s.
 	TarpitDelay time.Duration
-	// TrustProxy uses the leftmost X-Forwarded-For entry as the client IP.
-	// Leave it off unless a proxy you control sets that header: otherwise
-	// any client can claim a crawler's IP.
+	// TrustedProxies lists the proxies whose X-Forwarded-For entries are
+	// believed: CIDRs, addresses, "loopback", "private", or a platform whose
+	// client-IP header is authoritative ("cloudflare", "vercel", "fly",
+	// "netlify"). X-Forwarded-For is walked from the right; the first
+	// address outside these ranges is the client. nil keeps the legacy
+	// TrustProxy rule (warned once when X-Forwarded-For is present); an empty
+	// non-nil slice trusts nothing. README "Client IP and proxies".
+	TrustedProxies []string
+	// TrustProxy (legacy, ignored when TrustedProxies is set) uses the
+	// leftmost X-Forwarded-For entry as the client IP, which any client can
+	// set. Prefer TrustedProxies.
 	TrustProxy bool
 	// MaxCacheEntries bounds the ip+ua verdict LRU (default 10000).
 	MaxCacheEntries int
@@ -91,7 +99,7 @@ type Client struct {
 	onError      string
 	routes       []string
 	tarpit       time.Duration
-	trustProxy   bool
+	ipPolicy     ipPolicy
 	readyTimeout time.Duration
 	logf         func(format string, args ...any)
 	now          func() time.Time
@@ -105,6 +113,7 @@ type Client struct {
 	closeOnce   sync.Once
 	closed      atomic.Bool
 	warnedNoKey atomic.Bool
+	warnedXFF   atomic.Bool
 
 	// hook is a test seam called at each pipeline stage.
 	hook func(stage string)
@@ -168,7 +177,7 @@ func newClient(cfg Config, o options) (c *Client) {
 		onError:      OnErrorAllow,
 		routes:       append([]string(nil), cfg.Routes...),
 		tarpit:       tarpit,
-		trustProxy:   cfg.TrustProxy,
+		ipPolicy:     ipPolicy{trustProxy: cfg.TrustProxy},
 		readyTimeout: ready,
 		logf:         logf,
 		now:          now,
@@ -176,6 +185,12 @@ func newClient(cfg Config, o options) (c *Client) {
 		cache:        newVerdictCache(cfg.MaxCacheEntries, now),
 		stop:         make(chan struct{}),
 		hook:         o.hook,
+	}
+	if cfg.TrustedProxies != nil {
+		c.ipPolicy.trust = compileTrustedProxies(cfg.TrustedProxies)
+		if bad := c.ipPolicy.trust.invalid; len(bad) > 0 {
+			logf("[fencepost] TrustedProxies ignores %q (not a preset, address or CIDR)", bad)
+		}
 	}
 	switch strings.ToLower(strings.TrimSpace(cfg.Mode)) {
 	case ModeEnforce:
@@ -311,6 +326,12 @@ func (c *Client) decide(r *http.Request, rid string) Decision {
 			Plan: Plan{Kind: PlanPass, Headers: map[string]string{}}}
 	}
 
+	if c.ipPolicy.trust == nil && len(r.Header.Values("X-Forwarded-For")) > 0 && !c.warnedXFF.Swap(true) {
+		c.logf("[fencepost] requests carry X-Forwarded-For but TrustedProxies is not set: " +
+			"the client IP is the socket peer, or with TrustProxy the leftmost X-Forwarded-For " +
+			"entry, which a client can spoof. Set TrustedProxies (README \"Client IP and proxies\").")
+	}
+
 	if c.lic == nil || c.closed.Load() {
 		if c.lic == nil && !c.warnedNoKey.Swap(true) {
 			c.logf("[fencepost] no key configured; SDK is a no-op (requests pass through)")
@@ -336,7 +357,7 @@ func (c *Client) decide(r *http.Request, rid string) Decision {
 	}
 
 	c.stage("extract")
-	f := extract(r, c.trustProxy)
+	f := extract(r, c.ipPolicy)
 	tables, policy := c.lic.snapshot()
 
 	var (
