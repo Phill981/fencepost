@@ -80,6 +80,7 @@ export interface AdminSession {
 	expires_at: string | null;
 	app_url: string;
 	test_mode: boolean;
+	csrf_token?: string;
 }
 
 export type Unavailable = { available: false; reason: string };
@@ -373,7 +374,11 @@ export interface DeletePreview {
 const enc = encodeURIComponent;
 
 export const admin = {
-	session: () => adminCall<AdminSession>('GET', '/admin/v1/session'),
+	session: async () => {
+		const s = await adminCall<AdminSession>('GET', '/admin/v1/session');
+		if (s.csrf_token) setCsrfToken(s.csrf_token);
+		return s;
+	},
 	stepUp: (code: string) =>
 		adminCall<{ mfa_fresh: boolean; expires_at: string }>('POST', '/admin/v1/session/step-up', {
 			code

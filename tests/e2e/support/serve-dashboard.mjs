@@ -1,7 +1,7 @@
 // Builds the dashboard once and serves the static SPA on one port per control
 // plane. Each port answers /_app/env.js with its own PUBLIC_CONTROL_URL, so one
 // build serves the session-mode, the open-lab-mode and the two-host setup.
-// An entry may add the two hosts as `|<PUBLIC_SITE_URL>|<PUBLIC_APP_URL>`.
+// An entry may add the hosts as `|<PUBLIC_SITE_URL>|<PUBLIC_APP_URL>[|<PUBLIC_ADMIN_URL>]`.
 //
 //   E2E_DASHBOARDS="18601=http://127.0.0.1:18611,18602=http://127.0.0.1:18612"
 //   E2E_SKIP_BUILD=1   reuse apps/dashboard/build as it is
@@ -19,7 +19,13 @@ if (process.env.E2E_SKIP_BUILD !== '1') {
 	const built = spawnSync('pnpm', ['exec', 'vite', 'build'], {
 		cwd: dashboard,
 		stdio: 'inherit',
-		env: { ...process.env, PUBLIC_CONTROL_URL: '', PUBLIC_SITE_URL: '', PUBLIC_APP_URL: '' }
+		env: {
+			...process.env,
+			PUBLIC_CONTROL_URL: '',
+			PUBLIC_SITE_URL: '',
+			PUBLIC_APP_URL: '',
+			PUBLIC_ADMIN_URL: ''
+		}
 	});
 	if (built.status !== 0) process.exit(built.status ?? 1);
 }
@@ -41,9 +47,10 @@ const TYPES = {
 	'.xml': 'application/xml; charset=utf-8'
 };
 
-function serve(port, controlUrl, siteUrl, appUrl) {
+function serve(port, controlUrl, siteUrl, appUrl, adminUrl) {
 	const env = { PUBLIC_CONTROL_URL: controlUrl };
 	if (siteUrl && appUrl) Object.assign(env, { PUBLIC_SITE_URL: siteUrl, PUBLIC_APP_URL: appUrl });
+	if (adminUrl) env.PUBLIC_ADMIN_URL = adminUrl;
 	const envJs = `export const env=${JSON.stringify(env)}`;
 	createServer((req, res) => {
 		const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
@@ -70,6 +77,6 @@ function serve(port, controlUrl, siteUrl, appUrl) {
 
 for (const pair of (process.env.E2E_DASHBOARDS ?? '').split(',').filter(Boolean)) {
 	const [port, rest] = pair.split('=');
-	const [controlUrl, siteUrl, appUrl] = rest.split('|');
-	serve(Number(port), controlUrl, siteUrl, appUrl);
+	const [controlUrl, siteUrl, appUrl, adminUrl] = rest.split('|');
+	serve(Number(port), controlUrl, siteUrl, appUrl, adminUrl);
 }

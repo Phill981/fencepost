@@ -79,6 +79,7 @@ from fencepost_control.services.dataops import CONFIRM_MAX_AGE_S, DataOpsError
 from fencepost_control.services.jobs import set_sites_status
 from fencepost_control.services.plans import PLANS, TRIAL_PLAN, normalize_plan
 from fencepost_control.services.ratelimit import client_ip
+from fencepost_control.services.security import csrf_token_for
 from fencepost_control.services.stripe_objects import from_ts
 
 router = APIRouter(prefix="/admin/v1", tags=["admin"])
@@ -133,6 +134,9 @@ async def admin_session(request: Request, admin: Admin = Depends(signed_in_admin
         "expires_at": _iso(admin_expires_at(admin.session, settings)),
         "app_url": settings.dashboard_url.rstrip("/"),
         "test_mode": isinstance(request.app.state.stripe, FakeStripe),
+        # The admin host is another origin than the control plane: it cannot
+        # read the fp_csrf cookie, so it gets the session's token here.
+        "csrf_token": csrf_token_for(settings.secret_key, request.state.session["sid"]),
     }
 
 

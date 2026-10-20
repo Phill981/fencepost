@@ -60,7 +60,7 @@
 	<div class="head-row">
 		<h1 class="page-title">{b.document} · <span class="mono">{b.version}</span></h1>
 		<div class="actions">
-			<span class="badge">{b.status}</span>
+			<span class="badge" data-testid="broadcast-status">{b.status}</span>
 			{#if b.status === 'queued' || b.status === 'running'}
 				<button class="btn" disabled={busy} onclick={() => act('pause')}>{t('admin.pause')}</button>
 			{:else if b.status === 'paused'}
