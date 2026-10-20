@@ -19,7 +19,6 @@ export const en = {
 	'home.problem.cost.title': 'They cost',
 	'home.problem.cost.body':
 		'Every crawl is compute, egress and a hosting bill you pay for someone else’s product.',
-	'home.openDashboard': 'Open the dashboard',
 	'home.seeDetection': 'How detection works',
 	'home.facts': 'Product facts',
 	'home.stat.families': 'crawler families in the operator table',
@@ -168,7 +167,7 @@ export const en = {
 	'home.tour.lead':
 		'Real screens from the Demo Site of the simulation lab: the traffic is simulated, the screens are the product.',
 	'home.tour.tabs': 'Dashboard screens',
-	'home.tour.open': 'Open in the dashboard',
+	'home.tour.open': 'Sign in to open it',
 	'home.tour.caption': 'Demo Site · simulated traffic · light and dark follow your theme',
 	'home.tour.overview.title': 'Overview',
 	'home.tour.overview.body':
@@ -458,7 +457,6 @@ export const de: Translation<typeof en> = {
 	'home.problem.cost.title': 'Sie kosten',
 	'home.problem.cost.body':
 		'Jeder Crawl ist Rechenzeit, Traffic und eine Hosting-Rechnung, die Sie für das Produkt eines anderen bezahlen.',
-	'home.openDashboard': 'Zum Dashboard',
 	'home.seeDetection': 'So funktioniert die Erkennung',
 	'home.facts': 'Fakten zum Produkt',
 	'home.stat.families': 'Crawler-Familien in der Betreiber-Tabelle',
@@ -609,7 +607,7 @@ export const de: Translation<typeof en> = {
 	'home.tour.lead':
 		'Echte Bildschirme der Demo-Website aus dem Simulationslabor: Der Traffic ist simuliert, die Bildschirme sind das Produkt.',
 	'home.tour.tabs': 'Dashboard-Bildschirme',
-	'home.tour.open': 'Im Dashboard öffnen',
+	'home.tour.open': 'Anmelden und öffnen',
 	'home.tour.caption': 'Demo-Website · simulierter Traffic · Hell und Dunkel folgen Ihrem Design',
 	'home.tour.overview.title': 'Übersicht',
 	'home.tour.overview.body':

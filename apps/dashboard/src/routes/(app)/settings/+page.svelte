@@ -4,6 +4,9 @@
 	import PublicReportPanel from '$lib/components/report/PublicReportPanel.svelte';
 	import BenchmarkConsentPanel from '$lib/components/benchmarks/BenchmarkConsentPanel.svelte';
 	import WhiteLabelPanel from '$lib/components/whitelabel/WhiteLabelPanel.svelte';
+	import ProfileSection from '$lib/components/settings/ProfileSection.svelte';
+	import CompanySection from '$lib/components/settings/CompanySection.svelte';
+	import MfaSection from '$lib/components/settings/MfaSection.svelte';
 	import type { ApiToken, Member, OrgSettings, Role, Site } from '$lib/types';
 	import {
 		changeSummary,
@@ -339,16 +342,16 @@
 
 	{#if me}
 		<p class="col-span-12 muted whoami">
-			{#if me.open}
-				{t('settings.openLab1')} <span class="mono">{ROLE_LABEL.owner}</span>.
-			{:else}
-				{t('settings.signedInAs')}
-				<span class="mono">{me.email ?? t('settings.mgmtToken')}</span> ·
-				<span class="mono">{ROLE_LABEL[me.role]}</span>
-				{t('settings.roleOf', { org: me.orgName })}
-			{/if}
+			{t('settings.signedInAs')}
+			<span class="mono">{me.email ?? t('settings.mgmtToken')}</span> ·
+			<span class="mono">{ROLE_LABEL[me.role]}</span>
+			{t('settings.roleOf', { org: me.orgName })}
 		</p>
 	{/if}
+
+	<ProfileSection />
+	<MfaSection />
+	<CompanySection orgId={me?.orgId ?? null} />
 
 	<!-- Organization -->
 	<section class="col-span-5 panel section">

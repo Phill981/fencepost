@@ -19,6 +19,7 @@ import { env } from '$env/dynamic/public';
 import type { TimeRange, Verdict } from '../types';
 import { csrfHeaders } from './csrf';
 import { withSite } from './site';
+import { liveGet } from './live';
 
 const TIMEOUT_MS = 2500;
 
@@ -351,19 +352,7 @@ export const shareApi = {
 	}
 };
 
-/** Most-scraped routes; mock (flagged demo) when the control plane is absent or fails. */
-export async function fetchMostScraped(range: TimeRange): Promise<MostScrapedView> {
-	const base = baseUrl();
-	if (!base) return getMostScraped(range);
-	try {
-		const res = await fetch(`${base}/api/v1${withSite(`/stats/most-scraped?range=${range}`)}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return (await res.json()) as MostScrapedView;
-	} catch {
-		return getMostScraped(range);
-	}
+/** Most-scraped routes; the flagged demo only without a control plane (./live). */
+export function fetchMostScraped(range: TimeRange): Promise<MostScrapedView> {
+	return liveGet(withSite(`/stats/most-scraped?range=${range}`), () => getMostScraped(range));
 }

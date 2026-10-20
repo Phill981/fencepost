@@ -24,8 +24,7 @@
 	onMount(async () => {
 		if (!hasControlPlane()) return;
 		try {
-			const config = await auth.config();
-			if (config.open_dashboard || !(await auth.hasSession())) return;
+			if (!(await auth.hasSession())) return;
 			signedIn = (await auth.me()) !== null;
 		} catch {
 			signedIn = false;
@@ -132,7 +131,7 @@
 	<section class="cta-band panel">
 		<p>{t('pricing.cta')}</p>
 		<a class="btn btn-primary btn-lg" href={appHref(signedIn ? '/overview' : '/signup')}
-			>{signedIn ? t('home.openDashboard') : t('auth.createAccount')}</a
+			>{signedIn ? t('site.toApp') : t('site.signUp')}</a
 		>
 	</section>
 </main>

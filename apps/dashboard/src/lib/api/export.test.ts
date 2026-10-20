@@ -131,7 +131,7 @@ describe('fetchHumanTraffic', () => {
 		expect(fetchFn).not.toHaveBeenCalled();
 	});
 
-	it('fetches JSON with credentials and the site, falling back on errors', async () => {
+	it('fetches JSON with credentials and the site, never mock data on errors', async () => {
 		envMock.PUBLIC_CONTROL_URL = 'https://cp.example';
 		selectSite('site_x');
 		const live = { ...mockHumanTraffic('7d'), demo: undefined, site: 'site_x' };
@@ -145,8 +145,8 @@ describe('fetchHumanTraffic', () => {
 		expect(fetchFn.mock.calls[0][1]?.credentials).toBe('include');
 
 		stubFetch(() => new Response('{}', { status: 500 }));
-		expect((await fetchHumanTraffic('7d')).demo).toBe(true);
+		await expect(fetchHumanTraffic('7d')).rejects.toThrow('500');
 		stubFetch(() => Response.json({ nope: true }));
-		expect((await fetchHumanTraffic('7d')).demo).toBe(true);
+		await expect(fetchHumanTraffic('7d')).rejects.toThrow('unexpected payload');
 	});
 });

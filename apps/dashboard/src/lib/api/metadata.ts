@@ -6,9 +6,9 @@
  * main api/mock modules. Everything derives from a fixed seed and anchor, so
  * the dashboard demos standalone and tests can assert exact values.
  */
-import { env } from '$env/dynamic/public';
 import type { TimeRange } from '../types';
 import { withSite } from './site';
+import { liveGet } from './live';
 
 /** Fixed anchor so every series is deterministic (same instant as mock.ts). */
 export const METADATA_ANCHOR = Date.parse('2026-10-14T12:00:00Z');
@@ -368,26 +368,8 @@ export function hasUaRotation(row: Pick<Ja4Row, 'distinctUserAgents'>): boolean 
 /* API fetchers (control plane with mock fallback)                      */
 /* ------------------------------------------------------------------ */
 
-const TIMEOUT_MS = 2500;
-
-function baseUrl(): string {
-	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
-}
-
-async function get<T>(path: string, fallback: () => T): Promise<T> {
-	const base = baseUrl();
-	if (!base) return fallback();
-	try {
-		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return (await res.json()) as T;
-	} catch {
-		return fallback();
-	}
+function get<T>(path: string, fallback: () => T): Promise<T> {
+	return liveGet(withSite(path), fallback);
 }
 
 export const metadataApi = {

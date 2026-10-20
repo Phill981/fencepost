@@ -117,9 +117,9 @@ export default fencepost({
 					{/each}
 				</ul>
 				<div class="ctas">
-					<a class="btn btn-primary btn-lg" href={appHref('/overview')}>{t('home.openDashboard')}</a
-					>
-					<a class="btn btn-lg" href="#detection">{t('home.seeDetection')}</a>
+					<a class="btn btn-primary btn-lg" href={appHref('/signup')}>{t('site.signUp')} &rarr;</a>
+					<a class="btn btn-lg" href={appHref('/login')}>{t('site.signIn')}</a>
+					<a class="btn btn-ghost btn-lg" href="#detection">{t('home.seeDetection')}</a>
 				</div>
 				<p class="radar-line">
 					<a href="/radar">{t('pos.tool.radar.title')}</a> — {t('pos.tool.radar.body')}
@@ -493,10 +493,9 @@ export default fencepost({
 				<h2>{t('home.ctaTitle')}</h2>
 				<p>{t('home.ctaBody')}</p>
 				<div class="ctas center">
-					<a class="btn btn-primary btn-lg" href={appHref('/overview')}
-						>{t('home.openDashboard')} &rarr;</a
-					>
-					<a class="btn btn-lg" href="/docs/getting-started">{t('home.readDocs')}</a>
+					<a class="btn btn-primary btn-lg" href={appHref('/signup')}>{t('site.signUp')} &rarr;</a>
+					<a class="btn btn-lg" href={appHref('/login')}>{t('site.signIn')}</a>
+					<a class="btn btn-ghost btn-lg" href="/docs/getting-started">{t('home.readDocs')}</a>
 				</div>
 			</div>
 		</Reveal>

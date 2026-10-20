@@ -5,8 +5,10 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '$lib/api';
-	import { auth, hasControlPlane, type AuthConfig, type Me } from '$lib/api/auth';
+	import { auth, hasControlPlane, type Me } from '$lib/api/auth';
+	import { controlHealth, resetHealth } from '$lib/api/health.svelte';
 	import { decideGuard } from '$lib/auth/guard';
+	import { loginHref } from '$lib/auth/next';
 	import { session } from '$lib/auth/session.svelte';
 	import { selectedSite, selectSite, switchSite } from '$lib/api/site';
 	import Icon, { type IconName } from '$lib/components/Icon.svelte';
@@ -70,30 +72,53 @@
 		return (parts.length > 1 ? parts[0][0] + parts[1][0] : src.slice(0, 2)).toUpperCase();
 	});
 
-	/* Guard: without a control plane the shell renders at once on mock data, as
-	   before sign-in existed; otherwise it waits for the session check
-	   ($lib/auth/guard) so no page fetches as an anonymous caller. */
-	let ready = $state(!hasControlPlane());
-	if (!hasControlPlane()) session.mode = 'mock';
+	/* Guard ($lib/auth/guard): nothing of the product renders — not even the
+	   shell — until /auth/me says who is here; without a session the visitor
+	   goes to sign-in, without a control plane or with an unreachable one the
+	   page says so. There is no mock or open mode. */
+	let ready = $state(false);
+	let unavailable: 'not-configured' | 'unreachable' | null = $state(null);
+
+	async function runGuard() {
+		unavailable = null;
+		const path = page.url.pathname + page.url.search;
+		const configured = hasControlPlane();
+		const me: Me | null | 'error' = configured
+			? await auth.me().catch(() => 'error' as const)
+			: null;
+		const result = decideGuard({ controlConfigured: configured, me, path });
+		if (result.kind === 'redirect') {
+			await goto(result.to, { replaceState: true });
+			return;
+		}
+		if (result.kind === 'unavailable') {
+			unavailable = result.reason;
+			return;
+		}
+		session.mode = result.mode;
+		session.me = me && me !== 'error' ? me : null;
+		resetHealth();
+		ready = true;
+		void loadPlan(true);
+	}
 
 	$effect(() => {
-		if (ready) return;
-		const path = page.url.pathname + page.url.search;
-		(async () => {
-			const config: AuthConfig | null = await auth.config().catch(() => null);
-			let me: Me | null | 'error' = null;
-			if (config && !config.open_dashboard) me = await auth.me().catch(() => 'error' as const);
-			const result = decideGuard({ controlConfigured: true, config, me, path });
-			if (result.kind === 'redirect') {
-				await goto(result.to, { replaceState: true });
-				return;
-			}
-			session.mode = result.mode;
-			session.me = me && me !== 'error' ? me : null;
-			ready = true;
-			void loadPlan(true);
-		})();
+		if (!ready) void runGuard();
 	});
+
+	/* A data call answered 401: the session ended (logout elsewhere, expiry). */
+	$effect(() => {
+		if (!ready || !controlHealth.unauthorized) return;
+		ready = false;
+		session.me = null;
+		session.mode = null;
+		void goto(loginHref(page.url.pathname + page.url.search), { replaceState: true });
+	});
+
+	function retryData() {
+		resetHealth();
+		refreshData();
+	}
 
 	/* The org's entitlements follow the selected site (its org may differ). */
 	let planSite: string | null | undefined = undefined;
@@ -256,152 +281,219 @@
 	}}
 />
 
-<a class="skip-link" href="#main">{t('a11y.skipToContent')}</a>
-
-<div class="shell">
-	<nav class="rail" aria-label={t('nav.primary')}>
-		<a class="brand" href="/overview" aria-label="Fencepost">
-			<Logo height={24} label="Fencepost" />
-		</a>
-
-		<div class="nav-scroll">
-			{#each NAV as group (group.label)}
-				<p class="group-label" aria-hidden="true">{t(group.label)}</p>
-				<ul aria-label={t(group.label)}>
-					{#each group.items as item (item.href)}
-						<li>
-							<a
-								href={item.href}
-								class:active={isActive(item.href)}
-								aria-current={isActive(item.href) ? 'page' : undefined}
-							>
-								<Icon name={item.icon} size={17} />
-								<span class="nav-label">{t(item.label)}</span>
-								{#if item.href === '/flagged' && Object.keys(flags).length > 0}
-									<span class="count" aria-hidden="true">{Object.keys(flags).length}</span>
-									<span class="sr-only"
-										>({t('nav.flaggedCount', { count: Object.keys(flags).length })})</span
-									>
-								{:else if item.key && 'motbpkvf'.includes(item.key)}
-									<kbd aria-hidden="true">g {item.key}</kbd>
-								{/if}
-							</a>
-						</li>
-					{/each}
-				</ul>
-			{/each}
-		</div>
-
-		<div class="help-row" role="group" aria-label={t('nav.help')}>
-			<a href={siteHref('/docs')} target="_blank" rel="noopener"
-				><Icon name="docs" size={15} />{t('nav.docs')}<span class="sr-only">
-					{t('auth.opensNewTab')}</span
-				></a
-			>
-			<button type="button" onclick={replayTour}
-				><Icon name="help" size={15} />{t('tour.replay')}</button
-			>
-		</div>
-	</nav>
-
-	<div class="main-col">
-		<header class="topbar">
-			<div class="site-switcher" data-tour="site-switcher">
-				<span class="site-glyph" aria-hidden="true"><Icon name="globe" size={15} /></span>
-				<select
-					class="input site-select"
-					aria-label={t('nav.site')}
-					onchange={(e) => switchSite(e.currentTarget.value)}
-				>
-					{#each sites as s (s.id)}
-						<option value={s.id} selected={s.id === ui.siteId}>{s.name}</option>
-					{/each}
-				</select>
-			</div>
-
-			<div class="topbar-end">
-				<ThemeToggle />
-				<div class="org-menu">
-					<button
-						type="button"
-						class="who-btn"
-						aria-haspopup="menu"
-						aria-expanded={menuOpen}
-						aria-controls="user-menu"
-						bind:this={menuButton}
-						onclick={() => (menuOpen ? closeMenu(false) : openMenu())}
-					>
-						<span class="sr-only">{t('menu.account')}:</span>
-						<span class="avatar" aria-hidden="true">{initials}</span>
-						<span class="who">
-							<span class="org"
-								>{session.me ? (session.me.orgs[0]?.name ?? t('menu.noOrg')) : 'Acme Dev'}</span
-							>
-							<span class="user">{session.me ? session.me.email : 'you@example.com'}</span>
-						</span>
-						<Icon name="chevron-down" size={14} />
-					</button>
-					{#if menuOpen}
-						<div
-							id="user-menu"
-							class="user-menu"
-							role="menu"
-							tabindex="-1"
-							aria-label={t('menu.account')}
-							bind:this={menuEl}
-							onkeydown={onMenuKeydown}
-						>
-							{#if session.me?.name}<div class="menu-name" role="none">{session.me.name}</div>{/if}
-							<a role="menuitem" href="/settings" onclick={() => (menuOpen = false)}
-								><Icon name="settings" size={15} />{t('menu.settings')}</a
-							>
-							<button type="button" role="menuitem" onclick={replayTour}
-								><Icon name="help" size={15} />{t('tour.replay')}</button
-							>
-							<div class="menu-lang" role="group" aria-label={t('menu.language')}>
-								<span class="menu-lang-label" aria-hidden="true">{t('menu.language')}</span>
-								<span class="seg lang-pair">
-									{#each LOCALES as l (l)}
-										<button
-											type="button"
-											role="menuitemradio"
-											aria-checked={i18n.locale === l}
-											lang={l}
-											class="seg-btn"
-											onclick={() => setLocale(l)}>{LOCALE_NAME[l]}</button
-										>
-									{/each}
-								</span>
-							</div>
-							{#if session.me}
-								<button type="button" role="menuitem" class="sign-out" onclick={signOut}
-									><Icon name="logout" size={15} />{t('menu.signOut')}</button
-								>
-							{/if}
-						</div>
+{#if !ready}
+	<main class="gate" id="main" tabindex="-1">
+		{#if unavailable}
+			<div class="panel gate-card" role="alert">
+				<Logo height={22} label="Fencepost" />
+				<h1>
+					{unavailable === 'not-configured' ? t('gate.notConfigured') : t('gate.unreachable')}
+				</h1>
+				<p class="muted">
+					{#if unavailable === 'not-configured'}
+						{t('gate.notConfigured1')}<span class="mono">PUBLIC_CONTROL_URL</span>{t(
+							'gate.notConfigured2'
+						)}
+					{:else}
+						{t('gate.unreachableBody')}
 					{/if}
-				</div>
+				</p>
+				{#if unavailable === 'unreachable'}
+					<button type="button" class="btn btn-primary" onclick={() => runGuard()}
+						>{t('auth.tryAgain')}</button
+					>
+				{/if}
 			</div>
-		</header>
+		{:else}
+			<p class="muted" role="status">{t('gate.checking')}</p>
+		{/if}
+	</main>
+{:else}
+	<a class="skip-link" href="#main">{t('a11y.skipToContent')}</a>
 
-		<main id="main" tabindex="-1">
-			<!-- Keyed on refreshTick and the selected site: the refresh button or a
+	<div class="shell">
+		<nav class="rail" aria-label={t('nav.primary')}>
+			<a class="brand" href="/overview" aria-label="Fencepost">
+				<Logo height={24} label="Fencepost" />
+			</a>
+
+			<div class="nav-scroll">
+				{#each NAV as group (group.label)}
+					<p class="group-label" aria-hidden="true">{t(group.label)}</p>
+					<ul aria-label={t(group.label)}>
+						{#each group.items as item (item.href)}
+							<li>
+								<a
+									href={item.href}
+									class:active={isActive(item.href)}
+									aria-current={isActive(item.href) ? 'page' : undefined}
+								>
+									<Icon name={item.icon} size={17} />
+									<span class="nav-label">{t(item.label)}</span>
+									{#if item.href === '/flagged' && Object.keys(flags).length > 0}
+										<span class="count" aria-hidden="true">{Object.keys(flags).length}</span>
+										<span class="sr-only"
+											>({t('nav.flaggedCount', { count: Object.keys(flags).length })})</span
+										>
+									{:else if item.key && 'motbpkvf'.includes(item.key)}
+										<kbd aria-hidden="true">g {item.key}</kbd>
+									{/if}
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{/each}
+			</div>
+
+			<div class="help-row" role="group" aria-label={t('nav.help')}>
+				<a href={siteHref('/docs')} target="_blank" rel="noopener"
+					><Icon name="docs" size={15} />{t('nav.docs')}<span class="sr-only">
+						{t('auth.opensNewTab')}</span
+					></a
+				>
+				<button type="button" onclick={replayTour}
+					><Icon name="help" size={15} />{t('tour.replay')}</button
+				>
+			</div>
+		</nav>
+
+		<div class="main-col">
+			<header class="topbar">
+				<div class="site-switcher" data-tour="site-switcher">
+					<span class="site-glyph" aria-hidden="true"><Icon name="globe" size={15} /></span>
+					<select
+						class="input site-select"
+						aria-label={t('nav.site')}
+						onchange={(e) => switchSite(e.currentTarget.value)}
+					>
+						{#each sites as s (s.id)}
+							<option value={s.id} selected={s.id === ui.siteId}>{s.name}</option>
+						{/each}
+					</select>
+				</div>
+
+				<div class="topbar-end">
+					<ThemeToggle />
+					<div class="org-menu">
+						<button
+							type="button"
+							class="who-btn"
+							aria-haspopup="menu"
+							aria-expanded={menuOpen}
+							aria-controls="user-menu"
+							bind:this={menuButton}
+							onclick={() => (menuOpen ? closeMenu(false) : openMenu())}
+						>
+							<span class="sr-only">{t('menu.account')}:</span>
+							<span class="avatar" aria-hidden="true">{initials}</span>
+							<span class="who">
+								<span class="org"
+									>{session.me ? (session.me.orgs[0]?.name ?? t('menu.noOrg')) : 'Acme Dev'}</span
+								>
+								<span class="user">{session.me ? session.me.email : 'you@example.com'}</span>
+							</span>
+							<Icon name="chevron-down" size={14} />
+						</button>
+						{#if menuOpen}
+							<div
+								id="user-menu"
+								class="user-menu"
+								role="menu"
+								tabindex="-1"
+								aria-label={t('menu.account')}
+								bind:this={menuEl}
+								onkeydown={onMenuKeydown}
+							>
+								{#if session.me?.name}<div class="menu-name" role="none">
+										{session.me.name}
+									</div>{/if}
+								<a role="menuitem" href="/settings" onclick={() => (menuOpen = false)}
+									><Icon name="settings" size={15} />{t('menu.settings')}</a
+								>
+								<button type="button" role="menuitem" onclick={replayTour}
+									><Icon name="help" size={15} />{t('tour.replay')}</button
+								>
+								<div class="menu-lang" role="group" aria-label={t('menu.language')}>
+									<span class="menu-lang-label" aria-hidden="true">{t('menu.language')}</span>
+									<span class="seg lang-pair">
+										{#each LOCALES as l (l)}
+											<button
+												type="button"
+												role="menuitemradio"
+												aria-checked={i18n.locale === l}
+												lang={l}
+												class="seg-btn"
+												onclick={() => setLocale(l)}>{LOCALE_NAME[l]}</button
+											>
+										{/each}
+									</span>
+								</div>
+								{#if session.me}
+									<button type="button" role="menuitem" class="sign-out" onclick={signOut}
+										><Icon name="logout" size={15} />{t('menu.signOut')}</button
+									>
+								{/if}
+							</div>
+						{/if}
+					</div>
+				</div>
+			</header>
+
+			<main id="main" tabindex="-1">
+				<!-- Keyed on refreshTick and the selected site: the refresh button or a
 			     site switch remounts the page, re-creating every data promise (with
 			     the new ?site=) without a full browser reload. -->
-			{#if ready}
+				{#if controlHealth.failures > 0}
+					<div class="load-error" role="alert" data-testid="load-error">
+						<span>{t('gate.loadFailed')}</span>
+						<button type="button" class="btn btn-sm" onclick={retryData}
+							>{t('auth.tryAgain')}</button
+						>
+					</div>
+				{/if}
 				{#key `${ui.refreshTick}:${ui.siteId}`}
 					{@render children()}
 				{/key}
-			{/if}
-		</main>
+			</main>
+		</div>
 	</div>
-</div>
 
-<!-- One shared instance; opened from flag menus/pickers via flagUi. -->
-<NewFlagModal />
-<TourOverlay />
+	<!-- One shared instance; opened from flag menus/pickers via flagUi. -->
+	<NewFlagModal />
+	<TourOverlay />
+{/if}
 
 <style>
+	.gate {
+		min-height: 100vh;
+		display: grid;
+		place-items: center;
+		padding: 24px;
+		background: var(--bg);
+	}
+	.gate-card {
+		max-width: 440px;
+		padding: 32px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		align-items: flex-start;
+	}
+	.gate-card h1 {
+		font-size: var(--text-xl);
+		letter-spacing: -0.015em;
+	}
+	.load-error {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		margin: 0 0 16px;
+		padding: 10px 14px;
+		border-radius: var(--radius);
+		background: var(--warn-tint);
+		color: var(--warn-text);
+		font-size: var(--text-sm);
+	}
 	.shell {
 		display: flex;
 		min-height: 100vh;

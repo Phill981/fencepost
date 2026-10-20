@@ -3,6 +3,6 @@ import type { Me } from '../api/auth';
 
 export const session = $state({
 	/** null until the guard has decided. */
-	mode: null as 'mock' | 'open' | 'session' | null,
+	mode: null as 'session' | null,
 	me: null as Me | null
 });

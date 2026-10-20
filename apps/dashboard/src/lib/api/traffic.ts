@@ -7,15 +7,14 @@
  * control plane (or when it fails) the deterministic mock rows are filtered
  * and paged locally with the same semantics, so the screen always works.
  */
-import { env } from '$env/dynamic/public';
 import type { TimeRange, TrafficEntry } from '../types';
 import { applyFilters, apiQuery, sortRows, SERVER_SORTS } from '../utils/trafficFilters';
 import type { TrafficFilters } from '../utils/trafficFilters';
 import { getTraffic } from './mock';
 import { withSite } from './site';
+import { liveGet } from './live';
 
 export const PAGE_SIZE = 100;
-const TIMEOUT_MS = 4000;
 
 export interface TrafficPage {
 	rows: TrafficEntry[];
@@ -63,19 +62,8 @@ export async function fetchTrafficPage(
 	cursor: string | null = null,
 	limit = PAGE_SIZE
 ): Promise<TrafficPage> {
-	const base = (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
 	const fallback = () => mockPage(filters, range, cursor, limit);
-	if (!base || (cursor && cursor.startsWith(MOCK_CURSOR))) return fallback();
-	try {
-		const qs = apiQuery(filters, range, { cursor, limit });
-		const res = await fetch(`${base}/api/v1${withSite(`/traffic?${qs}`)}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return normalizePage(await res.json());
-	} catch {
-		return fallback();
-	}
+	if (cursor && cursor.startsWith(MOCK_CURSOR)) return fallback();
+	const qs = apiQuery(filters, range, { cursor, limit });
+	return normalizePage(await liveGet(withSite(`/traffic?${qs}`), fallback));
 }

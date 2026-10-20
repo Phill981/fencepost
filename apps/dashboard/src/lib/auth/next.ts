@@ -7,8 +7,10 @@
 
 export const DEFAULT_NEXT = '/overview';
 
-// Landing on one of these after sign-in would loop back into the auth flow.
+// Landing on one of these after sign-in would loop back into the auth flow...
 const AUTH_PATHS = ['/login', '/signup'];
+// ...except sign-up's company step, where a new account continues.
+const ALLOWED_AUTH_PATHS = ['/signup/company'];
 const MAX_NEXT = 2000;
 
 export function safeNext(raw: string | null | undefined): string {
@@ -20,6 +22,7 @@ export function safeNext(raw: string | null | undefined): string {
 		if (ch === '\\' || code <= 0x20 || code === 0x7f) return DEFAULT_NEXT;
 	}
 	const path = raw.split('?')[0].split('#')[0].replace(/\/+$/, '');
+	if (ALLOWED_AUTH_PATHS.includes(path)) return raw;
 	if (AUTH_PATHS.some((p) => path === p || path.startsWith(p + '/'))) return DEFAULT_NEXT;
 	return raw;
 }

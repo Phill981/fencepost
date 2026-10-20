@@ -520,7 +520,11 @@ async def github_callback(code: str, request: Request, db: AsyncSession = Depend
         profile={"first_name": first, "last_name": last},
     )
     next_path = accounts.safe_next(unquote(request.cookies.get(NEXT_COOKIE, "")))
-    if accounts.needs_company_step(next_path) and not await accounts.has_org(db, user.id):
+    if (
+        accounts.needs_company_step(next_path)
+        and not next_path.startswith(accounts.COMPANY_PATH)
+        and not await accounts.has_org(db, user.id)
+    ):
         next_path = accounts.company_path(next_path)
     response = await _finish_redirect(request, db, user, next_path)
     response.delete_cookie(NEXT_COOKIE)

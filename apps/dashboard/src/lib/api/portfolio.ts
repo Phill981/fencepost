@@ -7,8 +7,8 @@
  */
 import { t } from '$lib/i18n/translate';
 import { fmtPct } from '$lib/utils/format';
-import { env } from '$env/dynamic/public';
 import type { TimeRange } from '../types';
+import { liveGet } from './live';
 
 /** Same fixed anchor as mock.ts, so relative times are stable. */
 export const PORTFOLIO_ANCHOR = Date.parse('2026-10-14T12:00:00Z');
@@ -269,22 +269,8 @@ export function fmtLastEvent(iso: string | null, now: number = Date.now()): stri
 /* Fetcher (control plane with mock fallback)                          */
 /* ------------------------------------------------------------------ */
 
-const TIMEOUT_MS = 2500;
-
-async function get<T>(path: string, fallback: () => T): Promise<T> {
-	const base = (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
-	if (!base) return fallback();
-	try {
-		const res = await fetch(`${base}/api/v1${path}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return (await res.json()) as T;
-	} catch {
-		return fallback();
-	}
+function get<T>(path: string, fallback: () => T): Promise<T> {
+	return liveGet(path, fallback);
 }
 
 export const portfolioApi = {

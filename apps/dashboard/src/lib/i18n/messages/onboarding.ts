@@ -2,7 +2,6 @@ import type { Translation } from '../types';
 
 /** Onboarding wizard. */
 export const en = {
-	'onb.step.org': 'Organisation',
 	'onb.step.site': 'Site',
 	'onb.step.key': 'API key',
 	'onb.step.install': 'Install',
@@ -17,10 +16,6 @@ export const en = {
 	'onb.stepsLede': 'Six steps, about five minutes.',
 	'onb.stepsLabel': 'Setup steps',
 	'onb.done': 'done',
-	'onb.createOrgTitle': 'Create your organisation',
-	'onb.createOrgLede': 'Sites, members and billing belong to an organisation.',
-	'onb.orgName': 'Organisation name',
-	'onb.createOrg': 'Create organisation',
 	'onb.addSiteTitle': 'Add your first site',
 	'onb.addSiteLede': 'One site per app or domain you want to protect.',
 	'onb.domain': 'Domain',
@@ -83,7 +78,6 @@ export const en = {
 };
 
 export const de: Translation<typeof en> = {
-	'onb.step.org': 'Organisation',
 	'onb.step.site': 'Website',
 	'onb.step.key': 'API-Schlüssel',
 	'onb.step.install': 'Installation',
@@ -98,10 +92,6 @@ export const de: Translation<typeof en> = {
 	'onb.stepsLede': 'Sechs Schritte, etwa fünf Minuten.',
 	'onb.stepsLabel': 'Schritte der Einrichtung',
 	'onb.done': 'erledigt',
-	'onb.createOrgTitle': 'Organisation anlegen',
-	'onb.createOrgLede': 'Websites, Mitglieder und Abrechnung gehören zu einer Organisation.',
-	'onb.orgName': 'Name der Organisation',
-	'onb.createOrg': 'Organisation anlegen',
 	'onb.addSiteTitle': 'Erste Website hinzufügen',
 	'onb.addSiteLede': 'Eine Website pro App oder Domain, die Sie schützen möchten.',
 	'onb.domain': 'Domain',

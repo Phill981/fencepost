@@ -10,6 +10,7 @@ import * as directory from './messages/directory';
 import * as gdpr from './messages/gdpr';
 import * as positioning from './messages/positioning';
 import * as radar from './messages/radar';
+import * as registration from './messages/registration';
 import * as alerts from './messages/alerts';
 import * as analytics from './messages/analytics';
 import * as auth from './messages/auth';
@@ -49,6 +50,7 @@ export const NAMESPACES = {
 	gdpr,
 	positioning,
 	radar,
+	registration,
 	alerts,
 	analytics,
 	auth,
@@ -90,6 +92,7 @@ export const catalogue = {
 		...gdpr.en,
 		...positioning.en,
 		...radar.en,
+		...registration.en,
 		...alerts.en,
 		...analytics.en,
 		...auth.en,
@@ -129,6 +132,7 @@ export const catalogue = {
 		...gdpr.de,
 		...positioning.de,
 		...radar.de,
+		...registration.de,
 		...alerts.de,
 		...analytics.de,
 		...auth.de,

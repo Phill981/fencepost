@@ -23,11 +23,12 @@ export function hasControlPlane(): boolean {
 /* Types — mirror apps/control api/auth.py */
 
 export interface AuthConfig {
-	open_dashboard: boolean;
 	github: boolean;
 	environment: string;
 	/** True only in dev/test without real email delivery; see `dev_link`. */
 	dev_links: boolean;
+	/** The control plane refuses throwaway-mail domains at sign-up. */
+	block_disposable_emails?: boolean;
 }
 
 export interface MeOrg {
@@ -41,12 +42,33 @@ export interface MeOrg {
 	trial_ends_at?: string | null;
 	/** The org has a live Stripe subscription (plan changes go through the portal). */
 	subscribed?: boolean;
+	/** Company details from sign-up step 2 (Settings → Company). */
+	region?: string;
+	country?: string | null;
+	vat_id?: string | null;
+	website?: string | null;
+	company_size?: string | null;
+	primary_goals?: string[];
 }
 
 export interface Me {
 	id: string;
 	email: string;
 	name?: string | null;
+	first_name?: string | null;
+	last_name?: string | null;
+	job_role?: string | null;
+	heard_about?: string | null;
+	email_verified_at?: string | null;
+	marketing_opt_in?: boolean;
+	marketing_opt_in_at?: string | null;
+	/** false: unsubscribed from notification emails (alerts, digests). */
+	notification_emails?: boolean;
+	is_admin?: boolean;
+	/** Sign-up step 2 is still open: no org yet. */
+	needs_company?: boolean;
+	/** No terms/privacy acceptance on record yet; step 2 (or the invite) asks. */
+	consent_missing?: boolean;
 	orgs: MeOrg[];
 	mfa_enabled?: boolean;
 	/** The session's CSRF token (sent back on every mutating call). */
@@ -86,6 +108,59 @@ export interface OrgOut {
 	name: string;
 	plan: string;
 	intended_plan?: string | null;
+	region?: string;
+	country?: string | null;
+	vat_id?: string | null;
+	website?: string | null;
+	company_size?: string | null;
+	primary_goals?: string[] | null;
+}
+
+export interface CompanyBody {
+	company_name: string;
+	website: string;
+	country: string;
+	vat_id?: string | null;
+	job_role: string;
+	company_size: string;
+	primary_goals: string[];
+	heard_about?: string | null;
+	plan?: PlanId;
+	first_name?: string;
+	last_name?: string;
+	accept_terms?: boolean;
+	marketing_opt_in?: boolean;
+}
+
+export interface ProfilePatch {
+	first_name?: string;
+	last_name?: string;
+	job_role?: string;
+	heard_about?: string;
+	marketing_opt_in?: boolean;
+	notification_emails?: boolean;
+}
+
+export interface OrgPatch {
+	name?: string;
+	website?: string;
+	country?: string;
+	vat_id?: string;
+	company_size?: string;
+	primary_goals?: string[];
+}
+
+export interface MfaStatus {
+	enabled: boolean;
+	pending: boolean;
+	recovery_codes_remaining: number;
+}
+
+export interface MfaEnrollment {
+	secret: string;
+	otpauth_uri: string;
+	/** A data: URI (SVG). */
+	qr_svg: string;
 }
 
 export interface SiteOut {
@@ -112,7 +187,9 @@ export class ApiError extends Error {
 		readonly status: number,
 		message: string,
 		/** Machine-readable reason, e.g. `expired` | `used` | `invalid` for sign-in links. */
-		readonly code: string | null = null
+		readonly code: string | null = null,
+		/** The form field the server refused (sign-up validation), if any. */
+		readonly field: string | null = null
 	) {
 		super(message);
 	}
@@ -123,20 +200,21 @@ export function parseDetail(status: number, body: unknown): ApiError {
 	const detail = (body as { detail?: unknown } | null)?.detail;
 	if (typeof detail === 'string') return new ApiError(status, detail);
 	if (detail && typeof detail === 'object' && !Array.isArray(detail)) {
-		const d = detail as { code?: unknown; message?: unknown };
+		const d = detail as { code?: unknown; message?: unknown; field?: unknown };
 		return new ApiError(
 			status,
 			typeof d.message === 'string'
 				? d.message
 				: t('auth.requestFailed', { status: String(status) }),
-			typeof d.code === 'string' ? d.code : null
+			typeof d.code === 'string' ? d.code : null,
+			typeof d.field === 'string' ? d.field : null
 		);
 	}
 	if (Array.isArray(detail) && detail.length > 0) {
 		const first = detail[0] as { msg?: unknown; loc?: unknown };
 		const field = Array.isArray(first.loc) ? String(first.loc[first.loc.length - 1]) : '';
 		const msg = typeof first.msg === 'string' ? first.msg : t('auth.invalidInput');
-		return new ApiError(status, field ? `${field}: ${msg}` : msg, 'validation');
+		return new ApiError(status, field ? `${field}: ${msg}` : msg, 'validation', field || null);
 	}
 	return new ApiError(status, t('auth.requestFailed', { status: String(status) }));
 }
@@ -191,15 +269,24 @@ export const auth = {
 	},
 	requestLink: (email: string, next: string) =>
 		call<LinkSent>('POST', '/auth/magic-link', { email, next }),
+	/** Sign-up step 1: nothing is stored until the emailed link is opened. */
 	signup: (body: {
 		email: string;
-		name: string;
-		org_name: string;
+		first_name: string;
+		last_name: string;
 		accept_terms: boolean;
+		marketing_opt_in: boolean;
 		next: string;
 		/** From `/signup?plan=`; stored on the first org as `intended_plan`. */
 		plan?: PlanId;
 	}) => call<LinkSent>('POST', '/auth/signup', body),
+	/** Sign-up step 2 (signed in, no org yet): creates the org and starts the trial. */
+	company: (body: CompanyBody) =>
+		call<{ org: OrgOut; next: string }>('POST', '/auth/signup/company', body),
+	updateProfile: async (patch: ProfilePatch) =>
+		remember(await call<Me>('PATCH', '/auth/profile', patch)),
+	unsubscribe: (token: string) =>
+		call<{ unsubscribed: true }>('POST', '/email/unsubscribe', { token }),
 	verify: async (token: string) =>
 		remember(await call<Verified>('POST', '/auth/verify', { token })),
 	/** Second sign-in step: a 6-digit authenticator code or a recovery code. */
@@ -212,11 +299,28 @@ export const auth = {
 	/** The first-login tour ended; either way it is not shown again. */
 	tour: (state: 'done' | 'dismissed') =>
 		call<{ state: string; tour_completed_at: string }>('POST', '/auth/tour', { state }),
-	githubUrl: (next: string) => `${controlBase()}/auth/github?next=${encodeURIComponent(next)}`
+	/** GitHub round trip; from sign-up the consent (and newsletter choice) travels along. */
+	githubUrl: (next: string, signup?: { marketing: boolean }) =>
+		`${controlBase()}/auth/github?next=${encodeURIComponent(next)}` +
+		(signup ? `&accept_terms=1&marketing=${signup.marketing ? 1 : 0}` : '')
+};
+
+/** Two-factor authentication (apps/control api/mfa.py). */
+export const mfaApi = {
+	status: () => call<MfaStatus>('GET', '/auth/mfa'),
+	enroll: () => call<MfaEnrollment>('POST', '/auth/mfa/enroll'),
+	activate: (code: string) =>
+		call<{ enabled: true; recovery_codes: string[] }>('POST', '/auth/mfa/activate', { code }),
+	recoveryCodes: (code: string) =>
+		call<{ recovery_codes: string[] }>('POST', '/auth/mfa/recovery-codes', { code }),
+	disable: (code: string) => call<void>('POST', '/auth/mfa/disable', { code })
 };
 
 export const onboardingApi = {
 	createOrg: (name: string) => call<OrgOut>('POST', '/api/v1/orgs', { name }),
+	/** Settings → Company (admin+); validated like sign-up step 2. */
+	updateOrg: (orgId: string, patch: OrgPatch) =>
+		call<OrgOut>('PATCH', `/api/v1/orgs/${encodeURIComponent(orgId)}`, patch),
 	/** The wizard's plan step changed its mind; the billed plan is untouched. */
 	setIntendedPlan: (orgId: string, plan: PlanId) =>
 		call<OrgOut>('PATCH', `/api/v1/orgs/${encodeURIComponent(orgId)}`, {

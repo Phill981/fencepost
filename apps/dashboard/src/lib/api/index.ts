@@ -1,11 +1,11 @@
 /**
  * Typed API client for the Fencepost control plane.
  *
- * Every call targets `PUBLIC_CONTROL_URL` + `/api/v1/...`. When the env var is
- * unset, or the control plane is unreachable or returns an error, the call
- * falls back to the deterministic mock module so the dashboard always works.
+ * Every call targets `PUBLIC_CONTROL_URL` + `/api/v1/...` through `./live`:
+ * a failure throws and is reported to the app shell, never replaced by mock
+ * data. The deterministic mock answers only when no control plane is
+ * configured at all (unit tests, screenshot tooling).
  */
-import { env } from '$env/dynamic/public';
 import type {
 	AlertDestination,
 	AlertEvent,
@@ -30,53 +30,21 @@ import type {
 	TrafficEntry,
 	UsagePoint
 } from '../types';
-import { csrfHeaders } from './csrf';
+import { liveBase, liveGet, liveSend } from './live';
 import { call as strictCall } from './request';
 import * as mock from './mock';
 import { withSite } from './site';
 
-const TIMEOUT_MS = 2500;
-
 function baseUrl(): string {
-	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
+	return liveBase();
 }
 
-async function get<T>(path: string, fallback: () => T): Promise<T> {
-	const base = baseUrl();
-	if (!base) return fallback();
-	try {
-		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return (await res.json()) as T;
-	} catch {
-		return fallback();
-	}
+function get<T>(path: string, fallback: () => T): Promise<T> {
+	return liveGet(withSite(path), fallback);
 }
 
-async function send<T>(method: string, path: string, body: unknown, fallback: () => T): Promise<T> {
-	const base = baseUrl();
-	if (!base) return fallback();
-	try {
-		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
-			method,
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: {
-				'content-type': 'application/json',
-				accept: 'application/json',
-				...csrfHeaders(method)
-			},
-			body: JSON.stringify(body)
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return (await res.json()) as T;
-	} catch {
-		return fallback();
-	}
+function send<T>(method: string, path: string, body: unknown, fallback: () => T): Promise<T> {
+	return liveSend(method, withSite(path), body, fallback);
 }
 
 export const api = {

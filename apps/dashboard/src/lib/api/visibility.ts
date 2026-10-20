@@ -17,9 +17,9 @@
  */
 import { labelMap, t } from '$lib/i18n/translate';
 import { fmtNum, fmtPct } from '$lib/utils/format';
-import { env } from '$env/dynamic/public';
 import type { Action, TimeRange } from '../types';
 import { withSite } from './site';
+import { liveGet } from './live';
 
 /** Fixed anchor so every mock timestamp is deterministic (same instant as mock.ts). */
 export const VISIBILITY_ANCHOR = Date.parse('2026-10-14T12:00:00Z');
@@ -562,26 +562,8 @@ export function getVisibilityView(range: TimeRange): VisibilityView {
 /* API fetcher (control plane with mock fallback)                       */
 /* ------------------------------------------------------------------ */
 
-const TIMEOUT_MS = 2500;
-
-function baseUrl(): string {
-	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
-}
-
-async function get<T>(path: string, fallback: () => T): Promise<T> {
-	const base = baseUrl();
-	if (!base) return fallback();
-	try {
-		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return (await res.json()) as T;
-	} catch {
-		return fallback();
-	}
+function get<T>(path: string, fallback: () => T): Promise<T> {
+	return liveGet(withSite(path), fallback);
 }
 
 export const visibilityApi = {

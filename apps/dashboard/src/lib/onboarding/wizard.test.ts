@@ -40,7 +40,7 @@ const NO_KEY = { orgId: 'org_1', siteId: 'site_1', keyCount: 0 };
 
 describe('resolveStep', () => {
 	it('follows what exists on the server', () => {
-		expect(resolveStep({ orgId: null, siteId: null, keyCount: 0 }, null)).toBe('org');
+		expect(resolveStep({ orgId: null, siteId: null, keyCount: 0 }, null)).toBe('site');
 		expect(resolveStep(NO_SITE, null)).toBe('site');
 		expect(resolveStep(NO_KEY, null)).toBe('key');
 		expect(resolveStep(FULL, null)).toBe('install');
@@ -56,7 +56,6 @@ describe('resolveStep', () => {
 		expect(resolveStep(FULL, 'install')).toBe('install');
 		expect(resolveStep(FULL, 'wait')).toBe('wait');
 		expect(resolveStep(FULL, 'plan')).toBe('plan');
-		expect(resolveStep(FULL, 'org')).toBe('install');
 		expect(resolveStep(FULL, 'site')).toBe('install');
 	});
 
@@ -74,7 +73,8 @@ describe('resolveStep', () => {
 
 describe('stepState', () => {
 	it('marks earlier steps done', () => {
-		expect(stepState('org', 'key')).toBe('done');
+		expect(stepState('site', 'key')).toBe('done');
+		expect(STEPS).not.toContain('org'); // the org comes from sign-up step 2
 		expect(stepState('key', 'key')).toBe('current');
 		expect(stepState('wait', 'key')).toBe('todo');
 	});

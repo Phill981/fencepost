@@ -12,9 +12,9 @@
  */
 import { t } from '$lib/i18n/translate';
 import { fmtMoney, fmtPct } from '$lib/utils/format';
-import { env } from '$env/dynamic/public';
 import type { Action, FamilyGroup, TimeRange } from '../types';
 import { withSite } from './site';
+import { liveGet } from './live';
 
 /* ------------------------------------------------------------------ */
 /* Types (mirror apps/control services/crawl_ledger.py)                */
@@ -275,33 +275,13 @@ export function ledgerTotals(rows: LedgerFamily[]): LedgerTotals {
 /* Client                                                              */
 /* ------------------------------------------------------------------ */
 
-const TIMEOUT_MS = 2500;
-
-function baseUrl(): string {
-	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
-}
-
 function isView(v: unknown): v is MonetizeView {
 	const o = v as MonetizeView | null;
 	return !!o && Array.isArray(o.perFamily) && !!o.totals && !!o.pricing;
 }
 
-async function get<T>(path: string, fallback: () => T, valid: (v: unknown) => v is T): Promise<T> {
-	const base = baseUrl();
-	if (!base) return fallback();
-	try {
-		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		const body: unknown = await res.json();
-		if (!valid(body)) throw new Error('unexpected monetize payload');
-		return body;
-	} catch {
-		return fallback();
-	}
+function get<T>(path: string, fallback: () => T, valid: (v: unknown) => v is T): Promise<T> {
+	return liveGet(withSite(path), fallback, valid);
 }
 
 export const monetizeApi = {

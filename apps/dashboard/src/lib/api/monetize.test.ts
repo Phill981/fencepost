@@ -130,11 +130,11 @@ describe('client', () => {
 		expect(view.totals.charged).toBe(live.totals.charged);
 	});
 
-	it('falls back to the mock on an error or a malformed payload', async () => {
+	it('never invents data on an error or a malformed payload', async () => {
 		envMock.PUBLIC_CONTROL_URL = 'https://control.example';
 		stubFetch(() => json({ error: 'nope' }, 500));
-		expect((await monetizeApi.view('24h')).demo).toBe(true);
+		await expect(monetizeApi.view('24h')).rejects.toThrow('500');
 		stubFetch(() => json({ perFamily: 'x' }));
-		expect((await monetizeApi.view('24h')).demo).toBe(true);
+		await expect(monetizeApi.view('24h')).rejects.toThrow('unexpected payload');
 	});
 });

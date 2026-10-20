@@ -47,9 +47,8 @@
 		<div class="nav-end">
 			<LanguageSwitch compact />
 			<ThemeToggle />
-			<a class="btn btn-primary nav-cta" href={appHref('/overview')}
-				>{t('site.openDashboard')} &rarr;</a
-			>
+			<a class="btn btn-ghost nav-signin" href={appHref('/login')}>{t('site.signIn')}</a>
+			<a class="btn btn-primary nav-cta" href={appHref('/signup')}>{t('site.signUp')} &rarr;</a>
 		</div>
 	</div>
 </header>
@@ -70,7 +69,8 @@
 			<a href="/pricing">{t('site.pricing')}</a>
 			<a href="/docs">{t('site.docs')}</a>
 			<a href="/status">{t('site.status')}</a>
-			<a href={appHref('/overview')}>{t('site.openDashboard')}</a>
+			<a href={appHref('/login')}>{t('site.signIn')}</a>
+			<a href={appHref('/signup')}>{t('site.signUp')}</a>
 		</nav>
 		<div class="footer-legal">
 			<LanguageSwitch />

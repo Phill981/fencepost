@@ -9,11 +9,11 @@
 
 import { labelMap } from '$lib/i18n/translate';
 
-export const STEPS = ['org', 'site', 'key', 'install', 'wait', 'plan'] as const;
+// The org comes from sign-up step 2 (/signup/company); the wizard starts at the site.
+export const STEPS = ['site', 'key', 'install', 'wait', 'plan'] as const;
 export type Step = (typeof STEPS)[number];
 
 export const STEP_LABEL = labelMap<Step>({
-	org: 'onb.step.org',
 	site: 'onb.step.site',
 	key: 'onb.step.key',
 	install: 'onb.step.install',
@@ -46,8 +46,7 @@ export function isStep(value: unknown): value is Step {
  * which lands on the plan step whatever this browser remembered.
  */
 export function resolveStep(server: ServerState, saved: Step | null, returned = false): Step {
-	if (!server.orgId) return 'org';
-	if (!server.siteId) return 'site';
+	if (!server.orgId || !server.siteId) return 'site';
 	if (server.keyCount === 0) return 'key';
 	if (returned) return 'plan';
 	if (saved === 'key' || saved === 'install' || saved === 'wait' || saved === 'plan') return saved;

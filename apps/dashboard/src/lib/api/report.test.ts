@@ -171,14 +171,14 @@ describe('most scraped', () => {
 		expect(day.rows).toEqual(sorted);
 	});
 
-	it('uses the live endpoint and falls back to the demo view on failure', async () => {
+	it('uses the live endpoint and never the demo view on failure', async () => {
 		envMock.PUBLIC_CONTROL_URL = 'https://cp.example';
 		const live = { range: '7d', rows: [] };
 		const fetchFn = stubFetch(() => Response.json(live));
 		expect(await fetchMostScraped('7d')).toEqual(live);
 		expect(fetchFn.mock.calls[0][0]).toBe('https://cp.example/api/v1/stats/most-scraped?range=7d');
 		stubFetch(() => new Response('', { status: 500 }));
-		expect((await fetchMostScraped('7d')).demo).toBe(true);
+		await expect(fetchMostScraped('7d')).rejects.toThrow('500');
 	});
 });
 

@@ -68,7 +68,7 @@
 		color: var(--ink);
 	}
 	.auth-main {
-		padding-top: 64px;
+		padding-top: 40px;
 		padding-bottom: 96px;
 		min-height: calc(100vh - 64px);
 	}
@@ -77,6 +77,48 @@
 		background:
 			radial-gradient(45% 45% at 50% 0%, var(--glow-accent), transparent 70%),
 			radial-gradient(30% 30% at 85% 30%, var(--glow-warm), transparent 70%);
+	}
+	/* The form column of AuthShell. */
+	.auth-main :global(.form-card) {
+		padding: 36px;
+	}
+	.auth-main :global(.form-card h1) {
+		font-size: var(--text-2xl);
+		letter-spacing: -0.02em;
+		margin-bottom: 8px;
+	}
+	.auth-main :global(.row-2) {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: 14px;
+	}
+	.auth-main :global(.check) {
+		display: flex;
+		gap: 10px;
+		align-items: flex-start;
+		font-size: var(--text-sm);
+		line-height: 1.5;
+		color: var(--ink-2);
+	}
+	.auth-main :global(.check input) {
+		margin-top: 3px;
+		flex: none;
+	}
+	.auth-main :global(.btn-busy) {
+		position: relative;
+	}
+	.auth-main :global(.spinner) {
+		width: 14px;
+		height: 14px;
+		border-radius: 50%;
+		border: 2px solid currentColor;
+		border-right-color: transparent;
+		animation: spin 0.8s linear infinite;
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
 	}
 	/* Shared by the auth pages: one centred card. */
 	.auth-main :global(.auth-card) {

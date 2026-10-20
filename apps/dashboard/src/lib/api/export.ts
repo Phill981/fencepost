@@ -14,6 +14,7 @@ import { fmtPct } from '$lib/utils/format';
 import { env } from '$env/dynamic/public';
 import type { TimeRange } from '../types';
 import { withSite } from './site';
+import { liveGet } from './live';
 
 export const EXPORT_ANCHOR = Date.parse('2026-10-14T12:00:00Z');
 
@@ -291,29 +292,20 @@ export function mockHumanTraffic(
 /* Fetcher (control plane with mock fallback)                           */
 /* ------------------------------------------------------------------ */
 
-const TIMEOUT_MS = 4000;
-
 function baseUrl(): string {
 	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
 }
 
-export async function fetchHumanTraffic(
+export function fetchHumanTraffic(
 	range: TimeRange,
 	granularity: Granularity = defaultGranularity(range)
 ): Promise<HumanTrafficExport> {
-	const base = baseUrl();
-	if (!base) return mockHumanTraffic(range, granularity);
-	try {
-		const res = await fetch(`${base}/api/v1${exportPath(range, 'json', granularity)}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		const body = (await res.json()) as HumanTrafficExport;
-		if (!Array.isArray(body.routes) || !body.totals) throw new Error('unexpected shape');
-		return body;
-	} catch {
-		return mockHumanTraffic(range, granularity);
-	}
+	return liveGet(
+		exportPath(range, 'json', granularity),
+		() => mockHumanTraffic(range, granularity),
+		(v): v is HumanTrafficExport => {
+			const b = v as HumanTrafficExport | null;
+			return !!b && Array.isArray(b.routes) && !!b.totals;
+		}
+	);
 }

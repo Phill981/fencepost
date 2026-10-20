@@ -5,6 +5,7 @@ vi.mock('$env/dynamic/public', () => ({ env }));
 
 import { DEFAULT_FILTERS, parseFilters } from '../utils/trafficFilters';
 import { getTraffic } from './mock';
+import { controlHealth, resetHealth } from './health.svelte';
 import { fetchTrafficPage, mockPage, normalizePage } from './traffic';
 
 afterEach(() => {
@@ -73,19 +74,32 @@ describe('fetchTrafficPage', () => {
 		expect(url.searchParams.has('flag')).toBe(false);
 	});
 
-	it('falls back to the mock (with its own cursors) when the control plane fails', async () => {
+	it('reports a failing control plane instead of serving mock rows', async () => {
 		env.PUBLIC_CONTROL_URL = 'http://control.test';
+		resetHealth();
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => new Response('boom', { status: 500 }))
 		);
+		await expect(fetchTrafficPage(DEFAULT_FILTERS, '24h', null, 10)).rejects.toThrow('500');
+		expect(controlHealth.failures).toBe(1);
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('{}', { status: 401 }))
+		);
+		await expect(fetchTrafficPage(DEFAULT_FILTERS, '24h', null, 10)).rejects.toThrow('401');
+		expect(controlHealth.unauthorized).toBe(true);
+	});
+
+	it('pages the mock with its own cursors only without a control plane', async () => {
+		env.PUBLIC_CONTROL_URL = '';
+		const fetchSpy = vi.fn();
+		vi.stubGlobal('fetch', fetchSpy);
 		const p = await fetchTrafficPage(DEFAULT_FILTERS, '24h', null, 10);
 		expect(p.demo).toBe(true);
 		expect(p.nextCursor).toBe('mock:10');
-		const fetchSpy = vi.fn();
-		vi.stubGlobal('fetch', fetchSpy);
 		const p2 = await fetchTrafficPage(DEFAULT_FILTERS, '24h', p.nextCursor, 10);
-		expect(fetchSpy).not.toHaveBeenCalled(); // a mock cursor never goes to the server
+		expect(fetchSpy).not.toHaveBeenCalled();
 		expect(p2.rows[0].id).not.toBe(p.rows[0].id);
 	});
 });

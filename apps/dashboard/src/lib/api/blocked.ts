@@ -8,11 +8,10 @@
  * anchor, so the dashboard demos standalone and tests can assert exact values.
  */
 import { labelMap, t } from '$lib/i18n/translate';
-import { env } from '$env/dynamic/public';
 import type { Action, FamilyGroup, TimeRange } from '../types';
 import { ACTION_LABELS, GROUP_LABELS } from '../types';
-import { csrfHeaders } from './csrf';
 import { withSite } from './site';
+import { liveGet, liveSend } from './live';
 
 /** Fixed anchor so every mock timestamp is deterministic (same instant as mock.ts). */
 export const BLOCKED_ANCHOR = Date.parse('2026-10-14T12:00:00Z');
@@ -262,48 +261,12 @@ export function getBlockedView(range: TimeRange): BlockedView {
 /* API fetchers (control plane with mock fallback)                      */
 /* ------------------------------------------------------------------ */
 
-const TIMEOUT_MS = 2500;
-
-function baseUrl(): string {
-	return (env.PUBLIC_CONTROL_URL ?? '').replace(/\/$/, '');
+function get<T>(path: string, fallback: () => T): Promise<T> {
+	return liveGet(withSite(path), fallback);
 }
 
-async function get<T>(path: string, fallback: () => T): Promise<T> {
-	const base = baseUrl();
-	if (!base) return fallback();
-	try {
-		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return (await res.json()) as T;
-	} catch {
-		return fallback();
-	}
-}
-
-async function send<T>(path: string, body: unknown, fallback: () => T): Promise<T> {
-	const base = baseUrl();
-	if (!base) return fallback();
-	try {
-		const res = await fetch(`${base}/api/v1${withSite(path)}`, {
-			method: 'POST',
-			signal: AbortSignal.timeout(TIMEOUT_MS),
-			credentials: 'include',
-			headers: {
-				'content-type': 'application/json',
-				accept: 'application/json',
-				...csrfHeaders('POST')
-			},
-			body: JSON.stringify(body)
-		});
-		if (!res.ok) throw new Error(`control plane responded ${res.status}`);
-		return (await res.json()) as T;
-	} catch {
-		return fallback();
-	}
+function send<T>(path: string, body: unknown, fallback: () => T): Promise<T> {
+	return liveSend('POST', withSite(path), body, fallback);
 }
 
 export const blockedApi = {

@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { ApiError, auth, hasControlPlane } from '$lib/api/auth';
 	import { safeNext } from '$lib/auth/next';
+	import AuthShell from '$lib/components/auth/AuthShell.svelte';
 	import { t } from '$lib/i18n';
 
 	type Failure = 'expired' | 'used' | 'invalid' | 'unreachable';
@@ -112,50 +113,57 @@
 	<title>{t('auth.signingInTitle')}</title>
 </svelte:head>
 
-<div class="panel auth-card" role={failure ? 'alert' : 'status'}>
-	{#if mfaNext !== null && !failure}
-		<h1>{t('auth.twoFactor')}</h1>
-		<p class="lede">{t('auth.twoFactorLede')}</p>
-		<form onsubmit={submitCode}>
-			<label class="field">
-				<span>{t('auth.code')}</span>
-				<input
-					class="input mono"
-					bind:value={code}
-					autocomplete="one-time-code"
-					inputmode="text"
-					required
-					minlength="6"
-					maxlength="32"
-				/>
-			</label>
-			{#if mfaError}<p class="muted" role="alert">{mfaError}</p>{/if}
+<AuthShell variant="signin">
+	<div class="panel form-card" role={failure ? 'alert' : 'status'}>
+		{#if mfaNext !== null && !failure}
+			<h1>{t('auth.twoFactor')}</h1>
+			<p class="lede">{t('auth.twoFactorLede')}</p>
+			<form onsubmit={submitCode}>
+				<label class="field">
+					<span>{t('auth.code')}</span>
+					<input
+						class="input mono"
+						bind:value={code}
+						autocomplete="one-time-code"
+						inputmode="text"
+						required
+						minlength="6"
+						maxlength="32"
+					/>
+				</label>
+				{#if mfaError}<p class="muted" role="alert">{mfaError}</p>{/if}
+				<div class="actions">
+					<button type="submit" class="btn btn-primary" disabled={mfaBusy}>
+						{mfaBusy ? t('auth.checking') : t('auth.signIn')}
+					</button>
+					<a class="btn" href="/login">{t('auth.startOver')}</a>
+				</div>
+			</form>
+		{:else if failure}
+			<h1>{COPY[failure].title}</h1>
+			<p class="lede">{COPY[failure].body}</p>
+			{#if message && failure === 'invalid'}<p class="muted">{message}</p>{/if}
 			<div class="actions">
-				<button type="submit" class="btn btn-primary" disabled={mfaBusy}>
-					{mfaBusy ? t('auth.checking') : t('auth.signIn')}
-				</button>
-				<a class="btn" href="/login">{t('auth.startOver')}</a>
+				{#if failure === 'unreachable'}
+					<button type="button" class="btn btn-primary" onclick={redeem}
+						>{t('auth.tryAgain')}</button
+					>
+				{:else}
+					<a class="btn btn-primary" href="/login">{t('auth.newLink')}</a>
+				{/if}
+				{#if failure === 'used'}
+					<a class="btn" href="/overview">{t('auth.openDash')}</a>
+				{/if}
 			</div>
-		</form>
-	{:else if failure}
-		<h1>{COPY[failure].title}</h1>
-		<p class="lede">{COPY[failure].body}</p>
-		{#if message && failure === 'invalid'}<p class="muted">{message}</p>{/if}
-		<div class="actions">
-			{#if failure === 'unreachable'}
-				<button type="button" class="btn btn-primary" onclick={redeem}>{t('auth.tryAgain')}</button>
-			{:else}
-				<a class="btn btn-primary" href="/login">{t('auth.newLink')}</a>
-			{/if}
-			{#if failure === 'used'}
-				<a class="btn" href="/overview">{t('auth.openDash')}</a>
-			{/if}
-		</div>
-	{:else}
-		<h1>{t('auth.signingIn')}</h1>
-		<p class="lede">{t('auth.checkingLink')}</p>
-	{/if}
-</div>
+		{:else}
+			<h1>{t('auth.signingIn')}</h1>
+			<p class="lede">
+				<span class="spinner" aria-hidden="true"></span>
+				{t('auth.checkingLink')}
+			</p>
+		{/if}
+	</div>
+</AuthShell>
 
 <style>
 	.actions {
@@ -165,5 +173,10 @@
 	}
 	.actions a {
 		text-decoration: none;
+	}
+	.lede {
+		display: flex;
+		align-items: center;
+		gap: 10px;
 	}
 </style>

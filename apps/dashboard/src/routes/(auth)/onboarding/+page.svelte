@@ -16,6 +16,9 @@
 	import { fmtDay, openPortal, startCheckout } from '$lib/api/billing';
 	import { switchSite } from '$lib/api/site';
 	import SdkSnippets from '$lib/components/install/SdkSnippets.svelte';
+	import AuthShell from '$lib/components/auth/AuthShell.svelte';
+	import SignupProgress from '$lib/components/auth/SignupProgress.svelte';
+	import { COMPANY_PATH, needsCompany } from '$lib/auth/guard';
 	import { commissionNote, overageNote, tiers } from '$lib/marketing/pricing';
 	import { planAllows } from '$lib/plans';
 	import { PLAN_IDS, initialPlan, planStepAction } from '$lib/onboarding/plan';
@@ -45,7 +48,7 @@
 	let org: MeOrg | null = $state(null);
 	let site: SiteOut | null = $state(null);
 	let keys: ApiKeyOut[] = $state([]);
-	let step: Step = $state('org');
+	let step: Step = $state('site');
 
 	let busy = $state(false);
 	let error = $state('');
@@ -62,8 +65,7 @@
 	const chosenTier = $derived(tiers().find((x) => x.id === chosen));
 	const planKind = $derived(org ? planStepAction(org, chosen) : 'free');
 
-	// Form fields
-	let orgName = $state('');
+	// Form fields (the site is prefilled from sign-up step 2's website)
 	let siteName = $state('');
 	let domain = $state('');
 	let region: 'eu' | 'us' = $state('eu');
@@ -94,20 +96,21 @@
 			return;
 		}
 		try {
-			const config = await auth.config();
-			if (config.open_dashboard) {
-				await goto('/overview', { replaceState: true });
-				return;
-			}
 			me = await auth.me();
 			if (!me) {
 				await goto('/login?next=%2Fonboarding', { replaceState: true });
+				return;
+			}
+			if (needsCompany(me)) {
+				await goto(COMPANY_PATH, { replaceState: true });
 				return;
 			}
 			const saved = loadSaved(me.id);
 			org = pickOrg(me.orgs, saved?.orgId ?? null);
 			if (org) {
 				chosen = initialPlan(org);
+				if (!domain && org.website) domain = org.website;
+				if (org.region === 'us' || org.region === 'eu') region = org.region;
 				const sites = await onboardingApi.sites(org.id);
 				site = sites.find((s) => s.id === saved?.siteId) ?? sites[0] ?? null;
 			}
@@ -138,22 +141,6 @@
 			busy = false;
 		}
 	}
-
-	const createOrg = (e: SubmitEvent) => {
-		e.preventDefault();
-		return run(async () => {
-			const created = await onboardingApi.createOrg(orgName.trim());
-			org = {
-				id: created.id,
-				name: created.name,
-				plan: created.plan,
-				intended_plan: created.intended_plan ?? null,
-				role: 'owner'
-			};
-			chosen = initialPlan(org);
-			go('site');
-		});
-	};
 
 	const domainValue = $derived(normalizeDomain(domain));
 
@@ -248,7 +235,6 @@
 	const portal = () => leaveFor(() => openPortal());
 
 	function summary(s: Step): string {
-		if (s === 'org') return org?.name ?? '';
 		if (s === 'site') return site ? (site.domains[0] ?? site.name) : '';
 		if (s === 'key') return keys[0] ? `${keys[0].prefix}…` : '';
 		return '';
@@ -271,276 +257,265 @@
 		</div>
 	</div>
 {:else}
-	<div class="wizard">
-		<header class="wizard-head">
-			<h1>{t('onb.title')}</h1>
-			<p class="muted">{t('onb.stepsLede')}</p>
-		</header>
-		<ol class="steps" aria-label={t('onb.stepsLabel')}>
-			{#each STEPS as s, i (s)}
-				{@const st = stepState(s, step)}
-				<li class={st} aria-current={st === 'current' ? 'step' : undefined}>
-					<span class="num" aria-hidden="true">{st === 'done' ? '✓' : i + 1}</span>
-					<span class="label">
-						{STEP_LABEL[s]}{#if st === 'done'}<span class="sr-only"> ({t('onb.done')})</span>{/if}
-						{#if st === 'done' && summary(s)}<span class="sum mono">{summary(s)}</span>{/if}
-					</span>
-				</li>
-			{/each}
-		</ol>
+	<AuthShell variant="setup" wide>
+		<SignupProgress current={3} />
+		<div class="wizard">
+			<header class="wizard-head">
+				<h1>{t('onb.title')}</h1>
+				<p class="muted">{t('onb.stepsLede')}</p>
+			</header>
+			<ol class="steps" aria-label={t('onb.stepsLabel')}>
+				{#each STEPS as s, i (s)}
+					{@const st = stepState(s, step)}
+					<li class={st} aria-current={st === 'current' ? 'step' : undefined}>
+						<span class="num" aria-hidden="true">{st === 'done' ? '✓' : i + 1}</span>
+						<span class="label">
+							{STEP_LABEL[s]}{#if st === 'done'}<span class="sr-only"> ({t('onb.done')})</span>{/if}
+							{#if st === 'done' && summary(s)}<span class="sum mono">{summary(s)}</span>{/if}
+						</span>
+					</li>
+				{/each}
+			</ol>
 
-		<section class="panel body">
-			{#if step === 'org'}
-				<h2>{t('onb.createOrgTitle')}</h2>
-				<p class="lede">{t('onb.createOrgLede')}</p>
-				<form onsubmit={createOrg}>
-					<label class="field">
-						{t('onb.orgName')}
-						<input
-							class="input"
-							required
-							maxlength="200"
-							bind:value={orgName}
-							placeholder="Acme GmbH"
-						/>
-					</label>
-					{#if error}<p class="error" role="alert">{error}</p>{/if}
-					<button class="btn btn-primary" type="submit" disabled={busy || !orgName.trim()}
-						>{t('onb.createOrg')}</button
-					>
-				</form>
-			{:else if step === 'site'}
-				<h2>{t('onb.addSiteTitle')}</h2>
-				<p class="lede">{t('onb.addSiteLede')}</p>
-				<form onsubmit={createSite}>
-					<label class="field">
-						{t('onb.domain')}
-						<input
-							class="input mono"
-							required
-							bind:value={domain}
-							placeholder="shop.example.com"
-							aria-invalid={domain.trim() !== '' && !domainValue}
-							aria-describedby="domain-hint"
-						/>
-						<span class="hint warn" id="domain-hint" aria-live="polite"
-							>{domain.trim() && !domainValue ? t('onb.domainHint') : ''}</span
+			<section class="panel body">
+				{#if step === 'site'}
+					<h2>{t('onb.addSiteTitle')}</h2>
+					<p class="lede">{t('onb.addSiteLede')}</p>
+					<form onsubmit={createSite}>
+						<label class="field">
+							{t('onb.domain')}
+							<input
+								class="input mono"
+								required
+								bind:value={domain}
+								placeholder="shop.example.com"
+								aria-invalid={domain.trim() !== '' && !domainValue}
+								aria-describedby="domain-hint"
+							/>
+							<span class="hint warn" id="domain-hint" aria-live="polite"
+								>{domain.trim() && !domainValue ? t('onb.domainHint') : ''}</span
+							>
+						</label>
+						<label class="field">
+							{t('onb.name')} <span class="muted">{t('onb.optional')}</span>
+							<input
+								class="input"
+								maxlength="200"
+								bind:value={siteName}
+								placeholder={domainValue}
+							/>
+						</label>
+						<fieldset class="field region">
+							<legend>{t('onb.dataRegion')}</legend>
+							<label
+								><input type="radio" name="region" value="eu" bind:group={region} /> EU
+								<span class="muted">{t('onb.euNote')}</span></label
+							>
+							<label
+								><input type="radio" name="region" value="us" bind:group={region} /> US
+								<span class="muted">{t('onb.usNote')}</span></label
+							>
+							<span class="hint">{t('onb.regionHint')}</span>
+						</fieldset>
+						{#if error}<p class="error" role="alert">{error}</p>{/if}
+						<button class="btn btn-primary" type="submit" disabled={busy || !domainValue}
+							>{t('onb.createSite')}</button
 						>
-					</label>
-					<label class="field">
-						{t('onb.name')} <span class="muted">{t('onb.optional')}</span>
-						<input class="input" maxlength="200" bind:value={siteName} placeholder={domainValue} />
-					</label>
-					<fieldset class="field region">
-						<legend>{t('onb.dataRegion')}</legend>
-						<label
-							><input type="radio" name="region" value="eu" bind:group={region} /> EU
-							<span class="muted">{t('onb.euNote')}</span></label
-						>
-						<label
-							><input type="radio" name="region" value="us" bind:group={region} /> US
-							<span class="muted">{t('onb.usNote')}</span></label
-						>
-						<span class="hint">{t('onb.regionHint')}</span>
-					</fieldset>
-					{#if error}<p class="error" role="alert">{error}</p>{/if}
-					<button class="btn btn-primary" type="submit" disabled={busy || !domainValue}
-						>{t('onb.createSite')}</button
-					>
-				</form>
-			{:else if step === 'key'}
-				<h2>{t('onb.keyTitle')}</h2>
-				{#if secret}
-					<p class="lede">
-						{t('onb.copyNow1')}
-						<span class="mono">FENCEPOST_SITE_KEY</span>
-						{t('onb.copyNow2')}
-					</p>
-					<div class="secret">
-						<code class="mono" data-testid="key-secret">{secret}</code>
-						<button type="button" class="btn" aria-label={t('onb.copyKey')} onclick={copySecret}
-							>{copied ? t('common.copied') : t('common.copy')}</button
-						>
-					</div>
-					<div class="row">
-						<button type="button" class="btn btn-primary" onclick={() => go('install')}
-							>{t('onb.stored')}</button
-						>
-					</div>
-				{:else}
-					{#if keys.length > 0}
+					</form>
+				{:else if step === 'key'}
+					<h2>{t('onb.keyTitle')}</h2>
+					{#if secret}
 						<p class="lede">
-							{t('onb.hasKey1')}<span class="mono">{keys[0].prefix}…</span>{t('onb.hasKey2')}
+							{t('onb.copyNow1')}
+							<span class="mono">FENCEPOST_SITE_KEY</span>
+							{t('onb.copyNow2')}
 						</p>
+						<div class="secret">
+							<code class="mono" data-testid="key-secret">{secret}</code>
+							<button type="button" class="btn" aria-label={t('onb.copyKey')} onclick={copySecret}
+								>{copied ? t('common.copied') : t('common.copy')}</button
+							>
+						</div>
+						<div class="row">
+							<button type="button" class="btn btn-primary" onclick={() => go('install')}
+								>{t('onb.stored')}</button
+							>
+						</div>
 					{:else}
-						<p class="lede">{t('onb.keyLede')}</p>
-					{/if}
-					<fieldset class="field region">
-						<legend>{t('onb.keyType')}</legend>
-						<label
-							><input type="radio" name="keytype" value="live" bind:group={keyType} />
-							{t('onb.live')}
-							<span class="muted">{t('onb.liveNote')}</span></label
-						>
-						<label
-							><input type="radio" name="keytype" value="test" bind:group={keyType} />
-							{t('onb.test')}
-							<span class="muted">{t('onb.testNote')}</span></label
-						>
-					</fieldset>
-					{#if error}<p class="error" role="alert">{error}</p>{/if}
-					<div class="row">
-						<button type="button" class="btn btn-primary" disabled={busy} onclick={createKey}
-							>{keys.length > 0 ? t('onb.createAnother') : t('onb.createKey')}</button
-						>
 						{#if keys.length > 0}
-							<button type="button" class="btn" onclick={() => go('install')}
-								>{t('common.continue')}</button
+							<p class="lede">
+								{t('onb.hasKey1')}<span class="mono">{keys[0].prefix}…</span>{t('onb.hasKey2')}
+							</p>
+						{:else}
+							<p class="lede">{t('onb.keyLede')}</p>
+						{/if}
+						<fieldset class="field region">
+							<legend>{t('onb.keyType')}</legend>
+							<label
+								><input type="radio" name="keytype" value="live" bind:group={keyType} />
+								{t('onb.live')}
+								<span class="muted">{t('onb.liveNote')}</span></label
+							>
+							<label
+								><input type="radio" name="keytype" value="test" bind:group={keyType} />
+								{t('onb.test')}
+								<span class="muted">{t('onb.testNote')}</span></label
+							>
+						</fieldset>
+						{#if error}<p class="error" role="alert">{error}</p>{/if}
+						<div class="row">
+							<button type="button" class="btn btn-primary" disabled={busy} onclick={createKey}
+								>{keys.length > 0 ? t('onb.createAnother') : t('onb.createKey')}</button
+							>
+							{#if keys.length > 0}
+								<button type="button" class="btn" onclick={() => go('install')}
+									>{t('common.continue')}</button
+								>
+							{/if}
+						</div>
+					{/if}
+				{:else if step === 'install'}
+					<h2>{t('onb.installTitle')}</h2>
+					<p class="lede">
+						{t('onb.install1')} <span class="mono">FENCEPOST_SITE_KEY</span>{t('onb.install2')}
+					</p>
+					<SdkSnippets />
+					<div class="row" style="margin-top: 16px;">
+						<button type="button" class="btn btn-primary" onclick={() => go('wait')}
+							>{t('onb.deployed')}</button
+						>
+						<button type="button" class="btn" onclick={() => go('key')}>{t('common.back')}</button>
+					</div>
+				{:else if step === 'wait'}
+					<h2>{t('onb.waitTitle')}</h2>
+					<div class="wait" class:ok={seen} role="status" aria-live="polite">
+						<span class="dot" class:pulse={!seen} aria-hidden="true"></span>
+						{#if seen && status}
+							<span>
+								<strong>{t('onb.reported')}</strong>
+								{#if status.lastSeen}<span class="muted"> · {timeAgo(status.lastSeen)}</span>{/if}
+							</span>
+						{:else}
+							<span
+								>{t('onb.send1')}
+								<span class="mono">{site?.domains[0] ?? t('onb.yourApp')}</span>{t(
+									'onb.send2'
+								)}</span
 							>
 						{/if}
 					</div>
-				{/if}
-			{:else if step === 'install'}
-				<h2>{t('onb.installTitle')}</h2>
-				<p class="lede">
-					{t('onb.install1')} <span class="mono">FENCEPOST_SITE_KEY</span>{t('onb.install2')}
-				</p>
-				<SdkSnippets />
-				<div class="row" style="margin-top: 16px;">
-					<button type="button" class="btn btn-primary" onclick={() => go('wait')}
-						>{t('onb.deployed')}</button
-					>
-					<button type="button" class="btn" onclick={() => go('key')}>{t('common.back')}</button>
-				</div>
-			{:else if step === 'wait'}
-				<h2>{t('onb.waitTitle')}</h2>
-				<div class="wait" class:ok={seen} role="status" aria-live="polite">
-					<span class="dot" class:pulse={!seen} aria-hidden="true"></span>
-					{#if seen && status}
-						<span>
-							<strong>{t('onb.reported')}</strong>
-							{#if status.lastSeen}<span class="muted"> · {timeAgo(status.lastSeen)}</span>{/if}
-						</span>
-					{:else}
-						<span
-							>{t('onb.send1')} <span class="mono">{site?.domains[0] ?? t('onb.yourApp')}</span>{t(
-								'onb.send2'
-							)}</span
-						>
+					<div class="row" style="margin-top: 16px;">
+						{#if seen}
+							<button type="button" class="btn btn-primary" onclick={() => go('plan')}
+								>{t('common.continue')}</button
+							>
+						{:else}
+							<button type="button" class="btn" onclick={() => go('install')}
+								>{t('common.back')}</button
+							>
+							<button type="button" class="btn" onclick={() => go('plan')}>{t('onb.skip')}</button>
+						{/if}
+					</div>
+				{:else}
+					<h2>{t('onb.planTitle')}</h2>
+					<p class="lede">{t('onb.planLede')}</p>
+					{#if returned}
+						<p class="notice notice-row" role="status">{t('onb.planCancelled')}</p>
 					{/if}
-				</div>
-				<div class="row" style="margin-top: 16px;">
-					{#if seen}
-						<button type="button" class="btn btn-primary" onclick={() => go('plan')}
-							>{t('common.continue')}</button
+					<div class="plan-pick">
+						<label class="field plan-select">
+							{t('onb.planLabel')}
+							<select class="input" value={chosen} onchange={changePlan} disabled={busy}>
+								{#each PLAN_IDS as id (id)}
+									{@const tier = tiers().find((x) => x.id === id)}
+									<option value={id}>{tier?.name ?? id}</option>
+								{/each}
+							</select>
+						</label>
+						<a class="compare" href={siteHref('/pricing')} target="_blank" rel="noopener"
+							>{t('onb.comparePlans')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
 						>
+					</div>
+					{#if chosenTier}
+						<div class="plan-card panel-inset" data-testid="plan-card">
+							<p class="plan-name">
+								<strong>{chosenTier.name}</strong>
+								{#if org?.intended_plan === chosen}
+									<span class="muted">· {t('onb.planChosen')}</span>
+								{/if}
+							</p>
+							<p class="plan-price mono">
+								{chosen === 'free'
+									? t('onb.planNothingToPay')
+									: t('onb.planPrice', { price: chosenTier.price, period: chosenTier.period })}
+							</p>
+							<ul class="plan-feats muted">
+								{#each chosenTier.features as feat (feat)}
+									<li>{feat}</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
+					{#if chosen !== 'free'}
+						<p class="hint" data-testid="plan-overage">{overageNote()}</p>
+					{/if}
+					{#if planAllows(chosen, 'pay_per_crawl')}
+						<p class="hint">{commissionNote()}</p>
+					{/if}
+					{#if planKind === 'checkout'}
+						<p class="hint">{t('onb.planCheckoutNote')}</p>
+					{:else if planKind === 'trial'}
+						<p class="hint" data-testid="plan-trial">
+							{t('onb.planTrial', { date: org?.trial_ends_at ? fmtDay(org.trial_ends_at) : '' })}
+						</p>
+					{:else if planKind === 'free'}
+						<p class="hint">{t('onb.planFree')}</p>
+					{:else if planKind === 'portal'}
+						<p class="hint">{t('onb.planPortal')}</p>
 					{:else}
-						<button type="button" class="btn" onclick={() => go('install')}
+						<p class="hint">{t('onb.planOwnerOnly')}</p>
+					{/if}
+					{#if error}<p class="error" role="alert">{error}</p>{/if}
+					<div class="row" style="margin-top: 16px;">
+						{#if planKind === 'checkout'}
+							<button type="button" class="btn btn-primary" disabled={busy} onclick={checkout}
+								>{busy ? t('billing.opening') : t('onb.planCheckout')}</button
+							>
+							<button type="button" class="btn" disabled={busy} onclick={finish}
+								>{t('onb.skip')}</button
+							>
+						{:else if planKind === 'portal'}
+							<button type="button" class="btn btn-primary" disabled={busy} onclick={portal}
+								>{busy ? t('billing.opening') : t('onb.planManage')}</button
+							>
+							<button type="button" class="btn" disabled={busy} onclick={finish}
+								>{t('auth.openDash')}</button
+							>
+						{:else}
+							<button type="button" class="btn btn-primary" disabled={busy} onclick={finish}
+								>{t('auth.openDash')}</button
+							>
+						{/if}
+						<button type="button" class="btn" disabled={busy} onclick={() => go('wait')}
 							>{t('common.back')}</button
 						>
-						<button type="button" class="btn" onclick={() => go('plan')}>{t('onb.skip')}</button>
-					{/if}
-				</div>
-			{:else}
-				<h2>{t('onb.planTitle')}</h2>
-				<p class="lede">{t('onb.planLede')}</p>
-				{#if returned}
-					<p class="notice notice-row" role="status">{t('onb.planCancelled')}</p>
-				{/if}
-				<div class="plan-pick">
-					<label class="field plan-select">
-						{t('onb.planLabel')}
-						<select class="input" value={chosen} onchange={changePlan} disabled={busy}>
-							{#each PLAN_IDS as id (id)}
-								{@const tier = tiers().find((x) => x.id === id)}
-								<option value={id}>{tier?.name ?? id}</option>
-							{/each}
-						</select>
-					</label>
-					<a class="compare" href={siteHref('/pricing')} target="_blank" rel="noopener"
-						>{t('onb.comparePlans')}<span class="sr-only"> {t('auth.opensNewTab')}</span></a
-					>
-				</div>
-				{#if chosenTier}
-					<div class="plan-card panel-inset" data-testid="plan-card">
-						<p class="plan-name">
-							<strong>{chosenTier.name}</strong>
-							{#if org?.intended_plan === chosen}
-								<span class="muted">· {t('onb.planChosen')}</span>
-							{/if}
-						</p>
-						<p class="plan-price mono">
-							{chosen === 'free'
-								? t('onb.planNothingToPay')
-								: t('onb.planPrice', { price: chosenTier.price, period: chosenTier.period })}
-						</p>
-						<ul class="plan-feats muted">
-							{#each chosenTier.features as feat (feat)}
-								<li>{feat}</li>
-							{/each}
-						</ul>
 					</div>
 				{/if}
-				{#if chosen !== 'free'}
-					<p class="hint" data-testid="plan-overage">{overageNote()}</p>
-				{/if}
-				{#if planAllows(chosen, 'pay_per_crawl')}
-					<p class="hint">{commissionNote()}</p>
-				{/if}
-				{#if planKind === 'checkout'}
-					<p class="hint">{t('onb.planCheckoutNote')}</p>
-				{:else if planKind === 'trial'}
-					<p class="hint" data-testid="plan-trial">
-						{t('onb.planTrial', { date: org?.trial_ends_at ? fmtDay(org.trial_ends_at) : '' })}
-					</p>
-				{:else if planKind === 'free'}
-					<p class="hint">{t('onb.planFree')}</p>
-				{:else if planKind === 'portal'}
-					<p class="hint">{t('onb.planPortal')}</p>
-				{:else}
-					<p class="hint">{t('onb.planOwnerOnly')}</p>
-				{/if}
-				{#if error}<p class="error" role="alert">{error}</p>{/if}
-				<div class="row" style="margin-top: 16px;">
-					{#if planKind === 'checkout'}
-						<button type="button" class="btn btn-primary" disabled={busy} onclick={checkout}
-							>{busy ? t('billing.opening') : t('onb.planCheckout')}</button
-						>
-						<button type="button" class="btn" disabled={busy} onclick={finish}
-							>{t('onb.skip')}</button
-						>
-					{:else if planKind === 'portal'}
-						<button type="button" class="btn btn-primary" disabled={busy} onclick={portal}
-							>{busy ? t('billing.opening') : t('onb.planManage')}</button
-						>
-						<button type="button" class="btn" disabled={busy} onclick={finish}
-							>{t('auth.openDash')}</button
-						>
-					{:else}
-						<button type="button" class="btn btn-primary" disabled={busy} onclick={finish}
-							>{t('auth.openDash')}</button
-						>
-					{/if}
-					<button type="button" class="btn" disabled={busy} onclick={() => go('wait')}
-						>{t('common.back')}</button
-					>
-				</div>
-			{/if}
-		</section>
-	</div>
+			</section>
+		</div>
+	</AuthShell>
 {/if}
 
 <style>
 	.wizard {
-		max-width: 760px;
-		margin: 0 auto;
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: 24px;
 		animation: fade-up 0.4s var(--ease) both;
 	}
 	.wizard-head {
-		text-align: center;
+		text-align: left;
 	}
 	.wizard-head h1 {
 		font-size: var(--text-2xl);
@@ -555,7 +530,7 @@
 		padding: 0;
 		margin: 0;
 		display: grid;
-		grid-template-columns: repeat(6, minmax(0, 1fr));
+		grid-template-columns: repeat(5, minmax(0, 1fr));
 		gap: 4px;
 	}
 	.steps li {
