@@ -1,0 +1,78 @@
+# Dependency updates. Every pull request runs the CI workflow, and Actions
+# minutes are limited (see ci.yml): updates come monthly, grouped into one
+# pull request per ecosystem, with few open at a time. Security updates
+# (Settings → Code security → Dependabot security updates) are separate and
+# arrive as soon as an advisory is published.
+version: 2
+
+updates:
+  # Workflow actions are pinned to commit SHAs; Dependabot bumps SHA and comment.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # One pnpm workspace (dashboard, e2e, sdk-node, testbed, …), one lockfile.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      npm:
+        patterns: ["*"]
+
+  - package-ecosystem: uv
+    directories:
+      - /apps/control
+      - /services/scorer
+      - /packages/bots
+      - /packages/cli
+      - /packages/mcp
+      - /packages/sdk-python
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
+    groups:
+      python:
+        patterns: ["*"]
+
+  - package-ecosystem: gomod
+    directories:
+      - /services/decide
+      - /packages/sdk-go
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      go:
+        patterns: ["*"]
+
+  # Base images (pinned by digest in the Dockerfiles and the Coolify stack).
+  - package-ecosystem: docker
+    directories:
+      - /apps/dashboard
+      - /apps/control
+      - /services/decide
+      - /services/scorer
+      - /infra/clickhouse
+      - /sim
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    groups:
+      images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy/coolify
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    groups:
+      compose:
+        patterns: ["*"]

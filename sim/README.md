@@ -85,6 +85,14 @@ verified (IP inside range), spoofed (GPTBot UA from a Hetzner-style
 | redpanda | localhost:19092 | Kafka API for `rpk` from the host |
 | postgres / redis / clickhouse / clickhouse-us | not published | reach via `docker compose exec` |
 
+Every published port binds to 127.0.0.1 only: the lab shows sign-in links as
+a button and seeds a fixed management token, so it must not be reachable
+from the network. The stores use production-shaped credentials with lab
+values: Redis requires the password `fencepost` (`redis-cli` inside the
+container authenticates through `REDISCLI_AUTH`), the control plane reads
+ClickHouse as `fp` / `fencepost`, decide and the scorer insert as
+`fp_ingest` / `fencepost-ingest`.
+
 ## Install testbed
 
 `testbed` is a Next.js site running `@fencepost/node/next` for real against
@@ -131,8 +139,12 @@ decide ──publish──► redpanda ──consume──► scorer ──┬�
    └────────────── reads fp:rep:* ◄── redis ◄───────┘
 ```
 
-Reputation is aggregate-only (per /24 or /48 prefix, ASN and JA4), decays with
-a ~2 h half-life and expires after 6 h.
+Reputation is aggregate-only (per /24 or /48 prefix and JA4), decays with
+a ~2 h half-life and expires after 6 h. It is built only from decide's own
+per-decision evidence (messages with the `fp-kind: evidence` header), never
+from the event rows the simulator posts. Production needs 3 distinct sites to
+agree before an identifier gets a reputation; the lab has one site, so its
+scorers run with `REP_MIN_SITES=1`.
 
 Inspect it:
 
@@ -145,11 +157,11 @@ docker compose logs -f scorer
 
 # the reputation the decision API reads
 docker compose exec redis redis-cli --scan --pattern 'fp:rep:*' | head
-docker compose exec redis redis-cli GET 'fp:rep:asn:24940'
+docker compose exec redis redis-cli GET 'fp:rep:ip:203.0.113.0/24'
 ```
 
 Expect low scores for residential networks and higher ones for datacenter
-ASNs and rotating fingerprints. To go back to direct inserts, set
+prefixes and raw-tool fingerprints. To go back to direct inserts, set
 `EVENTS_SINK=clickhouse` on the `decide` service and the scorer idles.
 
 ## Data regions
@@ -274,8 +286,10 @@ make clean                       # also removes the locally built images
   `003_hourly_weighted.sql` makes the `events_hourly` rollup sum
   `sample_rate`, `005_charged.sql` adds the pay-per-crawl `charged` flag,
   `007_crawl_receipts.sql` the ledger's `receipt_id` / `signed` / `currency`) with
-  `--database fencepost` and creates the SQL user `fp` (default database
-  `fencepost`) that decide/control connect as. It re-runs on every boot, so an
+  `--database fencepost` and creates the SQL users `fp` (control: SELECT +
+  ALTER DELETE) and `fp_ingest` (decide and the scorer: INSERT, plus SELECT on the
+  `events` columns the `events_hourly` view reads), both
+  with default database `fencepost`. It re-runs on every boot, so an
   existing lab volume picks up new columns on restart; `make migrate` applies
   them to a running lab. The clickhouse healthcheck only goes green once
   `fencepost.events` exists with the 002 columns; check

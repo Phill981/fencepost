@@ -215,3 +215,28 @@ def test_keygen_round_trip(settings):
     assert tp.public_key_b64(key) == public
     with pytest.raises(tp.PublishError):
         tp.load_signing_key(settings.model_copy(update={"tables_signing_key": "c2hvcnQ="}))
+
+
+async def test_manifest_carries_expiry_and_environment_and_is_resigned_before_expiry(
+    client, site, app, tables_settings, signing_key
+):
+    """decide refuses expired manifests and other environments' (audit M6)."""
+    await client.post(f"/api/v1/sites/{site['id']}/policy/compile", json=DRAFT)
+    fake = FakeS3()
+    t = 1_800_000_000.0
+    async with app.state.sessionmaker() as db:
+        first = await tp.publish(tables_settings, db, s3=fake.client(), now=t)
+    manifest = tp.open_envelope(fake.objects["fp/tables/latest.json"], signing_key.public_key())
+    assert manifest["environment"] == tables_settings.environment
+    assert manifest["not_after"] == tp._rfc3339(t + tp.MANIFEST_VALIDITY_S)
+
+    # Unchanged and still fresh: skipped. Past half its validity: re-signed.
+    async with app.state.sessionmaker() as db:
+        skipped = await tp.publish(tables_settings, db, s3=fake.client(), now=t + 3600)
+    assert not skipped.published
+    later = t + tp.MANIFEST_VALIDITY_S * 0.6
+    async with app.state.sessionmaker() as db:
+        resigned = await tp.publish(tables_settings, db, s3=fake.client(), now=later)
+    assert resigned.published and resigned.seq > first.seq
+    manifest = tp.open_envelope(fake.objects["fp/tables/latest.json"], signing_key.public_key())
+    assert manifest["not_after"] == tp._rfc3339(later + tp.MANIFEST_VALIDITY_S)

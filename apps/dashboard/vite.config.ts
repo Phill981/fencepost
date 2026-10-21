@@ -2,6 +2,7 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { connectSources } from './src/lib/csp';
 
 export default defineConfig(({ mode }) => {
 	const env = { ...loadEnv(mode, process.cwd(), 'PUBLIC_'), ...process.env };
@@ -15,7 +16,14 @@ export default defineConfig(({ mode }) => {
 				site: env.PUBLIC_SITE_URL ?? '',
 				app: env.PUBLIC_APP_URL ?? '',
 				admin: env.PUBLIC_ADMIN_URL ?? ''
-			})
+			}),
+			// connect-src of the pages' CSP (src/lib/csp.ts).
+			__FP_BUILD_CSP_CONNECT__: JSON.stringify(
+				connectSources(
+					[env.PUBLIC_CONTROL_URL, env.PUBLIC_DECIDE_URL],
+					env.FENCEPOST_CSP_CONNECT_SRC ?? ''
+				)
+			)
 		},
 		server: {
 			// `pnpm dev:split` serves the website on localhost, the product on

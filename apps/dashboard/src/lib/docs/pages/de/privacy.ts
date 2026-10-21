@@ -23,7 +23,10 @@ export const privacyDe: PageText = [
 					['`method`, `status`', 'HTTP-Methode; Status (die SDKs melden ihn nicht, daher 0)'],
 					['`family`, `verified`, `score`, `verdict`, `mode`', 'die Entscheidung'],
 					['`ip_prefix`', 'das /24- (IPv4) bzw. /48-Netz (IPv6) des Clients, nie die Adresse'],
-					['`ua_hash`', 'die ersten 8 Bytes des SHA-256 des User-Agents'],
+					[
+						'`ua_hash`',
+						'die ersten 8 Bytes eines schlüsselbasierten HMAC-SHA-256 des User-Agents (ein Pseudonym: ohne den Schlüssel des Betreibers nicht umkehrbar)'
+					],
 					['`asn`, `country`, `ja4`, `latency_us`', 'bei SDK-Events leer (kein SDK meldet sie)'],
 					['`fastpath`', '1, wenn das SDK lokal entschieden hat'],
 					['`referer_host`', 'Host eines Referers von einer anderen Website, oder leer'],

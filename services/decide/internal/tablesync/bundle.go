@@ -22,6 +22,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 )
 
 // maxObjectBytes caps a downloaded object (the bot tables are ~200 KB).
@@ -52,6 +54,14 @@ type Manifest struct {
 	PublishedAt string `json:"published_at"`
 	BotsVersion string `json:"bots_version"`
 	Sites       int    `json:"sites"`
+	// NotAfter (RFC 3339) ends the manifest's validity: an expired manifest
+	// is refused, so a frozen or replayed latest.json cannot pin old tables
+	// forever. Environment names the deployment it was published for; one
+	// for another environment (a staging bundle signed with the same key)
+	// is refused. Both are absent on manifests from older publishers, which
+	// are still accepted (seq monotonicity is their only guard).
+	NotAfter    string `json:"not_after,omitempty"`
+	Environment string `json:"environment,omitempty"`
 	Files       struct {
 		Bots     File `json:"bots"`
 		Policies File `json:"policies"`
@@ -60,9 +70,30 @@ type Manifest struct {
 
 // Errors of the verification steps.
 var (
-	ErrSignature = errors.New("tablesync: manifest signature invalid")
-	ErrChecksum  = errors.New("tablesync: file checksum mismatch")
+	ErrSignature   = errors.New("tablesync: manifest signature invalid")
+	ErrChecksum    = errors.New("tablesync: file checksum mismatch")
+	ErrExpired     = errors.New("tablesync: manifest expired")
+	ErrEnvironment = errors.New("tablesync: manifest published for another environment")
 )
+
+// CheckManifest applies the validity rules a signature alone cannot: expiry
+// (not_after) and environment binding. env is this decide's
+// FENCEPOST_ENVIRONMENT; "" skips the environment check.
+func CheckManifest(m *Manifest, now time.Time, env string) error {
+	if m.NotAfter != "" {
+		na, err := time.Parse(time.RFC3339, m.NotAfter)
+		if err != nil {
+			return fmt.Errorf("tablesync: manifest not_after %q: %w", m.NotAfter, err)
+		}
+		if now.After(na) {
+			return fmt.Errorf("%w: not_after %s", ErrExpired, m.NotAfter)
+		}
+	}
+	if env != "" && m.Environment != "" && !strings.EqualFold(m.Environment, env) {
+		return fmt.Errorf("%w: %q, this decide runs %q", ErrEnvironment, m.Environment, env)
+	}
+	return nil
+}
 
 // KeyID is the short identifier of a public key (first 8 bytes of its
 // SHA-256, hex), so a log line can say which key signed a bundle.

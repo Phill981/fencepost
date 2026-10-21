@@ -31,10 +31,10 @@ curl -s -H "Authorization: Bearer $JWT" localhost:8080/v1/decide -d '{
 | Endpoint | Auth | Purpose |
 |---|---|---|
 | `POST /v1/decide` | Bearer license JWT | Score a request, return verdict (Appendix B contract) |
-| `GET /v1/license` | Bearer secret key (`fp_live_…`/`fp_test_…`) | Issue a 24 h HS256 license JWT → `{"jwt":"...","tables":"v..."}` |
+| `GET /v1/license` | Bearer secret key (`fp_live_…`/`fp_test_…`) | Issue a 24 h HS256 license JWT → `{"jwt":"...","tables":"v..."}`; 429 when rate limited (see [License endpoint](#license-endpoint-and-revocation)) |
 | `GET /v1/tables/{version}` | Bearer license JWT | Gzipped bot-family tables JSON (current snapshot; `X-Fencepost-Tables` header carries the served version) |
 | `POST /v1/heartbeat` | Bearer license JWT | SDK keep-alive → 204, no body; only marks the site as seen (see [SDK heartbeats](#operational-notes)) |
-| `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202, stored in the site's data region (license `region` claim), routed by `EVENTS_SINK`; every row is normalised first (see [Event ingestion](#event-ingestion-post-v1events)) |
+| `POST /v1/events` | Bearer license JWT | Fire-and-forget event batch → 202 (413 over 5000 rows, 429 over the per-site budget), stored in the site's data region (license `region` claim), routed by `EVENTS_SINK`; every row is normalised first (see [Event ingestion](#event-ingestion-post-v1events)). Never feeds shared reputation |
 | `GET /healthz` | none | Liveness → `{"ok":true}`. The only route that sends `Access-Control-Allow-Origin: *`, so a browser status page can poll it; it carries no data and takes no credentials. Not request-logged |
 
 No other route sends CORS headers: SDKs call decide server-to-server, never
@@ -74,7 +74,8 @@ forced to 200; `enforce`: SDK acts on it).
 | `LOG_LEVEL` | `info` | `debug` enables per-request logs |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | OTLP/HTTP collector base URL (spans go to `<url>/v1/traces`). Unset → tracing fully off: no exporter, no span middleware, one nil check on the hot path. See [Tracing](#tracing-opentelemetry) |
 | `OTEL_TRACES_SAMPLER_ARG` | `0.01` | Root-span sampling ratio 0..1 (parent-based); bad values → default, out of range → clamped |
-| `FENCEPOST_ENVIRONMENT` | `dev` | `deployment.environment` resource attribute on traces (same variable as the control plane). Anything but `dev`/`test` makes decide refuse to start while `FENCEPOST_JWT_SECRET` or `INTERNAL_TOKEN` is empty or at its dev default |
+| `FENCEPOST_ENVIRONMENT` | `production` with `CONTROL_URL`, else `dev` | `deployment.environment` resource attribute on traces (same variable as the control plane) and the environment table bundles must be published for. Anything but `dev`/`test` makes decide refuse to start while `FENCEPOST_JWT_SECRET` or `INTERNAL_TOKEN` is empty or at its dev default — so a deployment with a control plane and no explicit `FENCEPOST_ENVIRONMENT=dev` never runs with the forgeable dev JWT secret |
+| `UA_HASH_KEY` | derived from `FENCEPOST_JWT_SECRET` | Key of the events' `ua_hash` (HMAC-SHA-256, first 8 bytes). Keep it stable per deployment: a change splits distinct-UA counts at that point |
 | `FEATURE_LOGGING` | `0` | `1` logs a sample of feature vectors + the served verdict to the ClickHouse `features` table (`infra/clickhouse/006_features.sql`). See [ML scoring](#ml-scoring-shadow-mode) |
 | `FEATURE_LOG_RATE` | `0.01` | Sampling probability for feature rows, (0, 1]; out of range → default. Rows carry `sample_rate` = 1/rate |
 | `MODEL_FILE` | unset | Shadow model (`fencepost-tree-ensemble` JSON from `services/trainer`). Validated at boot; a bad file is logged and decide runs without shadow scoring. **Never changes a verdict** |
@@ -90,6 +91,31 @@ forced to 200; `enforce`: SDK acts on it).
 | `TABLES_CHANNEL` | `fencepost:tables` | Pub/sub channel |
 | `TABLES_POLL_INTERVAL` | `60s` | Fallback poll for missed notifications (Go duration, ≥ 1s); a conditional GET of `latest.json` |
 | `TABLES_CACHE_DIR` | unset | Keeps the last verified bundle on disk, so a restart while the bucket is unreachable still serves it |
+
+### License endpoint and revocation
+
+`GET /v1/license` is unauthenticated, so it is bounded
+(`internal/license`):
+
+- keys outside `fp_(live|test)_[A-Za-z0-9_]+` or longer than 64 bytes are
+  refused (401) before any cache slot or control-plane call;
+- entitlements are cached 60 s in a fixed-size LRU (10 000 entries) keyed by
+  the key's SHA-256, never the key itself; concurrent lookups of one key
+  share one control-plane call;
+- keys not cached as valid cost one token of a per-client-IP budget (2/s,
+  burst 30; the IP comes after chi's `RealIP`, so forged forwarded headers
+  can dodge it), and cache misses share a global budget of 20/s (burst 50)
+  per instance → 429 with `Retry-After`.
+
+License JWTs live 24 h (SDKs refresh every 6 h) but are **revocable**: each
+carries `kh`, the SHA-256 hex of its key (the hash the control plane stores
+keys under). Decide re-checks every hash it sees against
+`/internal/v1/entitlements` (`X-Fencepost-Key-Hash`) at most every 5
+minutes, in the background, and answers 401 `license revoked` once the key
+is revoked, expired past its rotation overlap or its site suspended. The
+request path only reads a map; a control plane that cannot be reached keeps
+the last known state (fail open). Tokens minted before the claim existed
+stay valid until they expire.
 
 ### Data residency (regions)
 
@@ -126,6 +152,34 @@ residency of the hot path means running a decide per region and pointing that
 region's SDKs at it. Feature logging (`FEATURE_LOGGING`, off by default)
 writes to the default region's ClickHouse only.
 
+### Path matching (and what SDKs must send)
+
+Every path rule — policy routes and their modes, charge routes, challenge
+routes and honeypots — matches `policy.NormalizePath(path)`, never the raw
+value (`internal/policy/path.go`), with the SDKs' rules (shared vectors
+`packages/testdata/paths.json`, copied to `internal/policy/testdata/` and
+checked by `TestNormalizePathMatchesSDKVectors`): query and fragment cut;
+a percent-escape decoded when its bytes form valid UTF-8, except `%25` `%2F`
+`%3F` `%23` and control characters; every escape left encoded (also
+non-UTF-8 bytes) written with upper-case hex; a malformed escape kept as is;
+raw control or non-UTF-8 bytes percent-encoded; runs of `/` collapsed;
+`.`/`..` segments resolved (never above the root); a trailing `/` kept.
+Normalising twice changes nothing. Matching is **case-insensitive by
+default** (`/BLOG/x` hits `/blog/*`), and an exact rule covers one trailing
+slash (`/pricing` hits `/pricing/`); a site whose router is case-sensitive
+can set `"case_sensitive_paths": true` in its policy (not exposed in the
+dashboard yet). Honeypots always match case-insensitively. Without this,
+`/%62log/x`, `//blog/x` or `/BLOG/x` reached the same handler as `/blog/x`
+but dodged its rule.
+
+**SDK contract:** for unsigned requests the SDKs send the normalised path
+(the same rules; they also key their verdict cache by ip + ua + method +
+normalised path and apply their `routes` filter to it). A request carrying
+a Web Bot Auth signature is sent with its exact raw path (and query), because
+the signature covers `@path`/`@query`/`@target-uri` as the client sent them:
+decide verifies the signature over the path as received and normalises it
+before every rule match.
+
 ### Client challenge (opt-in)
 
 A site policy may carry:
@@ -159,24 +213,30 @@ Kafka, or both, per `EVENTS_SINK` — always the store of the site's data region
 (see [Data residency](#data-residency-regions)). Without `CLICKHOUSE_URL` the
 `eu` rows go to an in-memory ring and a count is logged.
 
-Every row passes through `internal/events/normalize.go` first:
+Every row passes through `internal/events/normalize.go` first. Rows are
+tenant input, so **both shapes go through one column allowlist**: every row is
+decoded, every `events` column re-derived and range-checked, and the row
+re-encoded with exactly those columns — nothing is forwarded verbatim. Rows
+that are not JSON objects are dropped. This keeps the "/24 or /48 only"
+guarantee for every producer and stops one tenant's row from failing the
+shared multi-tenant JSONEachRow insert for everyone else.
 
-- **SDK rows** (they carry `rid` and no `request_id`) are mapped onto the
-  `events` columns:
+- **SDK rows** (they carry `rid` and no `request_id`):
 
   | SDK field | Column | Mapping |
   |---|---|---|
-  | `rid` | `request_id` | as is |
-  | `ts` | `ts` | epoch ms (Node, Go) or epoch s (Python, any value < 1e11) → `DateTime64(3)` UTC; missing/invalid → now |
-  | `path` | `route` | query and fragment cut off; empty → `/` |
-  | `method` | `method` | upper-cased |
-  | `family` | `family` | empty → `unknown` |
+  | `rid` | `request_id` | ≤ 64 chars, control characters removed |
+  | `ts` | `ts` | epoch ms (Node, Go) or epoch s (Python, any value < 1e11) → `DateTime64(3)` UTC; missing, invalid or outside [now − 48 h, now + 5 min] → now |
+  | `path` | `route` | normalised like policy paths (`policy.NormalizePath`: query cut, escapes decoded, `//` and dot segments resolved), ≤ 1024 chars |
+  | `method` | `method` | upper-cased, letters only (≤ 16), else `""` |
+  | `family` | `family` | `[a-z0-9:_.-]` ≤ 128, else `unknown` |
   | `verified` | `verified` | `true` → 1, anything else → 0 |
   | `score` | `score` | rounded, clamped 0–100 |
-  | `verdict`, `mode` | `verdict`, `mode` | as is; empty verdict → `allow` |
+  | `verdict`, `mode` | `verdict`, `mode` | one of allow/limit/cache/tarpit/block (else `allow`); `enforce` or `monitor` |
   | `status` | `status` | kept when 0–999 |
   | `ip` | `ip_prefix` | **/24 (IPv4) or /48 (IPv6) network only**; the address is dropped |
-  | `ua` | `ua_hash` | **first 8 bytes of SHA-256(ua)** as UInt64 (the simulator's hash, so both group together); the string is dropped |
+  | `ua` | `ua_hash` | **first 8 bytes of HMAC-SHA-256(`UA_HASH_KEY`, ua)** as UInt64; the string is dropped. Keyed so a dictionary of common UAs cannot reverse it; it is a pseudonym, not anonymous |
+  | `ja4` | `ja4` | a valid JA4 shape (`[a-z0-9_]`, ≤ 64) or `""` |
   | `source` | `fastpath` | `"fastpath"` → 1, else 0 |
   | `referer_host` | `referer_host` | sanitised, see below |
   | `sample_rate` | `sample_rate` | clamped, see below |
@@ -185,19 +245,58 @@ Every row passes through `internal/events/normalize.go` first:
   Any other SDK field is discarded, so the raw IP and User-Agent never reach
   the analytics store.
 - **Schema-shaped rows** (the lab simulator, or any producer already speaking
-  the `events` columns) pass through byte-for-byte unless one of the guards
-  below has to change them.
-- **Guards on both shapes:** `site_id` is always overwritten with the
-  license's site (a producer cannot write into another site);
-  `referer_host` is reduced to a bare lower-cased host — scheme, port, path,
-  query and a leading `www.` stripped, non-http(s) URLs and anything that is
-  not a hostname become `""`; `sample_rate` (the row's weight: 1 row stands
-  for N requests) is clamped to 1..1000, missing or non-numeric → 1; a
-  boolean `charged` becomes 0/1 (a numeric one passes as is, an absent one
-  stays absent and ClickHouse fills the DEFAULT 0).
+  the `events` columns) get the same treatment column by column: `ip_prefix`
+  is re-derived from whatever address or prefix was sent (a `/32` or a bare
+  address becomes its /24); a numeric `ua_hash` is kept as an opaque
+  per-tenant value (a raw `ua`, if sent, is hashed with the key instead);
+  `asn`, `country` (two letters), `latency_us` and `fastpath` are
+  range-checked; unknown columns are dropped.
+- **On every row:** `site_id` is always the license's site (a producer cannot
+  write into another site); `referer_host` is reduced to a bare lower-cased
+  host — scheme, port, path, query and a leading `www.` stripped, non-http(s)
+  URLs and anything that is not a hostname become `""`; `sample_rate` (the
+  row's weight: 1 row stands for N requests) is clamped to 1..1000, missing or
+  non-numeric → 1.
 
-Rows that are not JSON objects are forwarded unchanged (ClickHouse rejects
-them).
+**Bounds.** A batch may hold at most 5000 rows (413 otherwise); each site may
+post 5000 rows/s with bursts of 20 000 per decide instance (429 with
+`Retry-After` otherwise; `ratelimit.Buckets`, in-process). If ClickHouse
+still rejects a batch, it is retried once **per site**, so only the
+offending site's rows are lost.
+
+**Shared reputation never reads these rows.** Their score, verdict and
+sample_rate are whatever the tenant claims; see
+[Shared reputation: trust model](#shared-reputation-trust-model).
+
+### Shared reputation: trust model
+
+Shared reputation (layer 5, `fp:rep:ip:<prefix>` / `fp:rep:ja4:<ja4>`) is
+cross-tenant, so only decide-authored evidence feeds it
+(`internal/events/evidence.go`, scorer `reputation.py`):
+
+1. **Decide records its own conclusion per decision.** Each `/v1/decide` of
+   unverified traffic emits one evidence record: `site_id` (license), the
+   request's /24 or /48 and valid JA4, `bad` (score *before* any reputation
+   signal ≥ 60, so reputation cannot feed itself) and `hard` (bad and verdict
+   block/limit). Verified identities and allowlisted requests emit nothing.
+2. **Only decide can mark evidence.** Records go to the region's Kafka topic
+   with the message header `fp-kind: evidence`, set only by decide's producer.
+   `/v1/events` rows are published without it whatever their body says; the
+   scorer inserts headerless rows into ClickHouse and never counts them, and
+   never inserts evidence. Who can produce to the topic is trusted (internal
+   network only, as before).
+3. **No single tenant decides.** A tenant still chooses which IP / JA4 its
+   decide calls are about, so the scorer caps every site's contribution per
+   identifier (50 decayed decisions) and publishes 0 until at least
+   `REP_MIN_SITES` (default 3) distinct sites reported bad evidence. Memory is
+   bounded (200 000 identifiers, 64 sites each).
+4. **Residual risk:** an operator controlling several sites (sybil tenants)
+   can still reach the site threshold for an identifier nobody else sees.
+   The effect is bounded: reputation adds at most +20 and only to requests
+   still in the unsure band. See docs/security/threat-model.md.
+
+Evidence needs the Kafka sink (`EVENTS_SINK=kafka|both`); with ClickHouse
+only there is no scorer and no reputation, as before.
 
 ### Pay-per-crawl (beta)
 
@@ -231,7 +330,8 @@ the fallback (`internal/policy/charge.go`).
 
 | Request | Mode | Response |
 |---|---|---|
-| verified, `crawler-max-price` ≥ price, or `crawler-exact-price` = price | enforce | `verdict:"allow"`, `status:200`, `charged:true`, `headers:{"crawler-charged":"USD 0.002"}`; when the identity came from a verified Web Bot Auth signature also `"crawler-receipt":"fpr_…"` (billable, see below) |
+| signed (bound Web Bot Auth signature, see below), `crawler-max-price` ≥ price, or `crawler-exact-price` = price | enforce | `verdict:"allow"`, `status:200`, `charged:true`, `headers:{"crawler-charged":"USD 0.002","crawler-receipt":"fpr_…"}` |
+| verified by IP range only (or an unbound signature), with a sufficient offer | enforce | `verdict:"block"`, `status:402`, `headers:{"crawler-price":…,"crawler-error":"SignatureRequired"}`: a price header alone never buys access, because nobody would be billable for it |
 | verified, no intent / too low / unparseable / both headers sent | enforce | `verdict:"block"`, `status:402`, `headers:{"crawler-price":"USD 0.002"}` (+ `crawler-error: InvalidCrawlerExactPrice` for a wrong exact price), `body` explaining the retry |
 | verified | monitor | would-be verdict (allow if the offer covers the price, else block), `status:200`, no headers — passes through |
 | not verified (IP range or Web Bot Auth), or spoofed | any | the `charge.fallback` action (default `block`), normal TTL |
@@ -269,17 +369,18 @@ IP or UA, `sample_rate` 1). The control plane serves it at
 `GET /api/v1/monetize?range=` (sample-weighted, demo fallback flagged
 `demo: true`) and the dashboard shows it at `/monetize`.
 
-**Receipts (settlement stage 0, nothing settled).** A charged request is
-*billable* only when the identity was proven by a verified Web Bot Auth
-signature (`wba:verified`), not just a published IP range: a range names a
-network, a signature names the operator who agreed to the price. Such a
-request gets a receipt id — `fpr_` + 120 random bits, lower-case base32
+**Receipts (settlement stage 0, nothing settled).** Only a request whose
+identity was proven by a Web Bot Auth signature *bound to it* (`wba:bound`:
+a nonce, `@path`/`@target-uri`/`@request-target` covered, `@authority` a
+registered domain of the site) can be charged at all: a range names a
+network, and an unbound signature can be lifted from one request and reused.
+Every charged request gets a receipt id — `fpr_` + 120 random bits, lower-case base32
 (`^fpr_[a-z2-7]{24}$`), generated once at the charge — in the
 `crawler-receipt` response header (a Fencepost addition; no published
 convention has one) and in `charge.receipt`. The ledger row stores it with
-`signed` and `currency` (`infra/clickhouse/007_crawl_receipts.sql`); unsigned
-charges keep `crawler-charged` exactly as before but carry no receipt and are
-reported separately on the statements. The `crawler-` prefix is deliberate:
+`signed` and `currency` (`infra/clickhouse/007_crawl_receipts.sql`). Unsigned
+crawlers get the 402 with `crawler-error: SignatureRequired` (a Fencepost
+addition); ledger rows of those demands have `signed = 0`. The `crawler-` prefix is deliberate:
 every shipped SDK already forwards `^crawler-[a-z0-9-]{1,48}$` response
 headers unchanged, so no SDK change is needed. Ledger inserts set
 `input_format_skip_unknown_fields=1`, so a ClickHouse that has not applied
@@ -314,10 +415,10 @@ Cloudflare's pay per crawl, the most established public convention:
   published, so none are emitted (e.g. when both request headers are sent the
   402 carries no error code).
 - Cloudflare requires the payment header to be covered by the Web Bot Auth
-  signature. Decide does not check that: a valid signature over the standard
-  components makes a charge billable (receipt). IP-range-verified crawlers
-  are still charged (`crawler-charged`) but never get a receipt and never
-  count as billable.
+  signature. Decide does not check that yet: a bound signature (nonce,
+  request target, registered authority) makes a charge billable.
+  IP-range-verified crawlers are never charged or let through for a price
+  (402 `SignatureRequired`).
 - Currency is USD only; other currencies are treated as no intent.
 - No settlement, no per-crawler accounts or budgets, no invoicing (stage 0 is
   receipts + statements only; stages 1–2 in TODO.md).
@@ -376,8 +477,26 @@ applies as before).
 `Signature-Agent` is accepted as an sf-string with an https origin, or as an
 sf-dictionary keyed by signature label (later draft revisions); a URL ending
 in the well-known directory path is reduced to its origin. The directory
-response's own signature is not verified (trust = HTTPS + allowlist). Nonces
-are not tracked (no replay cache; `created`/`expires` bound the window).
+response's own signature is not verified (trust = HTTPS + allowlist).
+
+**Binding and replay** (`internal/wba/registry.go` `Service.Check`,
+`replay.go`):
+
+- No signature is valid for more than 5 minutes (`expires - created`, or
+  `created` age without `expires`), plus 60 s clock skew.
+- When the site has registered domains (control plane `Site.domains`, signed
+  into the license as the `domains` claim), `@authority` must be one of them
+  or a subdomain (`*.d` = subdomains only); otherwise the signature is
+  invalid. The authority is the Host the customer's server saw, which the
+  client controls, so without this a signature a crawler made for another
+  site could be presented here. Sites without registered domains still
+  verify signatures (identity) but never bind them.
+- A signature with a `nonce` is accepted once per (keyid, nonce) within its
+  validity window: `fp:wba:nonce:<hash>` `SET NX` in Redis (shared by every
+  instance), else a bounded per-process set. A store error accepts the nonce
+  (fail open). A replay is invalid.
+- *Bound* = nonce + request target covered + registered authority. Only bound
+  signatures carry `wba:bound` and can be charged.
 Component parameters other than `;key` (`sf`, `bs`, `req`, `tr`, `name`) are
 unsupported → invalid.
 
@@ -446,9 +565,14 @@ adds nothing. See *Hot path and Redis* under Operational notes.
      IP that hit a honeypot in the last hour +20, ≥10 requests with almost
      no asset fetches +15, metronomic timing (≥8 gaps, mean < 10 s,
      CV < 0.15) +15.
-   - **4b JA4** (`internal/ja4`, only when the SDK sends `ja4`) — one
-     fingerprint with > 5 distinct UAs in 10 min +25, a raw-tool TLS shape
-     from a small embedded seed list +20. A missing `ja4` is neutral.
+   - **4b JA4** (`internal/ja4`, only when the SDK sends a valid `ja4`:
+     `[a-z0-9_]`, ≤ 64 bytes, anything else is ignored everywhere) — one
+     fingerprint with > 5 distinct UAs in 10 min **from one source /24 or /48
+     on one site** +25 (counter key `fp:ja4:ua:<site>:<prefix>:<fnv64 of the
+     ja4>`; a global counter let one tenant's traffic, or a forged field,
+     flag every visitor sharing a common browser JA4 on every site), a
+     raw-tool TLS shape from a small embedded seed list +20. A missing
+     `ja4` is neutral.
    - **4c Client challenge** — see *Client challenge (opt-in)*; a solved
      token −30. Unlike 4a/4b it runs for every request on an enabled route,
      not only inconclusive ones.
@@ -462,7 +586,8 @@ adds nothing. See *Hot path and Redis* under Operational notes.
    scorer writes: `fp:rep:ip:<prefix /24|/48>` and `fp:rep:ja4:<ja4>`,
    values 0–100, cached in-process 60 s) — ≥70 +20, 40–69 +10 per key.
    `REDIS_URL` unset or key missing → skipped. `fp:rep:asn:*` is reserved
-   but not read (decide has no ASN database).
+   but neither written nor read (decide has no ASN database). What may feed
+   these keys: [Shared reputation: trust model](#shared-reputation-trust-model).
 
 Bands: 0–20 human · 20–60 unsure · 60–85 likely automation · 85–100
 confirmed. Family stays `unknown` below 60 without a declared identity.
@@ -698,7 +823,17 @@ every decide in step:
 2. **Verify**: the Ed25519 signature over the exact manifest bytes
    (`TABLES_PUBLIC_KEY`), each file's SHA-256 and size, `seq` strictly
    greater than the bundle in use (an older one is refused as a rollback),
-   both documents parse.
+   the manifest's `not_after` not passed and its `environment` equal to
+   `FENCEPOST_ENVIRONMENT` (a staging bundle signed with the same key is
+   refused), both documents parse. Manifests from publishers that predate
+   `not_after`/`environment` are still accepted.
+   **Rollback protection survives restarts**: the highest applied `seq` is
+   persisted as `<TABLES_CACHE_DIR>/seq` and loaded before the first sync, so
+   an older validly signed bundle is refused even when nothing is applied
+   yet. Without `TABLES_CACHE_DIR` a restarted decide accepts any validly
+   signed, unexpired bundle once (set the cache dir in production). The
+   publisher re-signs an unchanged bundle once half of its 7-day validity
+   has passed.
 3. **Swap**: only after everything verified, the tables snapshot and the
    published policy set are swapped in back to back (two atomic pointers;
    no request ever sees a half-written table). A site listed in the bundle is

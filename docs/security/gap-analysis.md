@@ -36,10 +36,12 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Session revocation, management-token expiry | ✓ | `services/sessions.py`, `api/deps.py` |
 | Rate limiting on sign-in endpoints | ✓ | `services/ratelimit.py` (Redis or per-process) |
 | CSRF protection for cookie sessions | ✓ | `middleware.py` |
-| Production refuses default secrets | ◐ | Control plane: defaults to `production`, refuses the shipped secrets, open metrics, FakeStripe webhooks and missing billing config at startup (`main.py`, `services/billing.py`); `decide` `main.go` not reviewed here |
+| Production refuses default secrets | ✓ | Control plane: defaults to `production`, refuses the shipped secrets, open metrics, FakeStripe webhooks and missing billing config at startup (`main.py`, `services/billing.py`); `decide` assumes production when `CONTROL_URL` is set |
 | Least privilege for machine credentials | ◐ | Management tokens cannot create tokens or change people; no scopes yet (TODO) |
 | Login CSRF / OAuth state, re-authentication for account changes | ✓ | GitHub state + PKCE, sign-in link confirm step, email change needs TOTP or a fresh sign-in (`api/auth.py`, `api/account.py`) |
 | Security headers on control-plane responses | ✓ | `middleware.py` (`SecurityHeadersMiddleware`) |
+| Revocation of issued license tokens | ◐ | Key-hash re-check every 5 min (`decide` `license/revoke.go`); fail open while the control plane is down |
+| Threat model for cross-tenant paths (reputation, events, Web Bot Auth) | ◐ | [threat-model.md](threat-model.md); sybil tenants remain a residual risk for shared reputation |
 | MFA on all provider consoles (hosting, Stripe, email, GitHub), quarterly access reviews | ✗ | Policy written in `access-control.md`, not evidenced |
 | Tamper-evident, retained audit log; logging of staff access to production | ◐ | Org audit log kept 24 months, sessions purged 30 days after they end (`services/jobs.py`); not tamper-evident; staff access not logged |
 
@@ -66,8 +68,9 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Automated dependency updates | ✗ | No Dependabot/Renovate config |
-| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck, bundler-audit, composer audit, Trivy image scan in CI (PR/manual runs only); no automated dependency-update PRs |
+| Automated dependency updates | ✓ | `.github/dependabot.yml`: monthly grouped PRs for GitHub Actions, npm, uv, Go modules, Docker base images and the Coolify compose file; security updates to be switched on in the repository settings |
+| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck, bundler-audit, composer audit, Trivy image scan in CI (PR/manual runs only) |
+| CI supply chain | ✓ | `permissions: contents: read` in `ci.yml`; every third-party action pinned to a commit SHA (`ci.yml`, `images.yml`) |
 | External penetration test | ✗ | Planned before general availability |
 | Published responsible-disclosure policy / `security.txt` | ✗ | Text drafted in `vulnerability-management.md` |
 

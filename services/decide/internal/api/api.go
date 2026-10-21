@@ -43,9 +43,13 @@ type Server struct {
 	Tables    *tables.Store
 	Policies  *policy.Provider
 	Keys      *license.KeyValidator
-	Limiter   ratelimit.Counter
-	Sink      *events.Sink
-	Meter     *events.Meter
+	// Revocations refuses license JWTs whose key was revoked or whose site
+	// was suspended since issue (claim kh, re-checked in the background).
+	// Optional: nil (dev mode) never revokes.
+	Revocations *license.Revocations
+	Limiter     ratelimit.Counter
+	Sink        *events.Sink
+	Meter       *events.Meter
 	// Ledger receives pay-per-crawl ledger rows (crawl_ledger table).
 	// Optional: nil records nothing, decisions are unaffected.
 	Ledger *events.Sink
@@ -72,6 +76,14 @@ type Server struct {
 	// dashboard's connected / stale status. Optional: nil records nothing.
 	Heartbeats *heartbeat.Reporter
 
+	// LicenseLimiter bounds GET /v1/license per client IP for keys that are
+	// not already cached as valid (see handleLicense). nil → the default
+	// (DefaultLicensePerIP), set by Router.
+	LicenseLimiter *ratelimit.Buckets
+	// EventsLimiter bounds POST /v1/events rows per site. nil → the default
+	// (eventsPerSiteRate), set by Router.
+	EventsLimiter *ratelimit.Buckets
+
 	// Shadow logs feature vectors and scores them with the shadow model
 	// (internal/model). Optional: nil (the default) does nothing. It only
 	// ever writes the features table — never the response or the verdict.
@@ -83,6 +95,12 @@ type Server struct {
 // so a service without OTEL_EXPORTER_OTLP_ENDPOINT runs the exact same
 // handler chain as one built without tracing support.
 func (s *Server) Router() http.Handler {
+	if s.LicenseLimiter == nil {
+		s.LicenseLimiter = ratelimit.NewBuckets(licensePerIPRate, licensePerIPBurst, licenseLimiterKeys)
+	}
+	if s.EventsLimiter == nil {
+		s.EventsLimiter = ratelimit.NewBuckets(eventsPerSiteRate, eventsSiteBurst, 100_000)
+	}
 	r := chi.NewRouter()
 	r.Use(middleware.RealIP)
 	r.Use(requestLogger)
@@ -179,6 +197,10 @@ func (s *Server) licenseAuth(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid license token"})
 			return
 		}
+		if s.Revocations.Revoked(claims.KeyHash) {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "license revoked"})
+			return
+		}
 		s.Heartbeats.Seen(claims.Site)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey, claims)))
 	})
@@ -191,10 +213,38 @@ func claimsFrom(ctx context.Context) *license.Claims {
 
 // ---- GET /v1/license ----
 
+// Per-client-IP budget of /v1/license calls whose key is not cached as valid
+// (unknown, malformed or new keys). Generous because many SDK instances can
+// share one egress IP (serverless platforms, NAT); the hard bound on control
+// plane load is the KeyValidator's global miss budget. The client IP is
+// r.RemoteAddr after chi's RealIP, i.e. a forwarded header when one is sent,
+// so this limit is best effort against a client that forges them.
+const (
+	licensePerIPRate   = 2  // per second
+	licensePerIPBurst  = 30 // requests
+	licenseLimiterKeys = 50_000
+)
+
+func clientIP(r *http.Request) string {
+	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		return ap.Addr().String()
+	}
+	return r.RemoteAddr
+}
+
 func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 	key := bearer(r)
 	if key == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing secret key"})
+		return
+	}
+	if !license.WellFormedKey(key) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid key"})
+		return
+	}
+	if s.Keys.Remote() && !s.Keys.KnownGood(key) && !s.LicenseLimiter.Allow(clientIP(r), 1) {
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many license requests"})
 		return
 	}
 	ent, err := s.Keys.Validate(r.Context(), key)
@@ -208,6 +258,8 @@ func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 			outcome = "invalid"
 		case errors.Is(err, license.ErrSuspended):
 			outcome = "suspended"
+		case errors.Is(err, license.ErrRateLimited):
+			outcome = "rate_limited"
 		default:
 			outcome = "upstream_error"
 			span.SetStatus(codes.Error, err.Error())
@@ -222,18 +274,24 @@ func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, license.ErrSuspended):
 		writeJSON(w, http.StatusPaymentRequired, map[string]string{"error": "subscription inactive"})
 		return
+	case errors.Is(err, license.ErrRateLimited):
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many license requests"})
+		return
 	default:
 		slog.Error("license: entitlement check failed", "err", err)
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "entitlements unavailable"})
 		return
 	}
 	version := s.Tables.Current().Version
-	tok, err := license.IssueRegion(s.JWTSecret, ent.SiteID, ent.Plan, ent.Region, version, time.Now())
+	kh := license.KeyHash(key)
+	tok, err := license.IssueEntitlement(s.JWTSecret, ent, kh, version, time.Now())
 	if err != nil {
 		slog.Error("license: sign failed", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not issue license"})
 		return
 	}
+	s.Revocations.MarkValid(kh)
 	writeJSON(w, http.StatusOK, map[string]string{"jwt": tok, "tables": version})
 }
 
@@ -393,6 +451,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	ip, _ := netip.ParseAddr(req.IP) // invalid IP → zero Addr → no IP evidence
 
 	pol := s.Policies.Get(site)
+	path := routePath(req.Path)
 
 	// Allowlist short-circuits everything.
 	if reason, ok := pol.Allowlisted(req.UA, ip); ok {
@@ -418,23 +477,30 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	}
 
 	res := score.Evaluate(score.Input{
-		UA: req.UA, IP: ip, Path: routePath(req.Path),
+		UA: req.UA, IP: ip, Path: path,
 		Headers: headerMap(req.Hdr), RatePM: ratePM, Match: match,
-		WBA: s.checkWBA(req, match),
+		WBA: s.checkWBA(storeCtx, req, match),
 	})
 
 	// Layers 4-5 cost more than the table lookups above, so they only run
 	// when the cheap layers left the request unresolved.
 	lateRan := res.Inconclusive()
+	repWeight := 0 // what shared reputation added; reputation evidence excludes it
 	if lateRan {
-		res = score.Apply(res, s.lateSignals(storeCtx, site, ip, req, pol))
+		sigs := s.lateSignals(storeCtx, site, ip, req, pol)
+		for _, sig := range sigs {
+			if strings.HasPrefix(sig.Evidence, "rep:") {
+				repWeight += sig.Weight
+			}
+		}
+		res = score.Apply(res, sigs)
 	}
 
 	// Layer 4c: the opt-in client challenge. A solved token is evidence the
 	// client ran a browser's JS, so it lowers the score; an unsolved or
 	// invalid one on an enabled route asks for a proof. Verification failures
 	// fail open — they are treated as "no token", never as a block.
-	challengeOn, difficulty := pol.ChallengeFor(routePath(req.Path))
+	challengeOn, difficulty := pol.ChallengeFor(path)
 	var askChallenge bool
 	if challengeOn {
 		if req.Tok != nil && *req.Tok != "" {
@@ -450,7 +516,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		}
 	}
 
-	dec := pol.Decide(routePath(req.Path), res.Group, res.Family)
+	dec := pol.Decide(path, res.Group, res.Family)
 
 	resp := DecideResponse{
 		Verdict:  dec.Action,
@@ -475,6 +541,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		resp.Challenge = challenge.Issue(s.JWTSecret, site, ip, difficulty, time.Now())
 		resp.ChallengeDifficulty = challengeDifficulty(difficulty)
 	}
+	s.recordEvidence(ctx, site, ip, req.JA4, res, resp.Verdict, repWeight)
 	// Shadow scoring (internal/model): inputs are copied, nothing comes back.
 	s.Shadow.Observe(model.Obs{
 		Site: site, RID: req.RID, Match: match.Kind, Result: res, RatePM: ratePM, LateRan: lateRan,
@@ -484,9 +551,34 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	return resp
 }
 
+// recordEvidence emits decide's own reputation evidence for this decision
+// (events/evidence.go has the trust model). Only unverified traffic with a
+// valid source address counts, and the score excludes what reputation itself
+// added, so a condemned identifier cannot keep itself condemned.
+func (s *Server) recordEvidence(ctx context.Context, site string, ip netip.Addr, fp string, res score.Result, verdict string, repWeight int) {
+	if s.Sink == nil || res.Verified || !ip.IsValid() {
+		return
+	}
+	region := regionOf(ctx)
+	if !s.Sink.WantsEvidence(region) {
+		return
+	}
+	ev := events.Evidence{SiteID: site, At: time.Now(), Addr: ip}
+	if ja4.Valid(fp) {
+		ev.JA4 = fp
+	}
+	if res.Score-repWeight >= score.BadThreshold {
+		ev.Bad = 1
+		if verdict == "block" || verdict == "limit" {
+			ev.Hard = 1
+		}
+	}
+	s.Sink.PushEvidence(region, ev)
+}
+
 // checkWBA runs Web Bot Auth verification. It never blocks: a key-cache miss
 // schedules a background fetch and the request is scored without WBA.
-func (s *Server) checkWBA(req *DecideRequest, match tables.Match) score.WBA {
+func (s *Server) checkWBA(ctx context.Context, req *DecideRequest, match tables.Match) score.WBA {
 	if s.WBA == nil {
 		return score.WBA{}
 	}
@@ -494,29 +586,31 @@ func (s *Server) checkWBA(req *DecideRequest, match tables.Match) score.WBA {
 	if match.Kind == tables.MatchSpoofed {
 		uaFamily = match.Claimed
 	}
-	out, fam, ok := s.WBA.Check(wba.Request{
+	var domains []string
+	if c := claimsFrom(ctx); c != nil {
+		domains = c.Domains
+	}
+	out, fam, ok := s.WBA.Check(ctx, wba.Request{
 		Method: req.Method, Scheme: req.Scheme, Authority: req.Authority,
 		Path: req.Path, Headers: req.Hdr,
-	}, uaFamily)
+	}, uaFamily, domains)
 	if !ok {
 		if out.Status == wba.StatusInvalid {
 			slog.Debug("wba: invalid signature, ignoring", "origin", out.Origin, "err", out.Err)
 		}
 		return score.WBA{Evidence: out.Evidence()}
 	}
-	return score.WBA{Verified: true, Family: fam.ID, Purpose: fam.Purpose, Evidence: out.Evidence()}
+	return score.WBA{Verified: true, Bound: out.Bound, Family: fam.ID, Purpose: fam.Purpose, Evidence: out.Evidence()}
 }
 
-// routePath is the request path without its query string. SDKs send the
-// full path because Web Bot Auth signatures may cover the query (@query,
-// @target-uri); policy routes, honeypots and the challenge match the path
-// alone, so "/pricing?ref=x" still matches a "/pricing" rule.
+// routePath is the normalised request path every path rule matches against
+// (policy.NormalizePath: query cut, escapes decoded, "//" and dot segments
+// resolved). SDKs send the raw path with its query because Web Bot Auth
+// signatures cover it as sent (@path, @query, @target-uri); only matching
+// uses the normalised form, so "/pricing?ref=x" and "/%70ricing" both match
+// a "/pricing" rule.
 func routePath(p string) string {
-	path, _, _ := strings.Cut(p, "?")
-	if path == "" {
-		return "/"
-	}
-	return path
+	return policy.NormalizePath(p)
 }
 
 func headerMap(hdr [][2]string) map[string]string {
@@ -547,6 +641,17 @@ func (s *Server) handleTables(w http.ResponseWriter, r *http.Request) {
 
 // ---- POST /v1/events ----
 
+// Abuse bounds of POST /v1/events (per decide instance). Rows are analytics
+// of the posting site only (they never feed shared reputation, see
+// events/evidence.go), but they cost queue space and ClickHouse inserts.
+const (
+	// MaxEventsPerBatch: a larger batch is refused (413). The SDKs send at
+	// most 50 rows, the lab simulator a few thousand.
+	MaxEventsPerBatch = 5000
+	eventsPerSiteRate = 5000   // rows per second per site
+	eventsSiteBurst   = 20_000 // rows
+)
+
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	var raw json.RawMessage
 	body := http.MaxBytesReader(w, r.Body, 4<<20)
@@ -572,14 +677,26 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			batch = []json.RawMessage{raw}
 		}
 	}
+	if len(batch) > MaxEventsPerBatch {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "too many events in one batch"})
+		return
+	}
 	site := ""
 	if c := claimsFrom(r.Context()); c != nil {
 		site = c.Site
 	}
-	for i, e := range batch {
-		batch[i] = events.Normalize(e, site)
+	if !s.EventsLimiter.Allow(site, float64(len(batch))) {
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "event rate limit exceeded"})
+		return
 	}
-	s.Sink.PushRegion(regionOf(r.Context()), batch) // only ever the site's own region
+	rows := batch[:0]
+	for _, e := range batch {
+		if row, ok := events.Normalize(e, site); ok {
+			rows = append(rows, row)
+		}
+	}
+	s.Sink.PushRegion(regionOf(r.Context()), rows) // only ever the site's own region
 	w.WriteHeader(http.StatusAccepted)
 }
 

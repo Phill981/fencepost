@@ -9,7 +9,7 @@ decide ──produce──▶ Redpanda topic fencepost.events
                         │
                      scorer (this service, consumer group fencepost-scorer)
                         ├──batched JSONEachRow INSERT──▶ ClickHouse events
-                        └──rolling aggregates──▶ Redis fp:rep:{ip|asn|ja4}:<id>
+                        └──rolling aggregates──▶ Redis fp:rep:{ip|ja4}:<id>
                                                    ▲ read back by decide for
                                                      shared-reputation scoring
 ```
@@ -20,30 +20,39 @@ Messages are JSON objects shaped exactly like the ClickHouse `events` schema
 row stands for) are optional: absent → the column DEFAULTs ('' / 1), mistyped
 → repaired, so older producers keep working. The scorer batches rows (flush every 2 s
 or 500 rows), inserts them with the same `JSONEachRow` + async-insert settings
-decide used when it wrote directly, and maintains per-`ip_prefix` / `asn` /
-`ja4` reputation keys (`fp:rep:*`, integer 0-100, higher = worse, 6 h TTL,
+decide used when it wrote directly, and maintains per-`ip_prefix` / `ja4`
+reputation keys (`fp:rep:*`, integer 0-100, higher = worse, 6 h TTL,
 exponential decay with a ~2 h half-life — formula documented in
-`src/fencepost_scorer/reputation.py`). Malformed messages are skipped and
+`src/fencepost_scorer/reputation.py`) from decide's evidence messages only. Malformed messages are skipped and
 counted; failed inserts are retried with backoff and spilled to a bounded
 in-memory buffer (oldest dropped with a counter) so a batch is never lost
 silently. One metering line is logged every 30 s:
-`consumed= inserted= malformed= rep_keys_written= spill= dropped=`.
+`consumed= inserted= malformed= evidence= rep_keys_written= spill= dropped=`.
 
 ## Reputation
 
-Each flush first inserts the batch, then folds it into the reputation
-aggregates and publishes them (`src/fencepost_scorer/reputation.py` has the
-full formula).
+Shared reputation is cross-tenant (one site's traffic raises the score of an
+IP prefix / JA4 on every other site of the region), so only
+**decide-authored evidence** feeds it:
 
-- **Weighted by `sample_rate`.** Every row adds its `sample_rate` (clamped to
-  1..1000; missing, non-numeric or boolean → 1) to the decayed counters, not
-  1. The SDKs keep only 1 in 10 plain allows and mark each kept one
-  `sample_rate = 10`, while every non-allow and flagged allow is kept at 1.
-  Counting rows instead would over-state the bad and hard shares about 10x
-  for any key that also carries real human traffic (a shared residential
-  /24, a popular ASN, a browser JA4). With the weighting both shares are
-  unbiased estimates of the real request mix, and the volume damping
-  constant (K = 20) is measured in real requests.
+- **Two kinds of message on one topic.** Event rows (no header) are tenant
+  input forwarded by decide from `POST /v1/events`: inserted into ClickHouse,
+  **never** counted towards reputation — their score, verdict and
+  `sample_rate` are whatever the tenant claims. Evidence messages carry the
+  Kafka header `fp-kind: evidence`, which only decide's producer sets (one per
+  `/v1/decide` decision on unverified traffic: `site_id`, `ip_prefix`, `ja4`,
+  `bad` = score before reputation ≥ 60, `hard` = bad and block/limit). They
+  are folded into reputation and never inserted. A row whose *body* looks
+  like evidence but has no header is a row.
+- **Multi-site agreement, per-site cap.** A tenant still chooses which IP /
+  JA4 its decide calls are about. Each site's contribution per identifier is
+  kept separately and capped at 50 decayed decisions, and the published value
+  is 0 until `REP_MIN_SITES` (default 3) distinct sites reported bad evidence.
+  One tenant — however much it sends — cannot condemn a victim prefix or a
+  common browser JA4. Sybil tenants are the residual risk
+  (docs/security/threat-model.md).
+- **Bounded memory.** At most `REP_MAX_IDS` identifiers (lowest volume
+  evicted first) and 64 sites per identifier.
 - **Pipelined writes.** All live `fp:rep:*` keys are written with `SET … EX`
   (6 h TTL) in one non-transactional Redis pipeline — one round trip per
   flush, not one per key. A client without `pipeline()` falls back to
@@ -53,6 +62,9 @@ full formula).
   stay in memory and every flush writes the full snapshot, so the next
   successful publish catches up. Each failure logs a warning and increments
   `fencepost_scorer_reputation_publish_failures_total`.
+
+`fp:rep:asn:*` is no longer written: evidence has no ASN (decide has no ASN
+database), and decide never read it.
 
 ## Data regions
 
@@ -83,6 +95,8 @@ non-personal aggregates across regions, but this one does not.
 | `REP_TTL_S` | `21600` | TTL on reputation keys (6 h) |
 | `REP_HALF_LIFE_S` | `7200` | reputation decay half-life (2 h) |
 | `REGION` | `eu` | data region this instance serves; for a non-default region the topic/group default to `fencepost.events.<region>` / `fencepost-scorer-<region>` |
+| `REP_MIN_SITES` | `3` | distinct sites that must report bad evidence before an identifier gets a non-zero reputation (the sim lab, with one site, sets 1) |
+| `REP_MAX_IDS` | `200000` | identifiers tracked in memory |
 
 ## Run
 

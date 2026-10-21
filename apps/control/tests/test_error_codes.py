@@ -79,6 +79,9 @@ UNCODED = {
     "{}: items expected",
     "{}: type must be one of {}",
     "{}: rows of [label, value] expected",
+    "{}: link target {} takes a placeholder only as mailto:{{key}}",
+    "{}: link target {} must be https:, mailto:, # or a path on this site",
+    "{}: link markup is not allowed in company values",
     "Choose one of: {}.",  # SignupError(field, f"invalid_{field}", ...) — matched as choose_one_of
 }
 

@@ -1,9 +1,15 @@
 package wba
 
 import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"log/slog"
+	"net"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/tables"
 )
@@ -173,6 +179,10 @@ type Service struct {
 	Registry *Registry
 	Store    *KeyStore
 	Verifier *Verifier
+	// Replay remembers (keyid, nonce) pairs for their validity window.
+	// NewService installs a per-process MemoryReplay; cmd/decide swaps in
+	// the Redis one so every instance shares it.
+	Replay ReplayGuard
 }
 
 // NewService wires a Service over a tables source and the raw
@@ -180,17 +190,37 @@ type Service struct {
 func NewService(current func() *tables.Tables, extraOrigins string) *Service {
 	reg := NewRegistry(current, extraOrigins)
 	store := NewKeyStore(reg.Allowed)
-	return &Service{Registry: reg, Store: store, Verifier: &Verifier{Keys: store}}
+	return &Service{Registry: reg, Store: store, Verifier: &Verifier{Keys: store}, Replay: NewMemoryReplay()}
 }
 
 // Check verifies the request and, when the signature is valid, resolves the
 // family the origin vouches for. uaFamily is the family the UA claimed (""
-// when none). ok is true only for a verified signature with a family.
-func (s *Service) Check(r Request, uaFamily string) (Outcome, Candidate, bool) {
+// when none); domains are the site's registered domains (license claim).
+// ok is true only for a verified signature with a family.
+//
+// With registered domains, a signature over any other @authority is
+// invalid: the authority is the Host the customer's server saw, which a
+// client controls, so without this a signature a crawler made for another
+// site could be presented here. A nonce seen before within its validity
+// window is a replay and invalid too.
+func (s *Service) Check(ctx context.Context, r Request, uaFamily string, domains []string) (Outcome, Candidate, bool) {
 	o := s.Verifier.Verify(r)
 	if o.Status != StatusValid {
 		return o, Candidate{}, false
 	}
+	if len(domains) > 0 && !AuthorityAllowed(r.authority(), domains) {
+		return Outcome{Status: StatusInvalid, Label: o.Label, Origin: o.Origin, KeyID: o.KeyID,
+			Err: errors.New("wba: @authority is not a registered domain of the site")}, Candidate{}, false
+	}
+	if o.Nonce != "" && s.Replay != nil {
+		ttl := time.Until(o.ValidUntil) + MaxSkew
+		sum := sha256.Sum256([]byte(o.KeyID + "|" + o.Nonce)) // bounded key, whatever the client sent
+		if !s.Replay.FirstUse(ctx, hex.EncodeToString(sum[:16]), ttl) {
+			return Outcome{Status: StatusInvalid, Label: o.Label, Origin: o.Origin, KeyID: o.KeyID,
+				Err: errors.New("wba: nonce replayed")}, Candidate{}, false
+		}
+	}
+	o.Bound = o.Nonce != "" && o.CoversTarget && len(domains) > 0
 	c, ok := s.Registry.Resolve(o.Origin, uaFamily)
 	if !ok {
 		// Allowlist changed between the key fetch and now.
@@ -198,4 +228,30 @@ func (s *Service) Check(r Request, uaFamily string) (Outcome, Candidate, bool) {
 		return o, Candidate{}, false
 	}
 	return o, c, true
+}
+
+// AuthorityAllowed reports whether a (normalised) @authority names one of
+// the registered domains: the domain itself or a subdomain of it ("*.d"
+// registers the subdomains of d only). The port is ignored.
+func AuthorityAllowed(authority string, domains []string) bool {
+	host := strings.ToLower(authority)
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.TrimSuffix(host, ".")
+	if host == "" {
+		return false
+	}
+	for _, d := range domains {
+		if sub, ok := strings.CutPrefix(d, "*."); ok {
+			if strings.HasSuffix(host, "."+sub) {
+				return true
+			}
+			continue
+		}
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
 }

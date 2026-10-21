@@ -33,9 +33,11 @@ There is no CDN or DNS proxy: the customer's traffic never routes through Fencep
    behaviours".)
 3. `decide` scores the request using in-memory tables and short-lived counters (Redis or memory) and returns a
    verdict. Nothing about the request is written to disk on this path.
-4. The SDK posts a sampled batch of event rows to `POST /v1/events`. `decide` normalises each row before it is
-   queued: IP → /24 or /48 prefix, User-Agent → 64-bit SHA-256 hash, Referer → cross-site host only, `site_id` →
-   the license's site, unknown fields dropped (`services/decide/internal/events/normalize.go`).
+4. The SDK posts a sampled batch of event rows to `POST /v1/events`. `decide` rebuilds each row from a column
+   allowlist before it is queued: IP → /24 or /48 prefix (re-derived for every producer), User-Agent → 64-bit
+   keyed HMAC-SHA-256 pseudonym, Referer → cross-site host only, `site_id` → the license's site, unknown
+   fields and non-object rows dropped (`services/decide/internal/events/normalize.go`). These rows never feed
+   shared reputation; only decide's own per-decision evidence does ([threat-model.md](threat-model.md)).
 5. Rows go to ClickHouse (directly or through Kafka and the scorer). The control plane reads them to render the
    dashboard.
 
@@ -60,24 +62,52 @@ during the decision, and as part of short-lived Redis counter keys.
 
 - **In transit, SDK → decision API:** every SDK defaults to `https://api.fencepost.dev`.
 - **In production: TLS terminates at [reverse proxy / load balancer], to be configured.** The services listen on
-  plain HTTP; the lab's nginx (`sim/nginx.conf`) listens on port 80. No TLS configuration is in the repository.
+  plain HTTP; the dashboard's nginx (`apps/dashboard/nginx.conf`, `sim/nginx.conf`; nginx-unprivileged, uid
+  101) listens on port 8080. No TLS configuration is in the repository; the Coolify deployment terminates TLS in
+  Coolify's proxy and sends HSTS from nginx.
 - **Session cookies** are HttpOnly, `SameSite=Lax`, `Path=/` without `Domain`, and with
   `FENCEPOST_ENVIRONMENT=production` also `Secure` with the `__Host-` name prefix
   (`apps/control/src/fencepost_control/api/auth.py`). The cookie only carries a signed session id; the session
   is stored server-side and checked on every request, so logout (or "log out everywhere") invalidates copies
   of the cookie (`services/sessions.py`).
-- **Internal traffic** (decide ↔ control plane, ClickHouse, Redis, Kafka): **Plan** — not encrypted in the
-  repository's configuration; to be placed on a private network and/or TLS in production.
+- **Internal traffic** (decide ↔ control plane, ClickHouse, Redis, Kafka): not encrypted in the repository's
+  configuration; in the Coolify deployment every store is reachable only on the stack's own Docker network
+  (`deploy/coolify/docker-compose.yml`, `expose` only). Redis requires a password (`REDIS_PASSWORD`);
+  ClickHouse has one user per role: `fp` for the control plane (SELECT + ALTER DELETE), `fp_ingest` for decide
+  and the scorer (INSERT, plus SELECT on the six `events` columns the hourly rollup view reads), the admin only for the init script (`infra/clickhouse/init-schema.sh`).
+  Redpanda has **no authentication** (its clients have no SASL settings yet); the network is its only access
+  control. TLS between services: **Plan**.
 - **At rest:** **Plan** — no disk or database encryption is configured in the repository; to be provided by
   encrypted volumes at the hosting provider.
 - **Secrets at rest:** API keys and tokens are stored as SHA-256 hashes; the plaintext is shown once at creation.
+
+## Browser hardening
+
+- Every page the dashboard build writes (website pages and the SPA shell) carries a Content Security Policy
+  as a meta tag: `script-src 'self'` plus the sha256 of exactly the page's own inline scripts, `connect-src`
+  limited to this origin, the control plane and the decision API, `object-src 'none'`, `base-uri 'self'`
+  (`apps/dashboard/src/lib/csp.ts`). nginx adds `frame-ancestors 'none'`, `form-action 'self'`, HSTS,
+  `X-Frame-Options`, `nosniff`, `Referrer-Policy` and `Permissions-Policy` on every response, through one
+  snippet included in every location (`apps/dashboard/nginx-headers.conf`); the `/r/<token>` preview from the
+  control plane gets its own policy that allows only its redirect script. An e2e check fails on any
+  `securitypolicyviolation` (`tests/e2e/specs/csp.spec.ts`). Styles still allow `'unsafe-inline'`.
+- Links in the docs and legal texts (`[label](href)`) render only for `https:`, `mailto:`, anchors and paths
+  on the site; the admin API refuses other targets in legal drafts and link markup in company values
+  (`apps/dashboard/src/lib/docs/inline.ts`, `services/legal.py`).
+- The trailing-slash redirect in nginx captures only plain path characters, so `/%5Cevil.com/` cannot become
+  `Location: /\evil.com`.
 
 ## Tenant isolation
 
 - Every control-plane request resolves the caller's role in the organisation that owns the requested site
   (`apps/control/src/fencepost_control/api/deps.py`).
-- Every event is pinned to the site of the license that posted it (`normalize.go`).
-- Shared reputation only stores aggregate scores per network identifier.
+- Every event is pinned to the site of the license that posted it (`normalize.go`), and one tenant's rows
+  cannot fail another tenant's insert (column allowlist, per-site retry).
+- Shared reputation only stores aggregate scores per network identifier, is built only from decide-authored
+  evidence and needs agreement from several sites with a per-site cap; trust model and residual (sybil) risk
+  in [threat-model.md](threat-model.md).
+- JA4 UA-rotation counters are scoped per site and source network; Web Bot Auth signatures are bound to the
+  site's registered domains.
 
 ## Availability
 
@@ -88,12 +118,18 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
 
 - Development defaults for `FENCEPOST_SECRET_KEY`, `FENCEPOST_JWT_SECRET` and `FENCEPOST_INTERNAL_TOKEN` are
   shipped in code. Control plane and `decide` refuse to start with them (or with an empty value) unless
-  `FENCEPOST_ENVIRONMENT` is `dev` or `test`. The control plane defaults to `production` when the variable is
-  missing (fail closed); `decide`'s own default is reviewed separately, so production still sets
-  `FENCEPOST_ENVIRONMENT=production` on both.
+  `FENCEPOST_ENVIRONMENT` is `dev` or `test`. Both fail closed: the control plane defaults to `production`
+  when the variable is missing, and `decide` treats an unset environment as `production` whenever
+  `CONTROL_URL` is set; production sets `FENCEPOST_ENVIRONMENT=production` on both anyway.
 - Outside dev/test the control plane also refuses to start without `FENCEPOST_METRICS_TOKEN` (while metrics
   are on) and without a billing setup (Stripe key + webhook secret, or `FENCEPOST_BILLING_OFFLINE=1`, under
   which FakeStripe sells nothing and `/webhooks/stripe` refuses every event).
+- License JWTs (24 h) are revocable within about 5 minutes (key-hash re-check against the control plane,
+  fail open while it is unreachable); tokens minted before the `kh` claim existed are not.
+- `decide`'s abuse limits on `/v1/license` and `/v1/events` count per process, and the per-IP license
+  limit trusts forwarded headers (chi `RealIP`). See [threat-model.md](threat-model.md).
+- `/internal/v1/entitlements` takes the key only in the `X-Fencepost-Key` header (or its hash in
+  `X-Fencepost-Key-Hash`); the old `key` query parameter is gone.
 - Rate limits (sign-in per IP and per email, second factor per user, API per session/token) count per
   process unless `FENCEPOST_REDIS_URL` is set; with several replicas and no Redis the effective limit is
   that many times higher. Behind a proxy, `FENCEPOST_TRUSTED_PROXY_HOPS` must be set or every client shares

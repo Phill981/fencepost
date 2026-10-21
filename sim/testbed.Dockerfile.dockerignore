@@ -11,3 +11,8 @@ docs
 sim/simulator
 tests
 *.pdf
+# Local secrets never enter a build context.
+**/.env
+**/.env.*
+**/*.env
+!**/.env.example

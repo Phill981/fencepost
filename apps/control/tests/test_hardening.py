@@ -1,4 +1,5 @@
 from pathlib import Path
+import hashlib
 
 import pytest
 
@@ -197,3 +198,24 @@ def test_access_log_redacts_secret_query_params():
     assert record.getMessage() == (
         '1.2.3.4:5 - "GET /actions/low-confidence?token=[redacted]&x=1 HTTP/1.1" 200'
     )
+async def test_entitlements_by_key_hash_sees_a_revocation(client, site):
+    """decide re-checks a license JWT by its key hash (claim kh); a revoked key answers 404."""
+    created = (await client.post(f"/api/v1/sites/{site['id']}/keys", json={"type": "test"})).json()
+    kh = hashlib.sha256(created["secret"].encode()).hexdigest()
+    by_hash = INTERNAL | {"X-Fencepost-Key-Hash": kh}
+    ok = await client.get("/internal/v1/entitlements", headers=by_hash)
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["site_id"] == site["id"]
+    assert ok.json()["domains"] == ["example.com"]
+
+    revoke = await client.delete(f"/api/v1/sites/{site['id']}/keys/{created['id']}")
+    assert revoke.status_code == 204
+    gone = await client.get("/internal/v1/entitlements", headers=by_hash)
+    assert gone.status_code == 404
+
+
+async def test_entitlements_rejects_a_malformed_key_hash(client):
+    resp = await client.get(
+        "/internal/v1/entitlements", headers=INTERNAL | {"X-Fencepost-Key-Hash": "abc"}
+    )
+    assert resp.status_code == 422

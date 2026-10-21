@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { NAV, PAGES, buildNav, getPage, prevNext, sectionId } from './content';
-import { parseInline, slugify } from './inline';
+import { parseInline, safeHref, slugify } from './inline';
 import { codeUnder, sectionLines, splitRow, tableUnder } from './markdown';
 import { WEBHOOK_PAYLOAD } from './pages/alert-webhooks';
 import { CLI_INSTALL, CLI_OPTIONS, CLI_USAGE } from './pages/cli';
@@ -226,6 +226,39 @@ describe('inline + markdown helpers', () => {
 			{ kind: 'text', text: ' e' }
 		]);
 		expect(slugify('Core API (any Node server)')).toBe('core-api-any-node-server');
+	});
+
+	it('keeps only https, mailto, anchor and site-relative links', () => {
+		for (const href of [
+			'/legal/privacy?lang=en',
+			'/',
+			'#section',
+			'https://dsb.gv.at',
+			'mailto:office@example.com'
+		]) {
+			expect(safeHref(href), href).toBe(true);
+			expect(parseInline(`[x](${href})`)).toEqual([{ kind: 'link', text: 'x', href }]);
+		}
+		for (const href of [
+			'javascript:alert%281%29',
+			'JavaScript:alert%281%29',
+			'data:text/html,<b>x</b>',
+			'vbscript:x',
+			'http://example.com',
+			'//evil.com',
+			'/\\evil.com',
+			'https:///evil.com',
+			'mailto://evil.com',
+			'evil.com',
+			'java\u0000script:alert%281%29'
+		]) {
+			expect(safeHref(href), href).toBe(false);
+			expect(parseInline(`a [x](${href}) b`)).toEqual([
+				{ kind: 'text', text: 'a ' },
+				{ kind: 'text', text: 'x' },
+				{ kind: 'text', text: ' b' }
+			]);
+		}
 	});
 
 	it('splits table rows on unescaped pipes only', () => {

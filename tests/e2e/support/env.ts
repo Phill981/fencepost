@@ -52,6 +52,8 @@ export const ADMIN_EMAIL_2 = 'second-admin@e2e.fencepost.dev';
 export const ADMIN_EMAIL_NO_TOTP = 'fresh-admin@e2e.fencepost.dev';
 /** The admin of the language sweep (i18n.admin.spec.ts). */
 export const ADMIN_EMAIL_I18N = 'i18n-admin@e2e.fencepost.dev';
+/** The admin of the CSP check (csp.spec.ts). */
+export const ADMIN_EMAIL_CSP = 'csp-admin@e2e.fencepost.dev';
 export const ADMIN_HOST_RULES = `${SPLIT_HOST_RULES}, MAP admin.site.test 127.0.0.1`;
 
 export const PORTS = {

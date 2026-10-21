@@ -719,7 +719,11 @@ without enforce — to every decide PoP through S3-compatible object storage:
    is only logged, decide's poll catches up.
 3. `seq` is the publish time in ms, never below the previous seq + 1, so
    several control replicas can publish without coordinating. A bundle whose
-   two checksums equal the published ones is not written again.
+   two checksums equal the published ones is not written again — unless
+   more than half of its validity has passed: the manifest carries
+   `not_after` (7 days) and `environment` (`FENCEPOST_ENVIRONMENT`), and
+   decide refuses an expired manifest or one for another environment, so the
+   periodic publish re-signs unchanged bundles in time.
 
 Triggers: any commit that writes a non-draft policy, changes an org's `plan`
 or deletes a site (SQLAlchemy `after_flush`/`after_commit` hooks, debounced
@@ -976,8 +980,12 @@ extra field) and never 500s.
 Internal API (`/internal/v1/*`, header `X-Internal-Token`):
 
 - `GET /entitlements` with `X-Fencepost-Key: <secret>` (the old `?key=` query
-  is gone) → `{site_id, plan, status}`; 404 unknown,
-  402 when suspended; updates `last_seen_at/_host`
+  is gone) → `{site_id, plan, status, region, domains}`; 404 unknown or
+  expired, 402 when suspended; updates `last_seen_at/_host`. With
+  `X-Fencepost-Key-Hash: <sha256 hex>` instead it answers the same for the
+  key with that hash without touching `last_seen_*`: decide's background
+  revocation re-check of license JWTs (claim `kh`). `domains` (≤ 50) is
+  signed into the license and binds Web Bot Auth signatures
 - `GET /policies/{site_id}` → latest compiled policy JSON
 - `POST /usage` → batched hourly counters, upserted into `usage_hourly`
 - `POST /heartbeats` → `{sites: [{site_id, seen_at}]}` from decide (about once

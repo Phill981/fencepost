@@ -56,6 +56,9 @@ const paymentRequiredBody = "Payment required (Fencepost pay-per-crawl, beta).\n
 	"This content is available to verified crawlers for the price in the crawler-price header.\n" +
 	"Retry with crawler-exact-price set to that value, or with crawler-max-price at or above it.\n"
 
+const signatureRequiredBody = "Paid access needs a Web Bot Auth signature (RFC 9421) that covers\n" +
+	"@authority and @path and carries a nonce; a verified IP range alone cannot be billed.\n"
+
 // chargeable reports whether the classified identity can be priced: verified
 // (published IP range or Web Bot Auth) and a real, non-spoofed family.
 func chargeable(res score.Result) bool {
@@ -92,6 +95,12 @@ func (s *Server) applyCharge(
 
 	ev := paycrawl.Evaluate(hdr, dec.PriceMicros)
 	info.OfferUSD = paycrawl.MicrosToUSD(ev.OfferMicros)
+	if ev.Outcome == paycrawl.Charged && !signed(res) {
+		// Verified by IP range only: nobody is billable for this request
+		// (no receipt), so a price header must not buy access. It gets the
+		// payment demand, with a reason it can act on.
+		ev.Outcome, ev.ErrorCode = paycrawl.PaymentRequired, paycrawl.ErrSignatureRequired
+	}
 
 	if dec.Mode == "monitor" {
 		// Would-have-charged: report what enforcement would do, pass through,
@@ -116,11 +125,9 @@ func (s *Server) applyCharge(
 		resp.Status = http.StatusOK
 		resp.Charged = true
 		resp.Reason += ";charge:charged"
-		resp.Headers = map[string]string{paycrawl.HeaderCharged: price}
-		if signed(res) {
-			info.Receipt = newReceiptID()
-			resp.Headers[paycrawl.HeaderReceipt] = info.Receipt
-		}
+		// Only a signed request reaches this branch (see above).
+		info.Receipt = newReceiptID()
+		resp.Headers = map[string]string{paycrawl.HeaderCharged: price, paycrawl.HeaderReceipt: info.Receipt}
 	} else {
 		info.Outcome = outcomePaymentRequired
 		resp.Verdict = "block" // see the SDK compatibility note above
@@ -131,16 +138,21 @@ func (s *Server) applyCharge(
 			resp.Headers[paycrawl.HeaderError] = ev.ErrorCode
 		}
 		resp.Body = paymentRequiredBody
+		if ev.ErrorCode == paycrawl.ErrSignatureRequired {
+			resp.Body += signatureRequiredBody
+		}
 	}
 	s.ledger(ctx, site, req, res, dec, info, ev.OfferMicros)
 }
 
 // signed reports whether the identity was proven by a verified Web Bot Auth
-// signature (not only a published IP range). Only a signed charged request
-// is billable and gets a receipt: an IP range names a network, a signature
-// names the operator who agreed to the price.
+// signature bound to this request (nonce, covered request target, a
+// registered @authority: "wba:bound"), not only a published IP range or a
+// reusable signature. Only a signed request can be charged, is billable and
+// gets a receipt: an IP range names a network, a bound signature names the
+// operator who agreed to the price for this very request.
 func signed(res score.Result) bool {
-	return res.Verified && slices.Contains(res.Evidence, "wba:verified")
+	return res.Verified && slices.Contains(res.Evidence, "wba:verified") && slices.Contains(res.Evidence, "wba:bound")
 }
 
 // receiptEncoding is lower-case RFC 4648 base32 without padding: header-,
