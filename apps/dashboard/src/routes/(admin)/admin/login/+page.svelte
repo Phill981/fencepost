@@ -15,6 +15,13 @@
 		error = '';
 		try {
 			const res = await admin.requestLink(email.trim());
+			// `vite dev` (pnpm dev:split) only: the control plane hands back the
+			// link when no mail goes out, so go straight to it instead of the
+			// inbox step. Built bundles keep the explicit button.
+			if (import.meta.env.DEV && res.dev_link) {
+				location.assign(res.dev_link);
+				return;
+			}
 			sent = true;
 			devLink = res.dev_link ?? '';
 		} catch (err) {

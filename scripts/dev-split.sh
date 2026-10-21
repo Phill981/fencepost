@@ -44,6 +44,10 @@ trap cleanup EXIT INT TERM
 	fi
 	uv run alembic upgrade head >/dev/null
 	echo "  control plane: database migrated (alembic upgrade head)"
+	# Bot catalog, the lab org and the FENCEPOST_ADMIN_EMAILS accounts (the
+	# first one owns the lab org), so an admin can sign in on a fresh dev.db.
+	uv run python -m fencepost_control.seed >/dev/null
+	echo "  control plane: seeded (bot catalog, lab org, admin accounts)"
 	# The control plane defaults to production rules; this is a dev run.
 	FENCEPOST_AUTO_CREATE_DB=0 \
 		FENCEPOST_DASHBOARD_URL="$app" \
