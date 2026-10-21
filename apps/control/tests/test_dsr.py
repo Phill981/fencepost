@@ -13,8 +13,8 @@ from sqlalchemy import select
 from fencepost_control.models import AdminAudit, AuditLog
 from fencepost_control.services.dsr import PrefixError, normalize_prefix
 from tests.chfake import TableStore, event
+from tests.conftest import user_client
 from tests.test_admin_panel import ADMIN, enrol_totp
-from tests.test_dashboard_settings import user_client
 
 EU = "http://ch-eu:8123/?database=fencepost"
 US = "http://ch-us:8123/?database=fencepost"

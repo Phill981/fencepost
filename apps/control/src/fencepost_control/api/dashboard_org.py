@@ -17,7 +17,6 @@ Accepting an invite (``/invites/{token}…``) is not org-scoped: the token names
 the org, and accepting needs a signed-in user whose email matches the invite.
 """
 
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
@@ -26,8 +25,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.dashboard import EVENT_RETENTION_DAYS, DashCtx, _clickhouses, dash_ctx
-from fencepost_control.api.deps import ROLE_RANK, get_actor, get_db, org_role
+from fencepost_control.api.dashboard import (
+    EVENT_RETENTION_DAYS,
+    DashActor,
+    DashCtx,
+    _clickhouses,
+    _require,
+    dash_actor,
+    dash_ctx,
+)
+from fencepost_control.api.deps import get_actor, get_db
 from fencepost_control.db import utcnow
 from fencepost_control.emails.messages import member_invite_email, org_mfa_required_email
 from fencepost_control.models import (
@@ -50,35 +57,10 @@ router = APIRouter(tags=["dashboard-settings"])
 
 Role = Literal["owner", "admin", "member"]
 
-@dataclass
-class DashActor:
-    role: str
-    user: User | None
-    label: str
-    open: bool
-
-
 def _need_org(ctx: DashCtx) -> Org:
     if ctx.org is None:
         raise HTTPException(status_code=404, detail="No organization for this account")
     return ctx.org
-
-
-async def dash_actor(
-    request: Request, ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)
-) -> DashActor:
-    if request.app.state.settings.open_dashboard:
-        return DashActor(role="owner", user=None, label="open-dashboard", open=True)
-    org = _need_org(ctx)
-    actor = await get_actor(request, db)
-    role = await org_role(db, actor, org.id)
-    return DashActor(role=role, user=actor.user, label=actor.label, open=False)
-
-
-def _require(actor: DashActor, minimum: str, what: str) -> None:
-    if ROLE_RANK[actor.role] < ROLE_RANK[minimum]:
-        who = "owners" if minimum == "owner" else "admins and owners"
-        raise HTTPException(status_code=403, detail=f"Only {who} can {what}.")
 
 
 def _team_error(exc: team.TeamError) -> HTTPException:

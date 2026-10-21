@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from fencepost_control.models import AuditLog, Org
 from fencepost_control.services import mfa
-from tests.test_dashboard_settings import add_member, user_client
+from tests.conftest import add_member, user_client
 
 
 @pytest.fixture

@@ -18,7 +18,15 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.dashboard import DashCtx, _catalog, _clickhouse, _policy_doc, dash_ctx
+from fencepost_control.api.dashboard import (
+    DashActor,
+    DashCtx,
+    _catalog,
+    _clickhouse,
+    _policy_doc,
+    dash_ctx,
+    dash_role,
+)
 from fencepost_control.api.deps import get_db
 from fencepost_control.services.clickhouse import (
     parse_ch_datetime,
@@ -249,6 +257,7 @@ async def blocked_action(
     body: BlockedActionIn,
     ctx: DashCtx = Depends(dash_ctx),
     db: AsyncSession = Depends(get_db),
+    _actor: DashActor = Depends(dash_role("admin", "change the policy")),
 ):
     if ctx.site is None:
         raise HTTPException(status_code=404, detail="No site to set an override for")

@@ -28,7 +28,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.deps import get_actor, get_db, get_site_checked, require_feature
+from fencepost_control.api.deps import (
+    ROLE_RANK,
+    get_actor,
+    get_db,
+    get_site_checked,
+    org_role,
+    require_feature,
+)
 from fencepost_control.api.policies import latest_compiled
 from fencepost_control.db import utcnow
 from fencepost_control.models import (
@@ -38,6 +45,7 @@ from fencepost_control.models import (
     Policy,
     RouteRule,
     Site,
+    User,
 )
 from fencepost_control.services import dashboard_stats as stats
 from fencepost_control.services import demo_dashboard as demo
@@ -131,6 +139,52 @@ async def dash_ctx(request: Request, db: AsyncSession = Depends(get_db)) -> Dash
         raise HTTPException(status_code=404, detail="No site for this account")
     org = await db.get(Org, site.org_id)
     return _remember_region(request, DashCtx(site=site, org=org, actor_label=actor.label))
+
+
+@dataclass
+class DashActor:
+    role: str
+    user: User | None
+    label: str
+    open: bool
+
+    @property
+    def is_token(self) -> bool:
+        """A management token (no person behind the call)."""
+        return self.user is None and not self.open
+
+
+async def dash_actor(
+    request: Request, ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)
+) -> DashActor:
+    if request.app.state.settings.open_dashboard:
+        return DashActor(role="owner", user=None, label="open-dashboard", open=True)
+    if ctx.org is None:
+        raise HTTPException(status_code=404, detail="No organization for this account")
+    actor = await get_actor(request, db)
+    role = await org_role(db, actor, ctx.org.id)
+    return DashActor(role=role, user=actor.user, label=actor.label, open=False)
+
+
+def _require(actor: DashActor, minimum: str, what: str) -> None:
+    if ROLE_RANK[actor.role] < ROLE_RANK[minimum]:
+        who = "owners" if minimum == "owner" else "admins and owners"
+        raise HTTPException(status_code=403, detail=f"Only {who} can {what}.")
+
+
+def dash_role(minimum: str, what: str) -> Callable[..., Awaitable[DashActor]]:
+    """Dependency: the caller's DashActor, refused below ``minimum`` in the site's org.
+
+    Every state-changing dashboard route declares one (or checks inline);
+    tests/test_route_roles.py fails for a route that does neither.
+    """
+
+    async def guard(actor: DashActor = Depends(dash_actor)) -> DashActor:
+        _require(actor, minimum, what)
+        return actor
+
+    guard.fp_min_role = minimum  # type: ignore[attr-defined]
+    return guard
 
 
 def _clickhouses(request: Request) -> dict[str, ClickHouse]:
@@ -550,6 +604,7 @@ async def put_policy(
     body: DashboardPolicyIn,
     ctx: DashCtx = Depends(dash_ctx),
     db: AsyncSession = Depends(get_db),
+    _actor: DashActor = Depends(dash_role("admin", "change the policy")),
 ):
     if ctx.site is None:
         raise HTTPException(status_code=404, detail="No site to save a policy for")
@@ -643,7 +698,10 @@ async def sdk_status(ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depend
 
 @router.post("/sdk/rotate-key")
 async def sdk_rotate_key(
-    request: Request, ctx: DashCtx = Depends(dash_ctx), db: AsyncSession = Depends(get_db)
+    request: Request,
+    ctx: DashCtx = Depends(dash_ctx),
+    db: AsyncSession = Depends(get_db),
+    _actor: DashActor = Depends(dash_role("admin", "rotate the SDK key")),
 ):
     if ctx.site is None:
         raise HTTPException(status_code=404, detail="No site to rotate a key for")

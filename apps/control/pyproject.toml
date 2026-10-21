@@ -70,4 +70,9 @@ select = ["E", "F", "I", "W", "UP", "B"]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI dependency-injection defaults are the framework's idiom
-extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.Header"]
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.Query",
+    "fastapi.Header",
+    "fencepost_control.api.dashboard.dash_role",
+]

@@ -481,7 +481,7 @@ def test_resend_key_without_a_sender_refuses_to_start():
 async def test_an_invitee_joins_without_step2_and_accepts_the_terms(client, app, session_user):
     import httpx as _httpx
 
-    from tests.test_dashboard_settings import invite_link
+    from tests.conftest import invite_link
 
     org_id = session_user["org_id"]
     sites = await client.post(

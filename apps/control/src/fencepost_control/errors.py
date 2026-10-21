@@ -271,6 +271,8 @@ PARAM_WORDS: tuple[str, ...] = (
     "pending",
     # what an admin-only action is (api/dashboard_org.py _require)
     "change alert rules",
+    "change the policy",
+    "rotate the SDK key",
     "delete sites",
     "send test alerts",
     "see management tokens",

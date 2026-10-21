@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 
 # Never read the operator's apps/control/.env (a real Resend key would send mail).
 os.environ["FENCEPOST_ENV_FILE"] = ""
@@ -157,3 +158,38 @@ async def site(client, session_user):
 
 
 INTERNAL = {"X-Internal-Token": "dev-internal-token"}
+
+
+@asynccontextmanager
+async def user_client(app, email: str):
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        me = await login(c, app, email)
+        c.me = me  # type: ignore[attr-defined]
+        yield c
+
+
+def invite_link(app) -> str:
+    body = app.state.emailer.sent[-1]["body"]
+    line = next(ln for ln in body.splitlines() if "/invite/" in ln)
+    return line.strip().rsplit("/invite/", 1)[1]
+
+
+async def add_member(client, org_id: str, email: str, role: str) -> None:
+    resp = await client.post(f"/api/v1/orgs/{org_id}/members", json={"email": email, "role": role})
+    assert resp.status_code == 201, resp.text
+
+
+@pytest.fixture
+async def team(app, client, session_user, site):
+    """Owner (client) + an admin and a member of the owner's org, each with a client."""
+    org_id = session_user["org_id"]
+    await add_member(client, org_id, "admin@example.com", "admin")
+    await add_member(client, org_id, "member@example.com", "member")
+    q = f"?site={site['id']}"
+    async with user_client(app, "admin@example.com") as admin, user_client(
+        app, "member@example.com"
+    ) as member:
+        yield {"org_id": org_id, "site": site, "q": q, "owner": client, "admin": admin,
+               "member": member, "owner_id": session_user["me"]["id"],
+               "admin_id": admin.me["id"], "member_id": member.me["id"]}
