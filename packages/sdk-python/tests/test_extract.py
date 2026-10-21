@@ -11,9 +11,10 @@ def _scope(headers: list[tuple[bytes, bytes]], client=("10.0.0.1", 1234)) -> dic
     }
 
 
-def test_leftmost_xff_wins():
+def test_xff_is_ignored_without_trusted_proxies():
     scope = _scope([(b"x-forwarded-for", b"198.51.100.7, 10.0.0.2 , 10.0.0.3")])
-    assert extract(scope).ip == "198.51.100.7"
+    assert extract(scope).ip == "10.0.0.1"
+    assert extract(_scope(scope["headers"], client=None)).ip == ""
 
 
 def test_client_fallback_without_xff():
