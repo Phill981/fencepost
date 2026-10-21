@@ -12,6 +12,8 @@ package license
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +23,8 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
 )
 
 // Claims carried by the license JWT.
@@ -142,22 +146,89 @@ var (
 	ErrUpstream = errors.New("license: entitlements unavailable")
 )
 
+// MaxKeyLen bounds a secret key. Real keys are "fp_live_"/"fp_test_" plus 32
+// characters (apps/control services/security.py); anything longer, or with
+// other characters, is rejected before it costs a cache slot or a control
+// plane call.
+const MaxKeyLen = 64
+
+// WellFormedKey reports whether key has the shape of a secret key:
+// fp_live_ or fp_test_, then 1+ characters of [A-Za-z0-9_], at most
+// MaxKeyLen bytes in total.
+func WellFormedKey(key string) bool {
+	if len(key) > MaxKeyLen {
+		return false
+	}
+	rest, ok := strings.CutPrefix(key, "fp_live_")
+	if !ok {
+		if rest, ok = strings.CutPrefix(key, "fp_test_"); !ok {
+			return false
+		}
+	}
+	if rest == "" {
+		return false
+	}
+	for i := 0; i < len(rest); i++ {
+		c := rest[i]
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// KeyHash is the SHA-256 hex of a secret key: the control plane stores keys
+// under this hash (ApiKey.hash), the entitlement cache is keyed by it and the
+// license JWT carries it (claim "kh") so a revoked key's tokens can be found.
+func KeyHash(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:])
+}
+
+// ErrRateLimited: too many entitlement lookups that missed the cache → 429.
+var ErrRateLimited = errors.New("license: too many key lookups")
+
+// Cache bounds and the control-plane budget of KeyValidator.
+const (
+	DefaultCacheSize = 10_000
+	// Cache misses (unknown keys) may reach the control plane at most this
+	// often per decide instance; beyond it Validate answers ErrRateLimited.
+	// Cached keys (every SDK refresh of a real key) never count.
+	upstreamPerSec = 20
+	upstreamBurst  = 50
+)
+
 // KeyValidator validates secret keys, caching entitlements for 60 s.
 // With no CONTROL_URL it accepts the dev keys fp_test_dev / fp_live_dev.
+//
+// Abuse bounds (GET /v1/license is unauthenticated): malformed keys never
+// leave the process; the cache is a fixed-size LRU keyed by the key's
+// SHA-256 (DefaultCacheSize entries, expired entries replaced first);
+// concurrent lookups of one key share one control-plane call; and cache
+// misses have a global per-instance budget.
 type KeyValidator struct {
 	controlURL    string
 	internalToken string
 	ttl           time.Duration
 	client        *http.Client
+	now           func() time.Time
 
-	mu    sync.Mutex
-	cache map[string]keyEntry
+	mu       sync.Mutex
+	cache    *lru
+	inflight map[[32]byte]*flight
+	upstream *ratelimit.Buckets
 }
 
 type keyEntry struct {
 	ent     *Entitlement
 	err     error
 	expires time.Time
+}
+
+type flight struct {
+	done chan struct{}
+	ent  *Entitlement
+	err  error
 }
 
 // NewKeyValidator builds a KeyValidator. Empty controlURL enables dev keys.
@@ -167,13 +238,41 @@ func NewKeyValidator(controlURL, internalToken string) *KeyValidator {
 		internalToken: internalToken,
 		ttl:           60 * time.Second,
 		client:        &http.Client{Timeout: 5 * time.Second},
-		cache:         map[string]keyEntry{},
+		now:           time.Now,
+		cache:         newLRU(DefaultCacheSize),
+		inflight:      map[[32]byte]*flight{},
+		upstream:      ratelimit.NewBuckets(upstreamPerSec, upstreamBurst, 1),
 	}
+}
+
+// KnownGood reports whether key has a live positive cache entry (so serving
+// it costs no control-plane call). Used to exempt real SDK refreshes from the
+// per-IP limit on /v1/license.
+func (v *KeyValidator) KnownGood(key string) bool {
+	if v == nil || v.controlURL == "" || !WellFormedKey(key) {
+		return false
+	}
+	h := sha256.Sum256([]byte(key))
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	e, ok := v.cache.get(h)
+	return ok && e.err == nil && v.now().Before(e.expires)
+}
+
+// Remote reports whether keys are checked against a control plane (false in
+// dev mode, where only the fixed dev keys exist and nothing is cached).
+func (v *KeyValidator) Remote() bool { return v != nil && v.controlURL != "" }
+
+// CacheLen is the number of cached entitlements (tests, metrics).
+func (v *KeyValidator) CacheLen() int {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.cache.len()
 }
 
 // Validate resolves a secret key to an entitlement.
 func (v *KeyValidator) Validate(ctx context.Context, key string) (*Entitlement, error) {
-	if !strings.HasPrefix(key, "fp_live_") && !strings.HasPrefix(key, "fp_test_") {
+	if !WellFormedKey(key) {
 		return nil, ErrInvalidKey
 	}
 
@@ -185,22 +284,44 @@ func (v *KeyValidator) Validate(ctx context.Context, key string) (*Entitlement, 
 		return nil, ErrInvalidKey
 	}
 
+	h := sha256.Sum256([]byte(key))
 	v.mu.Lock()
-	if e, ok := v.cache[key]; ok && time.Now().Before(e.expires) {
+	if e, ok := v.cache.get(h); ok && v.now().Before(e.expires) {
 		v.mu.Unlock()
 		return e.ent, e.err
 	}
+	if f := v.inflight[h]; f != nil {
+		v.mu.Unlock()
+		select {
+		case <-f.done:
+			return f.ent, f.err
+		case <-ctx.Done():
+			return nil, fmt.Errorf("%w: %v", ErrUpstream, ctx.Err())
+		}
+	}
+	if !v.upstream.Allow("", 1) {
+		v.mu.Unlock()
+		return nil, ErrRateLimited
+	}
+	f := &flight{done: make(chan struct{})}
+	v.inflight[h] = f
 	v.mu.Unlock()
 
-	ent, err := v.fetch(ctx, key)
+	// The shared call must not die with the first caller's request.
+	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	f.ent, f.err = v.fetch(fctx, key)
+	cancel()
+
+	v.mu.Lock()
+	delete(v.inflight, h)
 	// Cache both positive and negative (suspended/invalid) answers, but not
 	// transient upstream failures.
-	if !errors.Is(err, ErrUpstream) {
-		v.mu.Lock()
-		v.cache[key] = keyEntry{ent: ent, err: err, expires: time.Now().Add(v.ttl)}
-		v.mu.Unlock()
+	if !errors.Is(f.err, ErrUpstream) {
+		v.cache.put(h, keyEntry{ent: f.ent, err: f.err, expires: v.now().Add(v.ttl)}, v.now())
 	}
-	return ent, err
+	v.mu.Unlock()
+	close(f.done)
+	return f.ent, f.err
 }
 
 func (v *KeyValidator) fetch(ctx context.Context, key string) (*Entitlement, error) {

@@ -72,6 +72,11 @@ type Server struct {
 	// dashboard's connected / stale status. Optional: nil records nothing.
 	Heartbeats *heartbeat.Reporter
 
+	// LicenseLimiter bounds GET /v1/license per client IP for keys that are
+	// not already cached as valid (see handleLicense). nil → the default
+	// (DefaultLicensePerIP), set by Router.
+	LicenseLimiter *ratelimit.Buckets
+
 	// Shadow logs feature vectors and scores them with the shadow model
 	// (internal/model). Optional: nil (the default) does nothing. It only
 	// ever writes the features table — never the response or the verdict.
@@ -83,6 +88,9 @@ type Server struct {
 // so a service without OTEL_EXPORTER_OTLP_ENDPOINT runs the exact same
 // handler chain as one built without tracing support.
 func (s *Server) Router() http.Handler {
+	if s.LicenseLimiter == nil {
+		s.LicenseLimiter = ratelimit.NewBuckets(licensePerIPRate, licensePerIPBurst, licenseLimiterKeys)
+	}
 	r := chi.NewRouter()
 	r.Use(middleware.RealIP)
 	r.Use(requestLogger)
@@ -191,10 +199,38 @@ func claimsFrom(ctx context.Context) *license.Claims {
 
 // ---- GET /v1/license ----
 
+// Per-client-IP budget of /v1/license calls whose key is not cached as valid
+// (unknown, malformed or new keys). Generous because many SDK instances can
+// share one egress IP (serverless platforms, NAT); the hard bound on control
+// plane load is the KeyValidator's global miss budget. The client IP is
+// r.RemoteAddr after chi's RealIP, i.e. a forwarded header when one is sent,
+// so this limit is best effort against a client that forges them.
+const (
+	licensePerIPRate   = 2  // per second
+	licensePerIPBurst  = 30 // requests
+	licenseLimiterKeys = 50_000
+)
+
+func clientIP(r *http.Request) string {
+	if ap, err := netip.ParseAddrPort(r.RemoteAddr); err == nil {
+		return ap.Addr().String()
+	}
+	return r.RemoteAddr
+}
+
 func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 	key := bearer(r)
 	if key == "" {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "missing secret key"})
+		return
+	}
+	if !license.WellFormedKey(key) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid key"})
+		return
+	}
+	if s.Keys.Remote() && !s.Keys.KnownGood(key) && !s.LicenseLimiter.Allow(clientIP(r), 1) {
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many license requests"})
 		return
 	}
 	ent, err := s.Keys.Validate(r.Context(), key)
@@ -208,6 +244,8 @@ func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 			outcome = "invalid"
 		case errors.Is(err, license.ErrSuspended):
 			outcome = "suspended"
+		case errors.Is(err, license.ErrRateLimited):
+			outcome = "rate_limited"
 		default:
 			outcome = "upstream_error"
 			span.SetStatus(codes.Error, err.Error())
@@ -221,6 +259,10 @@ func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	case errors.Is(err, license.ErrSuspended):
 		writeJSON(w, http.StatusPaymentRequired, map[string]string{"error": "subscription inactive"})
+		return
+	case errors.Is(err, license.ErrRateLimited):
+		w.Header().Set("Retry-After", "5")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "too many license requests"})
 		return
 	default:
 		slog.Error("license: entitlement check failed", "err", err)
