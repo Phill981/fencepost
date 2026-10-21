@@ -123,8 +123,10 @@ export default defineConfig({
 	],
 	webServer: [
 		controlPlane('control', PORTS.control, DASHBOARD, {
-			// alerts.webhooks.spec.ts posts to a local receiver (test-only switch).
-			FENCEPOST_WEBHOOK_ALLOW_PRIVATE: 'true'
+			// alerts.webhooks.spec.ts posts to a local receiver (test-only switch)
+			// and waits for the queue worker, so it polls often.
+			FENCEPOST_WEBHOOK_ALLOW_PRIVATE: 'true',
+			FENCEPOST_WEBHOOK_QUEUE_INTERVAL: '0.5'
 		}),
 		controlPlane('split', PORTS.splitControl, SPLIT_APP, {
 			FENCEPOST_BASE_URL: SPLIT_CONTROL,

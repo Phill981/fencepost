@@ -108,6 +108,11 @@ cd tests/e2e && FP_TOUR_EMAIL=you@example.com node support/tour-shots.mjs   # â†
 - **TOTP**: enrolment goes through the API (`/auth/mfa/enroll` + `activate`;
   Settings has no enrolment screen yet), codes come from `support/totp.ts`
   (RFC 6238).
+- **Fired webhook alerts**: `support/fire_webhook_alert.py` queues a spike
+  alert for one webhook destination through the control plane's own
+  `deliver_notice` against the suite's database; the running control plane's
+  queue worker (polling every 0.5 s here) sends it to the spec's local
+  receiver, which answers 503/410/204 per path.
 - **Billing**: FakeStripe's hosted Checkout/portal pages in the dashboard, with
   the Stripe test cards (4242 succeeds, 0002 declines, 3155 asks for 3-D Secure,
   0341 attaches but every charge fails; Checkout charges at once, so 0341 is put

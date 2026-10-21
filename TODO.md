@@ -26,8 +26,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
 - [x] Alerts screen wired to alert-rule CRUD and destinations (incl. Slack) end to end
   - [x] System alerts (low confidence, digest, anomaly, content theft) to Slack/destinations: per site on the Alerts page, the owner email and/or any destination; email keeps the per-user notification preferences (apps/control/README.md "System alerts to destinations")
   - [x] Generic webhook destination: signed JSON (`fencepost.alert.v1`, HMAC-SHA256 + timestamp), secret shown once + rotate (24 h overlap), retries with backoff, delivery log, test send, SSRF guard at connect time (docs `/docs/alert-webhooks`, apps/control/README.md "Alert webhooks")
-    - [ ] Durable retry queue (retries are in-process today, lost on a restart)
+    - [x] Durable retry queue: `webhook_outbox` rows written with the alert, a lease-based worker on every replica (`FOR UPDATE SKIP LOCKED` on Postgres), backoff with jitter up to 8 attempts / 24 h, crashed-worker reclaim, pruning, queue state in the delivery log (apps/control/README.md "Durable delivery queue")
+    - [ ] Slack destinations through the same queue (they still post inline, without retries)
   - [x] Slack messages in the org owner's language (de/en), like the emails
+  - [x] `/slack/action` confirmation pages in the org owner's language (de/en), `Accept-Language` as fallback
 - [ ] Security hardening: CSRF protection for the session cookie, rate limits on login/magic-link and the management API, secure cookie flags, dependency scanning in CI, an external pen test
   - [x] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
   - [x] Constant-time comparison for the internal token
@@ -67,7 +69,7 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [ ] Fill `apps/dashboard/src/lib/legal/company.ts` + `FENCEPOST_COMPANY_*`, resolve every [Prüfen]/[Review] marker, review by an Austrian lawyer (manual)
 - [x] Admin panel on its own host (`admin.<domain>`, `/admin`): admin + fresh TOTP (8 h) on the session, admin audit log; live KPIs (users/orgs, activation funnel with cohorts and medians, MRR/ARR/trials/churn/invoices/overage, usage and near-limit orgs, pay-per-crawl ledger + commission, system health and recent errors); users/orgs search, detail and actions (suspend, plan override, trial, sign-in link, sessions, admin flag, two-step delete); legal documents CMS (versioned DE/EN, draft → published, preview, diff, material change, effective date) + company profile; legal-update broadcasts (batched, rate-limited, idempotent, resumable) and the re-acceptance dialog in the app (apps/control/README.md "Admin panel")
   - [ ] Impersonation ("view as user"), deliberately left out of v1
-  - [ ] Multi-replica: the legal version / company caches and the log ring are per process, the broadcast worker runs in the process that published (and resumes at startup); move them to Redis / a job queue before running several control replicas
+  - [ ] Multi-replica: the legal version / company caches and the log ring are per process, the broadcast worker runs in the process that published (and resumes at startup); move them to Redis / a job queue before running several control replicas. Alert webhooks are already multi-replica safe (the durable queue); the daily/hourly scheduler (`FENCEPOST_ENABLE_SCHEDULER`) must still run on one replica only
   - [ ] Live Stripe: invoices are not mirrored into the database, so the revenue view shows invoice counts only in test mode
 - [x] German-language UI and docs (the plan's DACH angle)
   - typed en/de catalogue + parity test, locale switch, Intl formatting, every product/auth/invite/FakeStripe/marketing screen, docs shell + getting started; reference docs bodies English with a note (apps/dashboard/README.md "Languages")
