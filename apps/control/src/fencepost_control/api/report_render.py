@@ -27,7 +27,11 @@ from fencepost_control.services import report_render as render
 
 router = APIRouter(tags=["report"])
 
-_BASE_HEADERS = {"X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
+_BASE_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": render.PREVIEW_CSP,
+}
 _LIVE = {**_BASE_HEADERS, "Cache-Control": f"public, max-age={CACHE_TTL_S}"}
 _NO_STORE = {**_BASE_HEADERS, "Cache-Control": "no-store"}
 _UNAVAILABLE = {**_NO_STORE, "Retry-After": "60"}

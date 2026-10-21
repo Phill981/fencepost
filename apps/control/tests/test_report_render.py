@@ -198,3 +198,11 @@ def test_png_text_avoids_glyphs_the_bundled_font_lacks():
 
     assert _safe("8 Oct 2026 – 15 Oct 2026") == "8 Oct 2026 - 15 Oct 2026"
     assert _safe("averylongsitename…") == "averylongsitename..."
+
+
+async def test_preview_csp_allows_exactly_the_boot_script(client):
+    from fencepost_control.services.report_render import PREVIEW_CSP
+
+    assert "'sha256-fG8g49e+Hd9H0rgXlPW+uIRqpYVyu0btQTPwzh0kh/g='" in PREVIEW_CSP
+    resp = await client.get("/r/not-a-real-token")
+    assert resp.headers["content-security-policy"] == PREVIEW_CSP

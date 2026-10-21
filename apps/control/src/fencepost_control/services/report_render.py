@@ -31,6 +31,8 @@ embedding where vector output is nicer. Characters the bundled font lacks are
 mapped to ones it has (``_safe``).
 """
 
+import base64
+import hashlib
 from datetime import date
 from html import escape
 
@@ -53,6 +55,16 @@ _BOOT_SCRIPT = (
     "<script>(function(){var q=location.search;"
     "location.replace(location.pathname+(q?q+'&':'?')+'view=1'+location.hash);})();"
     "</script>"
+)
+
+#: CSP for the preview pages: only the boot script above runs (hash computed
+#: here, so it cannot drift from the script).
+_BOOT_JS = _BOOT_SCRIPT.removeprefix("<script>").removesuffix("</script>")
+_BOOT_HASH = base64.b64encode(hashlib.sha256(_BOOT_JS.encode()).digest()).decode()
+PREVIEW_CSP = (
+    "default-src 'none'; "
+    f"script-src 'sha256-{_BOOT_HASH}'; "
+    "style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'"
 )
 
 

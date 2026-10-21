@@ -12,18 +12,24 @@ Requires [uv](https://docs.astral.sh/uv/) (Python 3.12 is fetched automatically)
 ```bash
 cd apps/control
 uv sync
+export FENCEPOST_ENVIRONMENT=dev             # or FENCEPOST_ENVIRONMENT=dev in apps/control/.env
 uv run python -m fencepost_control.seed      # bot catalog + demo org/user/site/key
 uv run uvicorn fencepost_control.main:app --reload --port 8000
 ```
 
+The environment defaults to `production` (fail closed): without `FENCEPOST_ENVIRONMENT=dev`
+(or `test`) the app refuses the shipped dev secrets, needs a metrics token and a billing
+configuration, sends Secure cookies only and never puts sign-in links into API responses.
+`pnpm dev:split`, the sim lab, the e2e suite and pytest opt in to `dev`/`test` themselves.
+
 - Health: `GET http://localhost:8000/healthz`
-- OpenAPI docs: `http://localhost:8000/docs`
+- OpenAPI docs: `http://localhost:8000/docs` (dev/test only)
 - Sign in: `POST /auth/magic-link {"email": "you@example.com"}` — emails are never
   sent in dev (the link is logged to the console), and in `dev`/`test` the JSON
   response also carries it as `dev_link`, so the dashboard can offer an "open
   link" button. Open it to get a session cookie.
 - Demo internal call:
-  `curl -H 'X-Internal-Token: dev-internal-token' 'localhost:8000/internal/v1/entitlements?key=fp_test_dev'`
+  `curl -H 'X-Internal-Token: dev-internal-token' -H 'X-Fencepost-Key: fp_test_dev' localhost:8000/internal/v1/entitlements`
 
 ### Tests & lint
 
@@ -54,7 +60,7 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_DATABASE_URL` | `sqlite+aiosqlite:///./dev.db` | SQLAlchemy async URL |
 | `FENCEPOST_SECRET_KEY` | `dev-secret-change-me` | signs sessions + magic links |
 | `FENCEPOST_INTERNAL_TOKEN` | `dev-internal-token` | `X-Internal-Token` for `/internal/v1/*` (compared in constant time) |
-| `FENCEPOST_ENVIRONMENT` | `dev` | anything but `dev`/`test` refuses to start while `FENCEPOST_SECRET_KEY` or `FENCEPOST_INTERNAL_TOKEN` is empty or at its dev default; `production` also makes the auth cookies `Secure` with a `__Host-` name prefix (needs https) |
+| `FENCEPOST_ENVIRONMENT` | `production` | `dev`/`test` must be set explicitly. Anything else refuses to start while `FENCEPOST_SECRET_KEY` or `FENCEPOST_INTERNAL_TOKEN` is empty or at its dev default, while metrics are on without `FENCEPOST_METRICS_TOKEN`, or without a billing setup (below); it also makes the auth cookies `Secure` with a `__Host-` name prefix (needs https), turns off `/docs`, `/redoc`, `/openapi.json`, `dev_link` and FakeStripe's hosted pages and webhooks |
 | `FENCEPOST_SESSION_MAX_AGE` | `1209600` (14 days) | lifetime of a server-side session (`user_sessions.expires_at`) |
 | `FENCEPOST_MGMT_TOKEN_DEFAULT_DAYS` | `90` | lifetime of a management token created without an explicit expiry |
 | `FENCEPOST_REDIS_URL` | `""` | Redis for rate-limit counters shared across replicas; empty (or Redis erroring) → per-process memory counters |
@@ -68,7 +74,8 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_TRUSTED_PROXY_HOPS` | `0` | proxies in front of the control plane that append to `X-Forwarded-For`; `0` = use the socket address (never trust the header) |
 | `FENCEPOST_BASE_URL` | `http://localhost:8000` | used in magic links / OAuth redirects |
 | `FENCEPOST_DASHBOARD_URL` | `http://localhost:5173` | the product's origin (`app.<domain>`): post-login redirect, sign-in and invite links, Checkout/portal returns, email buttons; a CORS + CSRF origin |
-| `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs, dev-only sign-in button); set → Resend for every email (see "Sending email with Resend") |
+| `FENCEPOST_RESEND_API_KEY` | unset | unset → ConsoleEmailer (logs, dev-only sign-in button; outside dev/test it logs recipient and subject only); set → Resend for every email (see "Sending email with Resend") |
+| `FENCEPOST_CONSOLE_EMAILER_UNSAFE` | `false` | outside dev/test without Resend: log whole messages (sign-in links included) and save the outbox, for a first-account bootstrap only — whoever reads the logs can sign in as anyone |
 | `FENCEPOST_EMAIL_FROM` | `""` | sender of sign-in links, invites and billing mail (`Fencepost <login@mail.example.com>`, a domain verified in Resend); **required** once the key is set (the app refuses to start without it) |
 | `FENCEPOST_ALERT_FROM` | `""` | sender of notifications (alerts, low-confidence, digest). Notifications stay on the console until **both** `FENCEPOST_RESEND_API_KEY` and `FENCEPOST_ALERT_FROM` are set |
 | `FENCEPOST_EMAIL_REPLY_TO` | `""` | optional `Reply-To` on every message |
@@ -88,19 +95,20 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_DECIDE_URL` | `""` | decide's base URL for the admin panel's health check (`/healthz`); empty = shown as not measurable |
 | `FENCEPOST_SITE_URL` | `""` | the website's origin (`<domain>`): Impressum/privacy links in emails and public report share URLs (`/r/<token>`); a CORS + CSRF origin. Empty = `FENCEPOST_DASHBOARD_URL` (one origin for both) |
 | `FENCEPOST_METRICS_ENABLED` | `1` | Serve the Prometheus-compatible `GET /metrics` endpoint |
-| `FENCEPOST_METRICS_TOKEN` | `""` | When set, `/metrics` requires `Authorization: Bearer <token>`; unset means unauthenticated, which is fine inside a private network |
+| `FENCEPOST_METRICS_TOKEN` | `""` | `/metrics` requires `Authorization: Bearer <token>` (constant-time compare). **Required outside dev/test** while metrics are enabled (else the app refuses to start; `/metrics` lists every tenant's sites); unset in dev/test means open |
 | `FENCEPOST_OTEL_ENDPOINT` | `""` | OTLP/HTTP collector base URL (e.g. `http://jaeger:4318`). Empty = tracing never initialises and the OpenTelemetry packages are not even imported |
 | `FENCEPOST_OTEL_SAMPLE_RATIO` | `1.0` | Trace sampling ratio when tracing is on |
 | `FENCEPOST_GITHUB_CLIENT_ID/SECRET` | unset | unset → `/auth/github` returns 503 |
-| `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests, fake hosted Checkout/Portal) |
-| `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification; outside `dev`/`test` unsigned webhooks are refused |
+| `FENCEPOST_STRIPE_SECRET_KEY` | unset | unset → FakeStripe (offline dev/tests, fake hosted Checkout/Portal). Outside dev/test either this **and** the webhook secret, or `FENCEPOST_BILLING_OFFLINE=1`; otherwise the app refuses to start |
+| `FENCEPOST_STRIPE_WEBHOOK_SECRET` | unset | webhook signature verification; required with a key outside `dev`/`test` |
+| `FENCEPOST_BILLING_OFFLINE` | `false` | outside dev/test: run without payments on FakeStripe — nobody can buy a plan (plans change in the admin panel), `POST /webhooks/stripe` refuses every event. The startup log names the billing mode |
 | `FENCEPOST_STRIPE_AUTOMATIC_TAX` | `false` | live only: let Stripe Tax compute VAT in Checkout |
 | `FENCEPOST_CLICKHOUSE_URL` | unset | ClickHouse HTTP URL (e.g. `http://fencepost:fencepost@clickhouse:8123/?database=fencepost`); unset → events + dashboard stats return demo data |
 | `FENCEPOST_CLICKHOUSE_URL_EU` / `FENCEPOST_CLICKHOUSE_URL_US` | unset | Per-data-region ClickHouse. `_EU` overrides `FENCEPOST_CLICKHOUSE_URL` (which is the eu store); `_US` enables the us region. Each site is read only from its own region's store (`Site.data_region`); a region without a store serves demo data, never another region's. Multi-site views (portfolio, benchmarks, client reports) query each region for its own sites and merge in Python. See `services/regions.py` for when a site's region may change |
 | `FENCEPOST_SEED_MGMT_TOKEN` | empty | with the demo seed only (dev/test by default, `--demo`): `python -m fencepost_control.seed` also creates a management token for the demo org with this secret (`fpm_…`, 20+ chars, hashed at rest, never expires), for the sim lab's install testbed |
 | `FENCEPOST_WEBHOOK_ALLOW_PRIVATE` | `false` | **test fixture only**: webhook destinations may use http:// and private/loopback targets (the e2e receiver); refused outside `dev`/`test` |
 | `FENCEPOST_OPEN_DASHBOARD` | `false` | **test fixture only**: the dashboard-compat API without a session (the pytest suites use it to exercise those endpoints); refused outside `dev`/`test`, set by no lab or deployment |
-| `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed), in addition to `FENCEPOST_DASHBOARD_URL` and `FENCEPOST_SITE_URL` |
+| `FENCEPOST_CORS_ORIGINS` | `""` | comma-separated extra CORS origins (credentials allowed), in addition to `FENCEPOST_DASHBOARD_URL`, `FENCEPOST_SITE_URL` and `FENCEPOST_ADMIN_URL` |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
 | `FENCEPOST_AUTO_CREATE_DB` | `true` | create tables at startup (use alembic in prod) |
 | `FENCEPOST_TABLES_S3_BUCKET` | `""` | switches on the [table publisher](#table-publisher-multiple-pops); empty = off (decide reads bots.json from disk and pulls policies per site) |
