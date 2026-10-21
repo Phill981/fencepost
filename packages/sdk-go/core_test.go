@@ -233,8 +233,11 @@ func TestVerdictCacheHonoursTTL(t *testing.T) {
 	if d := c.Decide(newReq("GET", "/", "ua-1")); d.Source != SourceAPI {
 		t.Fatalf("first: %s", d.Source)
 	}
-	if d := c.Decide(newReq("GET", "/other", "ua-1")); d.Source != SourceCache || d.Verdict != VerdictLimit {
+	if d := c.Decide(newReq("GET", "/?q=1", "ua-1")); d.Source != SourceCache || d.Verdict != VerdictLimit {
 		t.Fatalf("second: %s %s", d.Source, d.Verdict)
+	}
+	if d := c.Decide(newReq("GET", "/other", "ua-1")); d.Source != SourceAPI {
+		t.Error("a different path is a different cache key")
 	}
 	if d := c.Decide(newReq("GET", "/", "ua-2")); d.Source != SourceAPI {
 		t.Error("different UA is a different cache key")
@@ -243,8 +246,8 @@ func TestVerdictCacheHonoursTTL(t *testing.T) {
 	if d := c.Decide(newReq("GET", "/", "ua-1")); d.Source != SourceAPI {
 		t.Error("expired entry must go back to the API")
 	}
-	if n := a.decideCalls.Load(); n != 3 {
-		t.Errorf("decide calls = %d, want 3", n)
+	if n := a.decideCalls.Load(); n != 4 {
+		t.Errorf("decide calls = %d, want 4", n)
 	}
 }
 

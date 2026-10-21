@@ -1,7 +1,6 @@
 package fencepost
 
 import (
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -46,41 +45,32 @@ type Features struct {
 	Authority string
 	// Query (without "?") — set only for Web Bot Auth signed requests.
 	Query string
+	// RawPath is the path exactly as received — set only for Web Bot Auth
+	// signed requests, whose signature covers it. Path is normalised.
+	RawPath string
 	// RefererHost is the cross-site Referer's host only ("" when none).
 	RefererHost string
 }
 
-// ipPolicy is how the client IP is chosen: TrustedProxies when set
-// (trust != nil), else the legacy TrustProxy switch.
+// ipPolicy is how the client IP is chosen: the compiled TrustedProxies
+// (TrustProxy maps to loopback + private), or nil for the socket peer only.
 type ipPolicy struct {
-	trustProxy bool
-	trust      *trustConfig
+	trust *trustConfig
 }
 
-// clientIP applies TrustedProxies when configured. Otherwise (legacy) it is
-// the socket peer, or the leftmost X-Forwarded-For entry when trustProxy is
-// set. X-Forwarded-For is client-controlled: trusting its leftmost entry lets
-// anyone pick the IP the fast path verifies against a crawler's ranges.
+// clientIP applies TrustedProxies when configured. Otherwise it is the socket
+// peer and no header is read: X-Forwarded-For is client-controlled, and
+// believing it would let anyone pick the IP the fast path verifies against a
+// crawler's ranges.
 func clientIP(r *http.Request, p ipPolicy) string {
 	if p.trust != nil {
 		return p.trust.resolve(r.RemoteAddr, r.Header)
 	}
-	if p.trustProxy {
-		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-			if left := strings.TrimSpace(strings.Split(xff, ",")[0]); left != "" {
-				return left
-			}
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return strings.TrimSpace(r.RemoteAddr)
-	}
-	return host
+	return peerClientIP(r.RemoteAddr)
 }
 
-// requestPath is the escaped path, as the client sent it.
-func requestPath(r *http.Request) string {
+// rawRequestPath is the escaped path, as the client sent it.
+func rawRequestPath(r *http.Request) string {
 	if r.URL == nil {
 		return "/"
 	}
@@ -89,6 +79,11 @@ func requestPath(r *http.Request) string {
 		return "/"
 	}
 	return p
+}
+
+// requestPath is the normalised path (packages/testdata/paths.json).
+func requestPath(r *http.Request) string {
+	return NormalizePath(rawRequestPath(r))
 }
 
 func tokenFrom(r *http.Request) string {
@@ -146,6 +141,7 @@ func extract(r *http.Request, p ipPolicy) Features {
 		if r.URL != nil {
 			f.Query = r.URL.RawQuery
 		}
+		f.RawPath = rawRequestPath(r)
 	}
 	return f
 }
