@@ -5,9 +5,9 @@
   "description": "Fencepost install testbed: a Next.js site with the middleware installed that shows every step of a decision live",
   "type": "module",
   "scripts": {
-    "dev": "next dev -p 8090",
+    "dev": "next dev -p 8090 -H 127.0.0.1",
     "build": "next build",
-    "start": "next start -p 8090",
+    "start": "next start -p 8090 -H 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
