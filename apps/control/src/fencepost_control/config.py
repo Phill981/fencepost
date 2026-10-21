@@ -228,6 +228,9 @@ class Settings(BaseSettings):
 
     stripe_secret_key: str | None = None
     stripe_webhook_secret: str | None = None
+    # Outside dev/test, running without Stripe keys must be asked for: FakeStripe
+    # then sells nothing and POST /webhooks/stripe refuses every event.
+    billing_offline: bool = False
     # Live only: let Stripe Tax compute VAT in Checkout (needs Stripe Tax set up
     # with an Austrian registration). Off → prices are charged as configured.
     stripe_automatic_tax: bool = False

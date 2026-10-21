@@ -12,9 +12,11 @@ It behaves like a Stripe account in test mode, end to end:
 
 Objects persist in ``fake_stripe_objects`` once :meth:`FakeStripe.bind` gave it
 the app's sessionmaker (so a restart keeps sessions, subscriptions, invoices);
-an unbound instance keeps them in memory (unit tests). The hosted pages are
-only served in dev/test environments: without that guard a production
-deployment that forgot its Stripe key would hand out paid plans for a test card.
+an unbound instance keeps them in memory (unit tests). The hosted pages and
+``POST /webhooks/stripe`` for its events are only served in dev/test
+environments: without that guard a production deployment without Stripe keys
+would hand out paid plans for a test card or a forged event. Outside dev/test
+FakeStripe runs only with an explicit ``FENCEPOST_BILLING_OFFLINE=1``.
 """
 
 import contextlib
@@ -30,6 +32,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Protocol
 
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -60,7 +64,6 @@ from fencepost_control.services.stripe_objects import (
 )
 
 FAKE_API_VERSION = "2026-09-30.fake"
-FAKE_WEBHOOK_SECRET = "whsec_fake_offline_only"  # not a secret: signs fake events only
 CHECKOUT_TTL = timedelta(hours=24)
 PORTAL_TTL = timedelta(hours=1)
 SIGNATURE_TOLERANCE_S = 300
@@ -178,7 +181,19 @@ def refuse_attach(behaviour: str) -> None:
         )
 
 
-def sign_payload(payload: bytes, secret: str = FAKE_WEBHOOK_SECRET, ts: int | None = None) -> str:
+def webhook_secret_for(secret_key: str) -> str:
+    """The deployment's FakeStripe signing secret, derived from FENCEPOST_SECRET_KEY.
+
+    Never a published constant: an event signed with it must come from this
+    deployment's own FakeStripe.
+    """
+    key = HKDF(
+        algorithm=hashes.SHA256(), length=32, salt=b"fencepost.fake-stripe", info=b"webhook"
+    ).derive(secret_key.encode())
+    return "whsec_fake_" + key.hex()
+
+
+def sign_payload(payload: bytes, secret: str, ts: int | None = None) -> str:
     """A ``Stripe-Signature`` header value (scheme v1: HMAC-SHA256 over ``t.payload``)."""
     ts = int(time.time()) if ts is None else ts
     mac = hmac.new(secret.encode(), f"{ts}.".encode() + payload, hashlib.sha256).hexdigest()
@@ -186,7 +201,7 @@ def sign_payload(payload: bytes, secret: str = FAKE_WEBHOOK_SECRET, ts: int | No
 
 
 def verify_signature(
-    payload: bytes, header: str, secret: str = FAKE_WEBHOOK_SECRET, now: int | None = None
+    payload: bytes, header: str, secret: str, now: int | None = None
 ) -> None:
     parts: dict[str, list[str]] = {}
     for item in header.split(","):
@@ -312,6 +327,11 @@ class FakeStripe:
         self.base_url = "http://localhost:8000"
         self.hosted_pages = True
         self.accept_unsigned = True
+        # POST /webhooks/stripe accepts this gateway's events only in dev/test;
+        # elsewhere FakeStripe delivers in-process and the route refuses all.
+        self.external_webhooks = True
+        # Unbound (unit tests): a random secret; bind() sets the derived one.
+        self.webhook_secret = "whsec_fake_" + secrets.token_hex(32)
         self._sessionmaker: async_sessionmaker[AsyncSession] | None = None
         self._deliver: Deliver | None = None
         self._rows: dict[str, dict[str, Any]] = {}
@@ -326,6 +346,8 @@ class FakeStripe:
         base_url: str,
         hosted_pages: bool,
         accept_unsigned: bool,
+        external_webhooks: bool,
+        webhook_secret: str,
     ) -> None:
         self._sessionmaker = sessionmaker
         self._deliver = deliver
@@ -333,6 +355,8 @@ class FakeStripe:
         self.base_url = base_url.rstrip("/")
         self.hosted_pages = hosted_pages
         self.accept_unsigned = accept_unsigned
+        self.external_webhooks = external_webhooks
+        self.webhook_secret = webhook_secret
         self.bound = True
 
     # -- plumbing ----------------------------------------------------------
@@ -380,7 +404,7 @@ class FakeStripe:
             if self._deliver is None:
                 continue
             payload = json.dumps(ev, separators=(",", ":"), sort_keys=True).encode()
-            result = await self._deliver(payload, sign_payload(payload))
+            result = await self._deliver(payload, sign_payload(payload, self.webhook_secret))
             self.deliveries.append(result)
             results.append(result)
         return results
@@ -563,7 +587,7 @@ class FakeStripe:
 
     def verify_webhook(self, payload: bytes, signature: str | None) -> dict[str, Any]:
         if signature:
-            verify_signature(payload, signature)
+            verify_signature(payload, signature, self.webhook_secret)
         elif not self.accept_unsigned:
             raise ValueError("unsigned webhook refused outside dev/test")
         return json.loads(payload)

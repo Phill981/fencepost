@@ -19,7 +19,7 @@ from fencepost_control.services.accounts import (
     safe_next,
 )
 from fencepost_control.services.emailer import ConsoleEmailer
-from tests.conftest import COMPANY, login
+from tests.conftest import COMPANY, PRODUCTION_REQUIRED, login
 
 
 def _token(app) -> str:
@@ -106,7 +106,7 @@ async def test_dev_link_is_returned_in_test_environment(client, app):
 @pytest.mark.parametrize("environment", ["production", "staging"])
 async def test_dev_link_never_returned_outside_dev(settings, environment):
     app, engine = await _app_with(
-        settings, environment=environment, secret_key="prod-secret", internal_token="prod-token"
+        settings, environment=environment, **PRODUCTION_REQUIRED
     )
     try:
         async with httpx.AsyncClient(

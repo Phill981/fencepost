@@ -268,6 +268,45 @@ class RealStripe:
         return json.loads(payload)
 
 
+def billing_mode(settings: Settings) -> str:
+    """How billing runs in this deployment, for the startup log; raises when unsafe.
+
+    Outside dev/test: live Stripe needs the key AND the webhook secret, and
+    FakeStripe (no key) needs an explicit FENCEPOST_BILLING_OFFLINE=1, under
+    which nobody can buy a plan and POST /webhooks/stripe refuses every event.
+    """
+    dev = settings.environment in DEV_ENVIRONMENTS
+    if settings.stripe_secret_key:
+        if settings.billing_offline:
+            raise RuntimeError(
+                "FENCEPOST_BILLING_OFFLINE=1 and FENCEPOST_STRIPE_SECRET_KEY are both set; "
+                "pick one"
+            )
+        if not settings.stripe_webhook_secret:
+            if not dev:
+                raise RuntimeError(
+                    "FENCEPOST_STRIPE_SECRET_KEY is set but FENCEPOST_STRIPE_WEBHOOK_SECRET is "
+                    "empty: set the endpoint's signing secret (whsec_…) from the Stripe dashboard"
+                )
+            return "live Stripe, webhook signatures NOT checked (dev/test without a secret)"
+        return "live Stripe (webhooks need a valid Stripe signature)"
+    if dev:
+        return (
+            "FakeStripe (offline, dev/test): test-card Checkout and portal pages, "
+            "webhooks signed with this deployment's derived fake secret"
+        )
+    if not settings.billing_offline:
+        raise RuntimeError(
+            f"no billing configured in environment {settings.environment!r}: set "
+            "FENCEPOST_STRIPE_SECRET_KEY + FENCEPOST_STRIPE_WEBHOOK_SECRET, or "
+            "FENCEPOST_BILLING_OFFLINE=1 to run without payments"
+        )
+    return (
+        "OFFLINE (FENCEPOST_BILLING_OFFLINE=1): no payments, plans change only in the "
+        "admin panel, POST /webhooks/stripe refuses every event"
+    )
+
+
 def make_stripe(settings: Settings) -> StripeGateway:
     if settings.stripe_secret_key:
         return RealStripe(
@@ -276,5 +315,4 @@ def make_stripe(settings: Settings) -> StripeGateway:
             allow_unsigned=settings.environment in DEV_ENVIRONMENTS,
             automatic_tax=settings.stripe_automatic_tax,
         )
-    log.info("STRIPE_SECRET_KEY unset — using FakeStripe (offline mode)")
     return FakeStripe()

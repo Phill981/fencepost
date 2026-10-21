@@ -51,6 +51,33 @@ def settings() -> Settings:
     )
 
 
+#: What a production deployment must set before the app starts at all.
+PRODUCTION_REQUIRED = {
+    "secret_key": "prod-secret-from-vault",
+    "internal_token": "prod-internal-token",
+    "billing_offline": True,
+    "metrics_token": "prod-metrics-token",
+}
+
+
+def production_settings(**overrides) -> Settings:
+    """Settings of a production deployment that passes every startup check."""
+    values = {
+        "_env_file": None,
+        "environment": "production",
+        "base_url": "https://control.example.com",
+        "dashboard_url": "https://app.example.com",
+        "database_url": "sqlite+aiosqlite://",
+        "auto_create_db": False,
+        "enable_scheduler": False,
+        "resend_api_key": None,
+        "stripe_secret_key": None,
+        "clickhouse_url": None,
+        **PRODUCTION_REQUIRED,
+    }
+    return Settings(**(values | overrides))
+
+
 @pytest.fixture
 async def app(settings):
     engine = create_async_engine(

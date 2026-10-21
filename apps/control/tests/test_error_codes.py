@@ -53,6 +53,7 @@ UNCODED = {
     "Invalid internal token",
     "Cross-origin request refused",
     "Invalid webhook payload/signature",
+    "Stripe webhooks are off (offline billing)",
     "ClickHouse query failed",
     "Unknown site ids: {}",
     "No such {}: '{}'",

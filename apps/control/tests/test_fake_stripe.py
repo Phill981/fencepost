@@ -31,6 +31,7 @@ from fencepost_control.services.fake_stripe import (
     luhn_valid,
     sign_payload,
     verify_signature,
+    webhook_secret_for,
 )
 from fencepost_control.services.jobs import run_daily_tasks
 from tests.conftest import INTERNAL, login
@@ -280,8 +281,9 @@ async def test_fake_events_replayed_over_http_give_the_same_state(client, app, s
         await s.commit()
     for ev in fake.events:
         payload = json.dumps(ev).encode()
-        resp = await client.post("/webhooks/stripe", content=payload,
-                                 headers={"stripe-signature": sign_payload(payload)})
+        resp = await client.post(
+            "/webhooks/stripe", content=payload,
+            headers={"stripe-signature": sign_payload(payload, fake.webhook_secret)})
         assert resp.status_code == 200, resp.text
     org = await _org(app, org_id)
     assert (org.plan, org.stripe_subscription_id, org.subscription_status,
@@ -289,7 +291,7 @@ async def test_fake_events_replayed_over_http_give_the_same_state(client, app, s
 
     # A tampered payload with the old signature is rejected.
     payload = json.dumps(fake.events[0]).encode()
-    sig = sign_payload(payload)
+    sig = sign_payload(payload, fake.webhook_secret)
     resp = await client.post("/webhooks/stripe", content=payload + b" ",
                              headers={"stripe-signature": sig})
     assert resp.status_code == 400
@@ -650,28 +652,83 @@ async def test_fake_objects_survive_a_gateway_restart(client, app, session_user)
     assert sub["plan"] == "growth" and sub["status"] == "active"
 
 
-async def test_hosted_pages_and_unsigned_webhooks_are_dev_only():
-    settings = Settings(
+def _staging(**overrides) -> Settings:
+    values = dict(
         _env_file=None, environment="staging", database_url="sqlite+aiosqlite://",
         secret_key="a-real-secret", internal_token="a-real-token", auto_create_db=False,
         enable_scheduler=False, resend_api_key=None, stripe_secret_key=None, clickhouse_url=None,
+        metrics_token="a-metrics-token", billing_offline=True,
     )
+    return Settings(**{**values, **overrides})
+
+
+async def test_hosted_pages_and_fake_webhooks_are_dev_only():
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool,
                                  connect_args={"check_same_thread": False})
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    application = create_app(settings=settings, engine=engine)
+    application = create_app(settings=_staging(), engine=engine)
     transport = httpx.ASGITransport(app=application)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         assert (await c.get("/fake-stripe/api/checkout/cs_fake_x")).status_code == 404
         assert (await c.get("/fake-stripe/invoices/in_fake_x")).status_code == 404
         unsigned = await c.post("/webhooks/stripe", json={"type": "invoice.paid", "data": {}})
-        assert unsigned.status_code == 400
-        payload = json.dumps({"type": "invoice.paid", "data": {"object": {}}}).encode()
-        signed = await c.post("/webhooks/stripe", content=payload,
-                              headers={"stripe-signature": sign_payload(payload)})
-        assert signed.status_code == 200
+        assert unsigned.status_code == 404
+        # Even an event signed with this deployment's own fake secret: FakeStripe
+        # never talks to the route outside dev/test, so whoever does is forging.
+        fake = application.state.stripe
+        payload = json.dumps({
+            "type": "checkout.session.completed",
+            "data": {"object": {"metadata": {"org_id": "org_x", "plan": "agency"}}},
+        }).encode()
+        for secret in ("whsec_fake_offline_only", fake.webhook_secret):
+            signed = await c.post("/webhooks/stripe", content=payload,
+                                  headers={"stripe-signature": sign_payload(payload, secret)})
+            assert signed.status_code == 404, signed.text
+            assert signed.json()["detail"] == "Stripe webhooks are off (offline billing)"
     await engine.dispose()
+
+
+def test_fake_webhook_secret_is_derived_per_deployment():
+    a, b = webhook_secret_for("secret-a"), webhook_secret_for("secret-b")
+    assert a != b and a == webhook_secret_for("secret-a")
+    assert "whsec_fake_offline_only" not in (a, b)
+
+
+async def test_fake_secret_of_another_deployment_is_refused(client, app, session_user):
+    payload = json.dumps({"type": "invoice.paid", "data": {"object": {}}}).encode()
+    foreign = sign_payload(payload, webhook_secret_for("someone-elses-secret"))
+    resp = await client.post("/webhooks/stripe", content=payload,
+                             headers={"stripe-signature": foreign})
+    assert resp.status_code == 400
+    own = sign_payload(payload, app.state.stripe.webhook_secret)
+    resp = await client.post("/webhooks/stripe", content=payload,
+                             headers={"stripe-signature": own})
+    assert resp.status_code == 200, resp.text
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"billing_offline": False}, "no billing configured"),
+        ({"stripe_secret_key": "sk_live_x", "billing_offline": False},
+         "FENCEPOST_STRIPE_WEBHOOK_SECRET is empty"),
+        ({"stripe_secret_key": "sk_live_x"}, "pick one"),
+    ],
+)
+def test_production_refuses_to_start_without_safe_billing(overrides, message):
+    with pytest.raises(RuntimeError, match=message):
+        create_app(settings=_staging(**overrides))
+
+
+def test_startup_log_says_how_billing_runs(caplog):
+    with caplog.at_level("INFO", logger="fencepost.billing"):
+        create_app(settings=_staging())
+        create_app(settings=_staging(
+            billing_offline=False, stripe_secret_key="sk_live_x", stripe_webhook_secret="whsec_x"))
+    lines = [r.getMessage() for r in caplog.records if r.name == "fencepost.billing"]
+    assert any("OFFLINE (FENCEPOST_BILLING_OFFLINE=1)" in line for line in lines)
+    assert any("live Stripe (webhooks need a valid Stripe signature)" in line for line in lines)
 
 
 def _gateway_methods() -> set[str]:

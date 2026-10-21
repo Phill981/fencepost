@@ -57,7 +57,7 @@ from fencepost_control.errors import coded
 from fencepost_control.middleware import SessionCsrfMiddleware
 from fencepost_control.services import broadcast, legal, table_publisher
 from fencepost_control.services.alerts import HttpxNotifier
-from fencepost_control.services.billing import make_stripe
+from fencepost_control.services.billing import billing_mode, make_stripe
 from fencepost_control.services.emailer import (
     NotificationEmailer,
     make_alert_emailer,
@@ -89,6 +89,8 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
             "FENCEPOST_RESEND_API_KEY is set but FENCEPOST_EMAIL_FROM is empty: set the "
             'sender, e.g. "Fencepost <login@mail.example.com>" on a domain verified in Resend'
         )
+    billing_setup = billing_mode(settings)  # raises on an unsafe billing setup
+    logging.getLogger("fencepost.billing").info("billing: %s", billing_setup)
     engine = engine or make_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
 

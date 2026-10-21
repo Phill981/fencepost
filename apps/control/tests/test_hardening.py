@@ -2,7 +2,7 @@ import pytest
 
 from fencepost_control.config import Settings
 from fencepost_control.main import create_app
-from tests.conftest import INTERNAL
+from tests.conftest import INTERNAL, production_settings
 
 
 def _settings(**overrides) -> Settings:
@@ -38,11 +38,7 @@ def test_refuses_empty_secret_outside_dev():
 
 
 def test_starts_with_real_secrets_in_production():
-    create_app(
-        settings=_settings(
-            environment="production", secret_key="s3cret-from-vault", internal_token="tok-1"
-        )
-    )
+    create_app(settings=production_settings())
 
 
 @pytest.mark.parametrize("environment", ["dev", "test"])

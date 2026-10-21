@@ -12,7 +12,7 @@ from fencepost_control.main import create_app
 from fencepost_control.models import MgmtToken, UserSession
 from fencepost_control.services import mfa
 from fencepost_control.services.ratelimit import RateLimited, RateLimiter
-from tests.conftest import login
+from tests.conftest import login, production_settings
 
 
 def _anon(app) -> httpx.AsyncClient:
@@ -142,16 +142,7 @@ def test_production_cookie_names_use_host_prefix():
 
 
 async def test_production_cookies_are_secure_host_cookies():
-    app = create_app(
-        settings=Settings(
-            _env_file=None,
-            environment="production",
-            secret_key="prod-secret",
-            internal_token="prod-internal",
-            database_url="sqlite+aiosqlite://",
-            auto_create_db=False,
-        )
-    )
+    app = create_app(settings=production_settings())
     from fastapi import Response
 
     from fencepost_control.api.auth import _set_session_cookie

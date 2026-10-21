@@ -41,7 +41,7 @@ from fencepost_control.services.billing import (
     overage_cost_cents,
 )
 from fencepost_control.services.emailer import EmailSender
-from fencepost_control.services.fake_stripe import FakeStripeError
+from fencepost_control.services.fake_stripe import FakeStripeError, webhook_secret_for
 from fencepost_control.services.jobs import apply_stripe_event
 from fencepost_control.services.plans import (
     PAY_PER_CRAWL_COMMISSION_PCT,
@@ -115,6 +115,8 @@ def bind_gateway(app: FastAPI) -> StripeGateway:
             base_url=settings.base_url,
             hosted_pages=dev,
             accept_unsigned=dev,
+            external_webhooks=dev,
+            webhook_secret=webhook_secret_for(settings.secret_key),
         )
     return gateway
 
@@ -571,10 +573,14 @@ async def dashboard_spend_cap(
 async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db)):
     payload = await request.body()
     signature = request.headers.get("stripe-signature")
+    gateway = gateway_for(request)
+    if isinstance(gateway, FakeStripe) and not gateway.external_webhooks:
+        # Offline billing outside dev/test: no real Stripe can be calling.
+        raise HTTPException(status_code=404, detail="Stripe webhooks are off (offline billing)")
     try:
         result = await process_webhook(
             db,
-            gateway_for(request),
+            gateway,
             payload,
             signature,
             request.app.state.emailer,
