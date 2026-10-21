@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings
@@ -288,6 +288,63 @@ def webhook_url_error(exc: "webhooks.WebhookUrlError") -> AlertConfigError:
     return AlertConfigError(422, "That is not a valid webhook URL.")
 
 
+#: Keys an inline destination may carry besides its target.
+_INLINE_EXTRA = {"locale": str, "interactive": bool}
+
+
+async def check_rule_destinations(
+    session: AsyncSession, site: Site, entries: list[dict[str, Any]], settings: Settings
+) -> list[dict[str, Any]]:
+    """Validated destination entries for a rule written through the management API.
+
+    ``{"destination_id"}`` must be a destination of this site, ``{"owner": true}``
+    is the org owner, inline Slack URLs follow the destination rules
+    (hooks.slack.com only) and inline email goes only to members of the org.
+    Anything else (inline webhooks, unknown keys) is refused.
+    """
+    if len(entries) > 20:
+        raise AlertConfigError(422, "A rule can have at most 20 destinations.")
+    out: list[dict[str, Any]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise AlertConfigError(422, "Each destination must be an object.")
+        if entry.get("owner") is True and set(entry) == {"owner"}:
+            out.append({"owner": True})
+            continue
+        if "destination_id" in entry:
+            dest = await session.get(AlertDestination, str(entry["destination_id"]))
+            if dest is None or dest.site_id != site.id:
+                raise AlertConfigError(404, "Destination not found")
+            out.append({"destination_id": dest.id})
+            continue
+        kind = entry.get("type")
+        target_key = {"slack": "url", "email": "to"}.get(str(kind))
+        if target_key is None:
+            raise AlertConfigError(
+                422, "Inline destinations are email or slack; add webhooks as a destination."
+            )
+        extra = set(entry) - {"type", target_key} - set(_INLINE_EXTRA)
+        if extra or any(
+            k in entry and not isinstance(entry[k], t) for k, t in _INLINE_EXTRA.items()
+        ):
+            raise AlertConfigError(422, "Each destination must be an object.")
+        target = check_target(str(kind), str(entry.get(target_key) or ""), settings)
+        if kind == "email":
+            member = await session.scalar(
+                select(User.id)
+                .join(Membership, Membership.user_id == User.id)
+                .where(Membership.org_id == site.org_id, func.lower(User.email) == target)
+            )
+            if member is None:
+                raise AlertConfigError(
+                    422, "Alert emails go only to members of the organisation."
+                )
+        clean = {"type": kind, target_key: target}
+        clean.update({k: entry[k] for k in _INLINE_EXTRA if k in entry})
+        out.append(clean)
+    return out
+
+
 def mask_target(kind: str, target: str) -> str:
     """What the dashboard shows: Slack webhook URLs are secrets, keep only a hint."""
     if kind == "webhook":
@@ -355,7 +412,24 @@ async def expand_destinations(session: AsyncSession, rule: AlertRule) -> list[di
         )
         rows = {d.id: d for d in found.all()}
     out = [as_inline(rows[r]) for r in refs if r in rows and rows[r].enabled]
-    return await with_locales(session, rule.site_id, out + inline_destinations(rule))
+    inline = inline_destinations(rule)
+    if any(d.get("type") == "email" for d in inline):
+        # Inline email written before the API checked it: org members only.
+        members = set(
+            (
+                await session.scalars(
+                    select(func.lower(User.email))
+                    .join(Membership, Membership.user_id == User.id)
+                    .join(Site, Site.org_id == Membership.org_id)
+                    .where(Site.id == rule.site_id)
+                )
+            ).all()
+        )
+        inline = [
+            d for d in inline
+            if d.get("type") != "email" or str(d.get("to", "")).lower() in members
+        ]
+    return await with_locales(session, rule.site_id, out + inline)
 
 
 async def owner_of_site(session: AsyncSession, site_id: str) -> tuple[str | None, str | None]:

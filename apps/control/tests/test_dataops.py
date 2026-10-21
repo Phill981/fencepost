@@ -100,7 +100,8 @@ async def _populate(client, site_id: str) -> None:
     assert (
         await client.post(f"/api/v1/sites/{sid}/allowlist", json={"kind": "ua", "value": "x"})
     ).is_success
-    rule = {"kind": "spike", "threshold": 3.0, "destinations": [{"type": "email", "to": "a@b.c"}]}
+    rule = {"kind": "spike", "threshold": 3.0,
+            "destinations": [{"type": "email", "to": "owner@example.com"}]}
     assert (await client.post(f"/api/v1/sites/{sid}/alert-rules", json=rule)).is_success
 
 

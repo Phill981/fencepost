@@ -31,7 +31,7 @@ async def test_alert_rule_crud(client, site):
         json={
             "kind": "spike",
             "threshold": 3.0,
-            "destinations": [{"type": "email", "to": "a@b.c"}],
+            "destinations": [{"type": "email", "to": "owner@example.com"}],
         },
     )
     assert created.status_code == 201
@@ -56,8 +56,8 @@ async def test_spike_alert_fires_and_notifies(client, app, site):
             "kind": "spike",
             "threshold": 3.0,
             "destinations": [
-                {"type": "email", "to": "oncall@example.com"},
-                {"type": "slack", "url": "https://hooks.slack.local/T000/B000"},
+                {"type": "email", "to": "owner@example.com"},
+                {"type": "slack", "url": "https://hooks.slack.com/services/T000/B000"},
             ],
         },
     )
@@ -79,9 +79,9 @@ async def test_spike_alert_fires_and_notifies(client, app, site):
 
     assert len(fired) == 1
     assert fired[0].kind == "spike"
-    assert emailer.sent[0]["to"] == "oncall@example.com"
+    assert emailer.sent[0]["to"] == "owner@example.com"
     assert emailer.sent[0]["kind"] == "spike"  # what notification preferences filter on
-    assert notifier.slack[0]["url"].startswith("https://hooks.slack.local/")
+    assert notifier.slack[0]["url"].startswith("https://hooks.slack.com/services/")
 
     events = await client.get(f"/api/v1/sites/{sid}/alert-events")
     assert len(events.json()) == 1
@@ -165,3 +165,103 @@ async def test_events_live_rows_use_the_shared_client(app, client, site):
     finally:
         app.state.settings.clickhouse_url = None
         app.state.clickhouse_client = None
+
+
+# --- management API rule destinations are validated (SSRF / mail relay) -----
+
+
+async def test_rule_destinations_refuse_internal_urls_and_foreign_email(client, site):
+    url = f"/api/v1/sites/{site['id']}/alert-rules"
+    bad = [
+        {"type": "slack", "url": "http://clickhouse:8123/?query=DROP+TABLE+events"},
+        {"type": "slack", "url": "https://169.254.169.254/latest/meta-data/"},
+        {"type": "slack", "url": "https://hooks.slack.com.evil.example/services/T/B"},
+        {"type": "webhook", "url": "https://example.com/hook"},
+        {"type": "email", "to": "victim@elsewhere.example"},
+        {"type": "email", "to": "owner@example.com", "url": "http://x"},
+        {"destination_id": "dst_not_this_site"},
+        "not-an-object",
+    ]
+    for entry in bad:
+        resp = await client.post(url, json={"kind": "spike", "destinations": [entry]})
+        assert resp.status_code in (404, 422), (entry, resp.text)
+    rule = (await client.post(url, json={"kind": "spike"})).json()
+    resp = await client.patch(
+        f"{url}/{rule['id']}",
+        json={"destinations": [{"type": "slack", "url": "http://10.0.0.1/x"}]},
+    )
+    assert resp.status_code == 422
+    assert resp.json()["code"]  # translated in the dashboard
+
+    ok = await client.post(url, json={"kind": "spike", "destinations": [
+        {"type": "slack", "url": "https://hooks.slack.com/services/T/B/x", "locale": "de"},
+        {"type": "email", "to": "OWNER@example.com"},
+        {"owner": True},
+    ]})
+    assert ok.status_code == 201, ok.text
+    assert ok.json()["destinations"] == [
+        {"type": "slack", "url": "https://hooks.slack.com/services/T/B/x", "locale": "de"},
+        {"type": "email", "to": "owner@example.com"},
+        {"owner": True},
+    ]
+
+
+async def test_notifier_refuses_non_slack_urls_already_stored():
+    import httpx
+    import pytest
+
+    from fencepost_control.config import Settings
+    from fencepost_control.services.alerts import HttpxNotifier, SlackUrlRefused
+
+    seen: list[httpx.Request] = []
+    client = httpx.AsyncClient(transport=httpx.MockTransport(
+        lambda r: seen.append(r) or httpx.Response(200)))
+    notifier = HttpxNotifier(settings=Settings(_env_file=None), client=client)
+    for url in (
+        "http://clickhouse:8123/?query=SELECT+1",
+        "https://169.254.169.254/",
+        "https://hooks.slack.com:8443/services/T",
+        "https://user@hooks.slack.com/services/T",
+        "https://hooks.slack.com.evil.example/services/T",
+    ):
+        with pytest.raises(SlackUrlRefused):
+            await notifier.notify_slack(url, "x")
+    assert seen == []
+    await notifier.notify_slack("https://hooks.slack.com/services/T/B/x", "ok")
+    assert len(seen) == 1
+
+
+async def test_notifier_client_does_not_follow_redirects_or_use_proxies(monkeypatch):
+    import httpx
+
+    from fencepost_control.config import Settings
+    from fencepost_control.services import alerts
+    from fencepost_control.services.webhooks import GuardedTransport
+
+    made: list[dict] = []
+
+    class Spy(httpx.AsyncClient):
+        def __init__(self, **kwargs):
+            made.append(kwargs)
+            super().__init__(transport=httpx.MockTransport(lambda r: httpx.Response(200)))
+
+    monkeypatch.setattr(alerts.httpx, "AsyncClient", Spy)
+    await alerts.HttpxNotifier(settings=Settings(_env_file=None)).notify_slack(
+        "https://hooks.slack.com/services/T/B/x", "ok")
+    assert made[0]["follow_redirects"] is False and made[0]["trust_env"] is False
+    assert isinstance(made[0]["transport"], GuardedTransport)
+
+
+async def test_stored_inline_email_to_a_non_member_is_not_delivered(app, site):
+    from fencepost_control.models import AlertRule
+    from fencepost_control.services.alert_config import expand_destinations
+
+    async with app.state.sessionmaker() as s:
+        rule = AlertRule(site_id=site["id"], kind="spike", threshold=3.0, destinations=[
+            {"type": "email", "to": "victim@elsewhere.example"},
+            {"type": "email", "to": "owner@example.com"},
+        ])
+        s.add(rule)
+        await s.flush()
+        targets = [d.get("to") for d in await expand_destinations(s, rule)]
+    assert targets == ["owner@example.com"]

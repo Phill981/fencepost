@@ -184,6 +184,12 @@ MESSAGES: dict[str, str] = {
     "system_alert_no_delete": "System alerts can be paused, not deleted.",
     "destination_exists": "That destination already exists.",
     "destination_limit": "A site can have at most 20 destinations.",
+    "rule_destination_limit": "A rule can have at most 20 destinations.",
+    "destination_object": "Each destination must be an object.",
+    "inline_destination_kind": (
+        "Inline destinations are email or slack; add webhooks as a destination."
+    ),
+    "alert_email_members_only": "Alert emails go only to members of the organisation.",
     "delivery_failed": "Delivery failed: {reason}",
     "no_threshold": "{label} has no adjustable threshold.",
     "threshold_range": "{label} must be between {min} and {max}.",

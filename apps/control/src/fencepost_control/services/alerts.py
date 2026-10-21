@@ -11,6 +11,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import select
@@ -37,9 +38,11 @@ from fencepost_control.services.slack import (
     overridable_family,
 )
 from fencepost_control.services.webhooks import (
+    GuardedTransport,
     WebhookDeliveryError,
     WebhookSender,
     build_event,
+    system_resolver,
 )
 
 log = logging.getLogger("fencepost.alerts")
@@ -85,6 +88,28 @@ class Notifier(Protocol):
     ) -> None: ...
 
 
+class SlackUrlRefused(ValueError):
+    """A Slack destination URL outside the allowed Slack hosts (never sent)."""
+
+
+def check_slack_url(url: str, settings: Settings) -> None:
+    """Refuse anything but https on an allowed Slack host, whatever stored the URL."""
+    try:
+        parts = urlsplit(url or "")
+        parts.port  # noqa: B018  (raises on a malformed port)
+    except ValueError as exc:
+        raise SlackUrlRefused("malformed Slack URL") from exc
+    host = (parts.hostname or "").lower()
+    if (
+        parts.scheme != "https"
+        or host not in settings.slack_response_host_list
+        or parts.username is not None
+        or parts.password is not None
+        or parts.port not in (None, 443)
+    ):
+        raise SlackUrlRefused(f"Slack URL host {host!r} is not an allowed Slack host")
+
+
 class HttpxNotifier:
     """Posts to Slack incoming webhooks. ``payload`` (Block Kit) wins over ``text``.
 
@@ -103,11 +128,16 @@ class HttpxNotifier:
     async def notify_slack(
         self, webhook_url: str, text: str, payload: dict[str, Any] | None = None
     ) -> None:
+        cfg = self.settings or get_settings()
+        check_slack_url(webhook_url, cfg)
         body = payload if payload is not None else {"text": text}
         if self._client is not None:
             resp = await self._client.post(webhook_url, json=body)
         else:
-            async with httpx.AsyncClient(timeout=10) as client:
+            transport = GuardedTransport(system_resolver, bool(cfg.webhook_allow_private))
+            async with httpx.AsyncClient(
+                transport=transport, timeout=10, follow_redirects=False, trust_env=False
+            ) as client:
                 resp = await client.post(webhook_url, json=body)
         resp.raise_for_status()
 
@@ -253,6 +283,7 @@ async def deliver_slack(
     Everything else is a plain ``text`` message.
     """
     cfg = _resolve_settings(notifier, settings)
+    check_slack_url(dest["url"], cfg)
     alert = build_slack_alert(
         kind=kind,
         site_id=site_id,

@@ -228,7 +228,7 @@ def test_interactive_variant_uses_signed_values():
 async def test_deliver_slack_family_alert_records_block_kit():
     settings = make_settings(slack_signing_secret="")
     notifier = RecordingNotifier(settings)
-    dest = {"type": "slack", "url": "https://hooks.slack.local/T/B"}
+    dest = {"type": "slack", "url": "https://hooks.slack.com/services/T/B"}
     await deliver_slack(
         notifier, dest, kind="low_confidence", site_id="site_1", site_name="Demo",
         message="unsure", payload={"family": FAMILY, "route": "/x", "count": 7},
@@ -251,17 +251,17 @@ async def test_deliver_slack_family_alert_records_block_kit():
 
 async def test_alert_without_family_stays_plain_text():
     notifier = RecordingNotifier(make_settings())
-    await deliver_slack(notifier, {"url": "https://hooks.slack.local/x"}, kind="spike",
+    await deliver_slack(notifier, {"url": "https://hooks.slack.com/services/x"}, kind="spike",
                         site_id="s", site_name="S", message="Traffic spike", payload={"n": 1})
     assert notifier.slack == [
-        {"url": "https://hooks.slack.local/x", "text": "Traffic spike", "payload": None}
+        {"url": "https://hooks.slack.com/services/x", "text": "Traffic spike", "payload": None}
     ]
 
 
 async def test_evaluate_alerts_sends_block_kit_for_single_family(app):
     async with app.state.sessionmaker() as s:
         s.add(AlertRule(site_id=app.state.demo_site_id, kind="new_family",
-                        destinations=[{"type": "slack", "url": "https://hooks.slack.local/T"}]))
+                        destinations=[{"type": "slack", "url": "https://hooks.slack.com/services/T"}]))
         await s.commit()
     notifier = RecordingNotifier(app.state.settings)
     async with app.state.sessionmaker() as s:
@@ -284,9 +284,9 @@ async def test_httpx_notifier_posts_payload_via_injected_client():
         return httpx.Response(200)
 
     notifier = HttpxNotifier(client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
-    await notifier.notify_slack("https://hooks.slack.local/T", "fallback", {"text": "t",
+    await notifier.notify_slack("https://hooks.slack.com/services/T", "fallback", {"text": "t",
                                                                           "blocks": []})
-    await notifier.notify_slack("https://hooks.slack.local/T", "plain")
+    await notifier.notify_slack("https://hooks.slack.com/services/T", "plain")
     assert json.loads(seen[0].content) == {"text": "t", "blocks": []}
     assert json.loads(seen[1].content) == {"text": "plain"}
 
