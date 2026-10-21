@@ -50,10 +50,10 @@ from fencepost_control.admin.access import (
     signed_in_admin,
 )
 from fencepost_control.api.admin import IpPrefixRequest, ip_prefix_request
-from fencepost_control.api.auth import login_rate_limit
+from fencepost_control.api.auth import _email_rate_limit, login_rate_limit
 from fencepost_control.api.dashboard import _clickhouses
 from fencepost_control.api.deps import Actor, get_actor, get_db
-from fencepost_control.api.mfa import _attempt_limit, check_second_factor
+from fencepost_control.api.mfa import second_factor_or_400
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.emails.messages import magic_link_email
@@ -118,6 +118,7 @@ async def admin_magic_link(
 ):
     settings: Settings = request.app.state.settings
     email = body.email.strip().lower()
+    await _email_rate_limit(request, email)  # one address must not be flooded
     user = await db.scalar(select(User).where(User.email == email))
     out: dict[str, Any] = {"sent": True}
     if user is None or user.suspended_at is not None or not is_admin(user, settings):
@@ -159,9 +160,7 @@ async def step_up(
     user = await db.get(User, admin.user.id)
     if user.totp_enabled_at is None:
         raise HTTPException(status_code=409, detail="Enrol two-factor authentication first")
-    await _attempt_limit(request, user.id)
-    if not await check_second_factor(db, settings, user, body.code, allow_recovery=False):
-        raise HTTPException(status_code=400, detail="Invalid code")
+    await second_factor_or_400(request, db, user, body.code, allow_recovery=False)
     sess = await db.get(UserSession, admin.session.id)
     sess.mfa_verified_at = utcnow()
     record(db, admin, "admin.step_up", "session", sess.id)
@@ -367,7 +366,7 @@ async def user_detail(
                 "created_at": _iso(s.created_at),
                 "last_seen_at": _iso(s.last_seen_at),
                 "expires_at": _iso(s.expires_at),
-                "user_agent": s.user_agent,
+                "user_agent": sessions.device_text(s.user_agent),
                 "mfa_verified_at": _iso(s.mfa_verified_at),
                 "live": s.revoked_at is None and s.expires_at > now,
             }
@@ -533,9 +532,12 @@ def _confirm_preview(request: Request, action: str, target: str, admin: Admin, s
     }
 
 
-def _confirmed(request: Request, body: DeleteBody, action: str, target: str, admin: Admin):
-    if not dataops.check_confirmation(
-        request.app.state.settings.secret_key, body.confirm or "", action, target, admin.user.id
+async def _confirmed(
+    request: Request, db: AsyncSession, body: DeleteBody, action: str, target: str, admin: Admin
+):
+    if not await dataops.consume_confirmation(
+        db, request.app.state.settings.secret_key, body.confirm or "", action, target,
+        admin.user.id,
     ):
         raise HTTPException(status_code=409, detail="Confirmation expired or invalid; start again")
 
@@ -556,7 +558,7 @@ async def delete_user(
         preview = _confirm_preview(request, "admin.user.delete", user.id, admin, summary)
         preview["sole_owner_of"] = [{"id": o.id, "name": o.name} for o in owned]
         return preview
-    _confirmed(request, body, "admin.user.delete", user.id, admin)
+    await _confirmed(request, db, body, "admin.user.delete", user.id, admin)
     before = {"email": user.email, "name": user.name}
     actor = admin.user.email
     try:
@@ -569,6 +571,9 @@ async def delete_user(
             delete_owned_orgs=body.delete_owned_orgs,
         )
     except DataOpsError as exc:
+        await dataops.release_confirmation(
+            db, request.app.state.settings.secret_key, body.confirm
+        )
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     record(db, admin, "user.delete", "user", user_id, before, receipt)
     await db.commit()
@@ -895,13 +900,16 @@ async def delete_org(
     if body.confirm is None:
         summary = await dataops.org_summary(db, org)
         return _confirm_preview(request, "admin.org.delete", org.id, admin, summary)
-    _confirmed(request, body, "admin.org.delete", org.id, admin)
+    await _confirmed(request, db, body, "admin.org.delete", org.id, admin)
     before = {"name": org.name, "plan": normalize_plan(org.plan)}
     try:
         receipt = await dataops.delete_org(
             db, _clickhouses(request), request.app.state.stripe, org, admin.user.email
         )
     except DataOpsError as exc:
+        await dataops.release_confirmation(
+            db, request.app.state.settings.secret_key, body.confirm
+        )
         raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
     record(db, admin, "org.delete", "org", org_id, before, receipt)
     await db.commit()

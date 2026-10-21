@@ -444,3 +444,15 @@ async def test_toggle_admin_never_removes_the_last_admin(client, app, admin):
     assert resp.status_code == 409
     await c.aclose()
 
+
+
+async def test_admin_links_are_limited_per_address(client, app, admin):
+    from fencepost_control.services.ratelimit import RateLimiter
+
+    app.state.rate_limiter = RateLimiter("")
+    app.state.settings.rate_limit_login_per_email = 2
+    async with other_client(app) as c:
+        for _ in range(2):
+            resp = await c.post("/admin/auth/magic-link", json={"email": ADMIN})
+            assert resp.status_code == 200
+        assert (await c.post("/admin/auth/magic-link", json={"email": ADMIN})).status_code == 429

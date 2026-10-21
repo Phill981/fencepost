@@ -171,6 +171,11 @@ class Settings(BaseSettings):
     # domain verified in Resend.
     resend_api_key: str | None = None
     email_from: str = ""
+    # Without a Resend key, outside dev/test the console emailer logs only
+    # recipient and subject. 1 = log the whole message (sign-in links included)
+    # as in dev: the first-account bootstrap without Resend ("Weg B" in the
+    # Coolify guide). Whoever reads the logs can then sign in as anyone.
+    console_emailer_unsafe: bool = False
     # Notifications (alerts, low-confidence, digest). Real sending needs BOTH
     # resend_api_key and alert_from; while either stays empty, notifications
     # go through the console-logging email path.

@@ -304,18 +304,13 @@ def to_csv(body: dict[str, Any]) -> str:
     writer = csv.writer(buf, lineterminator="\r\n")
     writer.writerow(CSV_COLUMNS)
     for row in body["rows"]:
-        families = ";".join(f"{f['family']}={f['requests']}" for f in row["topAutomatedFamilies"])
-        writer.writerow([
-            row["periodStart"],
-            _csv_cell(row["route"]),
-            row["requests"],
-            row["human"],
-            row["automated"],
-            f"{row['automatedShare']:.4f}",
-            row["verifiedBots"],
-            row["unverifiedAutomation"],
-            row["unknown"],
-            row["automatedBlocked"],
-            _csv_cell(families),
-        ])
+        # Each part on its own: a spreadsheet may split the cell on ";".
+        families = ";".join(
+            _csv_cell(f"{f['family']}={f['requests']}") for f in row["topAutomatedFamilies"]
+        )
+        writer.writerow([_csv_cell(cell) for cell in (
+            row["periodStart"], row["route"], row["requests"], row["human"], row["automated"],
+            f"{row['automatedShare']:.4f}", row["verifiedBots"], row["unverifiedAutomation"],
+            row["unknown"], row["automatedBlocked"], families,
+        )])
     return buf.getvalue()

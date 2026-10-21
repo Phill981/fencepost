@@ -121,7 +121,11 @@ async def _request_ids(ch: ClickHouse, site: Site, prefix: str) -> list[str]:
 
 
 def _store_error(region: str, exc: ClickHouseError) -> DataOpsError:
-    return DataOpsError(f"ClickHouse ({region}) refused the request: {exc}", 502)
+    # The store's own error text stays in the log; the owner gets the region only.
+    log.warning("ClickHouse (%s) refused a data-subject request: %s", region, exc)
+    return DataOpsError(
+        f"The analytics store ({region}) refused the request. Try again later.", 502
+    )
 
 
 async def _site_counts(ch: ClickHouse, site: Site, prefix: str) -> dict[str, Any]:

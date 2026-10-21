@@ -24,9 +24,11 @@ the user entered —, webhooks through the SSRF-guarded webhook sender (one
 attempt, logged).
 """
 
+import logging
 from datetime import datetime, timedelta
 from typing import Any
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, select
@@ -47,9 +49,28 @@ from fencepost_control.models import (
 from fencepost_control.services import alert_config as cfg
 from fencepost_control.services import demo_dashboard as demo
 from fencepost_control.services import webhooks
-from fencepost_control.services.alerts import deliver_one
+from fencepost_control.services.alerts import SlackUrlRefused, deliver_one
 from fencepost_control.services.security import audit
 from fencepost_control.services.webhooks import WebhookDeliveryError
+
+log = logging.getLogger("fencepost.alerts")
+
+
+def _failure_reason(exc: Exception) -> str:
+    """A reason fit for the customer; exception texts (URLs, provider bodies) go to the log."""
+    log.warning("test send failed: %r", exc)
+    if isinstance(exc, WebhookDeliveryError):
+        return str(exc)[:200] or "the destination did not accept it"
+    if isinstance(exc, httpx.HTTPStatusError):
+        return f"HTTP {exc.response.status_code}"
+    if isinstance(exc, httpx.TimeoutException):
+        return "timeout"
+    if isinstance(exc, httpx.HTTPError):
+        return "connection failed"
+    if isinstance(exc, SlackUrlRefused):
+        return "not a Slack incoming-webhook URL"
+    return "internal error"
+
 
 router = APIRouter(tags=["dashboard-alerts"])
 
@@ -546,10 +567,11 @@ async def test_destination(
             db=db,
         )
     except Exception as exc:  # report the failure; a test send never 500s
-        detail = str(exc) or exc.__class__.__name__
         if isinstance(exc, WebhookDeliveryError):
             await db.commit()  # keep the attempt in the delivery log
-        raise HTTPException(status_code=502, detail=f"Delivery failed: {detail[:200]}") from exc
+        raise HTTPException(
+            status_code=502, detail=f"Delivery failed: {_failure_reason(exc)}"
+        ) from exc
     console = dest.kind == "email" and not (
         state.settings.resend_api_key and state.settings.alert_from
     )

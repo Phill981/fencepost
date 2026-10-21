@@ -236,7 +236,9 @@ async def test_email_change_round_trip(client, app, session_user):
     assert notice["subject"] == "Your Fencepost email address was changed"
     assert "ada@new.example.org" in notice["body"]
 
-    me = (await client.get("/auth/me")).json()  # the session survives the change
+    # Every session of the old address ends; the next sign-in uses the new one.
+    assert (await client.get("/auth/me")).status_code == 401
+    me = await login(client, app, "ada@new.example.org")
     assert me["email"] == "ada@new.example.org"
     assert me["pending_email"] is None
     async with app.state.sessionmaker() as db:

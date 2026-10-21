@@ -192,6 +192,9 @@ async def test_missing_tables_are_absent_other_errors_abort(client, app, site):
     token = (await client.post(url, json={})).json()["confirm_token"]
     resp = await client.post(url, json={"confirm": token})
     assert resp.status_code == 502
+    # The store's own error text stays in the log, not in the owner's answer.
+    assert "MEMORY_LIMIT" not in resp.text and "Code: 241" not in resp.text
+    assert resp.json()["code"] == "store_refused_purge"
     assert await _count(app, Site, Site.id == site["id"]) == 1  # retryable: nothing deleted
 
 
@@ -374,3 +377,26 @@ def test_cli_export_and_purge(tmp_path, monkeypatch):
     finally:
         get_settings.cache_clear()
         os.environ.pop("FENCEPOST_DATABASE_URL", None)
+
+
+async def test_a_confirm_token_works_once(client, app, site):
+    """Analytics-only purge keeps the site, so the same token could be replayed."""
+    url = f"/api/v1/sites/{site['id']}/purge"
+    token = (await client.post(url, json={"scope": "analytics"})).json()["confirm_token"]
+    first = await client.post(url, json={"scope": "analytics", "confirm": token})
+    assert first.status_code == 200, first.text
+    again = await client.post(url, json={"scope": "analytics", "confirm": token})
+    assert again.status_code == 400
+
+
+async def test_a_typo_in_the_typed_confirmation_does_not_burn_the_token(client, app, session_user):
+    org_id = session_user["org_id"]
+    body = {"delete_owned_orgs": True}
+    token = (await client.post("/api/v1/account/delete", json=body)).json()["confirm_token"]
+    typo = await client.post("/api/v1/account/delete",
+                             json=body | {"confirm": token, "confirm_email": "nope@example.com"})
+    assert typo.status_code == 400
+    done = await client.post("/api/v1/account/delete",
+                             json=body | {"confirm": token, "confirm_email": "owner@example.com"})
+    assert done.status_code == 200, done.text
+    assert org_id

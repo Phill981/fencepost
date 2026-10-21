@@ -51,6 +51,13 @@ export const en = {
 	'acct.email.cancelled': 'Email change cancelled.',
 	'acct.email.toastSent': 'Confirmation link sent.',
 	'acct.email.errSame': 'That is already your email address.',
+	'acct.email.code': 'Authenticator code',
+	'acct.email.codeHint': 'Two-factor is on: confirm the change with a current code.',
+	'acct.email.errCodeNeeded': 'Enter a code from your authenticator app.',
+	'acct.email.reauth':
+		'For your security, changing the address needs a recent sign-in. We email a sign-in link to {email}; open it, then change the address here.',
+	'acct.email.reauthSend': 'Email me a sign-in link',
+	'acct.email.reauthSent': 'Sign-in link sent to {email}. Open it in this browser.',
 
 	// Sessions
 	'acct.sessions.title': 'Active sessions',
@@ -218,6 +225,14 @@ export const de: Translation<typeof en> = {
 	'acct.email.cancelled': 'Änderung der E-Mail-Adresse abgebrochen.',
 	'acct.email.toastSent': 'Bestätigungslink gesendet.',
 	'acct.email.errSame': 'Das ist bereits Ihre E-Mail-Adresse.',
+	'acct.email.code': 'Code aus der Authenticator-App',
+	'acct.email.codeHint':
+		'Die Zwei-Faktor-Anmeldung ist aktiv: Bestätigen Sie die Änderung mit einem aktuellen Code.',
+	'acct.email.errCodeNeeded': 'Geben Sie einen Code aus Ihrer Authenticator-App ein.',
+	'acct.email.reauth':
+		'Zu Ihrer Sicherheit verlangt die Änderung der Adresse eine frische Anmeldung. Wir senden einen Anmeldelink an {email}; öffnen Sie ihn und ändern Sie die Adresse dann hier.',
+	'acct.email.reauthSend': 'Anmeldelink senden',
+	'acct.email.reauthSent': 'Anmeldelink an {email} gesendet. Öffnen Sie ihn in diesem Browser.',
 
 	'acct.sessions.title': 'Aktive Sitzungen',
 	'acct.sessions.lede':

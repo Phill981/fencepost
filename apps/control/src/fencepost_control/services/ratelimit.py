@@ -48,6 +48,10 @@ class MemoryCounters:
         self._counts[key] = (count, expires)
         return count
 
+    async def get(self, key: str, now: float) -> int:
+        count, expires = self._counts.get(key, (0, now))
+        return count if expires > now else 0
+
 
 class RedisCounters:
     def __init__(self, url: str) -> None:
@@ -61,6 +65,10 @@ class RedisCounters:
         pipe.expire(key, window_s + 1)
         count, _ = await pipe.execute()
         return int(count)
+
+    async def get(self, key: str, now: float) -> int:
+        value = await self._redis.get(key)
+        return int(value or 0)
 
 
 class RateLimiter:
@@ -83,6 +91,22 @@ class RateLimiter:
                 log.warning("rate limit redis error (%s); using memory counters", exc)
         if count is None:
             count = await self.memory.incr(counter, window_s, now)
+        return _Hit(count=count, retry_after=retry_after)
+
+    async def peek(self, name: str, key: str, window_s: int) -> _Hit:
+        """The current window's count without adding to it."""
+        now = self._clock()
+        window = int(now // window_s)
+        counter = f"fp:rl:{name}:{key}:{window}"
+        retry_after = max(1, int((window + 1) * window_s - now))
+        count = None
+        if self.redis is not None:
+            try:
+                count = await self.redis.get(counter, now)
+            except Exception as exc:
+                log.warning("rate limit redis error (%s); using memory counters", exc)
+        if count is None:
+            count = await self.memory.get(counter, now)
         return _Hit(count=count, retry_after=retry_after)
 
     async def check(self, name: str, key: str, limit: int, window_s: int) -> None:

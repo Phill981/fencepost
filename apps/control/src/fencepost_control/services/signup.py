@@ -38,7 +38,7 @@ _US_REGION = frozenset(
 #: ones follow the VIES formats; Greece's prefix is EL. GB, CH and NO are
 #: accepted for non-EU businesses that have one.
 VAT_PATTERNS: dict[str, tuple[str, re.Pattern[str]]] = {
-    code: (prefix, re.compile(rf"^{prefix}(?:{body})$"))
+    code: (prefix, re.compile(rf"^{prefix}(?:{body})\Z"))
     for code, prefix, body in (
         ("AT", "ATU", r"\d{8}"),
         ("BE", "BE", r"[01]\d{9}"),
@@ -171,7 +171,7 @@ def normalize_vat(country: str, raw: str | None) -> str | None:
 
 
 _DOMAIN = re.compile(
-    r"^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$"
+    r"^(?=.{4,253}\Z)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}\Z"
 )
 
 

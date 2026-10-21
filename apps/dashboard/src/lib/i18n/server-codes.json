@@ -154,6 +154,8 @@
 		"slack_host",
 		"slack_not_webhook",
 		"statement_unavailable",
+		"store_refused",
+		"store_refused_purge",
 		"stripe_failed",
 		"subscription_canceled",
 		"subscription_canceled_already",

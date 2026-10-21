@@ -33,16 +33,11 @@ async def check_internal_token(
 @router.get("/entitlements", dependencies=[Depends(check_internal_token)])
 async def entitlements(
     x_fencepost_key: str | None = Header(default=None, description="full API key secret"),
-    key: str | None = Query(
-        default=None,
-        deprecated=True,
-        description="full API key secret; only for decide builds older than the header",
-    ),
     host: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ):
-    # The header keeps the secret out of access logs and proxy URLs.
-    key = x_fencepost_key or key
+    # Header only: a secret in the query string ends up in access logs and proxy URLs.
+    key = x_fencepost_key
     if not key:
         raise HTTPException(status_code=422, detail="X-Fencepost-Key header required")
     api_key = await db.scalar(select(ApiKey).where(ApiKey.hash == sha256_hex(key)))

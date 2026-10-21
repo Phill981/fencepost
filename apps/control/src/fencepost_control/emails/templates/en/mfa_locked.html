@@ -1,0 +1,8 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, note with context %}
+{% block content %}
+{{ heading("Two-factor sign-in paused for your account") }}
+{% call p() %}Someone entered {{ failures }} wrong two-factor codes for the Fencepost account <strong>{{ email }}</strong> today (last attempt {{ at }} UTC). Sign-in with a code is paused until {{ until }} UTC.{% endcall %}
+{% call p() %}If that was you, wait until then and use a fresh code from your authenticator app, or a recovery code.{% endcall %}
+{% call note("warn") %}If it was not you, someone knows a way to start a sign-in for your account (a sign-in link or your session). Reply to this email or write to {{ company.email }}.{% endcall %}
+{% endblock %}

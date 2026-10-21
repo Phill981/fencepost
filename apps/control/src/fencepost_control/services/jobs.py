@@ -6,7 +6,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from fencepost_control.config import Settings, get_settings
@@ -19,7 +19,7 @@ from fencepost_control.emails.messages import (
 )
 from fencepost_control.models import AuditLog, Org, Site
 from fencepost_control.services import locale as loc
-from fencepost_control.services import notify_prefs
+from fencepost_control.services import notify_prefs, sessions
 from fencepost_control.services.alerts import Notifier, evaluate_alerts
 from fencepost_control.services.anomaly import scan_anomalies
 from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
@@ -94,6 +94,8 @@ async def set_sites_status(session: AsyncSession, org_id: str, status: str) -> N
 
 
 GRACE_DAYS = 7
+#: The org audit log (Settings → Audit log) is kept this long.
+AUDIT_RETENTION_DAYS = 730
 
 
 async def activate_plan(session: AsyncSession, org: Org, plan: str, subscription_id: str | None):
@@ -387,6 +389,14 @@ async def run_daily_tasks(
 
     fired = await evaluate_alerts(session, alert_emailer or emailer, notifier, now)
     report["alerts_fired"] = len(fired)
+    # Retention (docs/security/data-retention in docs/security/README.md):
+    # ended sessions after 30 days, the org audit log after 24 months.
+    report["sessions_purged"] = await sessions.purge_ended(session, now)
+    report["audit_rows_purged"] = (
+        await session.execute(
+            delete(AuditLog).where(AuditLog.at < now - timedelta(days=AUDIT_RETENTION_DAYS))
+        )
+    ).rowcount or 0
     await session.commit()
     log.info("daily job: %s", report)
     return report

@@ -34,7 +34,7 @@
 	});
 
 	function device(r: SessionRow): string {
-		const d = parseDevice(r.user_agent);
+		const d = r.device ?? parseDevice(r.user_agent);
 		return t('acct.sessions.deviceOn', {
 			browser: d.browser ?? t('acct.sessions.unknownBrowser'),
 			os: d.os ?? t('acct.sessions.unknownOs')

@@ -66,8 +66,8 @@ EXPORT_PAGE = 50_000
 #: Receipts printed in the PDF; the CSV always carries all of them.
 PDF_RECEIPTS = 1_000
 
-MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
-OPERATOR_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
+MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])\Z")
+OPERATOR_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}\Z")
 
 BILLABLE = "outcome = 'charged' AND verified = 1 AND signed = 1 AND receipt_id != ''"
 _WHERE = "site_id = {site:String} AND ts >= {from:DateTime} AND ts < {to:DateTime}"
@@ -478,9 +478,11 @@ def demo_receipts(
 # Exports
 # --------------------------------------------------------------------------
 
-def _csv_safe(value: str) -> str:
-    """Keep spreadsheets from evaluating a cell (paths are crawler-controlled)."""
-    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+def _csv_safe(value: Any) -> Any:
+    """Keep spreadsheets from evaluating a cell (paths, names: crawler-controlled)."""
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
 
 
 def csv_header() -> str:
@@ -491,11 +493,11 @@ def csv_header() -> str:
 
 def csv_line(receipt: dict[str, Any], operator: str, site_id: str) -> str:
     buf = io.StringIO()
-    csv.writer(buf, lineterminator="\r\n").writerow([
+    csv.writer(buf, lineterminator="\r\n").writerow([_csv_safe(cell) for cell in (
         receipt["receipt"], receipt["ts"], operator, receipt["family"], receipt["name"],
-        _csv_safe(receipt["path"]), format_price_plain(receipt["priceMicros"]),
+        receipt["path"], format_price_plain(receipt["priceMicros"]),
         receipt["currency"], site_id, 1, 1,
-    ])
+    )])
     return buf.getvalue()
 
 

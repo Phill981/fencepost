@@ -45,7 +45,7 @@ from fencepost_control.api.account import deletion_plan
 from fencepost_control.api.auth import clear_auth_cookies
 from fencepost_control.api.dashboard import _clickhouses
 from fencepost_control.api.deps import Actor, get_actor, get_db, get_site_checked, require_org
-from fencepost_control.api.mfa import check_second_factor
+from fencepost_control.api.mfa import second_factor_or_400
 from fencepost_control.models import Org, User
 from fencepost_control.services import dataops, dsr
 from fencepost_control.services.dataops import CONFIRM_MAX_AGE_S, DataOpsError
@@ -93,9 +93,11 @@ def _preview(request: Request, action: str, target: str, user: User, summary: di
     }
 
 
-def _confirmed(request: Request, token: str, action: str, target: str, user: User) -> None:
+async def _confirmed(
+    request: Request, db: AsyncSession, token: str, action: str, target: str, user: User
+) -> None:
     secret = request.app.state.settings.secret_key
-    if not dataops.check_confirmation(secret, token, action, target, user.id):
+    if not await dataops.consume_confirmation(db, secret, token, action, target, user.id):
         raise HTTPException(
             status_code=400, detail="Confirmation token invalid or expired; request a new one"
         )
@@ -120,12 +122,15 @@ async def purge_site(
         summary = {} if body.scope == "analytics" else await dataops.site_summary(db, site)
         summary["clickhouse"] = list(dataops.ANALYTICS_TABLES)
         return _preview(request, action, site.id, user, summary)
-    _confirmed(request, body.confirm, action, site.id, user)
+    await _confirmed(request, db, body.confirm, action, site.id, user)
     try:
         return await dataops.purge_site(
             db, _clickhouses(request), site, user.email, analytics_only=body.scope == "analytics"
         )
     except DataOpsError as exc:
+        await dataops.release_confirmation(
+            db, request.app.state.settings.secret_key, body.confirm
+        )
         raise _http(exc) from exc
 
 
@@ -142,12 +147,15 @@ async def delete_org(
     org = await db.get(Org, org_id)
     if not body.confirm:
         return _preview(request, "delete_org", org_id, user, await dataops.org_summary(db, org))
-    _confirmed(request, body.confirm, "delete_org", org_id, user)
+    await _confirmed(request, db, body.confirm, "delete_org", org_id, user)
     try:
         return await dataops.delete_org(
             db, _clickhouses(request), request.app.state.stripe, org, user.email
         )
     except DataOpsError as exc:
+        await dataops.release_confirmation(
+            db, request.app.state.settings.secret_key, body.confirm
+        )
         raise _http(exc) from exc
 
 
@@ -192,7 +200,6 @@ async def delete_account(
     if not body.confirm:
         summary = {"orgs_deleted_with_account": [o["id"] for o in solo]}
         return _preview(request, action, user.id, user, summary)
-    _confirmed(request, body.confirm, action, user.id, user)
     if (body.confirm_email or "").strip().lower() != user.email:
         raise HTTPException(
             status_code=400,
@@ -203,9 +210,10 @@ async def delete_account(
             },
         )
     if user.totp_enabled_at is not None:
-        settings = request.app.state.settings
-        if not body.code or not await check_second_factor(db, settings, user, body.code):
+        if not body.code:
             raise HTTPException(status_code=400, detail="Two-factor code required")
+        await second_factor_or_400(request, db, user, body.code)
+    await _confirmed(request, db, body.confirm, action, user.id, user)
     try:
         receipt = await dataops.delete_user(
             db,
@@ -216,6 +224,9 @@ async def delete_account(
             delete_owned_orgs=bool(solo),
         )
     except DataOpsError as exc:
+        await dataops.release_confirmation(
+            db, request.app.state.settings.secret_key, body.confirm
+        )
         raise _http(exc) from exc
     response = JSONResponse(receipt)
     clear_auth_cookies(response, request.app.state.settings)
@@ -262,9 +273,10 @@ async def ip_prefix_request(
             )
             return {**found, "confirm_token": token, "expires_in": CONFIRM_MAX_AGE_S,
                     "confirm_text": prefix}
-        _confirmed(request, body.confirm or "", _dsr_action(prefix, body.site_id), org.id, user)
         if (body.confirm_text or "").strip().lower() != prefix.lower():
             raise HTTPException(status_code=400, detail="Type the network to confirm.")
+        action = _dsr_action(prefix, body.site_id)
+        await _confirmed(request, db, body.confirm or "", action, org.id, user)
         if not any(dsr.site_region(s) in clients for s in sites):
             raise HTTPException(
                 status_code=409,
@@ -273,6 +285,9 @@ async def ip_prefix_request(
             )
         receipt = await dsr.delete(clients, org, sites, prefix, user.email, body.site_id)
     except DataOpsError as exc:
+        await dataops.release_confirmation(
+            db, request.app.state.settings.secret_key, body.confirm
+        )
         raise _http(exc) from exc
     audit(db, org.id, user.email, "data.ip_prefix_deleted", body.site_id or org.id, receipt)
     await db.commit()

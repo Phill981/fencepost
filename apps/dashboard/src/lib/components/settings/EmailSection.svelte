@@ -19,6 +19,12 @@
 	let busy = $state(false);
 	let error = $state('');
 	let sentTo = $state('');
+	// Re-authentication: an authenticator code (two-factor on), or a fresh
+	// sign-in through a link to the current address.
+	let code = $state('');
+	let reauth = $state(false);
+	let linkSent = $state(false);
+	const mfa = $derived(Boolean(me?.mfa_enabled));
 
 	const problem = $derived.by(() => {
 		if (!touched) return null;
@@ -42,9 +48,11 @@
 		busy = true;
 		error = '';
 		try {
-			const out = await accountApi.requestEmailChange(next.trim());
+			const out = await accountApi.requestEmailChange(next.trim(), code.trim() || undefined);
 			sentTo = out.email;
 			next = '';
+			code = '';
+			reauth = false;
 			touched = false;
 			toast(t('acct.email.toastSent'));
 			await refreshMe();
@@ -53,9 +61,29 @@
 				error = t('reg.err.emailDisposable');
 			} else if (err instanceof ApiError && err.code === 'same_email') {
 				error = t('acct.email.errSame');
+			} else if (err instanceof ApiError && err.code === 'reauth_required') {
+				reauth = true;
+			} else if (err instanceof ApiError && err.code === 'reauth_mfa') {
+				error = t('acct.email.errCodeNeeded');
+			} else if (err instanceof ApiError && err.status === 400 && mfa) {
+				error = t('auth.badCode');
 			} else {
 				error = err instanceof ApiError ? err.message : t('auth.genericError');
 			}
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function signInAgain() {
+		if (!me) return;
+		busy = true;
+		error = '';
+		try {
+			await auth.requestLink(me.email, '/settings#email');
+			linkSent = true;
+		} catch (err) {
+			error = err instanceof ApiError ? err.message : t('auth.genericError');
 		} finally {
 			busy = false;
 		}
@@ -132,10 +160,38 @@
 					aria-describedby={describedBy('em-new', 'hint', problem)}
 				/>
 			</FormField>
-			<button class="btn btn-primary" type="submit" disabled={busy || !next.trim()}
+			{#if mfa}
+				<FormField id="em-code" label={t('acct.email.code')} hint={t('acct.email.codeHint')}>
+					<input
+						id="em-code"
+						class="input mono code"
+						autocomplete="one-time-code"
+						inputmode="numeric"
+						maxlength="8"
+						bind:value={code}
+						aria-describedby={describedBy('em-code', 'hint', null)}
+					/>
+				</FormField>
+			{/if}
+			<button
+				class="btn btn-primary"
+				type="submit"
+				disabled={busy || !next.trim() || (mfa && !code.trim())}
 				>{busy ? t('common.saving') : t('acct.email.send')}</button
 			>
 		</form>
+		{#if reauth}
+			<div class="reauth panel-inset" role="alert">
+				<p>{t('acct.email.reauth', { email: me.email })}</p>
+				{#if linkSent}
+					<p class="note">{t('acct.email.reauthSent', { email: me.email })}</p>
+				{:else}
+					<button type="button" class="btn" disabled={busy} onclick={signInAgain}
+						>{t('acct.email.reauthSend')}</button
+					>
+				{/if}
+			</div>
+		{/if}
 		{#if error}<p class="error small" role="alert">{error}</p>{/if}
 	</section>
 {/if}
@@ -182,6 +238,19 @@
 	.change :global(.form-field) {
 		flex: 1;
 		margin-bottom: 0;
+	}
+	.change .code {
+		width: 120px;
+	}
+	.reauth {
+		margin-top: 12px;
+		padding: 10px 14px;
+		max-width: 640px;
+		font-size: var(--text-sm);
+		border-left: 3px solid var(--warn);
+	}
+	.reauth p {
+		margin: 0 0 8px;
 	}
 	.change .btn {
 		margin-top: 26px;

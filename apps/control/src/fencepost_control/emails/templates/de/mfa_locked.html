@@ -1,0 +1,8 @@
+{% extends "_layout.html" %}
+{% from "_macros.html" import heading, p, note with context %}
+{% block content %}
+{{ heading("Anmeldung mit zweitem Faktor für Ihr Konto pausiert") }}
+{% call p() %}Für das Fencepost-Konto <strong>{{ email }}</strong> wurden heute {{ failures }} falsche Codes für die Zwei-Faktor-Anmeldung eingegeben (letzter Versuch {{ at }} UTC). Die Anmeldung mit einem Code ist bis {{ until }} UTC pausiert.{% endcall %}
+{% call p() %}Wenn Sie das waren, warten Sie bis dahin und verwenden Sie einen neuen Code aus Ihrer Authenticator-App oder einen Wiederherstellungscode.{% endcall %}
+{% call note("warn") %}Wenn Sie es nicht waren, kann jemand eine Anmeldung für Ihr Konto beginnen (über einen Anmeldelink oder Ihre Sitzung). Antworten Sie auf diese E-Mail oder schreiben Sie an {{ company.email }}.{% endcall %}
+{% endblock %}

@@ -445,3 +445,13 @@ async def test_agency_inquiry_refuses_untrusted_origins(client):
         headers={"Origin": "http://localhost:5173"},
     )
     assert ok.status_code == 202
+
+
+def test_radar_client_ignores_proxy_environment(app):
+    from types import SimpleNamespace
+
+    from fencepost_control.api.public import _radar_http
+
+    app.state.radar_http = None
+    client = _radar_http(SimpleNamespace(app=app))
+    assert client.trust_env is False

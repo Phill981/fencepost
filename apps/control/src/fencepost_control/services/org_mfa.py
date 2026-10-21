@@ -55,7 +55,8 @@ def check(org: Org | None, user: User | None) -> None:
 
 
 async def usable_org_ids(db: AsyncSession, user: User) -> list[str]:
-    """The caller's orgs minus those that lock them out; 403 when that leaves none."""
+    """The caller's orgs minus suspended ones and those that lock them out (two-factor);
+    403 when that leaves none."""
     orgs = (
         await db.scalars(
             select(Org)
@@ -63,9 +64,12 @@ async def usable_org_ids(db: AsyncSession, user: User) -> list[str]:
             .where(Membership.user_id == user.id)
         )
     ).all()
+    active = [o for o in orgs if o.suspended_at is None]
+    if orgs and not active:
+        raise HTTPException(status_code=403, detail="This organisation is suspended")
     now = utcnow()
-    usable = [o.id for o in orgs if not is_restricted(o, user, now)]
-    if orgs and not usable:
+    usable = [o.id for o in active if not is_restricted(o, user, now)]
+    if active and not usable:
         raise refusal()
     return usable
 

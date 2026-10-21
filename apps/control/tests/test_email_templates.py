@@ -167,6 +167,10 @@ EXPECTED: dict[str, dict[str, tuple[str, list[str]]]] = {
             "Email change to this address was not possible",
             ["ada@new.example.com", "nothing was", "http://localhost:5173/login"],
         ),
+        "mfa_locked": (
+            "Two-factor sign-in paused for your Fencepost account",
+            ["ada@example.com", "10 wrong", "13 Oct 2026, 00:00 UTC", "was not you"],
+        ),
     },
     "de": {
         "magic_link": (
@@ -311,6 +315,10 @@ EXPECTED: dict[str, dict[str, tuple[str, list[str]]]] = {
         "email_change_taken": (
             "Die Änderung auf diese E-Mail-Adresse war nicht möglich",
             ["ada@new.example.com", "wurde nichts geändert", "http://localhost:5173/login"],
+        ),
+        "mfa_locked": (
+            "Zwei-Faktor-Anmeldung für Ihr Fencepost-Konto pausiert",
+            ["ada@example.com", "10 falsche", "13.10.2026, 00:00 UTC", "nicht waren"],
         ),
     },
 }

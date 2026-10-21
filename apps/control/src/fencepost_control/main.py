@@ -2,6 +2,7 @@
 
 import contextlib
 import logging
+import re
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, Request
@@ -69,6 +70,23 @@ from fencepost_control.services.telemetry import setup_tracing
 
 logging.basicConfig(level=logging.INFO)
 
+_SECRET_PARAM = re.compile(r"([?&](?:token|t|key|code|state)=)[^&\s]+")
+
+
+class RedactSecretParams(logging.Filter):
+    """Access-log lines without the secrets some links carry in the query string."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple) and len(record.args) >= 3:
+            args = list(record.args)
+            if isinstance(args[2], str):
+                args[2] = _SECRET_PARAM.sub(r"\1[redacted]", args[2])
+                record.args = tuple(args)
+        return True
+
+
+logging.getLogger("uvicorn.access").addFilter(RedactSecretParams())
+
 
 def create_app(settings: Settings | None = None, engine: AsyncEngine | None = None) -> FastAPI:
     settings = settings or get_settings()
@@ -94,6 +112,14 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         raise RuntimeError(
             "FENCEPOST_RESEND_API_KEY is set but FENCEPOST_EMAIL_FROM is empty: set the "
             'sender, e.g. "Fencepost <login@mail.example.com>" on a domain verified in Resend'
+        )
+    if not dev and not settings.resend_api_key:
+        logging.getLogger("fencepost.email").warning(
+            "no FENCEPOST_RESEND_API_KEY: emails are not sent%s",
+            " and are written to the log in full (FENCEPOST_CONSOLE_EMAILER_UNSAFE=1)"
+            if settings.console_emailer_unsafe
+            else "; sign-in links are not logged either (FENCEPOST_CONSOLE_EMAILER_UNSAFE=1 "
+            "logs them for a first-account bootstrap)",
         )
     billing_setup = billing_mode(settings)  # raises on an unsafe billing setup
     logging.getLogger("fencepost.billing").info("billing: %s", billing_setup)

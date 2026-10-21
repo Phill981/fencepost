@@ -17,6 +17,7 @@ from fencepost_control.emails.messages import (
     legal_update_email,
     magic_link_email,
     member_invite_email,
+    mfa_locked_email,
     org_mfa_required_email,
     payment_failed_email,
     setup_check_email,
@@ -184,6 +185,9 @@ SAMPLES: dict[str, Callable[[Settings, str], RenderedEmail]] = {
         s, "ada@example.com", "ada@new.example.com", NOW, lang
     ),
     "email_change_taken": lambda s, lang: email_change_taken_email(s, "ada@new.example.com", lang),
+    "mfa_locked": lambda s, lang: mfa_locked_email(
+        s, "ada@example.com", 10, NOW, NOW + timedelta(hours=15), lang
+    ),
     "member_invite": lambda s, lang: member_invite_email(
         s, "grace@example.com", "Example GmbH", "ada@example.com", "admin", locale=lang
     ),

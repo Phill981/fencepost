@@ -263,7 +263,9 @@ async def test_entitlements_carry_region_and_first_license_locks_it(client, site
     resp = await client.patch(f"/api/v1/sites/{site['id']}", json={"data_region": "us"})
     assert resp.status_code == 200 and resp.json()["data_region"] == "us"
 
-    ent = await client.get("/internal/v1/entitlements", params={"key": secret}, headers=INTERNAL)
+    ent = await client.get(
+        "/internal/v1/entitlements", headers=INTERNAL | {"X-Fencepost-Key": secret}
+    )
     assert ent.status_code == 200
     assert ent.json()["region"] == "us"  # decide signs this into the license JWT
 
@@ -286,7 +288,9 @@ async def test_entitlements_default_region_for_legacy_rows(client, site, app):
     async with app.state.sessionmaker() as session:
         await session.execute(update(Site).where(Site.id == site["id"]).values(data_region=""))
         await session.commit()
-    ent = await client.get("/internal/v1/entitlements", params={"key": secret}, headers=INTERNAL)
+    ent = await client.get(
+        "/internal/v1/entitlements", headers=INTERNAL | {"X-Fencepost-Key": secret}
+    )
     assert ent.json()["region"] == "eu"
 
 

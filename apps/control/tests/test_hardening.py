@@ -57,14 +57,13 @@ async def test_entitlements_key_in_header(client, site):
     assert resp.json()["site_id"] == site["id"]
 
 
-async def test_entitlements_header_wins_over_query(client, site):
+async def test_entitlements_no_longer_take_the_key_from_the_query(client, site):
+    """A secret in the URL ends up in access logs; only the header counts."""
     created = (await client.post(f"/api/v1/sites/{site['id']}/keys", json={"type": "test"})).json()
     resp = await client.get(
-        "/internal/v1/entitlements",
-        params={"key": "fp_test_wrong"},
-        headers=INTERNAL | {"X-Fencepost-Key": created["secret"]},
+        "/internal/v1/entitlements", params={"key": created["secret"]}, headers=INTERNAL
     )
-    assert resp.status_code == 200, resp.text
+    assert resp.status_code == 422
 
 
 async def test_entitlements_without_key_422(client):
@@ -74,7 +73,9 @@ async def test_entitlements_without_key_422(client):
 
 async def test_internal_token_missing_or_empty_401(client):
     for headers in ({}, {"X-Internal-Token": ""}, {"X-Internal-Token": "dev-internal-tokenX"}):
-        resp = await client.get("/internal/v1/entitlements", params={"key": "x"}, headers=headers)
+        resp = await client.get(
+            "/internal/v1/entitlements", headers=headers | {"X-Fencepost-Key": "x"}
+        )
         assert resp.status_code == 401
 
 
@@ -181,3 +182,18 @@ async def test_a_page_with_its_own_csp_keeps_it():
         resp = await c.get("/own")
     assert resp.headers["content-security-policy"] == "script-src 'self'"
     assert resp.headers["x-frame-options"] == "DENY"
+
+
+def test_access_log_redacts_secret_query_params():
+    import logging
+
+    from fencepost_control.main import RedactSecretParams
+
+    record = logging.LogRecord(
+        "uvicorn.access", logging.INFO, "", 0, '%s - "%s %s HTTP/%s" %d',
+        ("1.2.3.4:5", "GET", "/actions/low-confidence?token=abc.def&x=1", "1.1", 200), None,
+    )
+    RedactSecretParams().filter(record)
+    assert record.getMessage() == (
+        '1.2.3.4:5 - "GET /actions/low-confidence?token=[redacted]&x=1 HTTP/1.1" 200'
+    )

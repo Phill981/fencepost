@@ -250,3 +250,21 @@ async def test_send_test_reports_a_refusal(monkeypatch):
     monkeypatch.setattr(cli, "make_alert_emailer", lambda _s: emailer)
     s = _settings(resend_api_key=KEY, alert_from="n@example.com")
     assert await cli.send_test("me@example.com", True, s) == 1
+
+
+async def test_console_emailer_withholds_links_outside_dev(tmp_path, caplog):
+    from fencepost_control.services.emailer import make_alert_emailer, make_emailer
+    from tests.conftest import production_settings
+
+    prod = production_settings(email_outbox_dir=str(tmp_path / "out"))
+    for emailer in (make_emailer(prod), make_alert_emailer(prod)):
+        with caplog.at_level("INFO", logger="fencepost.email"):
+            await emailer.send("a@example.com", "Sign in", "https://app/login/verify?token=SECRET",
+                               html="<a href='?token=SECRET'>x</a>")
+        assert "SECRET" not in caplog.text and "withheld" in caplog.text
+        assert not (tmp_path / "out").exists()
+        caplog.clear()
+    unsafe = make_emailer(prod.model_copy(update={"console_emailer_unsafe": True}))
+    with caplog.at_level("INFO", logger="fencepost.email"):
+        await unsafe.send("a@example.com", "Sign in", "token=SECRET", html="<p>x</p>")
+    assert "token=SECRET" in caplog.text

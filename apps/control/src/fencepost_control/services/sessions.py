@@ -7,9 +7,10 @@ request in ``api/deps.get_actor``, so logout and "log out everywhere" take
 effect immediately, even for a copied cookie.
 """
 
+import re
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.config import Settings
@@ -19,6 +20,56 @@ from fencepost_control.services.security import new_session_secret, sha256_hex
 
 #: last_seen_at is refreshed at most this often (avoids a write per request).
 TOUCH_INTERVAL = timedelta(minutes=5)
+#: Ended sessions (expired or revoked) are deleted this long after they ended.
+RETENTION = timedelta(days=30)
+
+# The session list only needs to tell devices apart: browser and OS family,
+# no versions (same rules as apps/dashboard/src/lib/account/device.ts). Only
+# this label is stored, never the raw User-Agent.
+_BROWSERS = (
+    (re.compile(r"\bEdg(e|A|iOS)?/"), "Edge"),
+    (re.compile(r"\b(OPR|Opera)/"), "Opera"),
+    (re.compile(r"\bSamsungBrowser/"), "Samsung Internet"),
+    (re.compile(r"\b(Firefox|FxiOS)/"), "Firefox"),
+    (re.compile(r"\b(Chrome|CriOS|Chromium)/"), "Chrome"),
+    (re.compile(r"\bVersion/[\d.]+.*\bSafari/"), "Safari"),
+    (re.compile(r"\bcurl/"), "curl"),
+    (re.compile(r"\bpython-(requests|httpx)/"), "Python"),
+    (re.compile(r"\bHeadlessChrome/"), "Chrome"),
+)
+_SYSTEMS = (
+    (re.compile(r"\b(iPhone|iPad|iPod)\b"), "iOS"),
+    (re.compile(r"\bAndroid\b"), "Android"),
+    (re.compile(r"\bCrOS\b"), "ChromeOS"),
+    (re.compile(r"\bWindows\b"), "Windows"),
+    (re.compile(r"\bMac OS X\b|\bMacintosh\b"), "macOS"),
+    (re.compile(r"\bLinux\b"), "Linux"),
+)
+_LABEL = re.compile(r"^(?P<browser>[A-Za-z ]*)\|(?P<os>[A-Za-z ]*)\Z")
+
+
+def device_label(user_agent: str | None) -> str | None:
+    """``"Chrome|macOS"`` for a User-Agent (``"|"`` parts empty when unknown)."""
+    if not user_agent:
+        return None
+    ua = user_agent[:1000]
+    browser = next((name for pattern, name in _BROWSERS if pattern.search(ua)), "")
+    os_name = next((name for pattern, name in _SYSTEMS if pattern.search(ua)), "")
+    return f"{browser}|{os_name}"
+
+
+def device(stored: str | None) -> dict[str, str | None]:
+    """``{browser, os}`` of a stored label (rows from before labels: parsed now)."""
+    match = _LABEL.match(stored or "")
+    if match is None:
+        match = _LABEL.match(device_label(stored) or "|")
+    return {"browser": match["browser"] or None, "os": match["os"] or None}
+
+
+def device_text(stored: str | None) -> str | None:
+    found = device(stored)
+    parts = [p for p in (found["browser"], found["os"]) if p]
+    return " · ".join(parts) or None
 
 
 async def create_session(
@@ -40,7 +91,7 @@ async def create_session(
         UserSession(
             user_id=user.id,
             token_hash=sha256_hex(secret),
-            user_agent=(user_agent or "")[:200] or None,
+            user_agent=device_label(user_agent),
             ip_prefix=ip_prefix,
             created_at=now,
             last_seen_at=now,
@@ -118,3 +169,14 @@ async def list_live(db: AsyncSession, user_id: str) -> list[UserSession]:
         .order_by(UserSession.last_seen_at.desc())
     )
     return list(rows.all())
+
+
+async def purge_ended(db: AsyncSession, now=None) -> int:
+    """Delete sessions that expired or were revoked more than RETENTION ago."""
+    cutoff = (now or utcnow()) - RETENTION
+    result = await db.execute(
+        delete(UserSession).where(
+            or_(UserSession.expires_at < cutoff, UserSession.revoked_at < cutoff)
+        )
+    )
+    return result.rowcount or 0

@@ -47,7 +47,7 @@ CACHE_TTL_S = 600
 CACHE_MAX = 2000
 
 _LABEL = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-DOMAIN_RE = re.compile(rf"^(?=.{{1,253}}$)(?:{_LABEL}\.)+[a-z]{{2,63}}$")
+DOMAIN_RE = re.compile(rf"^(?=.{{1,253}}\Z)(?:{_LABEL}\.)+[a-z]{{2,63}}\Z")
 
 
 class RadarError(Exception):
@@ -105,6 +105,8 @@ def is_public_address(value: str) -> bool:
         ip = ipaddress.ip_address(value)
     except ValueError:
         return False
+    if isinstance(ip, ipaddress.IPv6Address) and ip.is_site_local:
+        return False  # fec0::/10: deprecated, still not public
     if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
         ip = ip.ipv4_mapped
     if (

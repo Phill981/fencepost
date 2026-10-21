@@ -317,3 +317,21 @@ async def test_api_requires_auth_and_membership(client, app):
     await login(client, app, "b@example.com")
     resp = await client.get("/api/v1/export/human-traffic", params={"site": site_a})
     assert resp.status_code == 403
+
+
+def test_every_csv_cell_and_family_part_is_neutralised():
+    from fencepost_control.services import crawl_statements
+    from fencepost_control.services.export import to_csv
+
+    body = {"rows": [{
+        "periodStart": "2026-10-01", "route": "/x", "requests": 1, "human": 0, "automated": 1,
+        "automatedShare": 1.0, "verifiedBots": 0, "unverifiedAutomation": 1, "unknown": 0,
+        "automatedBlocked": 0,
+        "topAutomatedFamilies": [{"family": "gptbot", "requests": 1},
+                                 {"family": "=HYPERLINK(\"x\")", "requests": 1}],
+    }]}
+    assert ";'=HYPERLINK" in to_csv(body)
+    line = crawl_statements.csv_line(
+        {"receipt": "r1", "ts": "t", "family": "@evil", "name": "+cmd", "path": "-p",
+         "priceMicros": 2000, "currency": "EUR"}, "=op", "site")
+    assert "'@evil" in line and "'+cmd" in line and "'-p" in line and "'=op" in line

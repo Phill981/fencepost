@@ -79,7 +79,8 @@ export const en = {
 	'apierr.no_site_override': 'No site to set an override for',
 	'apierr.no_site_benchmarks': 'No site for benchmarks',
 	'apierr.site_not_found': 'Site not found',
-	'apierr.site_status_readonly': 'A site\'s status follows billing and cannot be changed through the API.',
+	'apierr.site_status_readonly':
+		"A site's status follows billing and cannot be changed through the API.",
 	'apierr.org_not_found': 'Org not found',
 	'apierr.user_not_found': 'User not found',
 	'apierr.key_not_found': 'Key not found',
@@ -160,6 +161,8 @@ export const en = {
 	'apierr.system_alert_no_delete': 'System alerts can be paused, not deleted.',
 	'apierr.destination_exists': 'That destination already exists.',
 	'apierr.destination_limit': 'A site can have at most 20 destinations.',
+	'apierr.store_refused': 'The analytics store ({region}) refused the request. Try again later.',
+	'apierr.store_refused_purge': 'The analytics store ({region}) refused the purge of {table}. Try again later.',
 	'apierr.rule_destination_limit': 'A rule can have at most 20 destinations.',
 	'apierr.destination_object': 'Each destination must be an object.',
 	'apierr.inline_destination_kind':
@@ -351,7 +354,8 @@ export const de: Translation<typeof en> = {
 	'apierr.no_site_override': 'Keine Website, für die eine Ausnahme gesetzt werden kann.',
 	'apierr.no_site_benchmarks': 'Keine Website für Vergleichswerte.',
 	'apierr.site_not_found': 'Website nicht gefunden.',
-	'apierr.site_status_readonly': 'Der Status einer Website folgt der Abrechnung und lässt sich über die API nicht ändern.',
+	'apierr.site_status_readonly':
+		'Der Status einer Website folgt der Abrechnung und lässt sich über die API nicht ändern.',
 	'apierr.org_not_found': 'Organisation nicht gefunden.',
 	'apierr.user_not_found': 'Benutzer nicht gefunden.',
 	'apierr.key_not_found': 'Schlüssel nicht gefunden.',
@@ -443,6 +447,8 @@ export const de: Translation<typeof en> = {
 	'apierr.system_alert_no_delete': 'Systemalarme lassen sich pausieren, aber nicht löschen.',
 	'apierr.destination_exists': 'Dieses Ziel gibt es bereits.',
 	'apierr.destination_limit': 'Eine Website kann höchstens 20 Ziele haben.',
+	'apierr.store_refused': 'Der Analysespeicher ({region}) hat die Anfrage abgelehnt. Versuchen Sie es später erneut.',
+	'apierr.store_refused_purge': 'Der Analysespeicher ({region}) hat das Löschen von {table} abgelehnt. Versuchen Sie es später erneut.',
 	'apierr.rule_destination_limit': 'Eine Regel kann höchstens 20 Ziele haben.',
 	'apierr.destination_object': 'Jedes Ziel muss ein Objekt sein.',
 	'apierr.inline_destination_kind':

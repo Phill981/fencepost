@@ -43,7 +43,8 @@ def _radar_http(request: Request) -> httpx.AsyncClient:
     """The outbound client; tests inject an httpx.MockTransport client here."""
     client: httpx.AsyncClient | None = getattr(request.app.state, "radar_http", None)
     if client is None:
-        client = httpx.AsyncClient(timeout=radar.TIMEOUT_S)
+        # No proxies from the environment: the address checks must see the real target.
+        client = httpx.AsyncClient(timeout=radar.TIMEOUT_S, trust_env=False)
         request.app.state.radar_http = client
     return client
 

@@ -28,7 +28,7 @@ from fencepost_control.services.security import new_mgmt_token_secret, random_ch
 INVITE_TTL = timedelta(days=7)
 TOKEN_EXPIRY_DAYS = (30, 90, 365)
 
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+\Z")
 
 
 def valid_email(email: str) -> bool:

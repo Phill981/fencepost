@@ -248,6 +248,27 @@ def email_change_notice_email(
     )
 
 
+def mfa_locked_email(
+    settings: Settings,
+    email: str,
+    failures: int,
+    at: datetime,
+    until: datetime,
+    locale: str = "en",
+) -> RenderedEmail:
+    """To the account: too many wrong second-factor codes, code sign-in paused."""
+    lang = _lang(locale)
+    return render_email(
+        "mfa_locked",
+        settings,
+        lang,
+        email=email,
+        failures=failures,
+        at=fmt.moment(at, lang),
+        until=fmt.moment(until, lang),
+    )
+
+
 def email_change_taken_email(
     settings: Settings, new_email: str, locale: str = "en"
 ) -> RenderedEmail:

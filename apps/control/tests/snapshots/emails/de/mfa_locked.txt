@@ -1,0 +1,21 @@
+Subject: Zwei-Faktor-Anmeldung für Ihr Fencepost-Konto pausiert
+
+Anmeldung mit zweitem Faktor für Ihr Konto pausiert
+
+Für das Fencepost-Konto ada@example.com wurden heute 10 falsche Codes
+für die Zwei-Faktor-Anmeldung eingegeben (letzter Versuch 12.10.2026, 09:00 UTC). Die
+Anmeldung mit einem Code ist bis 13.10.2026, 00:00 UTC pausiert.
+
+Wenn Sie das waren, warten Sie bis dahin und verwenden Sie einen neuen Code
+aus Ihrer Authenticator-App oder einen Wiederherstellungscode.
+
+Wenn Sie es nicht waren, kann jemand eine Anmeldung für Ihr Konto beginnen
+(über einen Anmeldelink oder Ihre Sitzung). Antworten Sie auf diese E-Mail
+oder schreiben Sie an [Kontakt-E-Mail].
+
+
+--
+[Firmenname] · [Rechtsform, z. B. GmbH] · [Straße Hausnummer], [PLZ] [Ort], Österreich
+[Firmenbuchnummer], [Firmenbuchgericht] · UID [UID-Nummer] · [Kontakt-E-Mail]
+Impressum: http://localhost:5173/legal/imprint?lang=de
+Datenschutz: http://localhost:5173/legal/privacy?lang=de

@@ -29,7 +29,9 @@ export interface SessionRow {
 	created_at: string;
 	last_seen_at: string;
 	expires_at: string;
+	/** Browser and OS only; the control plane never stores the raw User-Agent. */
 	user_agent: string | null;
+	device?: { browser: string | null; os: string | null };
 	/** The /24 or /48 the session was created from; null for older sessions. */
 	ip_prefix: string | null;
 	current: boolean;
@@ -72,9 +74,11 @@ export const accountApi = {
 		kinds?: Partial<Record<NotificationKind, boolean>>;
 	}) => call<NotificationPrefs>('PUT', '/auth/notifications', patch),
 
-	requestEmailChange: (email: string) =>
+	/** `code`: an authenticator code, required when two-factor is on (re-authentication). */
+	requestEmailChange: (email: string, code?: string) =>
 		call<{ sent: true; email: string; expires_in: number }>('POST', '/auth/email-change', {
-			email
+			email,
+			...(code ? { code } : {})
 		}),
 	cancelEmailChange: () => call<void>('DELETE', '/auth/email-change'),
 	confirmEmailChange: (token: string) =>

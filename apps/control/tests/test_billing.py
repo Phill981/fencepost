@@ -77,7 +77,9 @@ async def test_payment_failed_starts_grace_then_suspends_and_402s(client, app, s
     await _webhook(client, "invoice.payment_failed", {"customer": customer})
     org = await _get_org(app, org_id)
     assert org.grace_until is not None
-    ent = await client.get("/internal/v1/entitlements", params={"key": secret}, headers=INTERNAL)
+    ent = await client.get(
+        "/internal/v1/entitlements", headers=INTERNAL | {"X-Fencepost-Key": secret}
+    )
     assert ent.status_code == 200
 
     # grace over -> daily job suspends sites -> entitlements 402 -> SDK goes no-op
@@ -85,7 +87,9 @@ async def test_payment_failed_starts_grace_then_suspends_and_402s(client, app, s
     async with app.state.sessionmaker() as s:
         statuses = (await s.scalars(select(Site.status).where(Site.org_id == org_id))).all()
     assert set(statuses) == {"suspended"}
-    ent = await client.get("/internal/v1/entitlements", params={"key": secret}, headers=INTERNAL)
+    ent = await client.get(
+        "/internal/v1/entitlements", headers=INTERNAL | {"X-Fencepost-Key": secret}
+    )
     assert ent.status_code == 402
     assert ent.json()["status"] == "suspended"
 

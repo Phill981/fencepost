@@ -601,3 +601,13 @@ def test_settings_refuse_the_private_switch_outside_test():
             environment="production", webhook_allow_private=True,
             secret_key="x" * 40, internal_token="y" * 40, jwt_secret="z" * 40,
         ))
+
+
+def test_site_local_ipv6_is_not_public():
+    from fencepost_control.services import radar
+    from fencepost_control.services.webhooks import is_public_address
+
+    for addr in ("fec0::1", "feff:ffff::1"):
+        assert is_public_address(addr) is False
+        assert radar.is_public_address(addr) is False
+    assert is_public_address("2606:4700::1111") is True

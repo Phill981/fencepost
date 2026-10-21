@@ -232,7 +232,7 @@ async def system_rule_state(
 # Destinations
 # --------------------------------------------------------------------------
 
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+\Z")
 
 
 def check_target(kind: str, target: str, settings: Settings) -> str:

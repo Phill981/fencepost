@@ -319,3 +319,16 @@ async def test_event_filters_and_paging(app, ctx):
     assert [e["message"] for e in page1 + page2] == ["s0", "s1", "s2", "s3"]
     assert (await owner.get(f"/api/v1/alerts/events{q}&kind=nope")).status_code == 422
     assert (await owner.get(f"/api/v1/alerts/events{q}&before=yesterday")).status_code == 422
+
+
+async def test_test_send_failure_never_echoes_the_exception_text(app, ctx):
+    class Leaky(RecordingNotifier):
+        async def notify_slack(self, webhook_url, text, payload=None):
+            raise RuntimeError(f"connect to {webhook_url} failed: internal 10.0.0.5:8123 body")
+
+    app.state.notifier = Leaky()
+    dest = await make_dest(ctx, "slack", HOOK)
+    resp = await ctx["owner"].post(f"/api/v1/alerts/destinations/{dest['id']}/test{ctx['q']}")
+    assert resp.status_code == 502
+    assert resp.json()["detail"] == "Delivery failed: internal error"
+    assert HOOK not in resp.text and "10.0.0.5" not in resp.text

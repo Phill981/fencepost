@@ -173,7 +173,7 @@ def is_public_address(value: str) -> bool:
         embedded = ip.ipv4_mapped or ip.sixtofour
         if embedded is None and ip in _NAT64:
             embedded = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
-        if ip.teredo:
+        if ip.teredo or ip.is_site_local:  # fec0::/10: deprecated, still not public
             return False
         if embedded is not None:
             return is_public_address(str(embedded))

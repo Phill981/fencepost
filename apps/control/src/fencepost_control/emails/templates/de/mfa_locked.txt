@@ -1,0 +1,17 @@
+{% extends "_layout.txt" %}
+{% block subject %}Zwei-Faktor-Anmeldung für Ihr Fencepost-Konto pausiert{% endblock %}
+{% block preheader %}Heute {{ failures }} falsche Codes; die Anmeldung mit Code ist bis {{ until }} UTC pausiert.{% endblock %}
+{% block content %}
+Anmeldung mit zweitem Faktor für Ihr Konto pausiert
+
+Für das Fencepost-Konto {{ email }} wurden heute {{ failures }} falsche Codes
+für die Zwei-Faktor-Anmeldung eingegeben (letzter Versuch {{ at }} UTC). Die
+Anmeldung mit einem Code ist bis {{ until }} UTC pausiert.
+
+Wenn Sie das waren, warten Sie bis dahin und verwenden Sie einen neuen Code
+aus Ihrer Authenticator-App oder einen Wiederherstellungscode.
+
+Wenn Sie es nicht waren, kann jemand eine Anmeldung für Ihr Konto beginnen
+(über einen Anmeldelink oder Ihre Sitzung). Antworten Sie auf diese E-Mail
+oder schreiben Sie an {{ company.email }}.
+{% endblock %}

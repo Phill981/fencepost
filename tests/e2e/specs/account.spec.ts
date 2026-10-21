@@ -49,7 +49,8 @@ test('email change: link to the new address, switch, notice to the old one', asy
 	page,
 	browser
 }) => {
-	const { email } = await new Api(page.request).account('mailchange');
+	const api = new Api(page.request);
+	const { email } = await api.account('mailchange');
 	const next = uniqueEmail('moved');
 	await open(page, '/settings#email');
 	const section = page.getByRole('region', { name: 'Email address' });
@@ -77,7 +78,11 @@ test('email change: link to the new address, switch, notice to the old one', asy
 	await other.close();
 
 	expect(emailsContaining([email, next, 'was changed']).length).toBe(1);
+	// The change ends every session of the old address, this one included.
 	await page.reload();
+	await expect(page).toHaveURL(/\/login/);
+	await api.verify(await api.loginLink(next));
+	await open(page, '/settings#email');
 	await expect(section.getByText(next, { exact: true })).toBeVisible();
 	await expect(section.getByText(/Waiting for confirmation/)).toHaveCount(0);
 });

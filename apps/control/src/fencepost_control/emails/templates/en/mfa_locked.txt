@@ -1,0 +1,17 @@
+{% extends "_layout.txt" %}
+{% block subject %}Two-factor sign-in paused for your Fencepost account{% endblock %}
+{% block preheader %}{{ failures }} wrong codes today; code sign-in is paused until {{ until }} UTC.{% endblock %}
+{% block content %}
+Two-factor sign-in paused for your account
+
+Someone entered {{ failures }} wrong two-factor codes for the Fencepost
+account {{ email }} today (last attempt {{ at }} UTC). Sign-in with a code is
+paused until {{ until }} UTC.
+
+If that was you, wait until then and use a fresh code from your authenticator
+app, or a recovery code.
+
+If it was not you, someone knows a way to start a sign-in for your account (a
+sign-in link or your session). Reply to this email or write to
+{{ company.email }}.
+{% endblock %}

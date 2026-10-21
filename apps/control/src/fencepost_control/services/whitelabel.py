@@ -77,7 +77,7 @@ DEFAULT_ACCENT = "#2563eb"
 MAX_REPORT_SITES = 50
 TOP_ROUTES = 10
 
-_HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+_HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})\Z")
 _BAD_URL_CHARS = re.compile(r"[\s\"'<>\\`{}|^]")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 

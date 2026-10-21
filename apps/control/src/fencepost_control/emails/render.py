@@ -32,6 +32,8 @@ TRANSACTIONAL = frozenset(
         "email_change_verify",
         "email_change_notice",
         "email_change_taken",
+        # Too many wrong second-factor codes (api/mfa.py).
+        "mfa_locked",
     }
 )
 #: Sent on a schedule or a trigger; these carry the manage-notifications link.

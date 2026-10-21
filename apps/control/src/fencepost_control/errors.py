@@ -189,6 +189,10 @@ MESSAGES: dict[str, str] = {
     "system_alert_no_delete": "System alerts can be paused, not deleted.",
     "destination_exists": "That destination already exists.",
     "destination_limit": "A site can have at most 20 destinations.",
+    "store_refused": "The analytics store ({region}) refused the request. Try again later.",
+    "store_refused_purge": (
+        "The analytics store ({region}) refused the purge of {table}. Try again later."
+    ),
     "rule_destination_limit": "A rule can have at most 20 destinations.",
     "destination_object": "Each destination must be an object.",
     "inline_destination_kind": (

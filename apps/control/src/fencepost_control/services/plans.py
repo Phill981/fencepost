@@ -264,7 +264,7 @@ EU_COUNTRIES = frozenset(
 
 #: VAT IDs use the country's ISO code, except Greece (EL).
 _VAT_PREFIX = {"GR": "EL"}
-_VAT_RE = re.compile(r"^[A-Z]{2}[0-9A-Z]{2,13}$")
+_VAT_RE = re.compile(r"^[A-Z]{2}[0-9A-Z]{2,13}\Z")
 
 
 @dataclass(frozen=True)

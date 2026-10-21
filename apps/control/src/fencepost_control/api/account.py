@@ -16,6 +16,7 @@ Sessions only: a management token gets 403 everywhere here.
 """
 
 import logging
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -26,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.auth import _checked_email, _email_rate_limit, login_rate_limit
 from fencepost_control.api.deps import Actor, get_actor, get_db
+from fencepost_control.api.mfa import second_factor_or_400
 from fencepost_control.config import Settings
 from fencepost_control.db import utcnow
 from fencepost_control.emails.messages import (
@@ -124,6 +126,33 @@ async def put_notifications(
 
 class EmailChangeRequest(BaseModel):
     email: str = Field(min_length=3, max_length=320)
+    # With two-factor on: a current authenticator code (re-authentication).
+    code: str | None = Field(default=None, max_length=64)
+
+
+#: Without two-factor, changing the address needs a sign-in this recent: a
+#: copied or forgotten session alone cannot move the account to a new mailbox.
+REAUTH_WINDOW = timedelta(minutes=15)
+
+
+async def _reauthenticate(
+    request: Request, db: AsyncSession, actor: Actor, user: User, code: str | None
+) -> None:
+    if user.totp_enabled_at is not None:
+        if not code:
+            raise HTTPException(status_code=403, detail={
+                "code": "reauth_mfa",
+                "message": "Enter a code from your authenticator app to change your email.",
+            })
+        await second_factor_or_400(request, db, user, code, allow_recovery=False)
+        await db.commit()  # the code's step is used up
+        return
+    if actor.session is None or utcnow() - actor.session.created_at > REAUTH_WINDOW:
+        raise HTTPException(status_code=403, detail={
+            "code": "reauth_required",
+            "message": "Sign in again (we email a link to your current address), "
+            "then change your email.",
+        })
 
 
 class EmailChangeConfirm(BaseModel):
@@ -167,6 +196,7 @@ async def request_email_change(
     settings: Settings = request.app.state.settings
     user = _user(actor)
     new_email = _checked_email(settings, body.email)
+    await _reauthenticate(request, db, actor, user, body.code)
     await enforce(
         request, "email-change-user", user.id, EMAIL_CHANGE_PER_USER, EMAIL_CHANGE_WINDOW_S
     )
@@ -212,6 +242,9 @@ async def confirm_email_change(
         user, old_email = await email_change.confirm(db, body.token)
     except EmailChangeError as exc:
         raise _change_error(exc) from exc
+    # Every other session ends: whoever held one signed in to the old address.
+    mine = await _own_session_id(request, db, user.id)
+    await sessions.revoke_all(db, user.id, keep_id=mine)
     notice = email_change_notice_email(
         settings, old_email, user.email, utcnow(), locale=loc.pick(user.locale)
     )
@@ -222,6 +255,13 @@ async def confirm_email_change(
     except EmailDeliveryError:
         log.warning("email change notice to the old address of %s failed", user.id)
     return {"ok": True, "email": user.email}
+
+
+async def _own_session_id(request: Request, db: AsyncSession, user_id: str) -> str | None:
+    """The confirming browser's session, when it is one of this user's."""
+    data = getattr(request.state, "session", None) or {}
+    found = await sessions.resolve(db, data.get("sid")) if data.get("sid") else None
+    return found[0].id if found and found[1].id == user_id else None
 
 
 # --- sessions --------------------------------------------------------------------
@@ -264,10 +304,15 @@ async def export_account(actor: Actor = Depends(get_actor), db: AsyncSession = D
             .order_by(UserSession.created_at.desc())
         )
     ).all()
+    # The user's own actions in orgs they belong to: an address alone is not
+    # proof (it may have belonged to someone else before an email change).
     audit_rows = (
         await db.scalars(
             select(AuditLog)
-            .where(AuditLog.actor == user.email)
+            .where(
+                AuditLog.actor == user.email,
+                AuditLog.org_id.in_([org_id for org_id, _, _ in memberships]),
+            )
             .order_by(AuditLog.at.desc())
             .limit(EXPORT_AUDIT_LIMIT)
         )
@@ -317,7 +362,7 @@ async def export_account(actor: Actor = Depends(get_actor), db: AsyncSession = D
                 "last_seen_at": _iso(s.last_seen_at),
                 "expires_at": _iso(s.expires_at),
                 "revoked_at": _iso(s.revoked_at),
-                "user_agent": s.user_agent,
+                "device": sessions.device_text(s.user_agent),
                 "ip_prefix": s.ip_prefix,
             }
             for s in session_rows

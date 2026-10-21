@@ -59,8 +59,6 @@ UNCODED = {
     "No such {}: '{}'",
     "No such invoice: '{}'",
     "Stripe refused to cancel the subscription: {}",
-    "ClickHouse ({}) refused the purge of {}: {}",
-    "ClickHouse ({}) refused the request: {}",
     "unknown range {}",
     "unknown granularity {}",
     "granularity {} is coarser than range {}; use granularity=hour",

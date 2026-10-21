@@ -22,7 +22,7 @@ from typing import Protocol
 
 import httpx
 
-from fencepost_control.config import Settings
+from fencepost_control.config import DEV_ENVIRONMENTS, Settings
 
 log = logging.getLogger("fencepost.email")
 
@@ -65,9 +65,12 @@ class ConsoleEmailer:
 
     _seq = itertools.count(1)
 
-    def __init__(self, outbox_dir: str | Path | None = None) -> None:
+    def __init__(self, outbox_dir: str | Path | None = None, reveal: bool = True) -> None:
         self.sent: list[dict] = []
         self.outbox_dir = Path(outbox_dir) if outbox_dir else default_outbox()
+        # Outside dev/test the bodies (sign-in links!) are neither logged nor
+        # saved unless FENCEPOST_CONSOLE_EMAILER_UNSAFE=1 asks for it.
+        self.reveal = reveal
 
     def _save_html(self, subject: str, html: str) -> Path | None:
         slug = re.sub(r"[^a-z0-9]+", "-", subject.lower()).strip("-")[:48] or "email"
@@ -92,7 +95,7 @@ class ConsoleEmailer:
         idempotency_key: str | None = None,
         kind: str | None = None,
     ) -> None:
-        path = self._save_html(subject, html) if html else None
+        path = self._save_html(subject, html) if html and self.reveal else None
         self.sent.append(
             {
                 "to": to,
@@ -105,6 +108,14 @@ class ConsoleEmailer:
                 "kind": kind,
             }
         )
+        if not self.reveal:
+            log.warning(
+                "EMAIL (console, not sent) to=%s subject=%r: body withheld outside dev/test "
+                "(set FENCEPOST_RESEND_API_KEY, or FENCEPOST_CONSOLE_EMAILER_UNSAFE=1 to log it)",
+                to,
+                subject,
+            )
+            return
         log.info(
             "EMAIL (console, not sent) to=%s subject=%r\n%s\nHTML part: %s",
             to,
@@ -305,11 +316,16 @@ def _resend(settings: Settings, sender: str) -> ResendEmailer:
     )
 
 
+def console_reveals(settings: Settings) -> bool:
+    """Whether the console emailer may log bodies and save the outbox."""
+    return settings.environment in DEV_ENVIRONMENTS or settings.console_emailer_unsafe
+
+
 def make_emailer(settings: Settings) -> EmailSender:
     """Sign-in links, invites, billing mail: Resend with FENCEPOST_EMAIL_FROM."""
     if settings.resend_api_key and settings.email_from:
         return _resend(settings, settings.email_from)
-    return ConsoleEmailer(settings.email_outbox_dir or None)
+    return ConsoleEmailer(settings.email_outbox_dir or None, reveal=console_reveals(settings))
 
 
 def make_alert_emailer(settings: Settings) -> EmailSender:
@@ -322,4 +338,4 @@ def make_alert_emailer(settings: Settings) -> EmailSender:
     """
     if settings.resend_api_key and settings.alert_from:
         return _resend(settings, settings.alert_from)
-    return ConsoleEmailer(settings.email_outbox_dir or None)
+    return ConsoleEmailer(settings.email_outbox_dir or None, reveal=console_reveals(settings))

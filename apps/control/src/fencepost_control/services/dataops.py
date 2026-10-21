@@ -24,12 +24,14 @@ expire on their own (minutes to 6 h), and backups follow their own retention.
 import io
 import json
 import logging
+import secrets
 import zipfile
 from collections import defaultdict
 from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Table, delete, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.db import Base, utcnow
@@ -66,15 +68,52 @@ class DataOpsError(Exception):
 
 
 def issue_confirmation(secret_key: str, action: str, target: str, actor: str) -> str:
-    return confirm_serializer(secret_key).dumps({"a": action, "t": target, "u": actor})
+    return confirm_serializer(secret_key).dumps(
+        {"a": action, "t": target, "u": actor, "n": secrets.token_urlsafe(16)}
+    )
 
 
-def check_confirmation(secret_key: str, token: str, action: str, target: str, actor: str) -> bool:
+async def consume_confirmation(
+    db: AsyncSession, secret_key: str, token: str, action: str, target: str, actor: str
+) -> bool:
+    """True once per token: valid, for this action/target/actor, and not used before."""
     try:
         data = confirm_serializer(secret_key).loads(token, max_age=CONFIRM_MAX_AGE_S)
     except Exception:
         return False
-    return data == {"a": action, "t": target, "u": actor}
+    nonce = data.get("n") if isinstance(data, dict) else None
+    if not isinstance(nonce, str) or {k: v for k, v in data.items() if k != "n"} != {
+        "a": action, "t": target, "u": actor
+    }:
+        return False
+    # The sign-in links' nonce table: rows older than the token's lifetime are
+    # pruned there, and a primary-key clash means "used".
+    key = f"confirm:{nonce}"
+    if await db.get(MagicLinkRedemption, key) is not None:
+        return False
+    db.add(MagicLinkRedemption(nonce=key, email=actor, used_at=utcnow()))
+    try:
+        await db.flush()
+    except IntegrityError:
+        await db.rollback()
+        return False
+    await db.commit()
+    return True
+
+
+async def release_confirmation(db: AsyncSession, secret_key: str, token: str | None) -> None:
+    """The action was refused after the token was used: it may be used again."""
+    try:
+        data = confirm_serializer(secret_key).loads(token or "")
+    except Exception:
+        return
+    nonce = data.get("n") if isinstance(data, dict) else None
+    if isinstance(nonce, str):
+        await db.rollback()
+        await db.execute(
+            delete(MagicLinkRedemption).where(MagicLinkRedemption.nonce == f"confirm:{nonce}")
+        )
+        await db.commit()
 
 
 # --- Postgres: foreign-key walk ----------------------------------------------
@@ -138,8 +177,11 @@ async def purge_site_analytics(clients: dict[str, ClickHouse], site: Site) -> di
             tables[table] = "scheduled"
         except ClickHouseError as exc:
             if not _is_missing_table(exc):
+                log.warning("ClickHouse (%s) refused the purge of %s: %s", region, table, exc)
                 raise DataOpsError(
-                    f"ClickHouse ({region}) refused the purge of {table}: {exc}", 502
+                    f"The analytics store ({region}) refused the purge of {table}. "
+                    "Try again later.",
+                    502,
                 ) from exc
             tables[table] = "absent"
     return {"region": region, "store": "configured", "tables": tables}

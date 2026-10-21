@@ -464,7 +464,9 @@ async def test_failed_renewal_runs_dunning_like_a_real_failure(client, app, sess
     async with app.state.sessionmaker() as s:
         await run_daily_tasks(s, fake, app.state.emailer, app.state.notifier,
                               now=utcnow() + timedelta(days=8))
-    ent = await client.get("/internal/v1/entitlements", params={"key": secret}, headers=INTERNAL)
+    ent = await client.get(
+        "/internal/v1/entitlements", headers=INTERNAL | {"X-Fencepost-Key": secret}
+    )
     assert ent.status_code == 402
     assert (await client.get("/api/v1/billing")).json()["sitesSuspended"] is True
 
@@ -477,7 +479,9 @@ async def test_failed_renewal_runs_dunning_like_a_real_failure(client, app, sess
     async with app.state.sessionmaker() as s:
         statuses = (await s.scalars(select(Site.status).where(Site.org_id == org_id))).all()
     assert set(statuses) == {"active"}
-    ent = await client.get("/internal/v1/entitlements", params={"key": secret}, headers=INTERNAL)
+    ent = await client.get(
+        "/internal/v1/entitlements", headers=INTERNAL | {"X-Fencepost-Key": secret}
+    )
     assert ent.status_code == 200
 
 

@@ -356,3 +356,18 @@ async def test_admin_revenue_lists_pay_per_crawl_per_month():
     assert oct_["commission_micros"] == 24_720_000 and oct_["sites"] == 4
     assert out["months"][2]["requests"] == 0 and len(seen) == 2
     assert (await kpis.pay_per_crawl_months({}, NOW))["available"] is False
+
+
+def test_anchored_patterns_refuse_a_trailing_newline():
+    from fencepost_control.services import crawl_statements, plans, radar, team, whitelabel
+    from fencepost_control.services import signup as su
+    from fencepost_control.services.alert_config import _EMAIL
+
+    assert not crawl_statements.MONTH_RE.match("2026-10\n")
+    assert not crawl_statements.OPERATOR_RE.match("openai\n")
+    assert not team.valid_email("a@b.co\n") and not _EMAIL.match("a@b.co\n")
+    assert not radar.DOMAIN_RE.match("example.com\n")
+    assert not whitelabel._HEX.match("#fff\n")
+    assert not plans._VAT_RE.match("ATU12345678\n")
+    assert not su._DOMAIN.match("example.com\n")
+    assert crawl_statements.MONTH_RE.match("2026-10") and team.valid_email("a@b.co")
