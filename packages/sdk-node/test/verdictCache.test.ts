@@ -31,13 +31,13 @@ describe("verdictCache", () => {
     expect(cache.get("d", 2)).toBe(4);
   });
 
-  it("builds distinct keys per ip+ua", () => {
-    expect(verdictCacheKey("1.1.1.1", "ua")).not.toBe(
-      verdictCacheKey("1.1.1.2", "ua")
-    );
-    expect(verdictCacheKey("1.1.1.1", "ua-a")).not.toBe(
-      verdictCacheKey("1.1.1.1", "ua-b")
-    );
-    expect(verdictCacheKey(null, null)).toBe("\u0000");
+  it("builds distinct keys per ip, ua, method and path", () => {
+    const key = (ip: string | null, ua: string | null, m = "GET", p = "/") =>
+      verdictCacheKey(ip, ua, m, p);
+    expect(key("1.1.1.1", "ua")).not.toBe(key("1.1.1.2", "ua"));
+    expect(key("1.1.1.1", "ua-a")).not.toBe(key("1.1.1.1", "ua-b"));
+    expect(key("1.1.1.1", "ua", "GET", "/")).not.toBe(key("1.1.1.1", "ua", "GET", "/blog/x"));
+    expect(key("1.1.1.1", "ua", "GET", "/x")).not.toBe(key("1.1.1.1", "ua", "POST", "/x"));
+    expect(key(null, null)).toBe("\u0000\u0000GET\u0000/");
   });
 });

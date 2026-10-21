@@ -1,4 +1,5 @@
-import { resolveClientIp, type TrustConfig } from "./clientip.js";
+import { peerClientIp, resolveClientIp, type TrustConfig } from "./clientip.js";
+import { normalizePath } from "./path.js";
 import { h2Fingerprint } from "./h2.js";
 import type { Features, H2Options, HeadersInput, IncomingRequestLike } from "./types.js";
 
@@ -104,20 +105,33 @@ function cookieValue(cookieHeader: string | null, name: string): string | null {
   return null;
 }
 
-export function resolvePath(req: IncomingRequestLike): string {
-  if (typeof req.path === "string" && req.path.length > 0) {
-    // Strip query string if one slipped in.
-    const q = req.path.indexOf("?");
-    return q === -1 ? req.path : req.path.slice(0, q);
-  }
+function cutQuery(target: string): string {
+  const end = target.search(/[?#]/);
+  return end === -1 ? target : target.slice(0, end);
+}
+
+/**
+ * The path as the server handed it over (no query), not normalised. Only a
+ * Web Bot Auth signed request sends it: the signature covers the exact path.
+ */
+export function rawRequestPath(req: IncomingRequestLike): string {
+  if (typeof req.path === "string" && req.path.length > 0) return cutQuery(req.path);
   if (typeof req.url === "string" && req.url.length > 0) {
+    // Origin-form ("/a?b") is taken as is: URL parsing would read "//host/x"
+    // as another host. Absolute-form ("http://h/a") goes through URL.
+    if (req.url.startsWith("/")) return cutQuery(req.url);
     try {
-      return new URL(req.url, "http://localhost").pathname;
+      return new URL(req.url).pathname;
     } catch {
       /* fall through */
     }
   }
   return "/";
+}
+
+/** The normalised request path (packages/testdata/paths.json). */
+export function resolvePath(req: IncomingRequestLike): string {
+  return normalizePath(rawRequestPath(req));
 }
 
 /** The query string of the request, without the leading "?". */
@@ -179,8 +193,7 @@ export function refererHost(
 
 /**
  * Behaviour 1: compact feature set from the inbound request. `trust` is the
- * compiled `trustedProxies`; null keeps the legacy client IP (socket/platform
- * address, else the leftmost x-forwarded-for).
+ * compiled `trustedProxies`; null means the socket peer only.
  */
 export function extract(
   req: IncomingRequestLike,
@@ -189,18 +202,10 @@ export function extract(
 ): Features {
   const get = headerGetter(req.headers);
 
-  let ip: string | null = null;
-  if (trust) {
-    ip = resolveClientIp(req.ip, get, headerValues(req.headers, "x-forwarded-for"), trust) || null;
-  } else if (typeof req.ip === "string" && req.ip.trim().length > 0) {
-    ip = req.ip.trim();
-  } else {
-    const xff = get("x-forwarded-for");
-    if (xff) {
-      const leftmost = xff.split(",")[0]?.trim();
-      if (leftmost) ip = leftmost;
-    }
-  }
+  const ip =
+    (trust
+      ? resolveClientIp(req.ip, get, headerValues(req.headers, "x-forwarded-for"), trust)
+      : peerClientIp(req.ip)) || null;
 
   const ua = get("user-agent");
 
@@ -232,6 +237,7 @@ export function extract(
     authority: signed ? (get("host") ?? get("x-forwarded-host")) : null,
     query: signed ? resolveQuery(req) : null,
     refererHost: refererHost(get("referer"), get("x-forwarded-host") ?? get("host")),
+    ...(signed ? { rawPath: rawRequestPath(req) } : {}),
     ...(h2fp ? { h2: h2fp } : {}),
   };
 }

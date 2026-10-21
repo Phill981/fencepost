@@ -9,7 +9,9 @@
  *   *              as last segment: one or more remaining segments;
  *                  mid-pattern: exactly one segment
  *
- * No configured routes (undefined or []) means every path matches.
+ * No configured routes (undefined or []) means every path matches. Matching
+ * is case-insensitive and expects the normalised path (path.ts), so
+ * "/BLOG/x" and "/%62log/x" cannot slip past a "/blog/*" filter.
  */
 
 function segments(p: string): string[] {
@@ -44,9 +46,9 @@ export function matchesRoute(
 ): boolean {
   try {
     if (!patterns || patterns.length === 0) return true;
-    const pathSegs = segments(path);
+    const pathSegs = segments(path.toLowerCase());
     for (const pattern of patterns) {
-      if (matchOne(segments(pattern), pathSegs)) return true;
+      if (matchOne(segments(pattern.toLowerCase()), pathSegs)) return true;
     }
     return false;
   } catch {

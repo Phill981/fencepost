@@ -1,0 +1,49 @@
+{
+  "description": "Source addresses each platform preset of trustedProxies accepts its client-IP header from. Every Fencepost SDK embeds this table and its tests assert the embedded copy equals this file. A platform header counts only when there is no socket peer (edge/serverless runtimes), the peer is inside the platform's ranges below, or the peer is a proxy listed in trustedProxies. An empty list means the platform publishes no proxy ranges: its header then counts only without a socket peer or through a trusted proxy. How to update: README.md in this directory.",
+  "updated": "2026-10-21",
+  "platforms": {
+    "cloudflare": {
+      "header": "cf-connecting-ip",
+      "sources": ["https://www.cloudflare.com/ips-v4", "https://www.cloudflare.com/ips-v6"],
+      "ranges": [
+        "173.245.48.0/20",
+        "103.21.244.0/22",
+        "103.22.200.0/22",
+        "103.31.4.0/22",
+        "141.101.64.0/18",
+        "108.162.192.0/18",
+        "190.93.240.0/20",
+        "188.114.96.0/20",
+        "197.234.240.0/22",
+        "198.41.128.0/17",
+        "162.158.0.0/15",
+        "104.16.0.0/13",
+        "104.24.0.0/14",
+        "172.64.0.0/13",
+        "131.0.72.0/22",
+        "2400:cb00::/32",
+        "2606:4700::/32",
+        "2803:f800::/32",
+        "2405:b500::/32",
+        "2405:8100::/32",
+        "2a06:98c0::/29",
+        "2c0f:f248::/32"
+      ]
+    },
+    "fly": {
+      "header": "fly-client-ip",
+      "sources": ["https://fly.io/docs/networking/private-networking/", "https://fly.io/docs/networking/request-headers/"],
+      "ranges": ["172.16.0.0/12", "fdaa::/16"]
+    },
+    "vercel": {
+      "header": "x-vercel-forwarded-for",
+      "sources": ["https://vercel.com/docs/headers/request-headers"],
+      "ranges": []
+    },
+    "netlify": {
+      "header": "x-nf-client-connection-ip",
+      "sources": ["https://docs.netlify.com/edge-functions/api/"],
+      "ranges": []
+    }
+  }
+}
