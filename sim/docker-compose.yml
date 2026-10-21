@@ -144,6 +144,9 @@ services:
       CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
       REDIS_URL: redis://redis:6379/0
       METRICS_PORT: "9100"
+      # The lab has one site; production requires 3 distinct sites to agree
+      # before shared reputation condemns an identifier (REP_MIN_SITES).
+      REP_MIN_SITES: "1"
     ports:
       - "9100:9100" # scorer /healthz and /metrics
     networks: [simlab]
@@ -167,6 +170,7 @@ services:
       CLICKHOUSE_URL: http://fp:fencepost@clickhouse-us:8123
       REDIS_URL: redis://redis:6379/1
       METRICS_PORT: "9100"
+      REP_MIN_SITES: "1" # one lab site, see scorer above
     networks: [simlab]
     depends_on:
       redpanda:
