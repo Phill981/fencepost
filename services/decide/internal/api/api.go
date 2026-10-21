@@ -80,6 +80,9 @@ type Server struct {
 	// not already cached as valid (see handleLicense). nil → the default
 	// (DefaultLicensePerIP), set by Router.
 	LicenseLimiter *ratelimit.Buckets
+	// EventsLimiter bounds POST /v1/events rows per site. nil → the default
+	// (eventsPerSiteRate), set by Router.
+	EventsLimiter *ratelimit.Buckets
 
 	// Shadow logs feature vectors and scores them with the shadow model
 	// (internal/model). Optional: nil (the default) does nothing. It only
@@ -94,6 +97,9 @@ type Server struct {
 func (s *Server) Router() http.Handler {
 	if s.LicenseLimiter == nil {
 		s.LicenseLimiter = ratelimit.NewBuckets(licensePerIPRate, licensePerIPBurst, licenseLimiterKeys)
+	}
+	if s.EventsLimiter == nil {
+		s.EventsLimiter = ratelimit.NewBuckets(eventsPerSiteRate, eventsSiteBurst, 100_000)
 	}
 	r := chi.NewRouter()
 	r.Use(middleware.RealIP)
@@ -479,8 +485,15 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	// Layers 4-5 cost more than the table lookups above, so they only run
 	// when the cheap layers left the request unresolved.
 	lateRan := res.Inconclusive()
+	repWeight := 0 // what shared reputation added; reputation evidence excludes it
 	if lateRan {
-		res = score.Apply(res, s.lateSignals(storeCtx, site, ip, req, pol))
+		sigs := s.lateSignals(storeCtx, site, ip, req, pol)
+		for _, sig := range sigs {
+			if strings.HasPrefix(sig.Evidence, "rep:") {
+				repWeight += sig.Weight
+			}
+		}
+		res = score.Apply(res, sigs)
 	}
 
 	// Layer 4c: the opt-in client challenge. A solved token is evidence the
@@ -528,6 +541,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		resp.Challenge = challenge.Issue(s.JWTSecret, site, ip, difficulty, time.Now())
 		resp.ChallengeDifficulty = challengeDifficulty(difficulty)
 	}
+	s.recordEvidence(ctx, site, ip, req.JA4, res, resp.Verdict, repWeight)
 	// Shadow scoring (internal/model): inputs are copied, nothing comes back.
 	s.Shadow.Observe(model.Obs{
 		Site: site, RID: req.RID, Match: match.Kind, Result: res, RatePM: ratePM, LateRan: lateRan,
@@ -535,6 +549,35 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		Verdict: resp.Verdict, Mode: resp.Mode,
 	})
 	return resp
+}
+
+// recordEvidence emits decide's own reputation evidence for this decision
+// (events/evidence.go has the trust model). Only unverified traffic with a
+// valid source address counts, and the score excludes what reputation itself
+// added, so a condemned identifier cannot keep itself condemned.
+func (s *Server) recordEvidence(ctx context.Context, site string, ip netip.Addr, fp string, res score.Result, verdict string, repWeight int) {
+	if s.Sink == nil || res.Verified || !ip.IsValid() {
+		return
+	}
+	region := regionOf(ctx)
+	if !s.Sink.WantsEvidence(region) {
+		return
+	}
+	ev := events.Evidence{
+		TS:       time.Now().UTC().Format("2006-01-02 15:04:05.000"),
+		SiteID:   site,
+		IPPrefix: events.PrefixOf(ip),
+	}
+	if ja4.Valid(fp) {
+		ev.JA4 = fp
+	}
+	if res.Score-repWeight >= score.BadThreshold {
+		ev.Bad = 1
+		if verdict == "block" || verdict == "limit" {
+			ev.Hard = 1
+		}
+	}
+	s.Sink.PushEvidence(region, ev)
 }
 
 // checkWBA runs Web Bot Auth verification. It never blocks: a key-cache miss
@@ -602,6 +645,17 @@ func (s *Server) handleTables(w http.ResponseWriter, r *http.Request) {
 
 // ---- POST /v1/events ----
 
+// Abuse bounds of POST /v1/events (per decide instance). Rows are analytics
+// of the posting site only (they never feed shared reputation, see
+// events/evidence.go), but they cost queue space and ClickHouse inserts.
+const (
+	// MaxEventsPerBatch: a larger batch is refused (413). The SDKs send at
+	// most 50 rows, the lab simulator a few thousand.
+	MaxEventsPerBatch = 5000
+	eventsPerSiteRate = 5000   // rows per second per site
+	eventsSiteBurst   = 20_000 // rows
+)
+
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	var raw json.RawMessage
 	body := http.MaxBytesReader(w, r.Body, 4<<20)
@@ -627,14 +681,26 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			batch = []json.RawMessage{raw}
 		}
 	}
+	if len(batch) > MaxEventsPerBatch {
+		writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "too many events in one batch"})
+		return
+	}
 	site := ""
 	if c := claimsFrom(r.Context()); c != nil {
 		site = c.Site
 	}
-	for i, e := range batch {
-		batch[i] = events.Normalize(e, site)
+	if !s.EventsLimiter.Allow(site, float64(len(batch))) {
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "event rate limit exceeded"})
+		return
 	}
-	s.Sink.PushRegion(regionOf(r.Context()), batch) // only ever the site's own region
+	rows := batch[:0]
+	for _, e := range batch {
+		if row, ok := events.Normalize(e, site); ok {
+			rows = append(rows, row)
+		}
+	}
+	s.Sink.PushRegion(regionOf(r.Context()), rows) // only ever the site's own region
 	w.WriteHeader(http.StatusAccepted)
 }
 

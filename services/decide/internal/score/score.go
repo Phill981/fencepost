@@ -160,6 +160,11 @@ type Signal struct {
 	Evidence string
 }
 
+// BadThreshold is the score from which a request counts as bad evidence for
+// shared reputation (the likely_automation band edge; services/scorer
+// reputation.py BAD_SCORE_THRESHOLD).
+const BadThreshold = 60
+
 // Inconclusive reports whether the cheaper layers (1-3) failed to reach a
 // conclusion: no declared identity and a score still below the
 // likely_automation band. Only then do the costlier layers (behaviour, JA4,

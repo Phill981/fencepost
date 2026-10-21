@@ -50,6 +50,12 @@ type Sink struct {
 	dropped int64
 
 	done chan struct{}
+
+	// Reputation evidence (evidence.go): decide-authored, Kafka only.
+	evid      chan Evidence
+	evDone    chan struct{}
+	evRing    []Evidence
+	evDropped int64
 }
 
 const (
@@ -77,6 +83,8 @@ func NewSinkWith(clickhouseURL, sink string, brokers []string, topic string) *Si
 		ring:          make([]json.RawMessage, ringSize),
 		done:          make(chan struct{}),
 		table:         "events",
+		evid:          make(chan Evidence, queueSize),
+		evDone:        make(chan struct{}),
 	}
 	if s.sink != SinkClickHouse && len(brokers) > 0 {
 		if topic == "" {
@@ -85,6 +93,7 @@ func NewSinkWith(clickhouseURL, sink string, brokers []string, topic string) *Si
 		s.kafka = newKafkaWriter(brokers, topic)
 	}
 	go s.run()
+	go s.runEvidence()
 	return s
 }
 
@@ -154,6 +163,8 @@ func (s *Sink) Close() {
 	}
 	close(s.ch)
 	<-s.done
+	close(s.evid)
+	<-s.evDone
 	if s.kafka != nil {
 		s.kafka.Close()
 	}
@@ -237,6 +248,41 @@ func (s *Sink) ship(batch []json.RawMessage) {
 		return
 	}
 
+	status, err := s.insert(batch)
+	if err == nil && status >= 400 && status < 500 && s.table == "events" {
+		// Rows are normalised to the column set, so a rejected batch should
+		// not happen; if one does, no tenant's rows may sink another's:
+		// retry once per site, so only the offending site's rows are lost.
+		if groups := bySite(batch); len(groups) > 1 {
+			slog.Warn("events: clickhouse rejected a mixed batch, retrying per site", "status", status, "sites", len(groups))
+			failed := 0
+			for _, g := range groups {
+				if st, e := s.insert(g); e != nil || st >= 300 {
+					failed += len(g)
+				}
+			}
+			if failed > 0 {
+				slog.Warn("events: rows rejected after the per-site retry", "rows", failed, "batch", len(batch))
+				fail("clickhouse insert rejected")
+			}
+			return
+		}
+	}
+	if err != nil {
+		slog.Warn("events: clickhouse insert failed", "err", err, "batch", len(batch))
+		fail("clickhouse insert failed")
+		return
+	}
+	if status >= 300 {
+		slog.Warn("events: clickhouse insert rejected", "status", status, "batch", len(batch))
+		fail("clickhouse insert rejected")
+		return
+	}
+	slog.Debug("events: shipped to clickhouse", "batch", len(batch), "total", total)
+}
+
+// insert posts one JSONEachRow INSERT and returns the HTTP status.
+func (s *Sink) insert(batch []json.RawMessage) (int, error) {
 	var buf bytes.Buffer
 	for _, e := range batch {
 		buf.Write(e)
@@ -258,22 +304,33 @@ func (s *Sink) ship(batch []json.RawMessage) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, &buf)
 	if err != nil {
-		slog.Warn("events: clickhouse request build failed", "err", err)
-		fail("request build failed")
-		return
+		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/x-ndjson")
 	resp, err := s.client.Do(req)
 	if err != nil {
-		slog.Warn("events: clickhouse insert failed", "err", err, "batch", len(batch))
-		fail("clickhouse insert failed")
-		return
+		return 0, err
 	}
 	resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		slog.Warn("events: clickhouse insert rejected", "status", resp.StatusCode, "batch", len(batch))
-		fail("clickhouse insert rejected")
-		return
+	return resp.StatusCode, nil
+}
+
+// bySite groups rows by their site_id (rows are normalised Row JSON).
+func bySite(batch []json.RawMessage) [][]json.RawMessage {
+	idx := map[string]int{}
+	var out [][]json.RawMessage
+	for _, e := range batch {
+		var r struct {
+			SiteID string `json:"site_id"`
+		}
+		_ = json.Unmarshal(e, &r)
+		i, ok := idx[r.SiteID]
+		if !ok {
+			i = len(out)
+			idx[r.SiteID] = i
+			out = append(out, nil)
+		}
+		out[i] = append(out[i], e)
 	}
-	slog.Debug("events: shipped to clickhouse", "batch", len(batch), "total", total)
+	return out
 }

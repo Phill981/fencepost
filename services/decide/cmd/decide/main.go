@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"net"
@@ -134,6 +136,7 @@ func main() {
 	// writes them elsewhere). Pay-per-crawl (beta) ledger rows follow the
 	// same rule: decide is the only party that sees the price evaluation, so
 	// it writes those rows itself (crawl_ledger table, per region).
+	events.SetUAHashKey(uaHashKey(os.Getenv("UA_HASH_KEY"), jwtSecret))
 	sink, ledger := events.NewRegionalSinks(events.RegionConfigsFromEnv(os.Getenv))
 	slog.Info("data regions with an event sink", "regions", sink.Regions(), "ledger", ledger.Regions())
 	meter := events.NewMeter(rdb)
@@ -227,6 +230,19 @@ func main() {
 		slog.Warn("telemetry: flush on shutdown failed", "err", err)
 	}
 	slog.Info("bye")
+}
+
+// uaHashKey is the key of the events' ua_hash (events.UAHash): UA_HASH_KEY
+// when set, else derived from the JWT secret, so every decide of a
+// deployment hashes alike without another secret to distribute. Changing
+// it splits distinct-UA counts at the change, nothing else.
+func uaHashKey(explicit, jwtSecret string) []byte {
+	if explicit != "" {
+		return []byte(explicit)
+	}
+	m := hmac.New(sha256.New, []byte(jwtSecret))
+	m.Write([]byte("fencepost/ua-hash/v1"))
+	return m.Sum(nil)
 }
 
 // hotPathRedis applies the request-path client timeouts
