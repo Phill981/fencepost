@@ -3,7 +3,7 @@
 # Build context MUST be the repo root (compose sets `context: ..`) so the pnpm
 # workspace resolves and @fencepost/node comes from packages/sdk-node.
 
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /repo
@@ -19,7 +19,7 @@ RUN pnpm install --frozen-lockfile --filter testbed...
 RUN pnpm --filter @fencepost/node build && pnpm --filter testbed build
 
 # Next's standalone output: the server plus the traced node_modules only.
-FROM node:22-alpine
+FROM node:25-alpine
 WORKDIR /app
 ENV NODE_ENV=production PORT=8090 HOSTNAME=0.0.0.0
 COPY --from=build /repo/apps/testbed/.next/standalone ./

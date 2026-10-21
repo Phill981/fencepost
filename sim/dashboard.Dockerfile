@@ -7,7 +7,7 @@
 # in at BUILD time, so PUBLIC_CONTROL_URL must be the browser-facing control
 # URL (http://localhost:8000 for the lab) and is passed as a build ARG.
 
-FROM node:22-alpine AS build
+FROM node:25-alpine AS build
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /repo
@@ -39,7 +39,7 @@ ARG PUBLIC_ADMIN_URL=
 ENV PUBLIC_SITE_URL=${PUBLIC_SITE_URL} PUBLIC_APP_URL=${PUBLIC_APP_URL} PUBLIC_ADMIN_URL=${PUBLIC_ADMIN_URL}
 RUN pnpm --filter dashboard build
 
-FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+FROM nginxinc/nginx-unprivileged:1.31.6-alpine@sha256:884e0b7f42f303641b0f4e78755aea647521dca0b89ca3be7992ad78b5c07434
 COPY --from=build /repo/apps/dashboard/build /usr/share/nginx/html
 COPY sim/nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 8080
