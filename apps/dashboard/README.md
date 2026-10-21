@@ -437,6 +437,47 @@ and `@resvg/resvg-wasm` rasterizes it, no system libraries (~0.3 s per card,
 about 11 MB in `build/og`). `SeoHead` sets `og:image` (+ size and alt),
 `twitter:image` and `twitter:card=summary_large_image`.
 
+## Security headers and CSP
+
+Every HTML page the build writes (prerendered website pages and
+`spa.html`) gets a Content Security Policy as a `<meta>` tag right after
+`<meta charset>` (`src/hooks.server.ts`, `src/lib/csp.ts`):
+`script-src 'self'` plus the sha256 of each inline script in that page (the
+pre-paint theme/locale script, the host guard, SvelteKit's bootstrap — they
+differ per page, so every page has its own hashes), `connect-src` this origin
+plus the origins of `PUBLIC_CONTROL_URL` and `PUBLIC_DECIDE_URL` as the build
+sees them, plus any origin in `FENCEPOST_CSP_CONNECT_SRC` (space or comma
+separated; the e2e build sets it because one bundle there serves three
+control planes), `img-src 'self' data: blob: https:` (white-label logos),
+`object-src 'none'`, `base-uri 'self'`. A new inline script needs nothing:
+its hash is computed at build time. A new browser call to another origin
+needs that origin in the build env. `vite dev` sends no CSP.
+
+nginx (`nginx.conf`) adds the header part a meta tag cannot carry
+(`frame-ancestors 'none'`, `form-action 'self'`, `object-src`, `base-uri`)
+and HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy`,
+`Permissions-Policy`, `X-Robots-Tag` (admin host) and `Cache-Control:
+no-cache` for HTML, through one snippet (`nginx-headers.conf`, copied to
+`/etc/nginx/snippets/`) that every `location` with an `add_header` of its own
+includes again — nginx drops inherited `add_header` lines otherwise
+(`src/lib/csp.test.ts` checks it). `/_app/env.js` and `/_app/version.json`
+are `no-cache`, `/_app/immutable/` is cached for a year. The `/r/<token>`
+preview the control plane answers gets its own policy that allows exactly
+its redirect script (the hash is tested against `report_render.py`).
+`tests/e2e/specs/csp.spec.ts` fails on any `securitypolicyviolation` on key
+pages of all three hosts.
+
+The image is `nginxinc/nginx-unprivileged` (stable, pinned by digest): nginx
+runs as uid 101 and listens on **8080**. The trailing-slash redirect
+(`/de/` → `/de`) only captures plain path characters, so `/%5Cevil.com/`
+cannot turn into `Location: /\evil.com`.
+
+Docs and legal texts are inline Markdown-ish strings (`src/lib/docs/inline.ts`):
+a `[label](href)` becomes a link only for `https:`, `mailto:`, `#anchor` or a
+path on this site (not `//host`); anything else (`javascript:`, `data:`, …)
+renders as its label. The control plane refuses such targets when a legal
+text is saved in the admin panel.
+
 ## Legal pages
 
 `/legal/imprint` (Impressum), `/legal/terms` (AGB) and `/legal/privacy`

@@ -154,7 +154,12 @@ Dann die Ressource:
 Einstellungen, die so bleiben wie sie sind: *Advanced → Docker compose →
 Connect to predefined network* **aus** (sonst teilt sich der Stack ein Netz mit
 Coolifys eigenem `redis`/`postgres`, und der Name `redis` ist nicht mehr
-eindeutig — die Lektion aus dem Madison-Deployment). *Build arguments* auf dem
+eindeutig — die Lektion aus dem Madison-Deployment). Dazu kommt die
+Sicherheit: Redpanda hat **keine Authentifizierung** (Decide und Scorer haben
+noch keine SASL-Einstellungen), sein eigenes Compose-Netz ist der einzige
+Zugriffsschutz. Postgres, Redis und ClickHouse verlangen Passwörter, sind aber
+ebenso nur in diesem Netz erreichbar (`expose`, keine `ports:`) — so muss es
+bleiben. *Build arguments* auf dem
 Default lassen: die beiden Build-Args des Dashboards stehen in der Compose-Datei.
 *Preserve repository during deployment* ist nicht nötig, weil nichts aus dem
 Repo per Bind-Mount in Container gelangt — alle Dateien (Schema, Init-Skripte,
@@ -172,21 +177,24 @@ Container-Port**:
 
 | Service | Domain (so eintragen) |
 | --- | --- |
-| `dashboard` | `https://<domain>:80,https://www.<domain>:80,https://app.<domain>:80,https://admin.<domain>:80` |
+| `dashboard` | `https://<domain>:8080,https://www.<domain>:8080,https://app.<domain>:8080,https://admin.<domain>:8080` |
 | `control` | `https://control.<domain>:8000` |
 | `decide` | `https://api.<domain>:8080,https://decide.<domain>:8080` |
 
 Mehrere Domains eines Services trennt man im Feld mit Kommas. Immer `https://` — das `Secure`-Cookie und die CORS-Origins hängen am Schema.
 Der `:port` am Ende sagt dem Proxy, welchen Container-Port er anspricht;
-öffentlich bleibt es 443.
+öffentlich bleibt es 443. Das Dashboard-Image ist `nginx-unprivileged`
+(läuft nicht als root) und lauscht deshalb auf **8080**, nicht auf 80 — wer von
+einem älteren Stand kommt, ändert die vier Dashboard-Domains von `:80` auf
+`:8080`, sonst antwortet der Proxy mit 502.
 
 Die Compose-Datei deklariert auf den drei Services die magischen Variablen
 `SERVICE_URL_CONTROL_8000`, `SERVICE_URL_DECIDE_8080` und
-`SERVICE_URL_DASHBOARD_80`. Coolify füllt sie aus der Domain-Konfiguration des
+`SERVICE_URL_DASHBOARD_8080`. Coolify füllt sie aus der Domain-Konfiguration des
 jeweiligen Services (Service-Name groß, Port als Suffix; `-` und `.` werden zu
 `_`); daraus kommen `FENCEPOST_BASE_URL` und die Build-Args `PUBLIC_CONTROL_URL`
 / `PUBLIC_DECIDE_URL`. Welcher der drei Dashboard-Namen in
-`SERVICE_URL_DASHBOARD_80` landet, ist bei mehreren Domains nicht festgelegt;
+`SERVICE_URL_DASHBOARD_8080` landet, ist bei mehreren Domains nicht festgelegt;
 deshalb liest die Compose-Datei Website und Produkt **nicht** daraus, sondern
 aus `FENCEPOST_SITE_URL` und `FENCEPOST_APP_URL` (Abschnitt 5). Nach dem Eintragen der Domains unter *Environment Variables*
 prüfen, dass die drei `SERVICE_URL_*` mit `https://…` und ohne Schrägstrich am
@@ -206,17 +214,27 @@ openssl rand -hex 32     # einmal pro Secret ausführen
 | Variable | Wert | Wofür |
 | --- | --- | --- |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 32` | Postgres-User `fencepost`; steckt auch in `FENCEPOST_DATABASE_URL` |
-| `CLICKHOUSE_PASSWORD` | `openssl rand -hex 32` | ClickHouse-Admin `fencepost` **und** der Service-User `fp`, als den Control, Decide und Scorer verbinden |
+| `CLICKHOUSE_PASSWORD` | `openssl rand -hex 32` | ClickHouse-Admin `fencepost`; nur Init-Skript und Healthcheck melden sich damit an |
+| `CLICKHOUSE_FP_PASSWORD` | `openssl rand -hex 32` | Service-User `fp` der Control-Plane: `SELECT` plus `ALTER DELETE` (Site-Löschung, Betroffenenanfragen) |
+| `CLICKHOUSE_INGEST_PASSWORD` | `openssl rand -hex 32` | Service-User `fp_ingest` von Decide und Scorer: `INSERT` (`events`, `crawl_ledger`, `features`) plus `SELECT` auf genau die sechs `events`-Spalten, die die Materialized View `events_hourly` liest (keine IP-Präfixe, keine UA-Hashes) |
+| `REDIS_PASSWORD` | `openssl rand -hex 32` | `requirepass` von Redis; steckt in den `REDIS_URL`s von Decide, Scorer und Control |
 | `FENCEPOST_SECRET_KEY` | `openssl rand -hex 32` | signiert Sessions, Magic-Links, CSRF-Token; verschlüsselt TOTP-Secrets (Rotation = alle Authenticator-Apps ungültig) |
 | `FENCEPOST_INTERNAL_TOKEN` | `openssl rand -hex 32` | `X-Internal-Token` zwischen Decide und Control |
 | `FENCEPOST_JWT_SECRET` | `openssl rand -hex 32` | HS256-Secret der Lizenz-JWTs, die Decide an die SDKs ausgibt |
 | `SERVICE_URL_CONTROL_8000` | `https://control.<domain>` | von Coolify gefüllt (Abschnitt 4) |
 | `SERVICE_URL_DECIDE_8080` | `https://api.<domain>` | von Coolify gefüllt |
-| `SERVICE_URL_DASHBOARD_80` | eine der Dashboard-Domains | von Coolify gefüllt, wird nicht weiterverwendet |
+| `SERVICE_URL_DASHBOARD_8080` | eine der Dashboard-Domains | von Coolify gefüllt, wird nicht weiterverwendet |
 | `FENCEPOST_SITE_URL` | `https://<domain>` | Website-Origin: Build-Arg `PUBLIC_SITE_URL` (Canonical/OG, Host-Weiche), Mail-Footer, Report-Links; CORS/CSRF |
 | `FENCEPOST_APP_URL` | `https://app.<domain>` | Produkt-Origin: Build-Arg `PUBLIC_APP_URL`, `FENCEPOST_DASHBOARD_URL` (Sign-in-, Einladungs-, Checkout-Links, Mail-Buttons); CORS/CSRF. Beide gleich = Website und Produkt auf einem Origin |
 
 | `FENCEPOST_ADMIN_URL` | `https://admin.<domain>` | Admin-Panel-Origin (empfohlen; [5a](#5a-admin-panel)): Build-Arg `PUBLIC_ADMIN_URL`, Ziel der Admin-Anmeldelinks; CORS/CSRF. Leer = `/admin` auf `app.<domain>` |
+
+Die drei Datenbank-Passwörter (`CLICKHOUSE_FP_PASSWORD`,
+`CLICKHOUSE_INGEST_PASSWORD`, `REDIS_PASSWORD`) landen in Verbindungs-URLs und
+im SQL des Init-Skripts: nur Buchstaben, Ziffern und `._~-` — `openssl rand -hex
+32` erfüllt das. Andere Zeichen lässt das ClickHouse-Init-Skript gar nicht
+durch (`clickhouse-init: FP password may only contain …`). Alle vier
+Passwörter müssen verschieden sein.
 
 Die Control-Plane und Decide **verweigern den Start**, wenn eines ihrer Secrets
 leer ist oder dem Dev-Default entspricht (`refusing to start … with the shipped
@@ -230,7 +248,6 @@ Compose-Datei setzt `production` fest.
 | `FENCEPOST_RESEND_API_KEY`, `FENCEPOST_EMAIL_FROM` | echte Sign-in-Mails über [Resend](https://resend.com): API-Key plus eine bei Resend verifizierte Absenderadresse (`Fencepost <login@<domain>>`). Ohne Key loggt der Console-Emailer (Abschnitt 7) |
 | `FENCEPOST_ALERT_FROM` | Absender für Alert-/Digest-Mails; versendet wird erst, wenn **beide** (Resend-Key + Alert-From) gesetzt sind |
 | `FENCEPOST_EMAIL_REPLY_TO` | optional: `Reply-To` für alle Mails (ein betreutes Postfach) |
-| `FENCEPOST_ADMIN_EMAILS` | kommagetrennte Adressen, die beim Login Betreiber-Rechte (`is_admin`) bekommen; nur hier, nie im Repository |
 | `FENCEPOST_BLOCK_DISPOSABLE_EMAILS` | Standard `1`: Registrierungen mit Wegwerf-Adressen ablehnen |
 | `FENCEPOST_STRIPE_SECRET_KEY`, `FENCEPOST_STRIPE_WEBHOOK_SECRET`, `FENCEPOST_STRIPE_AUTOMATIC_TAX` | Live-Billing; die Schritte stehen in `apps/control/README.md` → „Going live with Stripe“. Webhook-URL: `https://control.<domain>/webhooks/stripe`. Ohne Key läuft FakeStripe, dessen Checkout-Seiten in `production` 404 liefern — niemand kauft versehentlich mit einer Testkarte |
 | `FENCEPOST_METRICS_TOKEN` | `openssl rand -hex 32`; `/metrics` auf `control.<domain>` ist sonst für jeden lesbar |
@@ -271,7 +288,7 @@ Testphasen, Nutzung, Pay-per-Crawl, Systemzustand), die Rechtstexte
 (Impressum, Nutzungsbedingungen, Datenschutz in DE/EN, versioniert) samt
 Firmenprofil und die Rundmails bei wesentlichen Änderungen.
 
-1. Domain `https://admin.<domain>:80` beim `dashboard`-Service ergänzen
+1. Domain `https://admin.<domain>:8080` beim `dashboard`-Service ergänzen
    (Abschnitt 4) und den DNS-Eintrag anlegen.
 2. `FENCEPOST_ADMIN_URL=https://admin.<domain>` und `FENCEPOST_ADMIN_EMAILS=<deine
    Adresse>` setzen, **Redeploy** (die URL wird ins Dashboard-Image gebacken).
@@ -511,11 +528,13 @@ Zweite Region (nur sinnvoll, wenn der zweite Store wirklich in den USA steht —
 auf demselben Hetzner-Server ist es nur eine logische Trennung): in der
 Compose-Datei zwei Services nach dem Muster des Sim-Labs ergänzen
 (`clickhouse-us` wie `clickhouse` mit eigenem Volume, `scorer-us` wie `scorer`
-mit `REGION=us`, `CLICKHOUSE_URL=http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse-us:8123`,
-`REDIS_URL=redis://redis:6379/1`) und die Variablen setzen:
-`FENCEPOST_CLICKHOUSE_URL_US=http://fp:<pw>@clickhouse-us:8123`,
-`CLICKHOUSE_URL_US` (gleicher Wert), `KAFKA_TOPIC_US=fencepost.events.us`,
-`REPUTATION_REDIS_URL_US=redis://redis:6379/1`. Details: `services/decide/README.md`
+mit `REGION=us`, `CLICKHOUSE_URL=http://fp_ingest:${CLICKHOUSE_INGEST_PASSWORD:?}@clickhouse-us:8123`,
+`REDIS_URL=redis://:${REDIS_PASSWORD:?}@redis:6379/1`; `clickhouse-us` bekommt
+dieselben `CLICKHOUSE_*_PASSWORD`-Variablen) und die Variablen setzen:
+`FENCEPOST_CLICKHOUSE_URL_US=http://fp:<CLICKHOUSE_FP_PASSWORD>@clickhouse-us:8123`,
+`CLICKHOUSE_URL_US=http://fp_ingest:<CLICKHOUSE_INGEST_PASSWORD>@clickhouse-us:8123`,
+`KAFKA_TOPIC_US=fencepost.events.us`,
+`REPUTATION_REDIS_URL_US=redis://:<REDIS_PASSWORD>@redis:6379/1`. Details: `services/decide/README.md`
 „Data residency“, `sim/README.md` „Data regions“.
 
 ## 10a. Mehrere Decide-PoPs: Tabellen-Publisher
@@ -682,6 +701,12 @@ Dokument.
   `docker exec $(docker ps -q -f name=control) python -m alembic downgrade -1`
   (vorher den Postgres-Dump aus Abschnitt 12 ziehen; nicht jede Migration ist
   verlustfrei rückwärts).
+- **Update auf den Stand mit getrennten Datenbank-Usern** (Oktober 2026):
+  vor dem Redeploy `CLICKHOUSE_FP_PASSWORD`, `CLICKHOUSE_INGEST_PASSWORD` und
+  `REDIS_PASSWORD` setzen (Abschnitt 5) und die Dashboard-Domains auf `:8080`
+  umstellen (Abschnitt 4). Das Init-Skript setzt die Passwörter und Rechte von
+  `fp` und `fp_ingest` bei jedem Start neu; der Admin `fencepost` bleibt, wie
+  er ist.
 - **Dashboard-Image** muss neu gebaut werden, wenn sich eine der drei
   öffentlichen URLs ändert (sie sind eingebacken) — ein Redeploy reicht.
 - **Bot-Katalog** (`packages/bots/bots.json`, täglicher Updater): ein neuer
@@ -753,9 +778,12 @@ Compose-Datei hängt:
 | `control` startet nicht: `refusing to start in environment 'production' with the shipped dev value for: FENCEPOST_SECRET_KEY` (Decide: `refusing to start with the shipped dev secrets`) | Secret leer oder Dev-Default. Variable in Coolify füllen, Redeploy |
 | `control` stoppt mit `alembic … DuplicateTable` oder `Can't locate revision` | Tabellen wurden außerhalb von Alembic angelegt (z. B. `FENCEPOST_AUTO_CREATE_DB=1` irgendwann aktiv) bzw. die Datenbank stammt von einem neueren Stand. Dump prüfen, `alembic stamp`/Restore gemäß Abschnitt 12 |
 | `decide` loggt `license: upstream_error` / `/v1/license` → 502 | Control nicht erreichbar oder `FENCEPOST_INTERNAL_TOKEN` ≠ `INTERNAL_TOKEN` (beide zeigen in der Compose-Datei auf dieselbe Variable — bei Handänderungen prüfen) |
-| Events kommen nicht in ClickHouse an, Dashboard-Traffic bleibt leer | `scorer`-Log: `consumed=0` → Redpanda-Topic leer → Decide-Log `events: no sink configured for data region` (Site in Region ohne Store, Abschnitt 10) oder `EVENTS_SINK` steht auf `clickhouse`, aber `CLICKHOUSE_URL` ist falsch. `clickhouse-init` muss `creating service user fp` gezeigt haben; Passwort = `CLICKHOUSE_PASSWORD` |
+| Events kommen nicht in ClickHouse an, Dashboard-Traffic bleibt leer | `scorer`-Log: `consumed=0` → Redpanda-Topic leer → Decide-Log `events: no sink configured for data region` (Site in Region ohne Store, Abschnitt 10) oder `EVENTS_SINK` steht auf `clickhouse`, aber `CLICKHOUSE_URL` ist falsch. `clickhouse-init` muss `service user fp_ingest … INSERT` gezeigt haben; Decide und Scorer verbinden mit `CLICKHOUSE_INGEST_PASSWORD`, Control mit `CLICKHOUSE_FP_PASSWORD` |
+| `decide`/`scorer`/`control` loggen `NOAUTH Authentication required` oder `WRONGPASS` | `REDIS_PASSWORD` fehlt in einer `REDIS_URL` (eigene Ergänzungen, zweite Region) oder wurde geändert, ohne alle Container neu zu starten: Redeploy |
+| `clickhouse` startet nicht, Log: `clickhouse-init: FP password may only contain …` | Ein Datenbank-Passwort mit Sonderzeichen: neu mit `openssl rand -hex 32` erzeugen |
+| Dashboard-Domains antworten mit 502 Bad Gateway | Die Domains des `dashboard`-Service stehen noch auf `:80`; das Image lauscht auf `:8080` (Abschnitt 4) |
 | ClickHouse wird immer wieder neu gestartet, `docker inspect … OOMKilled: true`; `dmesg` zeigt `Out of memory: Killed process … clickhouse` | Zu wenig RAM für das Limit: `CLICKHOUSE_MEMORY_LIMIT` senken (nie unter `2g`) oder Server vergrößern. Die Lab-Notizen (`sim/docker-compose.yml`, `sim/clickhouse/memory.xml`) beschreiben denselben Effekt. ClickHouse 24.8 rechnet `max_server_memory_usage_to_ram_ratio` (0,75) gegen das Container-Limit |
-| Healthcheck von `clickhouse` bleibt rot, Log: `Authentication failed` | `CLICKHOUSE_PASSWORD` nach dem ersten Start geändert: der Admin-User wird vom Image nur beim ersten Start angelegt. Entweder den alten Wert zurück oder Volume `ch-data` neu (Daten weg) — der `fp`-User folgt dagegen bei jedem Start |
+| Healthcheck von `clickhouse` bleibt rot, Log: `Authentication failed` | `CLICKHOUSE_PASSWORD` nach dem ersten Start geändert: der Admin-User wird vom Image nur beim ersten Start angelegt. Entweder den alten Wert zurück oder Volume `ch-data` neu (Daten weg) — `fp` und `fp_ingest` folgen dagegen bei jedem Start |
 | `Bind for 0.0.0.0:8000 failed: port is already allocated` o. ä. | Jemand hat `ports:` in die Compose-Datei geschrieben: Coolify selbst belegt 8000/80/443 auf dem Host. Fencepost braucht keine Host-Ports — Domains pro Service (Abschnitt 4) reichen |
 | Container heißen anders als erwartet, `docker ps -f name=control` findet nichts | Coolify hängt die Ressourcen-UUID an (`control-abc123…`); `docker ps` ohne Filter |
 | `not a directory: unknown` beim Start | Ein Bind-Mount auf eine Datei, die es im Build-Verzeichnis nicht gibt. Die ausgelieferte Compose-Datei hat keine Bind-Mounts; bei eigenen Ergänzungen *Preserve repository during deployment* einschalten |
@@ -770,7 +798,8 @@ Compose-Datei hängt:
 - [ ] `FENCEPOST_ADMIN_URL` + `FENCEPOST_ADMIN_EMAILS` gesetzt, TOTP für den Admin eingerichtet, `https://admin.<domain>/admin` lädt
 - [ ] Ressource: Build Pack Docker Compose, Base Directory `/deploy/coolify`, Compose Location `/docker-compose.yml`, *Connect to predefined network* aus
 - [ ] Domains pro Service mit `https://` und Container-Port; `SERVICE_URL_*` gefüllt
-- [ ] Fünf Secrets mit `openssl rand -hex 32`, im Passwort-Manager gesichert
+- [ ] Acht Secrets mit `openssl rand -hex 32` (`POSTGRES_PASSWORD`, `CLICKHOUSE_PASSWORD`, `CLICKHOUSE_FP_PASSWORD`, `CLICKHOUSE_INGEST_PASSWORD`, `REDIS_PASSWORD`, `FENCEPOST_SECRET_KEY`, `FENCEPOST_INTERNAL_TOKEN`, `FENCEPOST_JWT_SECRET`), im Passwort-Manager gesichert
+- [ ] Dashboard-Domains mit `:8080`
 - [ ] `FENCEPOST_METRICS_TOKEN` gesetzt
 - [ ] Erstes Deploy grün: alle Container healthy, `clickhouse-init: done`, Alembic-Upgrade gelaufen, `Seeded … demo: {'skipped': True …}`
 - [ ] `/healthz` ×3 und `/auth/config` (`"environment":"production","dev_links":false`) von außen

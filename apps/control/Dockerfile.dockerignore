@@ -9,3 +9,5 @@ apps/control/**/__pycache__
 apps/control/tests
 apps/control/dev.db*
 apps/control/.env
+apps/control/.env.*
+apps/control/**/*.env

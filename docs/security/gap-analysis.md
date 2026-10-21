@@ -63,8 +63,9 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Automated dependency updates | ✗ | No Dependabot/Renovate config |
-| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck, bundler-audit, composer audit, Trivy image scan in CI (PR/manual runs only); no automated dependency-update PRs |
+| Automated dependency updates | ✓ | `.github/dependabot.yml`: monthly grouped PRs for GitHub Actions, npm, uv, Go modules, Docker base images and the Coolify compose file; security updates to be switched on in the repository settings |
+| Dependency and container vulnerability scanning | ◐ | pip-audit, pnpm audit, govulncheck, bundler-audit, composer audit, Trivy image scan in CI (PR/manual runs only) |
+| CI supply chain | ✓ | `permissions: contents: read` in `ci.yml`; every third-party action pinned to a commit SHA (`ci.yml`, `images.yml`) |
 | External penetration test | ✗ | Planned before general availability |
 | Published responsible-disclosure policy / `security.txt` | ✗ | Text drafted in `vulnerability-management.md` |
 

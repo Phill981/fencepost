@@ -7,6 +7,10 @@
 # by the region in the site's license; control reads each site from its own
 # region's ClickHouse. See sim/README.md "Data regions".
 # Run from this directory:  docker compose up --build
+# Credentials as in production (lab values): Redis requires a password, the
+# control plane reads ClickHouse as `fp`, decide and the scorer insert as
+# `fp_ingest`. Published ports bind to 127.0.0.1 only: the lab shows sign-in
+# links on screen and seeds a fixed management token.
 name: fencepost-sim
 
 services:
@@ -27,9 +31,12 @@ services:
 
   redis:
     image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "fencepost"]
+    environment:
+      REDISCLI_AUTH: fencepost
     networks: [simlab]
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -43,8 +50,11 @@ services:
       CLICKHOUSE_USER: fencepost
       CLICKHOUSE_PASSWORD: fencepost
       CLICKHOUSE_DB: fencepost
-      # Lets the init script CREATE USER fp (SQL-managed service user whose
-      # default database is `fencepost`, so bare `INSERT INTO events` works).
+      CLICKHOUSE_FP_PASSWORD: fencepost
+      CLICKHOUSE_INGEST_PASSWORD: fencepost-ingest
+      # Lets the init script CREATE USER fp / fp_ingest (SQL-managed service
+      # users whose default database is `fencepost`, so bare `INSERT INTO
+      # events` works).
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
       # Init is idempotent (IF NOT EXISTS everywhere); run it on every boot.
       CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS: "1"
@@ -81,6 +91,8 @@ services:
       CLICKHOUSE_USER: fencepost
       CLICKHOUSE_PASSWORD: fencepost
       CLICKHOUSE_DB: fencepost
+      CLICKHOUSE_FP_PASSWORD: fencepost
+      CLICKHOUSE_INGEST_PASSWORD: fencepost-ingest
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
       CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS: "1"
     volumes:
@@ -110,7 +122,7 @@ services:
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     ports:
-      - "16686:16686"
+      - "127.0.0.1:16686:16686"
     networks: [simlab]
 
   redpanda:
@@ -123,7 +135,7 @@ services:
       - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr=internal://redpanda:9092,external://localhost:19092
     ports:
-      - "19092:19092" # host access for `rpk`/debugging
+      - "127.0.0.1:19092:19092" # host access for `rpk`/debugging
     networks: [simlab]
     healthcheck:
       test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
@@ -139,13 +151,14 @@ services:
     environment:
       KAFKA_BROKERS: redpanda:9092
       KAFKA_TOPIC: fencepost.events
-      # The scorer owns the ClickHouse insert on this path; `fp` is the SQL
-      # user the ClickHouse init script creates (default database fencepost).
-      CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
-      REDIS_URL: redis://redis:6379/0
+      # The scorer owns the ClickHouse insert on this path; `fp_ingest` is the
+      # INSERT-only user the ClickHouse init script creates (default database
+      # fencepost).
+      CLICKHOUSE_URL: http://fp_ingest:fencepost-ingest@clickhouse:8123
+      REDIS_URL: redis://:fencepost@redis:6379/0
       METRICS_PORT: "9100"
     ports:
-      - "9100:9100" # scorer /healthz and /metrics
+      - "127.0.0.1:9100:9100" # scorer /healthz and /metrics
     networks: [simlab]
     depends_on:
       redpanda:
@@ -164,8 +177,8 @@ services:
     environment:
       REGION: us # topic fencepost.events.us, group fencepost-scorer-us
       KAFKA_BROKERS: redpanda:9092
-      CLICKHOUSE_URL: http://fp:fencepost@clickhouse-us:8123
-      REDIS_URL: redis://redis:6379/1
+      CLICKHOUSE_URL: http://fp_ingest:fencepost-ingest@clickhouse-us:8123
+      REDIS_URL: redis://:fencepost@redis:6379/1
       METRICS_PORT: "9100"
     networks: [simlab]
     depends_on:
@@ -192,9 +205,9 @@ services:
       # Real sign-in: without a Resend key, sign-in links show up as a
       # dev-only button (no email sent); with one, they are emailed.
       FENCEPOST_CORS_ORIGINS: http://localhost:8080
-      # Userinfo becomes basic auth; `fp` is the SQL user created by the
-      # ClickHouse init script whose default database is `fencepost`, so the
-      # bare `events` table resolves correctly.
+      # Userinfo becomes basic auth; `fp` is the control plane's SQL user
+      # (SELECT + ALTER DELETE) created by the ClickHouse init script whose
+      # default database is `fencepost`, so the bare `events` table resolves.
       FENCEPOST_CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
       # The us region's store: us sites are read ONLY from here.
       FENCEPOST_CLICKHOUSE_URL_US: http://fp:fencepost@clickhouse-us:8123
@@ -222,7 +235,7 @@ services:
       # The full operator catalog the seed reads (the image has no repo copy).
       - ../packages/bots/bots.json:/data/bots.json:ro
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     networks: [simlab]
     depends_on:
       postgres:
@@ -253,16 +266,16 @@ services:
       EVENTS_SINK: kafka
       KAFKA_BROKERS: redpanda:9092
       KAFKA_TOPIC: fencepost.events
-      # Go's net/http picks basic-auth up from the URL userinfo; `fp` is the
-      # SQL user created by the ClickHouse init script (default db fencepost).
-      CLICKHOUSE_URL: http://fp:fencepost@clickhouse:8123
-      REDIS_URL: redis://redis:6379/0
+      # Go's net/http picks basic-auth up from the URL userinfo; `fp_ingest`
+      # is the INSERT-only user of the ClickHouse init script.
+      CLICKHOUSE_URL: http://fp_ingest:fencepost-ingest@clickhouse:8123
+      REDIS_URL: redis://:fencepost@redis:6379/0
       # The us data region: its own topic (scorer-us), its own ClickHouse for
       # crawl_ledger rows, its own reputation Redis db. Without these, us
       # sites' events would be dropped (counted), never written to eu.
       KAFKA_TOPIC_US: fencepost.events.us
-      CLICKHOUSE_URL_US: http://fp:fencepost@clickhouse-us:8123
-      REPUTATION_REDIS_URL_US: redis://redis:6379/1
+      CLICKHOUSE_URL_US: http://fp_ingest:fencepost-ingest@clickhouse-us:8123
+      REPUTATION_REDIS_URL_US: redis://:fencepost@redis:6379/1
       BOTS_FILE: /data/bots.json
       LOG_LEVEL: info
       # Traces to the lab Jaeger (service fencepost-decide). Production
@@ -281,7 +294,7 @@ services:
     volumes:
       - ./fixtures/bots-with-ranges.json:/data/bots.json:ro
     ports:
-      - "8100:8080" # decide listens on :8080 in-container (ADDR default)
+      - "127.0.0.1:8100:8080" # decide listens on :8080 in-container (ADDR default)
     networks: [simlab]
     # distroless image: no shell to healthcheck with; dependents retry instead.
     depends_on:
@@ -334,7 +347,7 @@ services:
       # The dashboard's browser origin, for the CORS check.
       FENCEPOST_DASHBOARD_ORIGIN: http://app.localhost:8080
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     networks: [simlab]
     depends_on:
       control:

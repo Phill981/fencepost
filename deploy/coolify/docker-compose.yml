@@ -20,6 +20,13 @@
 #
 # Prebuilt images (GHCR, .github/workflows/images.yml): replace a `build:`
 # block with the `image:` line in its comment; IMAGE_TAG is the git tag.
+# Third-party images are pinned by digest (Dependabot proposes updates).
+#
+# Nothing but the dashboard, control and decide is reachable from outside:
+# the data services only `expose` ports on this stack's own network. Never
+# attach the stack to another network ("Connect to Predefined Network" in
+# Coolify): Redpanda has no authentication (its clients have no SASL
+# settings yet), so its network is its access control.
 name: fencepost
 
 x-logging: &logging
@@ -30,7 +37,7 @@ x-logging: &logging
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
     restart: unless-stopped
     environment:
       POSTGRES_USER: fencepost
@@ -51,11 +58,16 @@ services:
     # Rate counters, behaviour/JA4 state, metering (db 0), the shared
     # reputation keys the scorer writes (db 0) and the control plane's login
     # and API rate limits (db 2). Everything carries a TTL, so no persistence:
-    # a restart only forgets a few minutes of counters.
-    image: redis:7-alpine
+    # a restart only forgets a few minutes of counters. Every client
+    # authenticates with REDIS_PASSWORD (URL-safe: `openssl rand -hex 32`).
+    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
     restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
     command:
       - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?}
       - --save
       - ""
       - --appendonly
@@ -67,7 +79,7 @@ services:
     expose:
       - "6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 10
@@ -75,8 +87,14 @@ services:
 
   clickhouse:
     # infra/clickhouse/Dockerfile: stock 24.8 + the repo schema (applied on
-    # every boot, idempotent), the `fp` service user both services connect as,
-    # and a memory cap relative to the container limit below.
+    # every boot, idempotent), two service users and a memory cap relative to
+    # the container limit below. `fencepost` (CLICKHOUSE_PASSWORD) is the
+    # admin and only used by the init script and the healthcheck; `fp`
+    # (CLICKHOUSE_FP_PASSWORD) is the control plane: SELECT plus ALTER DELETE
+    # for site purges and data-subject deletions; `fp_ingest`
+    # (CLICKHOUSE_INGEST_PASSWORD) is decide and the scorer: INSERT, plus
+    # SELECT on the events columns the events_hourly view reads.
+    # Passwords: letters, digits and ._~- only (`openssl rand -hex 32`).
     build:
       context: ../../infra/clickhouse
     # prebuilt: image: ghcr.io/${GHCR_OWNER}/fencepost-clickhouse:${IMAGE_TAG}
@@ -85,7 +103,9 @@ services:
       CLICKHOUSE_USER: fencepost
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
       CLICKHOUSE_DB: fencepost
-      # Lets the init script CREATE USER fp (default database fencepost).
+      CLICKHOUSE_FP_PASSWORD: ${CLICKHOUSE_FP_PASSWORD:?}
+      CLICKHOUSE_INGEST_PASSWORD: ${CLICKHOUSE_INGEST_PASSWORD:?}
+      # Lets the init script CREATE USER fp / fp_ingest (default database fencepost).
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
       CLICKHOUSE_ALWAYS_RUN_INITDB_SCRIPTS: "1"
     volumes:
@@ -116,7 +136,7 @@ services:
   redpanda:
     # Event stream between decide and the scorer. Single node, 1 GB.
     # Lighter alternative without redpanda + scorer: see EVENTS_SINK on decide.
-    image: redpandadata/redpanda:v24.2.7
+    image: redpandadata/redpanda:v24.2.7@sha256:82a69763bef8d8b55ea5a520fa1b38f993908ef68946819ca1aed43541824c48
     restart: unless-stopped
     command:
       - redpanda
@@ -147,8 +167,8 @@ services:
     environment:
       KAFKA_BROKERS: redpanda:9092
       KAFKA_TOPIC: fencepost.events
-      CLICKHOUSE_URL: http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse:8123
-      REDIS_URL: redis://redis:6379/0
+      CLICKHOUSE_URL: http://fp_ingest:${CLICKHOUSE_INGEST_PASSWORD:?}@clickhouse:8123
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
       METRICS_PORT: "9100"
     expose:
       - "9100"
@@ -205,10 +225,10 @@ services:
       FENCEPOST_SEED_DEMO: "0"
       FENCEPOST_SECRET_KEY: ${FENCEPOST_SECRET_KEY:?}
       FENCEPOST_INTERNAL_TOKEN: ${FENCEPOST_INTERNAL_TOKEN:?}
-      FENCEPOST_CLICKHOUSE_URL: http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse:8123
+      FENCEPOST_CLICKHOUSE_URL: http://fp:${CLICKHOUSE_FP_PASSWORD:?}@clickhouse:8123
       # Optional second data region (its own ClickHouse; see the guide).
       FENCEPOST_CLICKHOUSE_URL_US: ${FENCEPOST_CLICKHOUSE_URL_US:-}
-      FENCEPOST_REDIS_URL: redis://redis:6379/2
+      FENCEPOST_REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/2
       # Coolify's proxy is the one hop that appends to X-Forwarded-For.
       FENCEPOST_TRUSTED_PROXY_HOPS: "1"
       # Daily/hourly jobs (trial expiry, spend caps, alerts, digest): one
@@ -226,8 +246,6 @@ services:
       FENCEPOST_EMAIL_FROM: ${FENCEPOST_EMAIL_FROM:-Fencepost <login@fencepost.dev>}
       FENCEPOST_ALERT_FROM: ${FENCEPOST_ALERT_FROM:-}
       FENCEPOST_EMAIL_REPLY_TO: ${FENCEPOST_EMAIL_REPLY_TO:-}
-      # Operators (is_admin) by address, comma-separated.
-      FENCEPOST_ADMIN_EMAILS: ${FENCEPOST_ADMIN_EMAILS:-}
       FENCEPOST_BLOCK_DISPOSABLE_EMAILS: ${FENCEPOST_BLOCK_DISPOSABLE_EMAILS:-1}
       # Stripe. Empty = FakeStripe (its hosted pages answer 404 in production).
       FENCEPOST_STRIPE_SECRET_KEY: ${FENCEPOST_STRIPE_SECRET_KEY:-}
@@ -291,8 +309,8 @@ services:
       EVENTS_SINK: ${EVENTS_SINK:-kafka}
       KAFKA_BROKERS: redpanda:9092
       KAFKA_TOPIC: fencepost.events
-      CLICKHOUSE_URL: http://fp:${CLICKHOUSE_PASSWORD:?}@clickhouse:8123
-      REDIS_URL: redis://redis:6379/0
+      CLICKHOUSE_URL: http://fp_ingest:${CLICKHOUSE_INGEST_PASSWORD:?}@clickhouse:8123
+      REDIS_URL: redis://:${REDIS_PASSWORD:?}@redis:6379/0
       REDIS_HOT_PATH_TIMEOUT: ${REDIS_HOT_PATH_TIMEOUT:-10ms}
       REDIS_BREAKER_FAILURES: ${REDIS_BREAKER_FAILURES:-50}
       # Table publisher (guide 10a). Empty bucket = bots.json baked into the image.

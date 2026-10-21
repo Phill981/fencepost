@@ -60,17 +60,40 @@ during the decision, and as part of short-lived Redis counter keys.
 
 - **In transit, SDK → decision API:** every SDK defaults to `https://api.fencepost.dev`.
 - **In production: TLS terminates at [reverse proxy / load balancer], to be configured.** The services listen on
-  plain HTTP; the lab's nginx (`sim/nginx.conf`) listens on port 80. No TLS configuration is in the repository.
+  plain HTTP; the dashboard's nginx (`apps/dashboard/nginx.conf`, `sim/nginx.conf`; nginx-unprivileged, uid
+  101) listens on port 8080. No TLS configuration is in the repository; the Coolify deployment terminates TLS in
+  Coolify's proxy and sends HSTS from nginx.
 - **Session cookies** are HttpOnly, `SameSite=Lax`, `Path=/` without `Domain`, and with
   `FENCEPOST_ENVIRONMENT=production` also `Secure` with the `__Host-` name prefix
   (`apps/control/src/fencepost_control/api/auth.py`). The cookie only carries a signed session id; the session
   is stored server-side and checked on every request, so logout (or "log out everywhere") invalidates copies
   of the cookie (`services/sessions.py`).
-- **Internal traffic** (decide ↔ control plane, ClickHouse, Redis, Kafka): **Plan** — not encrypted in the
-  repository's configuration; to be placed on a private network and/or TLS in production.
+- **Internal traffic** (decide ↔ control plane, ClickHouse, Redis, Kafka): not encrypted in the repository's
+  configuration; in the Coolify deployment every store is reachable only on the stack's own Docker network
+  (`deploy/coolify/docker-compose.yml`, `expose` only). Redis requires a password (`REDIS_PASSWORD`);
+  ClickHouse has one user per role: `fp` for the control plane (SELECT + ALTER DELETE), `fp_ingest` for decide
+  and the scorer (INSERT, plus SELECT on the six `events` columns the hourly rollup view reads), the admin only for the init script (`infra/clickhouse/init-schema.sh`).
+  Redpanda has **no authentication** (its clients have no SASL settings yet); the network is its only access
+  control. TLS between services: **Plan**.
 - **At rest:** **Plan** — no disk or database encryption is configured in the repository; to be provided by
   encrypted volumes at the hosting provider.
 - **Secrets at rest:** API keys and tokens are stored as SHA-256 hashes; the plaintext is shown once at creation.
+
+## Browser hardening
+
+- Every page the dashboard build writes (website pages and the SPA shell) carries a Content Security Policy
+  as a meta tag: `script-src 'self'` plus the sha256 of exactly the page's own inline scripts, `connect-src`
+  limited to this origin, the control plane and the decision API, `object-src 'none'`, `base-uri 'self'`
+  (`apps/dashboard/src/lib/csp.ts`). nginx adds `frame-ancestors 'none'`, `form-action 'self'`, HSTS,
+  `X-Frame-Options`, `nosniff`, `Referrer-Policy` and `Permissions-Policy` on every response, through one
+  snippet included in every location (`apps/dashboard/nginx-headers.conf`); the `/r/<token>` preview from the
+  control plane gets its own policy that allows only its redirect script. An e2e check fails on any
+  `securitypolicyviolation` (`tests/e2e/specs/csp.spec.ts`). Styles still allow `'unsafe-inline'`.
+- Links in the docs and legal texts (`[label](href)`) render only for `https:`, `mailto:`, anchors and paths
+  on the site; the admin API refuses other targets in legal drafts and link markup in company values
+  (`apps/dashboard/src/lib/docs/inline.ts`, `services/legal.py`).
+- The trailing-slash redirect in nginx captures only plain path characters, so `/%5Cevil.com/` cannot become
+  `Location: /\evil.com`.
 
 ## Tenant isolation
 
