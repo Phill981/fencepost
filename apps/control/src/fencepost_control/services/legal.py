@@ -120,6 +120,37 @@ def _text(value: Any, where: str) -> str:
         raise LegalError(f"{where}: text expected")
     if len(value) > MAX_TEXT:
         raise LegalError(f"{where}: longer than {MAX_TEXT} characters")
+    return _links(value, where)
+
+
+_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
+_SAFE_HREF = re.compile(r"(https://[^/]|mailto:[^/]|#|/(?!/)|/$)", re.IGNORECASE)
+_UNSAFE_HREF_CHARS = re.compile(r"[\x00-\x20\\\x7f]")
+_PLACEHOLDER_HREF = re.compile(r"mailto:\{\{\w+\}\}")
+
+
+def safe_href(href: str) -> bool:
+    """https, mailto, an anchor or a site path (as ``safeHref`` in the dashboard)."""
+    return not _UNSAFE_HREF_CHARS.search(href) and bool(_SAFE_HREF.match(href))
+
+
+def _links(value: str, where: str) -> str:
+    """Refuse ``[label](href)`` links the website would not render as links.
+
+    A company value lands in a link target only as ``mailto:{{key}}``; any other
+    placeholder in a target could turn into ``javascript:`` or ``//host``.
+    """
+    for m in _LINK.finditer(value):
+        href = m.group(2)
+        if "{{" in href:
+            if not _PLACEHOLDER_HREF.fullmatch(href):
+                raise LegalError(
+                    f"{where}: link target {href!r} takes a placeholder only as mailto:{{{{key}}}}"
+                )
+        elif not safe_href(href):
+            raise LegalError(
+                f"{where}: link target {href!r} must be https:, mailto:, # or a path on this site"
+            )
     return value
 
 
@@ -419,6 +450,9 @@ async def save_company(db: AsyncSession, data: dict[str, Any], actor: str) -> di
             raise LegalError(f"Unknown company field {key!r}")
         if not isinstance(value, str) or len(value) > 500:
             raise LegalError(f"{key}: text of at most 500 characters expected")
+        # Filled into the texts as is: no link markup of its own.
+        if "](" in value:
+            raise LegalError(f"{key}: link markup is not allowed in company values")
         if value.strip():
             clean[key] = value.strip()
     row = await db.get(CompanyProfile, "default")

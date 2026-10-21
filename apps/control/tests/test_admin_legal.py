@@ -132,6 +132,47 @@ async def test_publish_versions_both_locales_and_the_site_serves_it(client, app,
         assert await legal.draft(db, "privacy", "de") is None
 
 
+@pytest.mark.parametrize(
+    "href",
+    ["javascript:alert(1)", "JAVASCRIPT:alert%281%29", "data:text/html,x", "vbscript:x",
+     "http://example.com", "//evil.com", "/\\evil.com", "https:///evil.com", "evil.com",
+     "{{email}}", "/{{email}}", "https://{{email}}"],
+)
+def test_validate_body_refuses_unsafe_link_targets(href):
+    body = seed_body("imprint", "en")
+    body["sections"][0]["blocks"].append({"type": "p", "text": f"See [here]({href})."})
+    with pytest.raises(legal.LegalError, match="link target"):
+        legal.validate_body(body)
+    # Lead, list items and rows are checked too.
+    body = seed_body("imprint", "en")
+    body["lead"] = f"[x]({href})"
+    with pytest.raises(legal.LegalError, match="link target"):
+        legal.validate_body(body)
+
+
+def test_validate_body_keeps_safe_links():
+    body = seed_body("imprint", "en")
+    body["sections"][0]["blocks"].append({"type": "list", "items": [
+        "[a](https://dsb.gv.at)", "[b](mailto:office@example.com)", "[c](/legal/privacy?lang=en)",
+        "[d](#contact)", "[e](mailto:{{email}})"]})
+    assert legal.validate_body(body)["sections"][0]["blocks"][-1]["items"][4] == \
+        "[e](mailto:{{email}})"
+    for document in ("imprint", "terms", "privacy"):
+        for locale in ("de", "en"):
+            legal.validate_body(seed_body(document, locale))
+
+
+async def test_company_values_carry_no_link_markup(client, admin):
+    resp = await client.put("/admin/v1/company", json={"data": {
+        "email": "a@b.at) [x](javascript:alert(1)"}})
+    assert resp.status_code == 422
+    assert "link markup" in resp.text
+    bad = seed_body("terms", "en")
+    bad["sections"][0]["blocks"].append({"type": "p", "text": "[x](javascript:alert(1))"})
+    assert (await client.put("/admin/v1/legal/terms/draft/en", json={"body": bad})).status_code \
+        == 422
+
+
 def test_version_order():
     assert legal.version_key("2026-10-20") < legal.version_key("2026-10-20.2")
     assert legal.version_key("2026-10-20.2") < legal.version_key("2026-10-20.10")

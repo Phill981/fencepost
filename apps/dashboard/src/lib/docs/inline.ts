@@ -8,6 +8,18 @@ export type Segment =
 
 const TOKEN = /`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
 
+/**
+ * Link targets the texts may use: https, mailto, an anchor or a path on this
+ * site. Legal texts are edited in the admin panel and filled with company
+ * values, so anything else (javascript:, data:, //host, /\host) is shown as
+ * its label only. Mirrors `safe_href` in apps/control services/legal.py.
+ */
+export function safeHref(href: string): boolean {
+	// eslint-disable-next-line no-control-regex
+	if (/[\x00-\x20\\\x7f]/.test(href)) return false;
+	return /^(https:\/\/[^/]|mailto:[^/]|#|\/(?!\/)|\/$)/i.test(href);
+}
+
 export function parseInline(src: string): Segment[] {
 	const out: Segment[] = [];
 	let last = 0;
@@ -16,7 +28,8 @@ export function parseInline(src: string): Segment[] {
 		if (at > last) out.push({ kind: 'text', text: src.slice(last, at) });
 		if (m[1] !== undefined) out.push({ kind: 'code', text: m[1] });
 		else if (m[2] !== undefined) out.push({ kind: 'bold', text: m[2] });
-		else out.push({ kind: 'link', text: m[3], href: m[4] });
+		else if (safeHref(m[4])) out.push({ kind: 'link', text: m[3], href: m[4] });
+		else out.push({ kind: 'text', text: m[3] });
 		last = at + m[0].length;
 	}
 	if (last < src.length) out.push({ kind: 'text', text: src.slice(last) });
