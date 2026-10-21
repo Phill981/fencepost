@@ -13,10 +13,7 @@ test('org requires two-factor: a member without it gets only the enrolment scree
 	const { secret } = await owner.send<{ secret: string }>('POST', '/auth/mfa/enroll');
 	await owner.send('POST', '/auth/mfa/activate', { code: totp(secret) });
 	const memberEmail = uniqueEmail('orgmfa-member');
-	await owner.send('POST', `/api/v1/orgs/${orgId}/members`, {
-		email: memberEmail,
-		role: 'member'
-	});
+	await owner.addMember(orgId, memberEmail);
 	await owner.send('PUT', `/api/v1/org/mfa-requirement?site=${site.id}`, {
 		required: true,
 		graceDays: 0

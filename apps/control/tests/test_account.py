@@ -20,7 +20,7 @@ from fencepost_control.models import (
 from fencepost_control.services import notify_prefs
 from fencepost_control.services.emailer import ConsoleEmailer, NotificationEmailer
 from fencepost_control.services.jobs import run_daily_tasks
-from tests.conftest import login
+from tests.conftest import add_member, login
 
 
 def _anon(app) -> httpx.AsyncClient:
@@ -419,7 +419,7 @@ async def test_deletion_preview_sorts_the_orgs(client, app, session_user):
 
 async def test_the_last_owner_of_an_org_with_members_cannot_delete(client, app, session_user):
     org_id = session_user["org_id"]
-    await client.post(f"/api/v1/orgs/{org_id}/members", json={"email": "mate@example.org"})
+    await add_member(client, org_id, "mate@example.org", "member")
     plan = (await client.get("/auth/account/deletion")).json()
     assert [o["id"] for o in plan["blocking"]] == [org_id]
     resp = await _delete(client, delete_owned_orgs=True)

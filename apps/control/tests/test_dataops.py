@@ -22,7 +22,7 @@ from fencepost_control.seed import seed_bot_families
 from fencepost_control.services.alerts import RecordingNotifier
 from fencepost_control.services.billing import FakeStripe
 from fencepost_control.services.emailer import ConsoleEmailer
-from tests.conftest import login
+from tests.conftest import add_member, login
 from tests.test_policies_api import DRAFT
 
 EU = "http://ch-eu:8123/?database=fencepost"
@@ -221,10 +221,7 @@ async def test_tokens_and_non_owners_are_refused(client, app, session_user, site
         assert (await c.post(f"/api/v1/sites/{site['id']}/purge", json={})).status_code == 403
         assert (await c.post(f"/api/v1/orgs/{org_id}/delete", json={})).status_code == 403
         assert (await c.get(f"/api/v1/orgs/{org_id}/export")).status_code == 403
-    assert (
-        await client.post(f"/api/v1/orgs/{org_id}/members", json={"email": "adm@example.com",
-                                                                 "role": "admin"})
-    ).is_success
+    await add_member(client, org_id, "adm@example.com", "admin")
     async with _anon(app) as c:
         await login(c, app, "adm@example.com")
         assert (await c.post(f"/api/v1/sites/{site['id']}/purge", json={})).status_code == 403
@@ -286,10 +283,7 @@ async def test_account_delete_pseudonymises_and_ends_sessions(client, app, sessi
     async with _anon(app) as other:
         other_me = await login(other, app, "boss@example.com")
         boss_org = other_me["orgs"][0]["id"]
-        resp = await other.post(
-            f"/api/v1/orgs/{boss_org}/members", json={"email": "owner@example.com"}
-        )
-        assert resp.is_success
+        await add_member(other, boss_org, "owner@example.com", "member")
     body = {"delete_owned_orgs": True}
     token = (await client.post("/api/v1/account/delete", json=body)).json()["confirm_token"]
     resp = await client.post(

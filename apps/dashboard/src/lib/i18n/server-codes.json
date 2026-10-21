@@ -57,6 +57,7 @@
 		"github_not_configured",
 		"github_off",
 		"has_org",
+		"humans_only",
 		"inline_destination_kind",
 		"invalid_country",
 		"invalid_email",

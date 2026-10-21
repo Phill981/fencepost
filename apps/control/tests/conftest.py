@@ -176,8 +176,18 @@ def invite_link(app) -> str:
 
 
 async def add_member(client, org_id: str, email: str, role: str) -> None:
+    """Invite ``email`` and accept as that (signed-in) person: the only way in."""
     resp = await client.post(f"/api/v1/orgs/{org_id}/members", json={"email": email, "role": role})
     assert resp.status_code == 201, resp.text
+    app = client._transport.app
+    token = invite_link(app)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as invitee:
+        await login(invitee, app, email, company=False)
+        accepted = await invitee.post(
+            f"/api/v1/invites/{token}/accept", json={"accept_terms": True}
+        )
+        assert accepted.status_code == 200, accepted.text
 
 
 @pytest.fixture

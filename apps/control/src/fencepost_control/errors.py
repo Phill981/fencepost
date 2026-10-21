@@ -24,6 +24,7 @@ MESSAGES: dict[str, str] = {
     "not_a_member": "Not a member of this org",
     "requires_role": "Requires {role} role",
     "token_other_org": "Token is scoped to another org",
+    "humans_only": "Only a signed-in person can manage tokens, members and invites.",
     "mgmt_token_invalid": "Invalid management token",
     "mgmt_token_expired": "Management token expired",
     "sessions_users_only": "Sessions belong to users, not tokens",

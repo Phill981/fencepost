@@ -146,7 +146,7 @@ test('a member who picks a plan on the pricing page is told why no checkout open
 	const owner = new Api(page.request);
 	const { orgId } = await owner.account('plan-owner');
 	const memberEmail = uniqueEmail('plan-member');
-	await owner.send('POST', `/api/v1/orgs/${orgId}/members`, { email: memberEmail, role: 'member' });
+	await owner.addMember(orgId, memberEmail);
 
 	const context = await browser.newContext();
 	const memberPage = await context.newPage();

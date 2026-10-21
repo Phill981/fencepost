@@ -13,7 +13,7 @@ from sqlalchemy import select
 from fencepost_control.models import AdminAudit, AuditLog
 from fencepost_control.services.dsr import PrefixError, normalize_prefix
 from tests.chfake import TableStore, event
-from tests.conftest import user_client
+from tests.conftest import add_member, user_client
 from tests.test_admin_panel import ADMIN, enrol_totp
 
 EU = "http://ch-eu:8123/?database=fencepost"
@@ -176,8 +176,7 @@ async def test_only_owners_and_bad_prefixes_are_refused(app, client, session_use
     org_id = session_user["org_id"]
     bad = await _search(client, org_id, prefix="203.0.113.0/16")
     assert bad.status_code == 422 and bad.json()["code"] == "ip_prefix_length"
-    await client.post(f"/api/v1/orgs/{org_id}/members",
-                      json={"email": "admin@example.com", "role": "admin"})
+    await add_member(client, org_id, "admin@example.com", "admin")
     async with user_client(app, "admin@example.com") as admin:
         assert (await _search(admin, org_id, prefix=SUBJECT)).status_code == 403
 

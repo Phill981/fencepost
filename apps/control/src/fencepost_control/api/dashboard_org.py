@@ -34,7 +34,7 @@ from fencepost_control.api.dashboard import (
     dash_actor,
     dash_ctx,
 )
-from fencepost_control.api.deps import get_actor, get_db
+from fencepost_control.api.deps import get_actor, get_db, humans_only
 from fencepost_control.db import utcnow
 from fencepost_control.emails.messages import member_invite_email, org_mfa_required_email
 from fencepost_control.models import (
@@ -61,6 +61,10 @@ def _need_org(ctx: DashCtx) -> Org:
     if ctx.org is None:
         raise HTTPException(status_code=404, detail="No organization for this account")
     return ctx.org
+
+
+def _humans_only(actor: DashActor) -> None:
+    humans_only(actor.user, actor.open)
 
 
 def _team_error(exc: team.TeamError) -> HTTPException:
@@ -147,6 +151,7 @@ async def change_member_role(
     db: AsyncSession = Depends(get_db),
     actor: DashActor = Depends(dash_actor),
 ):
+    _humans_only(actor)
     org = _need_org(ctx)
     before = await db.get(Membership, (user_id, org.id))
     old_role = before.role if before else None
@@ -169,6 +174,7 @@ async def remove_member(
     db: AsyncSession = Depends(get_db),
     actor: DashActor = Depends(dash_actor),
 ):
+    _humans_only(actor)
     org = _need_org(ctx)
     user = await db.get(User, user_id)
     try:
@@ -198,7 +204,7 @@ def _invite_out(invite: OrgInvite) -> dict:
     }
 
 
-async def _send_invite_email(
+async def send_invite_email(
     request: Request,
     db: AsyncSession,
     org: Org,
@@ -271,6 +277,7 @@ async def create_invite(
     db: AsyncSession = Depends(get_db),
     actor: DashActor = Depends(dash_actor),
 ):
+    _humans_only(actor)
     org = _need_org(ctx)
     email = body.email.strip().lower()
     if not team.valid_email(email):
@@ -281,7 +288,7 @@ async def create_invite(
         raise _team_error(exc) from exc
     audit(db, org.id, actor.label, "member.invited", email,
           {"role": body.role, "invite": issued.invite.id, "via": "dashboard"})
-    await _send_invite_email(request, db, org, issued, actor.label, body.locale)
+    await send_invite_email(request, db, org, issued, actor.label, body.locale)
     await db.commit()
     return _invite_out(issued.invite)
 
@@ -295,6 +302,7 @@ async def resend_invite(
     db: AsyncSession = Depends(get_db),
     actor: DashActor = Depends(dash_actor),
 ):
+    _humans_only(actor)
     org = _need_org(ctx)
     try:
         issued = await team.resend_invite(db, org.id, actor.role, invite_id)
@@ -302,7 +310,7 @@ async def resend_invite(
         raise _team_error(exc) from exc
     audit(db, org.id, actor.label, "member.invite_resent", issued.invite.email,
           {"invite": invite_id, "via": "dashboard"})
-    await _send_invite_email(
+    await send_invite_email(
         request, db, org, issued, actor.label, body.locale if body else None
     )
     await db.commit()
@@ -316,6 +324,7 @@ async def revoke_invite(
     db: AsyncSession = Depends(get_db),
     actor: DashActor = Depends(dash_actor),
 ):
+    _humans_only(actor)
     org = _need_org(ctx)
     try:
         invite = await team.revoke_invite(db, org.id, actor.role, invite_id)
@@ -433,6 +442,7 @@ async def create_token(
     db: AsyncSession = Depends(get_db),
     actor: DashActor = Depends(dash_actor),
 ):
+    _humans_only(actor)
     org = _need_org(ctx)
     _require(actor, "admin", "create management tokens")
     try:

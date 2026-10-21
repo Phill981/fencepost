@@ -23,7 +23,7 @@ import pytest
 from fencepost_control.models import Org
 from fencepost_control.services import whitelabel as svc
 
-from .conftest import login
+from .conftest import add_member, login
 from .test_report import CH_URL, report_rows
 
 
@@ -162,8 +162,7 @@ async def test_get_put_roundtrip_and_errors(client, app, site, session_user):
 
 
 async def test_members_cannot_manage_branding(client, app, site, session_user):
-    await client.post(f"/api/v1/orgs/{session_user['org_id']}/members",
-                      json={"email": "member@example.com", "role": "member"})
+    await add_member(client, session_user['org_id'], "member@example.com", "member")
     await login(client, app, "member@example.com")
     assert (await client.get(f"/api/v1/whitelabel?site={site['id']}")).status_code == 403
     assert (await put(client, site["id"], displayName="X")).status_code == 403
@@ -243,8 +242,7 @@ async def test_mixed_orgs_for_a_multi_org_user_is_400(client, app, two_orgs):
     # Owner joins the stranger's org as a member: both visible, but not one report.
     await login(client, app, "stranger@example.com")
     me = (await client.get("/auth/me")).json()
-    await client.post(f"/api/v1/orgs/{me['orgs'][0]['id']}/members",
-                      json={"email": "owner@example.com", "role": "member"})
+    await add_member(client, me['orgs'][0]['id'], "owner@example.com", "member")
     await login(client, app, "owner@example.com")
     enable(app, [two_orgs["mine"][0], two_orgs["other"]])
     resp = await report(client, [two_orgs["mine"][0], two_orgs["other"]])

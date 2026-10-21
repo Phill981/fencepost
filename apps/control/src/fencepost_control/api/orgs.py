@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fencepost_control.api.deps import Actor, get_actor, get_db, require_org
+from fencepost_control.api.dashboard_org import send_invite_email
+from fencepost_control.api.deps import Actor, get_actor, get_db, humans_only, require_org
 from fencepost_control.db import utcnow
-from fencepost_control.emails.messages import member_invite_email
 from fencepost_control.models import AuditLog, Membership, MgmtToken, Org, User
 from fencepost_control.schemas import (
     MemberInvite,
@@ -20,7 +20,6 @@ from fencepost_control.schemas import (
     OrgOut,
     OrgUpdate,
 )
-from fencepost_control.services import locale as loc
 from fencepost_control.services import regions as rg
 from fencepost_control.services import signup as su
 from fencepost_control.services import team
@@ -125,7 +124,7 @@ async def list_members(
     return [MemberOut(user_id=m.user_id, email=email, role=m.role) for m, email in rows]
 
 
-@router.post("/{org_id}/members", response_model=MemberOut, status_code=201)
+@router.post("/{org_id}/members", status_code=201)
 async def invite_member(
     org_id: str,
     body: MemberInvite,
@@ -133,37 +132,27 @@ async def invite_member(
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
+    """Invite by email: the person joins only by accepting the emailed link."""
+    humans_only(actor.user)
     role = await require_org(db, actor, org_id, min_role="admin")
-    if body.role == "owner" and role != "owner":
-        raise HTTPException(status_code=403, detail="Only owners can add an owner")
     email = body.email.lower()
-    user = await db.scalar(select(User).where(User.email == email))
-    if user is None:
-        user = User(email=email)
-        db.add(user)
-        await db.flush()
-    existing = await db.get(Membership, (user.id, org_id))
-    if existing:
-        raise HTTPException(status_code=409, detail="Already a member")
-    db.add(Membership(user_id=user.id, org_id=org_id, role=body.role))
-    audit(db, org_id, actor.label, "member.invited", email, {"role": body.role})
+    try:
+        issued = await team.create_invite(db, org_id, role, actor.label, email, body.role)
+    except team.TeamError as exc:
+        raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+    audit(db, org_id, actor.label, "member.invited", email,
+          {"role": body.role, "invite": issued.invite.id})
     org = await db.get(Org, org_id)
-    settings = request.app.state.settings
-    mail = member_invite_email(
-        settings,
-        email,
-        org.name,
-        actor.label,
-        body.role,
-        locale=loc.pick(
-            user.locale,
-            body.locale,
-            loc.from_accept_language(request.headers.get("accept-language")),
-        ),
-    )
-    await request.app.state.emailer.send(email, mail.subject, mail.text, html=mail.html)
+    await send_invite_email(request, db, org, issued, actor.label, body.locale)
     await db.commit()
-    return MemberOut(user_id=user.id, email=email, role=body.role)
+    invite = issued.invite
+    return {
+        "id": invite.id,
+        "email": invite.email,
+        "role": invite.role,
+        "status": team.invite_state(invite),
+        "expires_at": invite.expires_at,
+    }
 
 
 @router.delete("/{org_id}/members/{user_id}", status_code=204)
@@ -173,6 +162,7 @@ async def remove_member(
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
+    humans_only(actor.user)
     role = await require_org(db, actor, org_id, min_role="admin")
     try:
         await team.remove_member(db, org_id, role, user_id)
@@ -190,6 +180,7 @@ async def change_member_role(
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
+    humans_only(actor.user)
     role = await require_org(db, actor, org_id, min_role="admin")
     before = await db.get(Membership, (user_id, org_id))
     old_role = before.role if before else None
@@ -226,6 +217,7 @@ async def create_mgmt_token(
     actor: Actor = Depends(get_actor),
     db: AsyncSession = Depends(get_db),
 ):
+    humans_only(actor.user)
     await require_org(db, actor, org_id, min_role="admin")
     expires_at = _token_expiry(body, request.app.state.settings.mgmt_token_default_days)
     try:

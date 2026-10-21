@@ -34,7 +34,7 @@ from fencepost_control.services.fake_stripe import (
     webhook_secret_for,
 )
 from fencepost_control.services.jobs import run_daily_tasks
-from tests.conftest import INTERNAL, login
+from tests.conftest import INTERNAL, add_member, login
 
 CARD_OK = {"number": "4242 4242 4242 4242", "exp_month": 12, "exp_year": 34, "cvc": "123"}
 T0 = datetime(2026, 10, 1, 12, 0, 0)
@@ -541,10 +541,7 @@ async def test_invoice_vat_and_document(client, app, session_user, country, vat_
 
 async def test_purchase_actions_are_owner_only(client, app, session_user, site):
     org_id = session_user["org_id"]
-    resp = await client.post(
-        f"/api/v1/orgs/{org_id}/members", json={"email": "teammate@example.com", "role": "admin"}
-    )
-    assert resp.status_code == 201
+    await add_member(client, org_id, "teammate@example.com", "admin")
     owner_view = (await client.get("/api/v1/billing")).json()
     assert owner_view["canManage"] is True and owner_view["manageReason"] is None
 

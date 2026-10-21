@@ -85,6 +85,15 @@ async def get_actor(request: Request, db: AsyncSession = Depends(get_db)) -> Act
     raise HTTPException(status_code=401, detail="Not authenticated")
 
 
+HUMANS_ONLY = "Only a signed-in person can manage tokens, members and invites."
+
+
+def humans_only(user: User | None, open_lab: bool = False) -> None:
+    """Refuse management tokens: they never mint tokens or change who is in the org."""
+    if user is None and not open_lab:
+        raise HTTPException(status_code=403, detail=HUMANS_ONLY)
+
+
 async def org_role(db: AsyncSession, actor: Actor, org_id: str) -> str:
     """Return the actor's role in the org, or raise 403/404."""
     org = await db.get(Org, org_id)

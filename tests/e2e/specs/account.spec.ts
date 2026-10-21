@@ -181,7 +181,7 @@ test('delete account: an org with members needs a new owner; then it is gone', a
 	const api = new Api(page.request);
 	const { email, org, orgId } = await api.account('leaver');
 	const mate = uniqueEmail('mate');
-	await api.send('POST', `/api/v1/orgs/${orgId}/members`, { email: mate });
+	await api.addMember(orgId, mate);
 
 	await open(page, '/settings#your-data');
 	const section = page.getByRole('region', { name: 'Your data' });

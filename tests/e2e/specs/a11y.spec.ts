@@ -166,9 +166,7 @@ for (const theme of THEMES) {
 				const api = new Api(page.request);
 				const { orgId } = await api.account('a11y-account');
 				await api.send('POST', '/auth/email-change', { email: uniqueEmail('a11y-new') });
-				await api.send('POST', `/api/v1/orgs/${orgId}/members`, {
-					email: uniqueEmail('a11y-mate')
-				});
+				await api.addMember(orgId, uniqueEmail('a11y-mate'));
 				await check(page, '/settings', locale);
 				// The delete flow with the last-owner transfer open, then a toast.
 				const data = page.locator('#your-data');

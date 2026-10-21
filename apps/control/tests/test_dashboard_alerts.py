@@ -20,7 +20,7 @@ from fencepost_control.schemas import UsageCounterIn
 from fencepost_control.services.alerts import RecordingNotifier, evaluate_alerts
 from fencepost_control.services.emailer import ConsoleEmailer
 from fencepost_control.services.usage import upsert_usage
-from tests.conftest import login
+from tests.conftest import add_member, login
 
 HOOK = "https://hooks.slack.com/services/T000/B000/XXXXsecretABCD"
 
@@ -35,8 +35,7 @@ async def user_client(app, email: str):
 
 @pytest.fixture
 async def ctx(app, client, session_user, site):
-    await client.post(f"/api/v1/orgs/{session_user['org_id']}/members",
-                      json={"email": "viewer@example.com", "role": "member"})
+    await add_member(client, session_user['org_id'], "viewer@example.com", "member")
     app.state.alert_emailer = ConsoleEmailer()
     async with user_client(app, "viewer@example.com") as member:
         yield {"q": f"?site={site['id']}", "site": site, "owner": client, "member": member}

@@ -5,11 +5,12 @@
  * cookies, so signing in here signs the page in too; with the `request`
  * fixture it is a separate client (another user, an old cookie).
  */
-import { expect, type APIRequestContext } from '@playwright/test';
+import { expect, request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { CONTROL, CONTROL_DIR, INTERNAL_TOKEN, REPO, SECRET_KEY } from './env';
+import { linkFromEmail } from './outbox';
 
 export function uniqueEmail(tag: string): string {
 	return `${tag}-${randomBytes(5).toString('hex')}@e2e.fencepost.dev`;
@@ -144,6 +145,25 @@ export class Api {
 			`/api/v1/sites/${siteId}/keys`,
 			{ type: 'live' }
 		);
+	}
+
+	/**
+	 * Invite `email` into the org and accept the invite as that person (a
+	 * separate client): nobody joins an org without accepting. The person can
+	 * sign in with a login link afterwards.
+	 */
+	async addMember(orgId: string, email: string, role = 'member') {
+		await this.send('POST', `/api/v1/orgs/${orgId}/members`, { email, role });
+		const link = await linkFromEmail([email], /\/invite\/fpi_[A-Za-z0-9_-]+/);
+		const token = link.split('/invite/')[1];
+		const context = await playwrightRequest.newContext();
+		try {
+			const invitee = new Api(context, this.base);
+			await invitee.verify(await invitee.signupLink(email));
+			await invitee.send('POST', `/api/v1/invites/${token}/accept`, { accept_terms: true });
+		} finally {
+			await context.dispose();
+		}
 	}
 
 	/** A signed-up user with one site and key: the shape every app screen needs. */

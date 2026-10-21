@@ -1,6 +1,6 @@
 from itsdangerous import URLSafeTimedSerializer
 
-from tests.conftest import login
+from tests.conftest import add_member, login
 
 
 async def test_magic_link_flow_creates_user_and_trial_org(client, app):
@@ -72,10 +72,7 @@ async def test_mgmt_token_auth_is_org_scoped(client, app, session_user):
 
 async def test_member_invite_and_roles(client, app, session_user):
     org_id = session_user["org_id"]
-    resp = await client.post(
-        f"/api/v1/orgs/{org_id}/members", json={"email": "teammate@example.com", "role": "member"}
-    )
-    assert resp.status_code == 201
+    await add_member(client, org_id, "teammate@example.com", "member")
     # invite email went out
     assert any("invited" in m["subject"] for m in app.state.emailer.sent)
 

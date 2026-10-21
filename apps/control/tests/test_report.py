@@ -28,7 +28,7 @@ from fencepost_control.services.billing import FakeStripe
 from fencepost_control.services.emailer import ConsoleEmailer
 from fencepost_control.services.security import sha256_hex
 
-from .conftest import login
+from .conftest import add_member, login
 
 CH_URL = "http://fencepost:fencepost@ch:8123/?database=fp"
 
@@ -173,11 +173,7 @@ async def test_unknown_malformed_and_revoked_tokens_404_identically(client, site
 
 
 async def test_member_and_anonymous_cannot_manage(client, app, site, session_user):
-    resp = await client.post(
-        f"/api/v1/orgs/{session_user['org_id']}/members",
-        json={"email": "member@example.com", "role": "member"},
-    )
-    assert resp.status_code == 201
+    await add_member(client, session_user['org_id'], "member@example.com", "member")
     await login(client, app, "member@example.com")
     for method in ("GET", "POST", "PATCH", "DELETE"):
         resp = await client.request(
@@ -190,10 +186,7 @@ async def test_member_and_anonymous_cannot_manage(client, app, site, session_use
 
 
 async def test_admin_can_manage(client, app, site, session_user):
-    await client.post(
-        f"/api/v1/orgs/{session_user['org_id']}/members",
-        json={"email": "admin@example.com", "role": "admin"},
-    )
+    await add_member(client, session_user['org_id'], "admin@example.com", "admin")
     await login(client, app, "admin@example.com")
     out = await create_share(client, site["id"])
     assert out["share"]["id"].startswith("rsh_")

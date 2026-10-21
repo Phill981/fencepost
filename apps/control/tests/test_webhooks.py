@@ -42,7 +42,7 @@ from fencepost_control.services.webhooks import (
     sign,
     verify_signature,
 )
-from tests.conftest import login
+from tests.conftest import add_member, login
 
 SECRET = "test-secret"
 PUBLIC = "93.184.216.34"
@@ -456,8 +456,7 @@ async def test_delivery_log_keeps_the_last_attempts_only(app, api):
 
 async def test_members_cannot_rotate_or_test(app, api):
     created = await add_webhook(api)
-    await api["owner"].post(f"/api/v1/orgs/{api['site']['org_id']}/members",
-                            json={"email": "viewer@example.com", "role": "member"})
+    await add_member(api["owner"], api['site']['org_id'], "viewer@example.com", "member")
     async with user_client(app, "viewer@example.com") as member:
         q = api["q"]
         rot = await member.post(f"/api/v1/alerts/destinations/{created['id']}/rotate-secret{q}")
