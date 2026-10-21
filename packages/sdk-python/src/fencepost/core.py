@@ -29,6 +29,11 @@ logger = logging.getLogger("fencepost")
 READY_TIMEOUT = 0.5
 
 
+def _decide_path(request: Extracted) -> str:
+    path = request.raw_path or request.path
+    return f"{path}?{request.query}" if request.query else path
+
+
 class Fencepost:
     """Owns the API client, background tasks and per-process state."""
 
@@ -175,7 +180,9 @@ class Fencepost:
                 return None, rid
 
             fastpath = self.tables.classify(request.ua, request.ip)
-            cache_key = f"{request.ip}|{request.ua}"
+            # decide's answer depends on the route (rules, honeypots, challenge
+            # and charge routes), not on the query: key by client and route.
+            cache_key = f"{request.ip}\0{request.ua}\0{request.method}\0{request.path}"
             decision = self.cache.get(cache_key)
             if decision is not None:
                 decision = dataclasses.replace(decision, source="cache")
@@ -205,7 +212,9 @@ class Fencepost:
             "rid": rid,
             "ip": request.ip,
             "method": request.method,
-            "path": f"{request.path}?{request.query}" if request.query else request.path,
+            # A signed request sends the exact path its signature covers; the
+            # decision API normalises it before matching routes.
+            "path": _decide_path(request),
             "ua": request.ua,
             "authority": request.authority,
             "hdr": request.headers,

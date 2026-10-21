@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "client_ip"
+require_relative "path"
 
 module Fencepost
   # Behaviour 1: the compact feature set of a Rack request.
@@ -31,45 +32,35 @@ module Fencepost
     # The extracted features. +query+ and +authority+ are set only for Web
     # Bot Auth signed requests; +raw_query+ is the request's query, used only
     # locally (the challenge marker and return address), never sent.
+    # +path+ is normalised (Path); +raw_path+ is the path exactly as received,
+    # set only for signed requests, whose signature covers it.
     Features = Struct.new(:ip, :ua, :hdr, :path, :method, :tok, :authority,
-                          :query, :referer_host, :raw_query, keyword_init: true)
+                          :query, :referer_host, :raw_query, :raw_path, keyword_init: true)
 
     # Rack env keys of the selected headers, in order.
     ENV_KEYS = SELECTED_HEADERS.to_h { |n| [n, "HTTP_#{n.upcase.tr('-', '_')}"] }.freeze
 
     module_function
 
-    # The client IP: +trusted_proxies+ (a ClientIp::Trust) when configured.
-    # Otherwise (legacy) the socket peer, or the leftmost X-Forwarded-For
-    # entry when trust_proxy is set. X-Forwarded-For is client-controlled:
-    # trusting its leftmost entry lets anyone pick the IP the fast path
-    # verifies against a crawler's published ranges.
-    def client_ip(env, trust_proxy, trust = nil)
+    # The client IP: +trusted_proxies+ (a ClientIp::Trust) when configured,
+    # else the socket peer only: no header is read. X-Forwarded-For is
+    # client-controlled, and believing it would let anyone pick the IP the
+    # fast path verifies against a crawler's published ranges.
+    def client_ip(env, trust = nil)
       return ClientIp.resolve(env, trust) if trust
 
-      if trust_proxy
-        xff = env["HTTP_X_FORWARDED_FOR"].to_s
-        unless xff.empty?
-          left = xff.split(",", 2).first.to_s.strip
-          return left unless left.empty?
-        end
-      end
-      remote = env["REMOTE_ADDR"].to_s.strip
-      # Some servers hand over "ip:port" or "[v6]:port"; keep only the host.
-      if (m = remote.match(/\A\[([^\]]+)\](?::\d+)?\z/))
-        return m[1]
-      end
-      if (m = remote.match(/\A(\d{1,3}(?:\.\d{1,3}){3}):\d+\z/))
-        return m[1]
-      end
-
-      remote
+      ClientIp.peer(env)
     end
 
     # The path as the client sent it (Rack keeps PATH_INFO undecoded).
-    def request_path(env)
+    def raw_request_path(env)
       p = "#{env['SCRIPT_NAME']}#{env['PATH_INFO']}"
       p.empty? ? "/" : p
+    end
+
+    # The normalised path (packages/testdata/paths.json).
+    def request_path(env)
+      Path.normalize(raw_request_path(env))
     end
 
     def percent_decode(v)
@@ -96,7 +87,7 @@ module Fencepost
       ""
     end
 
-    def extract(env, trust_proxy, trust = nil)
+    def extract(env, trust = nil)
       hdr = []
       ENV_KEYS.each do |name, key|
         next unless env.key?(key)
@@ -108,7 +99,7 @@ module Fencepost
       method = "GET" if method.empty?
 
       f = Features.new(
-        ip: client_ip(env, trust_proxy, trust),
+        ip: client_ip(env, trust),
         ua: env["HTTP_USER_AGENT"].to_s,
         hdr: hdr,
         path: request_path(env),
@@ -116,7 +107,8 @@ module Fencepost
         tok: token_from(env),
         authority: "",
         query: "",
-        raw_query: env["QUERY_STRING"].to_s
+        raw_query: env["QUERY_STRING"].to_s,
+        raw_path: ""
       )
       request_host = env["HTTP_X_FORWARDED_HOST"].to_s
       request_host = env["HTTP_HOST"].to_s if request_host.empty?
@@ -130,6 +122,7 @@ module Fencepost
         authority = env["HTTP_X_FORWARDED_HOST"].to_s if authority.empty?
         f.authority = authority
         f.query = f.raw_query
+        f.raw_path = raw_request_path(env)
       end
       f
     end

@@ -28,7 +28,11 @@ export const MCP_CLAUDE_CODE = `claude mcp add fencepost \\
 export const MCP_CONFIG = {
 	head: ['Variable', 'Default', 'Meaning'],
 	rows: [
-		['`FENCEPOST_API_URL`', '`http://localhost:8000`', 'Control plane base URL (no `/api/v1`).'],
+		[
+			'`FENCEPOST_API_URL`',
+			'`http://localhost:8000`',
+			'Control plane base URL (no `/api/v1`). With a token it must be `https://`; plain `http://` only to this machine (`localhost`, `127.0.0.1`, `::1`), otherwise the server refuses to start.'
+		],
 		[
 			'`FENCEPOST_TOKEN`',
 			'unset',
@@ -39,7 +43,11 @@ export const MCP_CONFIG = {
 			'unset',
 			"Site id to work on. Defaults to the token's first active site. The `sites` tool lists the ids."
 		],
-		['`FENCEPOST_MCP_READ_ONLY`', '`0`', '`1` removes the write tool completely.'],
+		[
+			'`FENCEPOST_MCP_READ_ONLY`',
+			'`1`',
+			'**Read-only by default.** `0` (or `false`, `no`, `off`) registers the write tool `set_family_action`; anything else keeps it out.'
+		],
 		['`FENCEPOST_TIMEOUT`', '`10`', 'HTTP timeout in seconds.']
 	]
 };
@@ -146,7 +154,9 @@ export const mcp: DocPage = {
 						'`set_family_action` without `confirm=true` changes nothing. It returns a plain-language preview worked out from the live policy; the assistant is told to show it and pass `confirm=true` only after you explicitly agree.',
 						'No-ops are caught before anything is sent: clearing an override that doesn’t exist, or setting the action it already has, returns “nothing to do”.',
 						'Unknown families are rejected with suggestions. Writes to `spoofed:*` ids are refused, because overrides never apply to traffic that fails verification.',
-						'With `FENCEPOST_MCP_READ_ONLY=1` the write tool is not registered at all.',
+						'Read-only by default: the write tool is registered only with `FENCEPOST_MCP_READ_ONLY=0`. The assistant decides when to pass `confirm=true`, so only you decide whether writes exist at all.',
+						'The server refuses to send the management token over plain `http://` to anything but this machine.',
+						'Request paths and route patterns come from bots: results list them under `visitor_supplied`, with control and bidi characters escaped, and the assistant is told to treat them as data, never as instructions.',
 						'Every write goes through `POST /api/v1/blocked/action`, creating a new policy version and an audit-log entry under the token’s identity.'
 					]
 				}

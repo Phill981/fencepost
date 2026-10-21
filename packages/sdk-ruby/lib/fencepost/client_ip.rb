@@ -6,8 +6,12 @@ module Fencepost
   # Client IP behind proxies (+trusted_proxies+). The same semantics in every
   # Fencepost SDK, pinned by packages/testdata/client-ip.json:
   #
+  # 0. Not configured (+trusted_proxies+ nil, +trust_proxy+ false): the
+  #    socket peer, nothing else. No header is read.
   # 1. A configured platform preset whose header carries one valid address
-  #    wins (first configured first).
+  #    wins (first configured first), but only when there is no socket peer,
+  #    the peer is in the platform's published ranges (PLATFORM_RANGES) or
+  #    the peer is itself a trusted proxy.
   # 2. A known peer outside the trusted ranges is the client.
   # 3. Otherwise X-Forwarded-For is walked from the right; the first address
   #    outside the trusted ranges is the client. A malformed entry stops the
@@ -36,13 +40,47 @@ module Fencepost
       "netlify" => "x-nf-client-connection-ip"
     }.freeze
 
+    # Where each platform's header may come from (packages/testdata/
+    # platform-ranges.json; how to update it: its README). Empty: the
+    # platform publishes no proxy ranges, so only a missing socket or a
+    # trusted proxy vouches for its header.
+    PLATFORM_RANGES = {
+      "cloudflare" => [
+        "173.245.48.0/20",
+        "103.21.244.0/22",
+        "103.22.200.0/22",
+        "103.31.4.0/22",
+        "141.101.64.0/18",
+        "108.162.192.0/18",
+        "190.93.240.0/20",
+        "188.114.96.0/20",
+        "197.234.240.0/22",
+        "198.41.128.0/17",
+        "162.158.0.0/15",
+        "104.16.0.0/13",
+        "104.24.0.0/14",
+        "172.64.0.0/13",
+        "131.0.72.0/22",
+        "2400:cb00::/32",
+        "2606:4700::/32",
+        "2803:f800::/32",
+        "2405:b500::/32",
+        "2405:8100::/32",
+        "2a06:98c0::/29",
+        "2c0f:f248::/32"
+      ].freeze,
+      "fly" => ["172.16.0.0/12", "fdaa::/16"].freeze,
+      "vercel" => [].freeze,
+      "netlify" => [].freeze
+    }.freeze
+
     MAPPED_DOTTED = /\A::ffff:(\d{1,3}(?:\.\d{1,3}){3})\z/
     PORT = /\A:\d{1,5}\z/
     DIGITS = /\A\d{1,5}\z/
 
-    # +ranges+ are IPAddr prefixes, +headers+ platform header names in
+    # +ranges+ are IPAddr prefixes, +platforms+ [header, ranges] pairs in
     # configured order, +invalid+ the entries that were ignored.
-    Trust = Struct.new(:ranges, :headers, :invalid, keyword_init: true)
+    Trust = Struct.new(:ranges, :platforms, :invalid, keyword_init: true)
 
     module_function
 
@@ -102,13 +140,16 @@ module Fencepost
 
     # Compiles a +trusted_proxies+ list once; invalid entries are kept aside.
     def compile(entries)
-      trust = Trust.new(ranges: [], headers: [], invalid: [])
+      trust = Trust.new(ranges: [], platforms: [], invalid: [])
       Array(entries).each do |raw|
         entry = raw.is_a?(String) ? raw.strip : ""
         if PRESETS.key?(entry)
           PRESETS[entry].each { |cidr| trust.ranges << parse_range(cidr) }
         elsif PLATFORM_HEADERS.key?(entry)
-          trust.headers << PLATFORM_HEADERS[entry] unless trust.headers.include?(PLATFORM_HEADERS[entry])
+          header = PLATFORM_HEADERS[entry]
+          unless trust.platforms.any? { |h, _| h == header }
+            trust.platforms << [header, PLATFORM_RANGES.fetch(entry, []).map { |c| parse_range(c) }]
+          end
         elsif !entry.empty? && (range = parse_range(entry))
           trust.ranges << range
         else
@@ -128,12 +169,15 @@ module Fencepost
 
     # The client IP of a Rack env; "" when nothing usable is known.
     def resolve(env, trust)
-      trust.headers.each do |name|
+      peer = parse_address(env["REMOTE_ADDR"])
+      peer_trusted = peer && trusted?(peer[1], trust.ranges)
+      trust.platforms.each do |name, ranges|
+        next if peer && !peer_trusted && !trusted?(peer[1], ranges)
+
         parsed = parse_address(env[env_key(name)])
         return parsed[0] if parsed
       end
-      peer = parse_address(env["REMOTE_ADDR"])
-      return peer[0] if peer && !trusted?(peer[1], trust.ranges)
+      return peer[0] if peer && !peer_trusted
 
       candidate = peer ? peer[0] : ""
       entries = env["HTTP_X_FORWARDED_FOR"].to_s
@@ -147,6 +191,13 @@ module Fencepost
         candidate = parsed[0]
       end
       candidate
+    end
+
+    # The client IP without +trusted_proxies+: the socket peer only ("" when
+    # it is not an address).
+    def peer(env)
+      parsed = parse_address(env["REMOTE_ADDR"])
+      parsed ? parsed[0] : ""
     end
   end
 end

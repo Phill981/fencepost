@@ -9,7 +9,7 @@
  *                              routes: ["/blog/:path*"], onError: "allow" });
  *   export const config = { matcher: ["/((?!_next|static).*)"] };
  */
-import { createFencepost } from "./core.js";
+import { createFencepost, parseMode } from "./core.js";
 import type { FencepostConfig, FencepostStatus } from "./types.js";
 
 /** Structural subset of NextRequest that the wrapper needs. */
@@ -40,9 +40,65 @@ export interface NextFencepostMiddleware extends NextMiddlewareLike {
   close(): void;
 }
 
-/** Create a Next.js middleware function enforcing Fencepost verdicts. */
+const NO_PEER_WARNING =
+  "[fencepost] Next.js middleware sees no socket address and trustedProxies is not set: " +
+  "requests carry no client IP (verdicts rely on the other signals). Set trustedProxies, " +
+  "e.g. [\"loopback\"] behind a reverse proxy on the same host or a platform preset such as " +
+  "[\"cloudflare\"] (README \"Client IP and proxies\").";
+
+/**
+ * The platform preset for where this middleware runs, from the platform's
+ * documented runtime markers: VERCEL=1 (Vercel system environment variable),
+ * NETLIFY=true or the Netlify global of Netlify's edge runtime. null when
+ * neither applies.
+ */
+export function detectPlatform(
+  env: Record<string, string | undefined> | undefined = processEnv(),
+  global: Record<string, unknown> = globalThis as unknown as Record<string, unknown>
+): "vercel" | "netlify" | null {
+  try {
+    if (env?.VERCEL === "1") return "vercel";
+    if (env?.NETLIFY === "true" || (typeof global.Netlify === "object" && global.Netlify !== null)) {
+      return "netlify";
+    }
+  } catch {
+    /* no environment: nothing detected */
+  }
+  return null;
+}
+
+function processEnv(): Record<string, string | undefined> | undefined {
+  try {
+    return typeof process !== "undefined" ? process.env : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Create a Next.js middleware function enforcing Fencepost verdicts.
+ *
+ * Middleware has no socket address, so the client IP comes from headers and
+ * needs `trustedProxies`. Unset, the adapter uses the detected platform
+ * preset (Vercel, Netlify); elsewhere it warns once and sends no client IP
+ * rather than believe a header any client can set.
+ */
 export function fencepost(config: NextFencepostConfig): NextFencepostMiddleware {
-  const fp = createFencepost(config);
+  let trustedProxies = config?.trustedProxies;
+  if (!Array.isArray(trustedProxies)) {
+    const platform = detectPlatform();
+    if (platform) trustedProxies = [platform];
+    else if (config?.key && parseMode(config.mode) !== "off") {
+      try {
+        console.warn(NO_PEER_WARNING);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+  const fp = createFencepost(
+    trustedProxies === config?.trustedProxies ? config : { ...config, trustedProxies }
+  );
 
   const middleware: NextMiddlewareLike = async function fencepostMiddleware(
     request: NextRequestLike

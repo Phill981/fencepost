@@ -317,11 +317,23 @@ export class LicenseManager {
     }
   }
 
+  /**
+   * The cache holds the license JWT, a bearer credential: owner-only (0600),
+   * written to a temp file and renamed so a reader never sees half a file and
+   * a cache that was world-readable is replaced, not rewritten in place.
+   */
   private async persist(): Promise<void> {
     if (!this.opts.cachePath || !this.state) return;
+    const target = this.opts.cachePath;
+    const tmp = `${target}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
     try {
       const fs = await import("node:fs/promises");
-      await fs.writeFile(this.opts.cachePath, JSON.stringify(this.state), "utf8");
+      try {
+        await fs.writeFile(tmp, JSON.stringify(this.state), { encoding: "utf8", mode: 0o600 });
+        await fs.rename(tmp, target);
+      } catch {
+        await fs.unlink(tmp).catch(() => undefined);
+      }
     } catch {
       /* disk cache is best effort */
     }

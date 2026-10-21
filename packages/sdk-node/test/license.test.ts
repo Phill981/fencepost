@@ -176,3 +176,27 @@ describe("license bootstrap retry", () => {
     lm2.stop();
   });
 });
+
+describe("license disk cache", () => {
+  it("is written owner-only (0600) through a rename, also over a world-readable file", async () => {
+    const { mkdtemp, readdir, readFile, stat, writeFile } = await import("node:fs/promises");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = await mkdtemp(join(tmpdir(), "fp-license-"));
+    const cachePath = join(dir, "license.json");
+    await writeFile(cachePath, "{}", { mode: 0o644 });
+    const api = makeApi();
+    const lm = new LicenseManager({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      fetchImpl: api.fetch,
+      cachePath,
+    });
+    await lm.refresh();
+    await vi.waitFor(async () => {
+      expect(JSON.parse(await readFile(cachePath, "utf8")).jwt).toBeTruthy();
+    });
+    expect((await stat(cachePath)).mode & 0o777).toBe(0o600);
+    expect(await readdir(dir)).toEqual(["license.json"]);
+  });
+});

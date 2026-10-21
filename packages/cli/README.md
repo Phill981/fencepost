@@ -51,6 +51,10 @@ Options:
 | `--color auto\|always\|never` | ANSI colors; `auto` only on a terminal and honours `NO_COLOR` |
 | `--quiet-footer` | drop the one-line Fencepost pointer at the end |
 
+Text from the log (paths, addresses, names) never reaches the terminal raw:
+control and bidi characters are shown as `\xNN` / `\uNNNN`, so a crafted
+request line cannot clear, retitle or recolour your terminal.
+
 Malformed lines are counted and skipped, never fatal. Exit code is 0 when at least one
 request was read, 1 when none could be parsed, 2 on a usage or file error.
 

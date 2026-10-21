@@ -65,7 +65,11 @@ export const fastapiDe: PageText = [
 						'`"monitor"`',
 						'Standard für Entscheidungen ohne eigenen Modus: `"enforce"` oder `"monitor"`. Der Modus der Decision-API hat Vorrang; `"off"` ist der Notschalter. Siehe [Modus](#mode).'
 					],
-					['`routes`', 'jede Route', 'Abgedeckte Routenmuster, z. B. `"/blog/*"`.'],
+					[
+						'`routes`',
+						'jede Route',
+						'Abgedeckte Routenmuster, z. B. `"/blog/*"`. Verglichen ohne Groß-/Kleinschreibung mit dem normalisierten Pfad (`/%62log/x`, `//blog//x` und `/a/../blog/x` sind `/blog/x`).'
+					],
 					[
 						'`on_error`',
 						'`"allow"`',
@@ -88,7 +92,7 @@ export const fastapiDe: PageText = [
 			proxiesIntro('trusted_proxies', '`scope["client"]`'),
 			null,
 			{
-				note: 'Nicht gesetzt (`None`, der Standard) gilt aus Kompatibilitätsgründen die alte Regel: der linke Eintrag von `X-Forwarded-For`, sonst die Socket-Gegenstelle – damit kann sich jeder Client seine IP aussuchen; die Middleware schreibt eine Warnung (Logger `fencepost`), wenn eine Anfrage `X-Forwarded-For` mitbringt. Uvicorns `--forwarded-allow-ips` schreibt nur `scope["client"]` um; steht es davor, übernimmt `trusted_proxies=[]` diese Gegenstelle unverändert.'
+				note: '**Geänderter Standard.** Nicht gesetzt (`None`) ist die Client-IP nur die Socket-Gegenstelle (`scope["client"]`), kein Header wird gelesen; bisher gewann der linke Eintrag von `X-Forwarded-For`, mit dem sich jeder Client seine IP aussuchen konnte. Die Middleware schreibt eine Warnung (Logger `fencepost`), wenn eine Anfrage `X-Forwarded-For` mitbringt; hinter einem Proxy setzen Sie `trusted_proxies`. Plattform-Header zählen nur aus den veröffentlichten Bereichen der Plattform, über einen vertrauten Proxy oder ohne Socket-Adresse. Uvicorns `--forwarded-allow-ips` schreibt nur `scope["client"]` um; steht es davor, übernimmt `trusted_proxies=[]` diese Gegenstelle unverändert.'
 			}
 		]
 	},
@@ -98,7 +102,7 @@ export const fastapiDe: PageText = [
 			[
 				'**Erfassen** – Client-IP (siehe [Client-IP und Proxys](#client-ip-and-proxies)), User-Agent, eine kleine, geordnete Auswahl an Headern (`accept*`, `referer`, `sec-fetch-*`, die Web-Bot-Auth-Header `signature*` und die Pay-per-Crawl-Header `crawler-max-price` / `crawler-exact-price`), Pfad und Methode. Keine Bodys, keine Cookies, keine Auth-Header.',
 				'**Fast Path** – Prüfung von UA und IP gegen gecachte Crawler-Tabellen, die nach Version von der API geholt werden. Der CIDR-Abgleich nutzt `ipaddress` aus der Standardbibliothek, für IPv4 und IPv6. UAs von Rohwerkzeugen (`curl`, `python-requests`, `Scrapy`, …) werden lokal als nicht verifizierte Automatisierung eingestuft.',
-				'**Entscheiden** – `POST /v1/decide` mit einem **harten Budget von 25 ms**. Entscheidungen werden je ip+ua für die vom Server gelieferte TTL gecacht (begrenzt, höchstens 10.000 Einträge); eine TTL von 0 und jede Pay-per-Crawl-Entscheidung werden nie gecacht. Bei Fehler oder Timeout geht die Anfrage gemäß `on_error` weiter.',
+				'**Entscheiden** – `POST /v1/decide` mit einem **harten Budget von 25 ms**. Entscheidungen werden je ip, ua, Methode und normalisiertem Pfad für die vom Server gelieferte TTL gecacht (begrenzt, höchstens 10.000 Einträge); eine TTL von 0 und jede Pay-per-Crawl-Entscheidung werden nie gecacht. Bei Fehler oder Timeout geht die Anfrage gemäß `on_error` weiter.',
 				'**Durchsetzen** – siehe die Tabelle unten. Antworten, die das SDK erzeugt oder ergänzt, tragen `X-Fencepost-Request-Id`. Ist der wirksame Modus Überwachen (siehe [Modus](#mode)), wird nie etwas durchgesetzt.',
 				'**Melden** – Stichproben-Events (jedes zehnte Zulassen, jedes Nicht-Zulassen und jedes berechnete Zulassen) gehen im Hintergrund gebündelt an `POST /v1/events`: alle 5 Sekunden oder ab 50 Events. Siehe [Events und Datenschutz](#events-and-privacy).',
 				'**Lizenz erneuern** – beim Start und alle 6 Stunden wird der geheime Schlüssel gegen ein kurzlebiges JWT und eine Tabellenversion getauscht (`GET /v1/license`). Bei `402` wird das SDK wirkungslos und schreibt stündlich eine Warnung; ist die API nicht erreichbar, gilt das gecachte JWT bis zu seinem Ablauf.'

@@ -15,6 +15,8 @@ from __future__ import annotations
 import json
 from urllib.parse import quote
 
+from fencepost.paths import safe_return_to
+
 #: Cookie carrying the solved token, sent back as ``tok`` on later decisions.
 CHALLENGE_COOKIE = "_fencepost"
 
@@ -72,6 +74,16 @@ def token_from_headers(headers: list[list[str]]) -> str | None:
     return None
 
 
+def script_json(value: object) -> str:
+    """JSON that is safe inside an inline ``<script>``: ``<``, ``>`` and ``&``
+    cannot close the element or open a comment, and U+2028/U+2029 are not raw
+    line breaks."""
+    text = json.dumps(value)
+    for ch in ("<", ">", "&", "\u2028", "\u2029"):
+        text = text.replace(ch, f"\\u{ord(ch):04x}")
+    return text
+
+
 def challenge_page(
     token: str,
     difficulty: int,
@@ -80,11 +92,11 @@ def challenge_page(
     secure: bool = True,
 ) -> str:
     """Build the self-contained challenge page: no external assets at all."""
-    config = json.dumps(
+    config = script_json(
         {
             "token": token,
             "difficulty": difficulty,
-            "returnTo": return_to,
+            "returnTo": safe_return_to(return_to),
             "cookie": CHALLENGE_COOKIE,
             "marker": CHALLENGE_MARKER,
             "maxAge": max_age_seconds,

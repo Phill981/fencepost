@@ -333,8 +333,12 @@ services:
       FENCEPOST_MODE: monitor
       # The dashboard's browser origin, for the CORS check.
       FENCEPOST_DASHBOARD_ORIGIN: http://app.localhost:8080
+      # The container listens on 0.0.0.0 so the port mapping works; the
+      # testbed refuses that without this (apps/testbed/README.md). The
+      # mapping below keeps it on the host's loopback.
+      TESTBED_ALLOW_PUBLIC: "1"
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     networks: [simlab]
     depends_on:
       control:

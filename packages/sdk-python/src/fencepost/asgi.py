@@ -37,7 +37,7 @@ from fencepost.challenge import (
 )
 from fencepost.clientip import TrustConfig, compile_trusted_proxies
 from fencepost.core import Fencepost
-from fencepost.extract import extract
+from fencepost.extract import extract, request_path
 from fencepost.routes import RouteMatcher
 from fencepost.types import TARPIT_MAX_SECONDS, Config, Decision
 
@@ -110,8 +110,8 @@ class FencepostMiddleware:
             self._warned_xff = True
             logger.warning(
                 "fencepost: requests carry X-Forwarded-For but trusted_proxies is not set: "
-                "the client IP is the leftmost X-Forwarded-For entry, which a client can "
-                'spoof. Set trusted_proxies (README "Client IP and proxies").'
+                "the client IP is the socket peer only and X-Forwarded-For is ignored. "
+                'Behind a proxy, set trusted_proxies (README "Client IP and proxies").'
             )
 
     # -- ASGI entry point ----------------------------------------------------
@@ -128,7 +128,7 @@ class FencepostMiddleware:
         decision: Decision | None = None
         rid = ""
         try:
-            if not self._matcher.matches(scope.get("path", "/")):
+            if not self._matcher.matches(request_path(scope)):
                 await self.app(scope, receive, send)
                 return
             if self._trust is None and not self._warned_xff:
@@ -162,7 +162,7 @@ class FencepostMiddleware:
         if decision.challenge_required and decision.challenge:
             # The reload marker lives in the query string, which "path" does
             # not carry — check, and return to, the full target.
-            path = scope.get("path", "/")
+            path = request_path(scope)
             query = (scope.get("query_string") or b"").decode("latin-1")
             target = f"{path}?{query}" if query else path
             if can_challenge(target, _header_pairs(scope)):

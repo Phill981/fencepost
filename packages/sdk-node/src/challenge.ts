@@ -12,6 +12,8 @@
  * server asked for it, and the caller treats any error as "pass through".
  */
 
+import { safeReturnTo } from "./path.js";
+
 /**
  * Cookie the solved token travels in. It is the same cookie `extract` already
  * reads as `tok`, so a solved challenge flows back to the decision API on the
@@ -84,6 +86,17 @@ export interface ChallengePageOptions {
 }
 
 /**
+ * JSON that is safe inside an inline <script>: "<", ">" and "&" cannot close
+ * the element or open a comment, and U+2028/U+2029 are not raw line breaks.
+ */
+export function scriptJson(value: unknown): string {
+  return JSON.stringify(value).replace(
+    /[<>&\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`
+  );
+}
+
+/**
  * Build the self-contained challenge page. No external assets, no frameworks:
  * one inline script that solves the proof, sets the cookie and reloads once.
  */
@@ -98,10 +111,10 @@ export function challengePage(options: ChallengePageOptions): string {
 
   // The nonce lives in the token's first segment, which is base64url of
   // "site|network|issued|expiry|difficulty|nonce".
-  const json = JSON.stringify({
+  const json = scriptJson({
     token,
     difficulty,
-    returnTo,
+    returnTo: safeReturnTo(returnTo),
     cookie: CHALLENGE_COOKIE,
     marker: CHALLENGE_MARKER,
     maxAge: maxAgeSeconds,

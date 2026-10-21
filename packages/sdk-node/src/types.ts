@@ -97,7 +97,10 @@ export interface Features {
   ua: string | null;
   /** Selected headers, in canonical order, as [name, value] pairs. */
   hdr: Array<[string, string]>;
+  /** The normalised path (packages/testdata/paths.json), no query. */
   path: string;
+  /** The path exactly as received — set only for Web Bot Auth signed requests. */
+  rawPath?: string | null;
   method: string;
   /** Fencepost token (header or cookie), if present. */
   tok: string | null;
@@ -178,9 +181,9 @@ export interface Decision {
 /** Minimal structural shape of an inbound request handed to `handle`. */
 export interface IncomingRequestLike {
   /**
-   * Socket/platform-provided address. Without `trustedProxies` it is the
-   * client IP (x-forwarded-for only when absent); with it, it is the peer the
-   * x-forwarded-for walk starts from.
+   * The socket peer address. Without `trustedProxies` it is the client IP
+   * (headers are never read); with it, it is the peer the x-forwarded-for
+   * walk starts from.
    */
   ip?: string | null;
   method?: string;
@@ -325,7 +328,10 @@ export interface FencepostConfig {
    * headers). Any other value falls back to "monitor".
    */
   mode?: Mode;
-  /** Route patterns ("/blog/:path*", "/docs/*"). Non-matching requests bypass everything. */
+  /**
+   * Route patterns ("/blog/:path*", "/docs/*"). Non-matching requests bypass
+   * everything. Matched case-insensitively against the normalised path.
+   */
   routes?: string[];
   /** Behaviour when the decide call times out or fails. Default "allow". */
   onError?: OnError;
@@ -347,11 +353,13 @@ export interface FencepostConfig {
   /**
    * Proxies whose x-forwarded-for entries are believed: CIDRs or addresses,
    * `"loopback"`, `"private"`, or a platform whose client-IP header is
-   * authoritative (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`).
-   * x-forwarded-for is walked from the right; the first address outside these
-   * ranges is the client. Unset: the legacy rule (socket address, else the
-   * leftmost x-forwarded-for, spoofable) with a one-time warning. `[]`: trust
-   * nothing, always the socket address. README "Client IP and proxies".
+   * authoritative (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`; counted
+   * only without a socket peer, from the platform's published ranges or
+   * through a trusted proxy). x-forwarded-for is walked from the right; the
+   * first address outside these ranges is the client. Unset: the socket
+   * address only, no header is read (a one-time warning when x-forwarded-for
+   * is present). The Next.js adapter auto-detects Vercel and Netlify.
+   * README "Client IP and proxies".
    */
   trustedProxies?: string[];
   /**

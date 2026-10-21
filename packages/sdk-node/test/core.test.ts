@@ -362,6 +362,37 @@ describe("core: verdict cache", () => {
     fp.close();
   });
 
+  it("never reuses a verdict across routes or methods", async () => {
+    const verdicts: Record<string, string> = { "/": "allow", "/blog/post": "block" };
+    const { api, fp } = instance({
+      decide: (init) => {
+        const body = JSON.parse(String(init.body)) as { path: string };
+        return new Response(
+          JSON.stringify({ verdict: verdicts[body.path] ?? "allow", ttl: 60, mode: "enforce" }),
+          { headers: { "content-type": "application/json" } }
+        );
+      },
+    });
+    const home = await fp.handle(browserRequest({ path: "/" }));
+    const blog = await fp.handle(browserRequest({ path: "/blog/post" }));
+    expect(home.verdict).toBe("allow");
+    expect(blog.verdict).toBe("block");
+    expect(blog.source).toBe("api");
+    const post = await fp.handle(browserRequest({ path: "/blog/post", method: "POST" }));
+    expect(post.source).toBe("api");
+    expect(api.decideCalls()).toBe(3);
+    fp.close();
+  });
+
+  it("the query and the path's spelling share one entry", async () => {
+    const { api, fp } = instance({ decide: { verdict: "block", ttl: 60 } });
+    await fp.handle(browserRequest({ path: "/blog/post?a=1" }));
+    const d = await fp.handle(browserRequest({ path: "/%62log//post?b=2" }));
+    expect(d.source).toBe("cache");
+    expect(api.decideCalls()).toBe(1);
+    fp.close();
+  });
+
   it("does not cache when ttl is 0", async () => {
     const { api, fp } = instance({ decide: { verdict: "block", ttl: 0 } });
     await fp.handle(browserRequest());
@@ -559,5 +590,42 @@ describe("core: event reporting", () => {
     fp.close();
     await new Promise((r) => setTimeout(r, 5));
     expect(api.eventBodies()).toHaveLength(0);
+  });
+});
+
+describe("core: normalised paths", () => {
+  it("sends the normalised path and filters routes on it", async () => {
+    const { api, fp } = instance({ decide: { verdict: "allow", ttl: 0 } }, { routes: ["/blog/:path*"] });
+    for (const path of ["/%62log/x", "/BLOG/x", "//blog//x", "/a/../blog/x"]) {
+      const d = await fp.handle(browserRequest({ path }));
+      expect(d.source).toBe("api");
+      expect((api.lastDecideBody() as { path: string }).path).toMatch(/^\/(blog|BLOG)\/x$/);
+    }
+    expect((await fp.handle(browserRequest({ path: "/blog%2Fx" }))).source).toBe("bypass");
+    fp.close();
+  });
+
+  it("derives the path from an origin-form url without reading // as a host", async () => {
+    const { api, fp } = instance({ decide: { verdict: "allow", ttl: 0 } });
+    await fp.handle({ ...browserRequest(), path: undefined, url: "//evil.com/blog/x?q=1" });
+    expect((api.lastDecideBody() as { path: string }).path).toBe("/evil.com/blog/x");
+    fp.close();
+  });
+
+  it("a signed request keeps the exact path its signature covers", async () => {
+    const { api, fp } = instance({ decide: { verdict: "allow", ttl: 0 } });
+    await fp.handle(
+      browserRequest({
+        path: "/caf%C3%A9//x?q=1",
+        headers: {
+          "user-agent": "Bot/1.0",
+          host: "example.com",
+          "signature-input": 'sig1=("@authority");created=1',
+          signature: "sig1=:AAAA:",
+        },
+      })
+    );
+    expect((api.lastDecideBody() as { path: string }).path).toBe("/caf%C3%A9//x?q=1");
+    fp.close();
   });
 });

@@ -170,6 +170,24 @@ describe("challenge through handle()", () => {
     expect(d.reason).toBe("challenge");
   });
 
+  it("a protocol-relative target cannot redirect off-site", async () => {
+    for (const path of ["//evil.com", "/%2F%2Fevil.com/", "/\\evil.com", "/%5C%5Cevil.com"]) {
+      const d = await decide(challenged, { path, headers: html });
+      expect(d.plan.kind).toBe("respond");
+      const cfg = JSON.parse(/var c = (\{.*?\});\n/.exec(d.plan.body ?? "")?.[1] ?? "{}");
+      expect(cfg.returnTo.startsWith("//")).toBe(false);
+      expect(cfg.returnTo.startsWith("/\\")).toBe(false);
+    }
+  });
+
+  it("an encoded script tag in the path stays inside the string", async () => {
+    const d = await decide(challenged, {
+      path: "/%3C/script%3E%3Cscript%3Ealert(1)%3C/script%3E",
+      headers: html,
+    });
+    expect((d.plan.body ?? "").split("</script>").length).toBe(2);
+  });
+
   it("passes an API call through untouched", async () => {
     const d = await decide(challenged, {
       path: "/api/things",

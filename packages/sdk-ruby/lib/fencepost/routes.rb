@@ -9,7 +9,9 @@ module Fencepost
   #   :name+    one or more remaining segments (must be last)
   #   *         as last segment: one or more remaining; mid-pattern: exactly one
   #
-  # No configured routes means every path matches.
+  # No configured routes means every path matches. Matching is
+  # case-insensitive and expects the normalised path (Path), so "/BLOG/x" and
+  # "/%62log/x" cannot slip past a "/blog/*" filter.
   module Routes
     module_function
 
@@ -43,8 +45,8 @@ module Fencepost
     def match?(path, patterns)
       return true if patterns.nil? || patterns.empty?
 
-      segs = segments(path)
-      patterns.any? { |p| match_one(segments(p), segs) }
+      segs = segments(path.to_s.downcase)
+      patterns.any? { |p| match_one(segments(p.to_s.downcase), segs) }
     rescue StandardError
       true
     end

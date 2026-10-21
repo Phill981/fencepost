@@ -232,7 +232,8 @@ def make_server(cp):
 
 @pytest.fixture
 def server(make_server):
-    return make_server()
+    # Writes are off by default; the write-tool tests turn them on.
+    return make_server(read_only=False)
 
 
 async def call(server, name: str, **args) -> dict:

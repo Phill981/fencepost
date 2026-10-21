@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import textwrap
 from collections import Counter
 from collections.abc import Iterable
@@ -221,6 +222,22 @@ class Style:
         return self._wrap("36", t)
 
 
+#: Control and format characters: a log line is attacker-controlled, and an
+#: escape sequence or bidi override in a path or address must not reach the
+#: terminal (it could recolour, rewrite or hide the report).
+_UNSAFE = re.compile(r"[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]")
+
+
+def _escape(m: re.Match[str]) -> str:
+    code = ord(m.group())
+    return f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}"
+
+
+def safe(text: object) -> str:
+    """Log-derived text made printable: unsafe characters shown as escapes."""
+    return _UNSAFE.sub(_escape, str(text))
+
+
 def _pad(text: str, width: int, styled: str | None = None, right: bool = False) -> str:
     """Pad by the plain text's length so ANSI codes do not break alignment."""
     gap = " " * max(0, width - len(text))
@@ -251,7 +268,7 @@ def render_text(
 
     out.append(s.bold("fencepost") + s.dim(" · who is crawling me"))
     for src in a.sources:
-        bits = [f"{src.source} ({src.format})", f"{src.lines:,} lines"]
+        bits = [f"{safe(src.source)} ({src.format})", f"{src.lines:,} lines"]
         if src.malformed:
             bits.append(s.yellow(f"{src.malformed:,} malformed skipped"))
         out.append(s.dim("  ") + s.dim(" · ").join(bits))
@@ -305,8 +322,8 @@ def render_text(
         )
         out.append(s.red("  that crawler's operator publishes. Somebody is wearing a costume."))
         out.append("")
-        name_w = max(len("CLAIMS TO BE"), *(len(i.name) for i in imps[:top]))
-        ip_w = max(len("FROM IP"), *(len(i.ip) for i in imps[:top]))
+        name_w = max(len("CLAIMS TO BE"), *(len(safe(i.name)) for i in imps[:top]))
+        ip_w = max(len("FROM IP"), *(len(safe(i.ip)) for i in imps[:top]))
         out.append(
             "  "
             + s.dim(_pad("CLAIMS TO BE", name_w))
@@ -318,13 +335,14 @@ def render_text(
             + s.dim("PATHS")
         )
         for imp in imps[:top]:
-            paths = ", ".join(p for p, _ in imp.paths.most_common(TOP_PATHS))
+            paths = ", ".join(safe(p) for p, _ in imp.paths.most_common(TOP_PATHS))
             reqs = f"{imp.requests:,}"
+            name = safe(imp.name)
             out.append(
                 "  "
-                + _pad(imp.name, name_w, s.red(s.bold(imp.name)))
+                + _pad(name, name_w, s.red(s.bold(name)))
                 + "  "
-                + _pad(imp.ip, ip_w)
+                + _pad(safe(imp.ip), ip_w)
                 + "  "
                 + _pad(reqs, 6, right=True)
                 + "  "
@@ -350,7 +368,7 @@ def render_text(
         out.append(s.bold("WHO IS CRAWLING YOU"))
         shown = fams[:top]
         headers = ("FAMILY", "PURPOSE", "REQS", "SHARE", "VERIFIED", "IMPERSONATOR")
-        names = [f.name + (f" ({f.operator})" if f.operator else "") for f in shown]
+        names = [safe(f.name + (f" ({f.operator})" if f.operator else "")) for f in shown]
         name_w = max(len(headers[0]), *(len(n) for n in names))
         purp_w = max(len(headers[1]), *(len(purpose_label(f)) for f in shown))
         reqs_w = max(len(headers[2]), *(len(f"{f.requests:,}") for f in shown))
@@ -395,7 +413,7 @@ def render_text(
                 + "  "
                 + _pad(imp_txt, 12, imp_styled)
             )
-            paths = "  ·  ".join(f"{p} ({n:,})" for p, n in fam.paths.most_common(TOP_PATHS))
+            paths = "  ·  ".join(f"{safe(p)} ({n:,})" for p, n in fam.paths.most_common(TOP_PATHS))
             out.append("    " + s.dim(_truncate(paths, 96)))
         if len(fams) > top:
             rest = fams[top:]

@@ -18,7 +18,7 @@ export const mcpDe: PageText = [
 					[
 						'`FENCEPOST_API_URL`',
 						'`http://localhost:8000`',
-						'Basis-URL der Control Plane (ohne `/api/v1`).'
+						'Basis-URL der Control Plane (ohne `/api/v1`). Mit Token muss sie `https://` sein; einfaches `http://` nur an diesen Rechner (`localhost`, `127.0.0.1`, `::1`), sonst startet der Server nicht.'
 					],
 					[
 						'`FENCEPOST_TOKEN`',
@@ -30,7 +30,11 @@ export const mcpDe: PageText = [
 						'nicht gesetzt',
 						'ID der Website, an der gearbeitet wird. Standard ist die erste aktive Website des Tokens. Das Tool `sites` listet die IDs.'
 					],
-					['`FENCEPOST_MCP_READ_ONLY`', '`0`', '`1` entfernt das schreibende Tool vollständig.'],
+					[
+						'`FENCEPOST_MCP_READ_ONLY`',
+						'`1`',
+						'**Standardmäßig nur lesend.** `0` (oder `false`, `no`, `off`) registriert das schreibende Tool `set_family_action`; jeder andere Wert lässt es weg.'
+					],
 					['`FENCEPOST_TIMEOUT`', '`10`', 'HTTP-Timeout in Sekunden.']
 				]
 			},
@@ -97,7 +101,9 @@ export const mcpDe: PageText = [
 				'`set_family_action` ohne `confirm=true` ändert nichts. Es liefert eine verständliche Vorschau, berechnet aus der aktuellen Richtlinie; der Assistent soll sie zeigen und `confirm=true` erst übergeben, wenn Sie ausdrücklich zustimmen.',
 				'Wirkungslose Änderungen werden abgefangen, bevor etwas gesendet wird: Eine Ausnahme zu entfernen, die es nicht gibt, oder die Aktion zu setzen, die schon gilt, liefert „nichts zu tun“.',
 				'Unbekannte Familien werden mit Vorschlägen abgelehnt. Schreiben auf IDs `spoofed:*` wird verweigert, weil Ausnahmen nie für Traffic gelten, der die Verifizierung nicht besteht.',
-				'Mit `FENCEPOST_MCP_READ_ONLY=1` wird das schreibende Tool gar nicht erst registriert.',
+				'Standardmäßig nur lesend: Das schreibende Tool wird nur mit `FENCEPOST_MCP_READ_ONLY=0` registriert. Wann `confirm=true` übergeben wird, entscheidet der Assistent, deshalb entscheiden nur Sie, ob es Schreibzugriffe überhaupt gibt.',
+				'Der Server sendet das Management-Token nie über einfaches `http://`, außer an diesen Rechner.',
+				'Anfragepfade und Routenmuster stammen von Bots: Ergebnisse führen sie unter `visitor_supplied`, Steuer- und Bidi-Zeichen maskiert, und der Assistent soll sie als Daten behandeln, nie als Anweisungen.',
 				'Jedes Schreiben geht über `POST /api/v1/blocked/action` und legt eine neue Richtlinienversion und einen Audit-Log-Eintrag unter der Identität des Tokens an.'
 			]
 		]

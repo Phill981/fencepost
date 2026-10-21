@@ -131,7 +131,7 @@ FP_HTML;
         $cfg = self::goJson([
             'token' => $token,
             'difficulty' => $difficulty,
-            'returnTo' => $returnTo,
+            'returnTo' => Path::safeReturnTo($returnTo),
             'cookie' => self::COOKIE,
             'marker' => self::MARKER,
             'maxAge' => 1800,

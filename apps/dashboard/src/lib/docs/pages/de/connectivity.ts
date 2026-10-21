@@ -203,7 +203,7 @@ export const connectivityDe: PageText = [
 					[
 						'`ttl`',
 						'Ganzzahl in Sekunden',
-						'wie lange das SDK diese Entscheidung je IP + UA cachen darf: 60, oder 0 bei Charge-Entscheidungen (nie gecacht)'
+						'wie lange das SDK diese Entscheidung je IP, UA, Methode und Pfad cachen darf: 60, oder 0 bei Charge-Entscheidungen (nie gecacht)'
 					],
 					[
 						'`reason`',
@@ -304,7 +304,7 @@ export const connectivityDe: PageText = [
 					]
 				]
 			},
-			'Entscheidungen werden je IP + User-Agent für die `ttl` der Antwort gecacht (begrenzt auf 10.000 Einträge), eine im Dashboard umgestellte Route wirkt also innerhalb der Aktualisierung der Richtlinie (60 s) plus Cache (60 s). Der Notschalter ist lokal: `mode: "off"` macht gar keine API-Aufrufe. Details je SDK: [Node](/docs/nextjs#fail-open-guarantees), [Python](/docs/fastapi#the-one-rule), [Go](/docs/go#fail-open-guarantees), [Ruby](/docs/ruby), [PHP](/docs/php), [Cloudflare Worker](/docs/cloudflare-worker#fail-open-guarantee).'
+			'Entscheidungen werden je IP, User-Agent, Methode und normalisiertem Pfad für die `ttl` der Antwort gecacht (begrenzt auf 10.000 Einträge), eine im Dashboard umgestellte Route wirkt also innerhalb der Aktualisierung der Richtlinie (60 s) plus Cache (60 s). Der Notschalter ist lokal: `mode: "off"` macht gar keine API-Aufrufe. Details je SDK: [Node](/docs/nextjs#fail-open-guarantees), [Python](/docs/fastapi#the-one-rule), [Go](/docs/go#fail-open-guarantees), [Ruby](/docs/ruby), [PHP](/docs/php), [Cloudflare Worker](/docs/cloudflare-worker#fail-open-guarantee).'
 		]
 	},
 	{
@@ -379,47 +379,61 @@ export const connectivityDe: PageText = [
 						'`private`',
 						'`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`, `fc00::/7`, `fe80::/10`'
 					],
-					['`cloudflare`', 'der Plattform-Header `CF-Connecting-IP` ist der Client'],
-					['`vercel`', '`X-Vercel-Forwarded-For` ist der Client'],
-					['`fly`', '`Fly-Client-IP` ist der Client'],
-					['`netlify`', '`X-Nf-Client-Connection-Ip` ist der Client']
+					[
+						'`cloudflare`',
+						'der Plattform-Header `CF-Connecting-IP` ist der Client, wenn die Verbindung aus den veröffentlichten Bereichen von Cloudflare kommt'
+					],
+					[
+						'`vercel`',
+						'`X-Vercel-Forwarded-For` ist der Client (Vercel veröffentlicht keine Proxy-Bereiche: nur ohne Socket-Adresse oder über einen vertrauten Proxy)'
+					],
+					[
+						'`fly`',
+						'`Fly-Client-IP` ist der Client, aus dem privaten Netz von Fly (`172.16.0.0/12`, `fdaa::/16`)'
+					],
+					[
+						'`netlify`',
+						'`X-Nf-Client-Connection-Ip` ist der Client (keine veröffentlichten Bereiche: wie bei Vercel)'
+					]
 				]
 			},
 			[
-				'Ein eingerichteter Plattform-Header mit genau einer gültigen Adresse gewinnt (der zuerst eingerichtete zuerst). Nutzen Sie eine Plattform-Voreinstellung nur, wenn der Origin ausschließlich über diese Plattform erreichbar ist: Wer ihn direkt erreicht, kann den Header setzen.',
+				'Nichts eingerichtet: Die Gegenstelle (die Socket-Adresse) ist der Client, und **kein Header wird gelesen**, weder `X-Forwarded-For` noch ein Plattform-Header.',
+				'Ein eingerichteter Plattform-Header mit genau einer gültigen Adresse gewinnt (der zuerst eingerichtete zuerst), aber nur, wenn die Gegenstelle in den veröffentlichten Bereichen der Plattform liegt, selbst ein vertrauter Proxy ist oder es keine Socket-Adresse gibt (Edge- und Serverless-Laufzeiten). Jeder andere, der den Origin direkt erreicht, könnte den Header setzen.',
 				'Eine Gegenstelle (die Socket-Adresse) außerhalb der vertrauten Bereiche ist der Client; ihr `X-Forwarded-For` wird ignoriert.',
 				'Sonst wird `X-Forwarded-For` (jeder solche Header, der Reihe nach) **von rechts** gelesen: Die erste Adresse außerhalb der vertrauten Bereiche ist der Client. Ein kaputter oder leerer Eintrag beendet die Suche am nächsten vertrauten Hop; sind alle Hops vertraut, ist der linke Eintrag der Client.',
 				'Eine unbekannte Gegenstelle (die Next.js-Middleware hat keine Socket-Adresse; ein Unix-Socket ist keine Adresse) gilt als vertraut: Die Suche beginnt beim rechten Eintrag.',
 				'Adressen verlieren umgebende Leerzeichen, Klammern, einen Port und eine IPv6-Zone; IPv6 wird kleingeschrieben, und `::ffff:a.b.c.d` wird zu `a.b.c.d`. Unbekannte Voreinstellungen und ungültige CIDRs werden beim Start mit einer Warnung ignoriert; `[]` vertraut niemandem (immer die Gegenstelle).'
 			],
-			'Die Regeln legt eine Datei fest, `packages/testdata/client-ip.json`, die die Testsuite jedes SDK ausführt (Voreinstellungen eingeschlossen), damit die Sprachen nicht auseinanderlaufen.',
+			'Die Regeln legt eine Datei fest, `packages/testdata/client-ip.json`, die die Testsuite jedes SDK ausführt (Voreinstellungen eingeschlossen), damit die Sprachen nicht auseinanderlaufen. Die Quellbereiche der Plattformen liegen als Daten daneben (`packages/testdata/platform-ranges.json`; wie man sie aktualisiert, steht in der README des Ordners); jedes SDK enthält dieselbe Tabelle, und seine Tests prüfen sie.',
 			{
-				head: ['SDK', 'Option', 'nicht gesetzt (veraltet, eine Warnung)'],
+				head: ['SDK', 'Option', 'nicht gesetzt (der Standard, eine Warnung)'],
 				rows: [
 					[
-						'Node / Next.js',
-						'`trustedProxies: ["vercel"]`',
-						'die übergebene `ip`, sonst der linke Eintrag von `x-forwarded-for`'
+						'Node',
+						'`trustedProxies: ["loopback"]`',
+						'nur die übergebene `ip` (die Socket-Adresse)'
 					],
 					[
-						'Python (ASGI)',
-						'`trusted_proxies=["loopback"]`',
-						'der linke Eintrag von `X-Forwarded-For`, sonst der ASGI-`client`'
+						'Next.js-Adapter',
+						'`trustedProxies: ["vercel"]`',
+						'`vercel` auf Vercel (`VERCEL=1`), `netlify` auf Netlify (`NETLIFY=true` oder dessen Edge-Laufzeit); sonst keine Client-IP und eine Warnung'
 					],
+					['Python (ASGI)', '`trusted_proxies=["loopback"]`', 'nur der ASGI-`client`'],
 					[
 						'Go',
 						'`TrustedProxies: []string{"private"}`',
-						'`r.RemoteAddr`; veraltet `TrustProxy: true` → linker Eintrag von `X-Forwarded-For`'
+						'nur `r.RemoteAddr`; veraltet `TrustProxy: true` = `loopback` + `private`'
 					],
 					[
 						'Ruby (Rack)',
 						'`trusted_proxies: ["loopback"]`',
-						'`REMOTE_ADDR`; veraltet `trust_proxy: true` → linker Eintrag von `X-Forwarded-For`'
+						'nur `REMOTE_ADDR`; veraltet `trust_proxy: true` = `loopback` + `private`'
 					],
 					[
 						'PHP',
 						"`'trustedProxies' => ['private']`",
-						'`REMOTE_ADDR`; veraltet `trustProxy: true` → linker Eintrag von `X-Forwarded-For`'
+						'nur `REMOTE_ADDR`; veraltet `trustProxy: true` = `loopback` + `private`'
 					],
 					[
 						'Cloudflare Worker',
@@ -429,7 +443,7 @@ export const connectivityDe: PageText = [
 				]
 			},
 			{
-				note: 'Ohne Einstellung für vertraute Proxys behalten die SDKs aus Kompatibilitätsgründen ihre alte Regel, und Node und Python nehmen dann den **linken** Eintrag von `X-Forwarded-For`, den jeder Client setzen kann. Jedes SDK schreibt je Instanz eine Warnung, wenn eine Anfrage `X-Forwarded-For` mitbringt und nichts eingerichtet ist. Das Install-Testbed setzt absichtlich `0.0.0.0/0` und `::/0`, damit seine simulierten Besucher ihre Adressen wählen können; übernehmen Sie das nie.'
+				note: '**Geändertes Verhalten.** Ohne Einstellung für vertraute Proxys nimmt jedes SDK jetzt nur die Socket-Adresse. Bisher nahmen Node (ohne `ip`), der Next.js-Adapter und Python den **linken** Eintrag von `X-Forwarded-For`, den jeder Client setzen kann, die veralteten Schalter `TrustProxy` / `trust_proxy` / `trustProxy` ebenso, und Plattform-Header galten von jeder Gegenstelle. Hinter einem Proxy oder CDN richten Sie die vertrauten Proxys ein, sonst sieht das SDK für jeden Besucher die Adresse Ihres Proxys. Jedes SDK schreibt je Instanz eine Warnung, wenn eine Anfrage `X-Forwarded-For` mitbringt und nichts eingerichtet ist. Das Install-Testbed setzt absichtlich `0.0.0.0/0` und `::/0`, damit seine simulierten Besucher ihre Adressen wählen können; übernehmen Sie das nie.'
 			},
 			[
 				'**HTTP/2-Fingerprint.** Middleware in der Anwendung sieht nie HTTP/2-Frames, daher kommt der Fingerprint aus einem Header eines vorgeschalteten Proxys, standardmäßig `x-h2-fingerprint` (nginx mit nginx-ssl-fingerprint: `proxy_set_header X-H2-Fingerprint $http2_fingerprint;`). Der Proxy muss den Header **überschreiben**, sonst können Clients ihn setzen. Node erfasst auf `node:http2` selbst einen Teil-Fingerprint, aber nur, wenn die Anfrage keinen der Header `x-forwarded-for`, `forwarded`, `via` oder `x-real-ip` trägt. Details: [HTTP/2-Fingerprint](/docs/detection#http2).',
@@ -520,7 +534,7 @@ export const connectivityDe: PageText = [
 						'60 s, im Hintergrund erneuert, solange wird der alte Stand ausgeliefert; eine Änderung im Dashboard erreicht die Entscheidungen innerhalb von 60 s'
 					],
 					[
-						'Entscheidung je IP + UA',
+						'Entscheidung je IP, UA, Methode und Pfad',
 						'SDK',
 						'die `ttl` der Antwort (60 s; bei 0 und Charge-Entscheidungen nie); LRU mit 10.000 Einträgen'
 					],
