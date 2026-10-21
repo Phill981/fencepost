@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
 	"errors"
 	"log/slog"
 	"net"
@@ -77,7 +79,8 @@ func main() {
 		slog.Error("tables: bad publisher configuration", "err", err)
 		os.Exit(1)
 	}
-	if environment := env("FENCEPOST_ENVIRONMENT", "dev"); !devEnvironments[environment] {
+	environment := deployEnvironment(os.Getenv("FENCEPOST_ENVIRONMENT"), controlURL)
+	if !devEnvironments[environment] {
 		if insecure := insecureDefaults(jwtSecret, internalToken); len(insecure) > 0 {
 			slog.Error("refusing to start with the shipped dev secrets", "environment", environment, "set", insecure)
 			os.Exit(1)
@@ -133,6 +136,7 @@ func main() {
 	// writes them elsewhere). Pay-per-crawl (beta) ledger rows follow the
 	// same rule: decide is the only party that sees the price evaluation, so
 	// it writes those rows itself (crawl_ledger table, per region).
+	events.SetUAHashKey(uaHashKey(os.Getenv("UA_HASH_KEY"), jwtSecret))
 	sink, ledger := events.NewRegionalSinks(events.RegionConfigsFromEnv(os.Getenv))
 	slog.Info("data regions with an event sink", "regions", sink.Regions(), "ledger", ledger.Regions())
 	meter := events.NewMeter(rdb)
@@ -153,6 +157,7 @@ func main() {
 	reputations := regionalReputation(ctx, rdb)
 	policies := policy.NewProvider(controlURL, internalToken)
 	if syncOn {
+		syncCfg.Environment = environment
 		startTableSync(ctx, syncCfg, store, policies)
 	}
 
@@ -167,6 +172,7 @@ func main() {
 		Tables:       store,
 		Policies:     policies,
 		Keys:         license.NewKeyValidator(controlURL, internalToken),
+		Revocations:  license.NewRevocations(controlURL, internalToken),
 		Limiter:      limiter,
 		Sink:         sink,
 		Ledger:       ledger,
@@ -179,6 +185,9 @@ func main() {
 	}
 	if !wbaDisabled {
 		srv.WBA = wba.NewService(store.Current, wbaExtra)
+		if rdb != nil {
+			srv.WBA.Replay = wba.NewRedisReplay(rdb) // one nonce set for every instance
+		}
 	}
 	// Feature logging + shadow model (FEATURE_LOGGING, FEATURE_LOG_RATE,
 	// MODEL_FILE). Shadow only: never changes a verdict. nil when both are off.
@@ -221,6 +230,19 @@ func main() {
 		slog.Warn("telemetry: flush on shutdown failed", "err", err)
 	}
 	slog.Info("bye")
+}
+
+// uaHashKey is the key of the events' ua_hash (events.UAHash): UA_HASH_KEY
+// when set, else derived from the JWT secret, so every decide of a
+// deployment hashes alike without another secret to distribute. Changing
+// it splits distinct-UA counts at the change, nothing else.
+func uaHashKey(explicit, jwtSecret string) []byte {
+	if explicit != "" {
+		return []byte(explicit)
+	}
+	m := hmac.New(sha256.New, []byte(jwtSecret))
+	m.Write([]byte("fencepost/ua-hash/v1"))
+	return m.Sum(nil)
 }
 
 // hotPathRedis applies the request-path client timeouts
@@ -358,6 +380,22 @@ const (
 
 // devEnvironments may run with the shipped dev secrets (the sim lab included).
 var devEnvironments = map[string]bool{"dev": true, "test": true}
+
+// deployEnvironment is FENCEPOST_ENVIRONMENT, lower-cased. Unset, it is
+// "production" as soon as a control plane is configured (a real deployment:
+// the shipped JWT secret would let anyone mint license tokens for any site)
+// and "dev" only for the stand-alone dev mode without CONTROL_URL. Running
+// against a control plane with dev secrets needs an explicit
+// FENCEPOST_ENVIRONMENT=dev (the sim lab sets it).
+func deployEnvironment(value, controlURL string) string {
+	if v := strings.ToLower(strings.TrimSpace(value)); v != "" {
+		return v
+	}
+	if controlURL != "" {
+		return "production"
+	}
+	return "dev"
+}
 
 // insecureDefaults names the secrets still at their shipped dev value (or empty).
 // healthcheck GETs /healthz of the instance listening on addr (a wildcard host

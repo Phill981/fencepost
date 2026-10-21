@@ -1,5 +1,6 @@
 """FastAPI app factory for the Fencepost control plane."""
 
+import asyncio
 import contextlib
 import logging
 from collections.abc import AsyncIterator
@@ -117,6 +118,8 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
             await tables.stop()
         for task in tasks:
             task.cancel()
+        # Let them unwind before the engine goes (a pass may be mid-query).
+        await asyncio.gather(*tasks, return_exceptions=True)
         await engine.dispose()
 
     app = FastAPI(title="Fencepost Control Plane", version="0.1.0", lifespan=lifespan)

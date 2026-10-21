@@ -139,8 +139,12 @@ decide ──publish──► redpanda ──consume──► scorer ──┬�
    └────────────── reads fp:rep:* ◄── redis ◄───────┘
 ```
 
-Reputation is aggregate-only (per /24 or /48 prefix, ASN and JA4), decays with
-a ~2 h half-life and expires after 6 h.
+Reputation is aggregate-only (per /24 or /48 prefix and JA4), decays with
+a ~2 h half-life and expires after 6 h. It is built only from decide's own
+per-decision evidence (messages with the `fp-kind: evidence` header), never
+from the event rows the simulator posts. Production needs 3 distinct sites to
+agree before an identifier gets a reputation; the lab has one site, so its
+scorers run with `REP_MIN_SITES=1`.
 
 Inspect it:
 
@@ -153,11 +157,11 @@ docker compose logs -f scorer
 
 # the reputation the decision API reads
 docker compose exec redis redis-cli --scan --pattern 'fp:rep:*' | head
-docker compose exec redis redis-cli GET 'fp:rep:asn:24940'
+docker compose exec redis redis-cli GET 'fp:rep:ip:203.0.113.0/24'
 ```
 
 Expect low scores for residential networks and higher ones for datacenter
-ASNs and rotating fingerprints. To go back to direct inserts, set
+prefixes and raw-tool fingerprints. To go back to direct inserts, set
 `EVENTS_SINK=clickhouse` on the `decide` service and the scorer idles.
 
 ## Data regions

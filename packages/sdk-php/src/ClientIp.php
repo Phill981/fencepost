@@ -8,8 +8,12 @@ namespace Fencepost;
  * Client IP behind proxies ("trustedProxies"). The same semantics in every
  * Fencepost SDK, pinned by packages/testdata/client-ip.json:
  *
+ * 0. Not configured (trustedProxies unset, trustProxy false): the socket
+ *    peer, nothing else. No header is read.
  * 1. A configured platform preset whose header carries one valid address
- *    wins (first configured first).
+ *    wins (first configured first), but only when there is no socket peer,
+ *    the peer is in the platform's published ranges (PLATFORM_RANGES) or the
+ *    peer is itself a trusted proxy.
  * 2. A known peer outside the trusted ranges is the client.
  * 3. Otherwise X-Forwarded-For is walked from the right; the first address
  *    outside the trusted ranges is the client. A malformed entry stops the
@@ -43,13 +47,50 @@ final class ClientIp
     ];
 
     /**
+     * Where each platform's header may come from (packages/testdata/
+     * platform-ranges.json; how to update it: its README). Empty: the
+     * platform publishes no proxy ranges, so only a missing socket or a
+     * trusted proxy vouches for its header.
+     */
+    public const PLATFORM_RANGES = [
+        'cloudflare' => [
+            '173.245.48.0/20',
+            '103.21.244.0/22',
+            '103.22.200.0/22',
+            '103.31.4.0/22',
+            '141.101.64.0/18',
+            '108.162.192.0/18',
+            '190.93.240.0/20',
+            '188.114.96.0/20',
+            '197.234.240.0/22',
+            '198.41.128.0/17',
+            '162.158.0.0/15',
+            '104.16.0.0/13',
+            '104.24.0.0/14',
+            '172.64.0.0/13',
+            '131.0.72.0/22',
+            '2400:cb00::/32',
+            '2606:4700::/32',
+            '2803:f800::/32',
+            '2405:b500::/32',
+            '2405:8100::/32',
+            '2a06:98c0::/29',
+            '2c0f:f248::/32',
+        ],
+        'vercel' => [],
+        'fly' => ['172.16.0.0/12', 'fdaa::/16'],
+        'netlify' => [],
+    ];
+
+    /**
      * @param list<array{0: string, 1: int}> $ranges compiled Cidr prefixes
-     * @param list<string> $headers platform header names, in configured order
+     * @param list<array{0: string, 1: list<array{0: string, 1: int}>}> $platforms
+     *        [header, compiled source ranges], in configured order
      * @param list<string> $invalid entries that were ignored
      */
     private function __construct(
         public readonly array $ranges,
-        public readonly array $headers,
+        public readonly array $platforms,
         public readonly array $invalid,
     ) {
     }
@@ -57,7 +98,7 @@ final class ClientIp
     public static function compile(mixed $entries): self
     {
         $ranges = [];
-        $headers = [];
+        $platforms = [];
         $invalid = [];
         foreach (is_array($entries) ? $entries : [] as $raw) {
             $entry = is_string($raw) ? trim($raw) : '';
@@ -66,8 +107,13 @@ final class ClientIp
                     $ranges[] = self::parseRange($cidr);
                 }
             } elseif (isset(self::PLATFORM_HEADERS[$entry])) {
-                if (!in_array(self::PLATFORM_HEADERS[$entry], $headers, true)) {
-                    $headers[] = self::PLATFORM_HEADERS[$entry];
+                $header = self::PLATFORM_HEADERS[$entry];
+                if (!in_array($header, array_column($platforms, 0), true)) {
+                    $source = [];
+                    foreach (self::PLATFORM_RANGES[$entry] ?? [] as $cidr) {
+                        $source[] = self::parseRange($cidr);
+                    }
+                    $platforms[] = [$header, $source];
                 }
             } elseif ($entry !== '' && ($range = self::parseRange($entry)) !== null) {
                 $ranges[] = $range;
@@ -76,7 +122,8 @@ final class ClientIp
             }
         }
         /** @var list<array{0: string, 1: int}> $ranges */
-        return new self($ranges, $headers, $invalid);
+        /** @var list<array{0: string, 1: list<array{0: string, 1: int}>}> $platforms */
+        return new self($ranges, $platforms, $invalid);
     }
 
     /**
@@ -164,14 +211,20 @@ final class ClientIp
         return Cidr::parsePrefix(inet_ntop($bin) . '/' . $bits);
     }
 
-    private function trusted(string $bin): bool
+    /** @param list<array{0: string, 1: int}> $ranges */
+    private static function inRanges(string $bin, array $ranges): bool
     {
-        foreach ($this->ranges as $p) {
+        foreach ($ranges as $p) {
             if (Cidr::prefixContains($p, $bin)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private function trusted(string $bin): bool
+    {
+        return self::inRanges($bin, $this->ranges);
     }
 
     /**
@@ -181,14 +234,18 @@ final class ClientIp
      */
     public function resolve(array $headers, string $peer): string
     {
-        foreach ($this->headers as $name) {
+        $peerAddr = self::parseAddress($peer);
+        $peerTrusted = $peerAddr !== null && $this->trusted($peerAddr[1]);
+        foreach ($this->platforms as [$name, $source]) {
+            if ($peerAddr !== null && !$peerTrusted && !self::inRanges($peerAddr[1], $source)) {
+                continue;
+            }
             $parsed = self::parseAddress($headers[$name] ?? null);
             if ($parsed !== null) {
                 return $parsed[0];
             }
         }
-        $peerAddr = self::parseAddress($peer);
-        if ($peerAddr !== null && !$this->trusted($peerAddr[1])) {
+        if ($peerAddr !== null && !$peerTrusted) {
             return $peerAddr[0];
         }
         $candidate = $peerAddr === null ? '' : $peerAddr[0];

@@ -99,6 +99,8 @@ All settings are pydantic-settings, env-prefixed `FENCEPOST_` (a local `.env` is
 | `FENCEPOST_CLICKHOUSE_URL_EU` / `FENCEPOST_CLICKHOUSE_URL_US` | unset | Per-data-region ClickHouse. `_EU` overrides `FENCEPOST_CLICKHOUSE_URL` (which is the eu store); `_US` enables the us region. Each site is read only from its own region's store (`Site.data_region`); a region without a store serves demo data, never another region's. Multi-site views (portfolio, benchmarks, client reports) query each region for its own sites and merge in Python. See `services/regions.py` for when a site's region may change |
 | `FENCEPOST_SEED_MGMT_TOKEN` | empty | with the demo seed only (dev/test by default, `--demo`): `python -m fencepost_control.seed` also creates a management token for the demo org with this secret (`fpm_…`, 20+ chars, hashed at rest, never expires), for the sim lab's install testbed |
 | `FENCEPOST_WEBHOOK_ALLOW_PRIVATE` | `false` | **test fixture only**: webhook destinations may use http:// and private/loopback targets (the e2e receiver); refused outside `dev`/`test` |
+| `FENCEPOST_WEBHOOK_WORKER` | `true` | run the alert-webhook queue worker in this process (safe on every replica) |
+| `FENCEPOST_WEBHOOK_QUEUE_INTERVAL` | `5.0` | seconds between queue polls when it is idle |
 | `FENCEPOST_OPEN_DASHBOARD` | `false` | **test fixture only**: the dashboard-compat API without a session (the pytest suites use it to exercise those endpoints); refused outside `dev`/`test`, set by no lab or deployment |
 | `FENCEPOST_CORS_ORIGINS` | `http://localhost:5173,http://localhost:8080` | comma-separated CORS origins (credentials allowed), in addition to `FENCEPOST_DASHBOARD_URL` and `FENCEPOST_SITE_URL` |
 | `FENCEPOST_ENABLE_SCHEDULER` | `false` | run the daily job as an asyncio loop |
@@ -657,7 +659,11 @@ without enforce — to every decide PoP through S3-compatible object storage:
    is only logged, decide's poll catches up.
 3. `seq` is the publish time in ms, never below the previous seq + 1, so
    several control replicas can publish without coordinating. A bundle whose
-   two checksums equal the published ones is not written again.
+   two checksums equal the published ones is not written again — unless
+   more than half of its validity has passed: the manifest carries
+   `not_after` (7 days) and `environment` (`FENCEPOST_ENVIRONMENT`), and
+   decide refuses an expired manifest or one for another environment, so the
+   periodic publish re-signs unchanged bundles in time.
 
 Triggers: any commit that writes a non-draft policy, changes an org's `plan`
 or deletes a site (SQLAlchemy `after_flush`/`after_commit` hooks, debounced
@@ -823,7 +829,10 @@ No bot token is needed. Without the secret the endpoint returns 503.
 `FENCEPOST_SLACK_RESPONSE_HOSTS` (default `hooks.slack.com`) limits where
 message updates go. Nothing is sent to Slack unless a destination is
 configured. Slack messages (title, summary, field labels, buttons, the
-outcome line after a click) are in the org owner's language, like the emails.
+outcome line after a click) and the `/slack/action` confirmation and result
+pages are in the org owner's language, like the emails; the pages fall back to
+the browser's `Accept-Language` when the owner has none set or the link names
+no site, and escape every value they show.
 
 System alerts to destinations: the four scans (low confidence, weekly digest,
 anomaly, content theft) deliver through `services/alerts.deliver_system_alert`
@@ -850,10 +859,33 @@ refuses the connection when any address is non-global (private, loopback,
 link-local, CGNAT, multicast, reserved; IPv4-mapped, 6to4 and NAT64 IPv6
 unwrapped) and then connects to the vetted address (DNS-rebinding safe);
 redirects are never followed, environment proxies are ignored, 5 s connect /
-10 s total timeout. Retries: network errors, timeouts, 408, 429 and 5xx after
-2 s and 10 s, in-process (not durable across restarts); test sends try once.
-Every attempt is a `webhook_deliveries` row; the last 50 per destination are
-kept. Plan-gated like the other destinations (`alerts`, Starter and up).
+10 s total timeout. Every attempt is a `webhook_deliveries` row; the last 50
+per destination are kept. Plan-gated like the other destinations (`alerts`,
+Starter and up). Test sends are one synchronous attempt.
+
+Durable delivery queue (`services/webhook_queue.py`): a fired alert writes one
+`webhook_outbox` row per webhook destination (event id, payload, status,
+attempts, `next_attempt_at`, lease, last error) in the same session and commit
+as the alert event; nothing is posted inline. A worker started with the
+scheduler tasks — on every replica, independent of `FENCEPOST_ENABLE_SCHEDULER`
+(`FENCEPOST_WEBHOOK_WORKER`, default `true`; polls every
+`FENCEPOST_WEBHOOK_QUEUE_INTERVAL` seconds, default 5) — claims up to 20 due
+rows by leasing them with a conditional UPDATE (on Postgres the candidate
+SELECT adds `FOR UPDATE SKIP LOCKED`, so replicas never wait on or double-send
+each other's rows; SQLite gets the same guarantee from the UPDATE alone), sends
+one attempt each, concurrently and outside a transaction, then records it and
+reschedules while it still holds the lease. Retryable failures (network errors,
+timeouts, 408, 429, 5xx) wait 2 s, 10 s, 1 min, 5 min, 30 min, 2 h, 6 h (±20 %
+jitter), at most 8 attempts and 24 h after the alert; any other answer, a
+blocked address, a paused or deleted destination is final (`failed`). The
+payload, and so `X-Fencepost-Delivery`, is the same on every attempt; signature
+and timestamp are fresh. A row left `sending` by a worker that died is
+reclaimed once its 5-minute lease runs out, so delivery is at least once.
+Rows still queued survive a restart. Finished rows are pruned hourly (`done`
+after 3 days, `failed` after 30). The delivery log endpoint adds each event's
+queue state (`pending`, `retrying` + `nextAttemptAt`, `retried`, `delivered`,
+`failed`) and queued events without an attempt yet (`attempt` 0). Slack
+destinations still post inline without retries (open in TODO.md).
 `FENCEPOST_WEBHOOK_ALLOW_PRIVATE` (default `false`) is a **test fixture**:
 it allows http:// and private targets (the e2e suite's local receiver) and
 is refused outside `dev`/`test`.
@@ -883,8 +915,13 @@ extra field) and never 500s.
 
 Internal API (`/internal/v1/*`, header `X-Internal-Token`):
 
-- `GET /entitlements?key=<secret>` → `{site_id, plan, status}`; 404 unknown,
-  402 when suspended; updates `last_seen_at/_host`
+- `GET /entitlements` with `X-Fencepost-Key: <secret>` (deprecated: `?key=`)
+  → `{site_id, plan, status, region, domains}`; 404 unknown or expired, 402
+  when suspended; updates `last_seen_at/_host`. With
+  `X-Fencepost-Key-Hash: <sha256 hex>` instead it answers the same for the
+  key with that hash without touching `last_seen_*`: decide's background
+  revocation re-check of license JWTs (claim `kh`). `domains` (≤ 50) is
+  signed into the license and binds Web Bot Auth signatures
 - `GET /policies/{site_id}` → latest compiled policy JSON
 - `POST /usage` → batched hourly counters, upserted into `usage_hourly`
 - `POST /heartbeats` → `{sites: [{site_id, seen_at}]}` from decide (about once

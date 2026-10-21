@@ -28,7 +28,7 @@ from fencepost_control.api.deps import get_db
 from fencepost_control.config import Settings
 from fencepost_control.models import Site
 from fencepost_control.services.alert_config import owner_of_site
-from fencepost_control.services.locale import pick
+from fencepost_control.services.locale import from_accept_language, pick
 from fencepost_control.services.overrides import UnknownFamilyError, apply_family_action
 from fencepost_control.services.slack import (
     ACTION_ID_PREFIX,
@@ -45,17 +45,88 @@ router = APIRouter(tags=["slack"])
 
 _VERB = {"block": "Blocked", "allow": "Allowed"}
 
+#: The /slack/action pages, in the org owner's language (Accept-Language
+#: when the link names no site). Values are HTML; the {params} are escaped.
+_PAGES: dict[str, dict[str, str]] = {
+    "en": {
+        "invalid_title": "Link expired or invalid",
+        "invalid": "This Slack action link is no longer valid (links expire after 7 days "
+        "and cannot be altered). Use the dashboard's Blocked screen instead.",
+        "no_site_title": "Site not found",
+        "no_site": "That site no longer exists.",
+        "unknown_title": "Unknown family",
+        "unknown": "Family <code>{family}</code> is not in the bot catalog any more.",
+        "confirm_title_block": "Block {family}?",
+        "confirm_title_allow": "Allow {family}?",
+        "confirm_block": "This sets a site-wide override: <code>{family}</code> will be "
+        "<strong class='err'>blocked</strong> on <strong>{site}</strong>.",
+        "confirm_allow": "This sets a site-wide override: <code>{family}</code> will be "
+        "<strong class='ok'>allowed</strong> on <strong>{site}</strong>.",
+        "button_block": "Block {family}",
+        "button_allow": "Allow {family}",
+        "done_title_block": "Blocked: {family}",
+        "done_title_allow": "Allowed: {family}",
+        "done_block": "<code>{family}</code> is now <strong>blocked</strong> site-wide on "
+        "<strong>{site}</strong> (policy v{version}).",
+        "done_allow": "<code>{family}</code> is now <strong>allowed</strong> site-wide on "
+        "<strong>{site}</strong> (policy v{version}).",
+        "live": "The decision API applies this within about 60 seconds.",
+    },
+    "de": {
+        "invalid_title": "Link abgelaufen oder ungültig",
+        "invalid": "Dieser Slack-Aktionslink ist nicht mehr gültig (Links laufen nach "
+        "7 Tagen ab und lassen sich nicht verändern). Nutzen Sie stattdessen die Ansicht "
+        "„Blockiert“ im Dashboard.",
+        "no_site_title": "Website nicht gefunden",
+        "no_site": "Diese Website gibt es nicht mehr.",
+        "unknown_title": "Unbekannte Bot-Familie",
+        "unknown": "Die Bot-Familie <code>{family}</code> ist nicht mehr im Bot-Katalog.",
+        "confirm_title_block": "{family} blockieren?",
+        "confirm_title_allow": "{family} zulassen?",
+        "confirm_block": "Damit gilt für die ganze Website eine Ausnahme: <code>{family}</code> "
+        "wird auf <strong>{site}</strong> <strong class='err'>blockiert</strong>.",
+        "confirm_allow": "Damit gilt für die ganze Website eine Ausnahme: <code>{family}</code> "
+        "wird auf <strong>{site}</strong> <strong class='ok'>zugelassen</strong>.",
+        "button_block": "{family} blockieren",
+        "button_allow": "{family} zulassen",
+        "done_title_block": "Blockiert: {family}",
+        "done_title_allow": "Zugelassen: {family}",
+        "done_block": "<code>{family}</code> ist jetzt auf <strong>{site}</strong> "
+        "websiteweit <strong>blockiert</strong> (Richtlinie v{version}).",
+        "done_allow": "<code>{family}</code> ist jetzt auf <strong>{site}</strong> "
+        "websiteweit <strong>zugelassen</strong> (Richtlinie v{version}).",
+        "live": "Die Decision API übernimmt das innerhalb von etwa 60 Sekunden.",
+    },
+}
+
+
+def _t(lang: str, key: str, **params: object) -> str:
+    text = _PAGES.get(lang, _PAGES["en"])[key]
+    return text.format(**{k: html.escape(str(v), quote=True) for k, v in params.items()})
+
+
+def _browser_lang(request: Request) -> str:
+    return pick(from_accept_language(request.headers.get("accept-language")))
+
+
+async def _site_lang(db: AsyncSession, site: Site, request: Request) -> str:
+    _, owner_locale = await owner_of_site(db, site.id)
+    return pick(owner_locale, from_accept_language(request.headers.get("accept-language")))
+
 
 # --------------------------------------------------------------------------
 # Webhook URL buttons (no Slack app needed)
 # --------------------------------------------------------------------------
 
-def _invalid_link() -> HTMLResponse:
+def _invalid_link(lang: str) -> HTMLResponse:
     return _page(
-        "Link expired or invalid",
-        "<p class='err'>This Slack action link is no longer valid (links expire after "
-        "7 days and cannot be altered). Use the dashboard's Blocked screen instead.</p>",
-        status=400,
+        _t(lang, "invalid_title"), f"<p class='err'>{_t(lang, 'invalid')}</p>", 400, lang
+    )
+
+
+def _no_site(lang: str) -> HTMLResponse:
+    return _page(
+        _t(lang, "no_site_title"), f"<p class='err'>{_t(lang, 'no_site')}</p>", 404, lang
     )
 
 
@@ -66,20 +137,20 @@ async def slack_link_confirm(
     settings: Settings = request.app.state.settings
     data = read_link_token(settings.secret_key, token)
     if data is None:
-        return _invalid_link()
+        return _invalid_link(_browser_lang(request))
     site = await db.scalar(select(Site).where(Site.id == data["site"]))
     if site is None:
-        return _page("Site not found", "<p class='err'>That site no longer exists.</p>", 404)
-    fam = html.escape(data["family"])
-    verb = data["action"]
+        return _no_site(_browser_lang(request))
+    lang = await _site_lang(db, site, request)
+    verb, fam = data["action"], data["family"]
     return _page(
-        f"{verb.capitalize()} {fam}?",
-        f"<p>This sets a site-wide override: <code>{fam}</code> will be "
-        f"<strong class='{'err' if verb == 'block' else 'ok'}'>{verb}ed</strong> on "
-        f"<strong>{html.escape(site.name)}</strong>.</p>"
+        _t(lang, f"confirm_title_{verb}", family=fam),
+        f"<p>{_t(lang, f'confirm_{verb}', family=fam, site=site.name)}</p>"
         "<form method='post' action='/slack/action'>"
         f"<input type='hidden' name='token' value='{html.escape(token, quote=True)}'>"
-        f"<p><button type='submit'>{verb.capitalize()} {fam}</button></p></form>",
+        f"<p><button type='submit'>{_t(lang, f'button_{verb}', family=fam)}</button></p>"
+        "</form>",
+        lang=lang,
     )
 
 
@@ -94,28 +165,28 @@ async def slack_link_apply(request: Request, db: AsyncSession = Depends(get_db))
     token = (form.get("token") or [""])[0]
     data = read_link_token(settings.secret_key, token) if token else None
     if data is None:
-        return _invalid_link()
+        return _invalid_link(_browser_lang(request))
     site = await db.scalar(select(Site).where(Site.id == data["site"]))
     if site is None:
-        return _page("Site not found", "<p class='err'>That site no longer exists.</p>", 404)
+        return _no_site(_browser_lang(request))
+    lang = await _site_lang(db, site, request)
     try:
         result = await apply_family_action(
             db, site, data["family"], data["action"], actor="slack-link", via="slack-link"
         )
     except UnknownFamilyError:
         return _page(
-            "Unknown family",
-            f"<p class='err'>Family <code>{html.escape(data['family'])}</code> is not in "
-            "the bot catalog any more.</p>",
-            status=422,
+            _t(lang, "unknown_title"),
+            f"<p class='err'>{_t(lang, 'unknown', family=data['family'])}</p>",
+            422,
+            lang,
         )
-    fam = html.escape(result["family"])
-    verb = _VERB[data["action"]].lower()
+    verb, fam = data["action"], result["family"]
     return _page(
-        f"{verb.capitalize()}: {fam}",
-        f"<p><code>{fam}</code> is now <strong>{verb}</strong> site-wide on "
-        f"<strong>{html.escape(site.name)}</strong> (policy v{result['version']}).</p>"
-        "<p>The decision API applies this within about 60 seconds.</p>",
+        _t(lang, f"done_title_{verb}", family=fam),
+        f"<p>{_t(lang, f'done_{verb}', family=fam, site=site.name, version=result['version'])}"
+        f"</p><p>{_t(lang, 'live')}</p>",
+        lang=lang,
     )
 
 

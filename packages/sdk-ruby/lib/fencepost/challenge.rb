@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "path"
 
 module Fencepost
   # The client challenge: a tiny proof-of-work page served to unsure visitors
@@ -105,7 +106,7 @@ HTML
       cfg = go_json(
         "token" => token.to_s.scrub("\uFFFD"),
         "difficulty" => difficulty,
-        "returnTo" => return_to.to_s.scrub("\uFFFD"),
+        "returnTo" => Path.safe_return_to(return_to.to_s.scrub("\uFFFD")),
         "cookie" => COOKIE,
         "marker" => MARKER,
         "maxAge" => 1800,

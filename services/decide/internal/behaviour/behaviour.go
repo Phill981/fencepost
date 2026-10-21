@@ -64,14 +64,16 @@ type Tracker interface {
 	Observe(ctx context.Context, key, path string, honeypots []string) []score.Signal
 }
 
-// MatchesHoneypot reports whether path matches any honeypot pattern
-// (route-pattern syntax). nil patterns means the embedded default list.
+// MatchesHoneypot reports whether path (normalised, policy.NormalizePath)
+// matches any honeypot pattern (route-pattern syntax), case-insensitively:
+// a probe for /WP-LOGIN.PHP is the same probe. nil patterns means the
+// embedded default list.
 func MatchesHoneypot(path string, patterns []string) bool {
 	if patterns == nil {
 		patterns = DefaultHoneypots
 	}
 	for _, p := range patterns {
-		if policy.MatchPattern(p, path) {
+		if policy.MatchPatternFold(p, path) {
 			return true
 		}
 	}

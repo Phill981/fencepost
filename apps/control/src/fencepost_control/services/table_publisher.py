@@ -140,9 +140,21 @@ def _file(key: str, data: bytes) -> dict[str, Any]:
 
 
 def build_bundle(
-    bots: bytes, policies: dict[str, dict[str, Any]], seq: int, published_at: str
+    bots: bytes,
+    policies: dict[str, dict[str, Any]],
+    seq: int,
+    published_at: str,
+    *,
+    not_after: str | None = None,
+    environment: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, bytes]]:
-    """The manifest and the payload files (keys relative to the prefix)."""
+    """The manifest and the payload files (keys relative to the prefix).
+
+    ``not_after`` (RFC 3339) and ``environment`` are signed into the manifest:
+    decide refuses an expired manifest and one published for another
+    environment (a staging bundle signed with the production key). Both are
+    omitted when None, which is how manifests looked before they existed.
+    """
     try:
         bots_version = json.loads(bots)["version"]
     except (ValueError, KeyError, TypeError) as exc:
@@ -160,7 +172,30 @@ def build_bundle(
             "policies": _file(f"bundles/{seq}/policies.json", pol),
         },
     }
+    if not_after is not None:
+        manifest["not_after"] = not_after
+    if environment is not None:
+        manifest["environment"] = environment
     return manifest, files
+
+
+#: How long a signed manifest is valid. decide refuses an expired one (a
+#: frozen or replayed latest.json); unchanged bundles are re-signed once half
+#: of it is gone.
+MANIFEST_VALIDITY_S = 7 * 24 * 3600
+
+
+def _rfc3339(when: float) -> str:
+    return datetime.fromtimestamp(when, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _fresh(manifest: dict[str, Any], when: float) -> bool:
+    """True while more than half of the manifest's validity is left."""
+    try:
+        not_after = datetime.strptime(manifest["not_after"], "%Y-%m-%dT%H:%M:%SZ")
+    except (KeyError, TypeError, ValueError):
+        return False
+    return not_after.replace(tzinfo=UTC).timestamp() - when > MANIFEST_VALIDITY_S / 2
 
 
 def seal(manifest: dict[str, Any], key: Ed25519PrivateKey | None) -> bytes:
@@ -270,8 +305,11 @@ async def publish(
     seq = int(when * 1000)
     if previous:
         seq = max(seq, int(previous.get("seq", 0)) + 1)
-    published_at = datetime.fromtimestamp(when, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    manifest, files = build_bundle(bots, policies, seq, published_at)
+    published_at = _rfc3339(when)
+    manifest, files = build_bundle(
+        bots, policies, seq, published_at,
+        not_after=_rfc3339(when + MANIFEST_VALIDITY_S), environment=settings.environment,
+    )
 
     if previous and not force:
         old = previous.get("files", {})
@@ -279,7 +317,9 @@ async def publish(
             old.get(name, {}).get("sha256") == manifest["files"][name]["sha256"]
             for name in ("bots", "policies")
         )
-        if same:
+        # An unchanged bundle is still re-signed once half its validity is
+        # gone (the periodic publish does that), so decide never sees it expire.
+        if same and _fresh(previous, when) and previous.get("environment") == settings.environment:
             return PublishResult(
                 seq=int(previous["seq"]),
                 published=False,

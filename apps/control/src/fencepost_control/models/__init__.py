@@ -475,6 +475,39 @@ class WebhookDelivery(Base):
     at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
 
 
+class WebhookOutbox(Base):
+    """One alert waiting to reach one webhook destination (the durable delivery queue).
+
+    Written in the transaction that fires the alert; the worker in the
+    scheduler (services/webhook_queue.py) claims due rows, sends one attempt
+    each, logs it as a ``webhook_deliveries`` row and reschedules or closes
+    the row. ``status``: pending (no attempt yet), retrying (next attempt at
+    ``next_attempt_at``), sending (claimed until ``lease_until``), done, failed.
+    """
+
+    __tablename__ = "webhook_outbox"
+    __table_args__ = (
+        UniqueConstraint("destination_id", "event_id", name="uq_webhook_outbox_event"),
+        Index("ix_webhook_outbox_status_next", "status", "next_attempt_at"),
+        Index("ix_webhook_outbox_status_finished", "status", "finished_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("who"))
+    destination_id: Mapped[str] = mapped_column(ForeignKey("alert_destinations.id"), index=True)
+    event_id: Mapped[str] = mapped_column(String(40))  # X-Fencepost-Delivery, same on retries
+    event_type: Mapped[str] = mapped_column(String(30))
+    alert_kind: Mapped[str] = mapped_column(String(20))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(10), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer(), default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime())
+    lease_token: Mapped[str | None] = mapped_column(String(40))
+    last_error: Mapped[str | None] = mapped_column(String(300))
+    created_at: Mapped[datetime] = mapped_column(DateTime(), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime())
+
+
 class ReportShare(Base):
     """An opt-in public bot report link for one site (see services/report.py).
 
@@ -753,4 +786,5 @@ __all__ = [
     "User",
     "UserSession",
     "WebhookDelivery",
+    "WebhookOutbox",
 ]

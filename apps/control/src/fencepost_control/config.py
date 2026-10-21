@@ -219,6 +219,10 @@ class Settings(BaseSettings):
     # loopback and link-local targets (the e2e suite's local receiver); the app
     # refuses to start with it outside dev/test.
     webhook_allow_private: bool = False
+    # Durable alert-webhook queue (services/webhook_queue.py): every replica
+    # runs a worker that polls the outbox this often; off → rows wait.
+    webhook_worker: bool = True
+    webhook_queue_interval: float = 5.0
 
     # Refuse sign-ups from throwaway-mail domains (services/signup.py).
     block_disposable_emails: bool = True

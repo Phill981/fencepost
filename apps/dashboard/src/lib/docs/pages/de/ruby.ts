@@ -89,7 +89,7 @@ export const rubyDe: PageText = [
 					[
 						'`routes`',
 						'alle',
-						'Routenmuster. Anfragen, die zu keinem passen, gehen **ohne** Verarbeitung durch.'
+						'Routenmuster. Anfragen, die zu keinem passen, gehen **ohne** Verarbeitung durch. Verglichen ohne Groß-/Kleinschreibung mit dem normalisierten Pfad (`/%62log/x`, `//blog//x` und `/a/../blog/x` sind `/blog/x`).'
 					],
 					[
 						'`on_error`',
@@ -105,12 +105,12 @@ export const rubyDe: PageText = [
 					[
 						'`trust_proxy`',
 						'`false`',
-						'Veraltet: der linke Eintrag von `X-Forwarded-For`, fälschbar; wird ignoriert, wenn `trusted_proxies` gesetzt ist.'
+						'Veraltete Kurzform für `trusted_proxies: %w[loopback private]` (von rechts gelesen; nicht mehr der linke Eintrag); wird ignoriert, wenn `trusted_proxies` gesetzt ist.'
 					],
 					[
 						'`max_cache_entries`',
 						'`10000`',
-						'Obergrenze des LRU-Caches für Entscheidungen je `ip+ua`.'
+						'Obergrenze des LRU-Caches für Entscheidungen (je `ip`, `ua`, Methode und normalisiertem Pfad).'
 					],
 					[
 						'`ready_timeout`',
@@ -169,7 +169,7 @@ export const rubyDe: PageText = [
 			proxiesIntro('trusted_proxies', '`REMOTE_ADDR`'),
 			null,
 			{
-				note: 'Nicht gesetzt (`nil`, der Standard) gilt aus Kompatibilitätsgründen die alte Regel: die Socket-Gegenstelle oder, mit dem veralteten `trust_proxy: true`, der linke Eintrag von `X-Forwarded-For`, den jeder Client setzen kann. Das SDK schreibt eine Warnung, wenn eine Anfrage `X-Forwarded-For` mitbringt und `trusted_proxies` nil ist. `[]` vertraut niemandem.'
+				note: 'Nicht gesetzt (`nil`, der Standard): nur die Socket-Gegenstelle, kein Header wird gelesen. **Geändert:** Das veraltete `trust_proxy: true` bedeutet jetzt `loopback` + `private`, von rechts gelesen; bisher nahm es den linken Eintrag von `X-Forwarded-For`, den jeder Client setzen kann. Plattform-Header zählen nur aus den veröffentlichten Bereichen der Plattform, über einen vertrauten Proxy oder ohne Socket-Adresse. Das SDK schreibt eine Warnung, wenn eine Anfrage `X-Forwarded-For` mitbringt und `trusted_proxies` nil ist. `[]` vertraut niemandem.'
 			}
 		]
 	},

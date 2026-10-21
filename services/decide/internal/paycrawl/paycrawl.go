@@ -42,6 +42,12 @@ const ReceiptPrefix = "fpr_"
 // no other crawler-error value is emitted.
 const ErrInvalidExactPrice = "InvalidCrawlerExactPrice"
 
+// ErrSignatureRequired is Fencepost's crawler-error value for a payment
+// intent from a crawler verified by its IP range only: an IP range names a
+// network, not an operator who agreed to the price, so only a Web Bot Auth
+// signed request can be charged (and let through for that charge).
+const ErrSignatureRequired = "SignatureRequired"
+
 // Outcome of evaluating a crawler's payment intent against a price.
 type Outcome string
 

@@ -87,3 +87,23 @@ func TestHealthcheck(t *testing.T) {
 		}
 	}
 }
+
+// Regression (audit L1): an unset FENCEPOST_ENVIRONMENT next to a control
+// plane must not count as dev, or the shipped JWT secret would be accepted.
+func TestDeployEnvironmentDefaultsToProductionWithAControlPlane(t *testing.T) {
+	cases := []struct{ value, control, want string }{
+		{"", "http://control:8000", "production"},
+		{"", "", "dev"},
+		{"dev", "http://control:8000", "dev"},
+		{" Staging ", "", "staging"},
+	}
+	for _, c := range cases {
+		got := deployEnvironment(c.value, c.control)
+		if got != c.want {
+			t.Errorf("deployEnvironment(%q, %q) = %q, want %q", c.value, c.control, got, c.want)
+		}
+		if c.value == "" && c.control != "" && devEnvironments[got] {
+			t.Errorf("dev secrets would be accepted with CONTROL_URL set and no environment")
+		}
+	}
+}

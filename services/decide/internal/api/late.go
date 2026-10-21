@@ -92,9 +92,14 @@ func (s *Server) lateSignals(
 			return s.Behaviour.Observe(ctx, key, path, pol.Honeypots)
 		}}
 	}
-	if s.JA4 != nil && req.JA4 != "" {
+	ja4OK := ja4.Valid(req.JA4) // a malformed or oversized ja4 is ignored everywhere
+	if s.JA4 != nil && ja4OK {
 		jobs[slotJA4] = lateJob{inline: inProcess(s.JA4), run: func(ctx context.Context) []score.Signal {
-			return ja4.Signals(req.JA4, s.JA4.Observe(ctx, req.JA4, req.UA))
+			var st ja4.Stats
+			if key := ja4.RotationKey(site, ip, req.JA4); key != "" {
+				st = s.JA4.Observe(ctx, key, req.UA)
+			}
+			return ja4.Signals(req.JA4, st)
 		}}
 	}
 	// Layer 4d: HTTP/2 fingerprint; reuses the JA4 tracker for the
@@ -106,7 +111,7 @@ func (s *Server) lateSignals(
 	}
 	if rep := s.reputationFor(ctx); rep != nil {
 		jobs[slotRepIP] = lateJob{run: func(ctx context.Context) []score.Signal { return rep.IPSignals(ctx, ip) }}
-		if req.JA4 != "" {
+		if ja4OK {
 			jobs[slotRepJA4] = lateJob{run: func(ctx context.Context) []score.Signal { return rep.JA4Signals(ctx, req.JA4) }}
 		}
 	}

@@ -65,7 +65,7 @@ def upgrade() -> None:
     sa.Column('status', sa.String(length=20), nullable=False),
     sa.Column('body', sa.JSON(), nullable=False),
     sa.Column('summary_of_changes', sa.Text(), nullable=True),
-    sa.Column('material_change', sa.Boolean(), server_default=sa.text('0'), nullable=False),
+    sa.Column('material_change', sa.Boolean(), server_default=sa.false(), nullable=False),
     sa.Column('effective_at', sa.DateTime(), nullable=True),
     sa.Column('published_at', sa.DateTime(), nullable=True),
     sa.Column('published_by', sa.String(length=40), nullable=True),

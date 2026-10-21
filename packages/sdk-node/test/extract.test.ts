@@ -12,13 +12,12 @@ describe("extract", () => {
     expect(f.ip).toBe("203.0.113.9");
   });
 
-  it("falls back to the leftmost x-forwarded-for entry", () => {
-    const f = extract({
-      method: "GET",
-      path: "/a",
-      headers: { "x-forwarded-for": " 198.51.100.1 , 10.0.0.1, 10.0.0.2" },
-    });
-    expect(f.ip).toBe("198.51.100.1");
+  it("without trustedProxies never reads x-forwarded-for (socket peer only)", () => {
+    const headers = { "x-forwarded-for": " 198.51.100.1 , 10.0.0.1, 10.0.0.2" };
+    expect(extract({ method: "GET", path: "/a", headers }).ip).toBeNull();
+    expect(extract({ ip: "::ffff:203.0.113.4", method: "GET", path: "/a", headers }).ip).toBe(
+      "203.0.113.4"
+    );
   });
 
   it("extracts selected headers in canonical order as [name, value] pairs", () => {

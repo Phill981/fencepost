@@ -37,7 +37,7 @@ export const WORKER_BEHAVIOUR = {
 	rows: [
 		[
 			'extract',
-			'ip (`cf-connecting-ip` only, the `cloudflare` trusted-proxy preset; `X-Forwarded-For` is never read), ua, selected headers in order (including the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, fencepost token/cookie'
+			'ip (`cf-connecting-ip` only, the `cloudflare` trusted-proxy preset; `X-Forwarded-For` is never read), ua, selected headers in order (including the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), the normalised path (`packages/testdata/paths.json`: `/%62log/x`, `//blog//x` and `/a/../blog/x` are `/blog/x`; signed requests send the exact path), method, fencepost token/cookie. `FENCEPOST_ROUTES` matches the normalised path case-insensitively'
 		],
 		[
 			'fast-path',
@@ -54,7 +54,7 @@ export const WORKER_BEHAVIOUR = {
 		],
 		[
 			'refresh-license',
-			'`GET /v1/license` cached per isolate for 6 h; 402 → no-op (warn once/hour); unreachable → cached jwt until expiry (24 h), then no-op'
+			'`GET /v1/license` cached per isolate for 6 h, each fetch aborted after 5 s; the first requests of an isolate wait for it at most 500 ms together, then pass through while it carries on; a failed fetch is retried at most every 30 s; 402 → no-op (warn once/hour); unreachable → cached jwt until expiry (24 h), then no-op'
 		]
 	]
 };

@@ -132,7 +132,11 @@ export const fastapi: DocPage = {
 							'`"monitor"`',
 							'Default for decisions without a mode of their own: `"enforce"` or `"monitor"`. The decision API’s mode wins; `"off"` is the kill switch. See [Mode](#mode).'
 						],
-						['`routes`', 'every route', 'Route patterns to cover, e.g. `"/blog/*"`.'],
+						[
+							'`routes`',
+							'every route',
+							'Route patterns to cover, e.g. `"/blog/*"`. Matched case-insensitively against the normalised path (`/%62log/x`, `//blog//x` and `/a/../blog/x` are `/blog/x`).'
+						],
 						[
 							'`on_error`',
 							'`"allow"`',
@@ -168,7 +172,7 @@ trusted_proxies=[]               # trust nothing: always the socket peer`
 				{
 					type: 'note',
 					tone: 'warn',
-					text: 'Unset (`None`, the default) keeps the old rule for compatibility: the leftmost `X-Forwarded-For` entry, else the socket peer, which lets any client pick its IP; the middleware logs one warning (logger `fencepost`) when a request carries `X-Forwarded-For`. Uvicorn’s `--forwarded-allow-ips` rewrites only `scope["client"]`; with it in front, `trusted_proxies=[]` takes that peer as is.'
+					text: '**Changed default.** Unset (`None`), the client IP is the socket peer (`scope["client"]`) only and no header is read; before, the leftmost `X-Forwarded-For` entry won, which let any client pick its IP. The middleware logs one warning (logger `fencepost`) when a request carries `X-Forwarded-For`; behind a proxy set `trusted_proxies`. Platform headers count only from the platform’s published ranges, through a trusted proxy, or when there is no socket address. Uvicorn’s `--forwarded-allow-ips` rewrites only `scope["client"]`; with it in front, `trusted_proxies=[]` takes that peer as is.'
 				}
 			]
 		},
@@ -181,7 +185,7 @@ trusted_proxies=[]               # trust nothing: always the socket peer`
 					items: [
 						'**extract** — client IP (see [Client IP and proxies](#client-ip-and-proxies)), User-Agent, a small ordered set of headers (`accept*`, `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path and method. No bodies, no cookies, no auth headers.',
 						'**fast-path** — UA + IP check against cached crawler tables fetched by version from the API. CIDR matching is stdlib `ipaddress`, IPv4 and IPv6. Raw tooling UAs (`curl`, `python-requests`, `Scrapy`, …) are classified locally as unverified automation.',
-						'**decide** — `POST /v1/decide` with a **hard 25 ms budget**. Verdicts are cached per ip+ua for the server-provided TTL (bounded, max 10k entries); a TTL of 0 and every pay-per-crawl decision are never cached. On error or timeout the request proceeds per `on_error`.',
+						'**decide** — `POST /v1/decide` with a **hard 25 ms budget**. Verdicts are cached per ip, ua, method and normalised path for the server-provided TTL (bounded, max 10k entries); a TTL of 0 and every pay-per-crawl decision are never cached. On error or timeout the request proceeds per `on_error`.',
 						'**enforce** — see the table below. Responses the SDK generates or annotates carry `X-Fencepost-Request-Id`. When the effective mode is monitor (see [Mode](#mode)) nothing is ever enforced.',
 						'**report** — sampled events (1-in-10 allows, every non-allow and every charged allow) are batched to `POST /v1/events` in the background: flushed every 5 seconds or at 50 events. See [Events and privacy](#events-and-privacy).',
 						'**refresh-license** — on startup and every 6 hours the secret key is exchanged for a short-lived JWT and a tables version (`GET /v1/license`). On `402` the SDK becomes a no-op with an hourly warning log; if the API is unreachable, the cached JWT is used until it expires.'

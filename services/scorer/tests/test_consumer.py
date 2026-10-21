@@ -2,10 +2,18 @@
 
 import asyncio
 
-from conftest import FakeKafka, FakeRedis, FakeSink, encode, make_row
+from conftest import (
+    FakeKafka,
+    FakeRedis,
+    FakeSink,
+    encode,
+    encode_evidence,
+    make_evidence,
+    make_row,
+)
 
 from fencepost_scorer.consumer import ScorerConsumer
-from fencepost_scorer.reputation import ReputationTracker
+from fencepost_scorer.reputation import ReputationTracker, parse_evidence
 
 
 def build(batches, *, flush_interval_s=1000.0, flush_max_rows=500):
@@ -77,15 +85,34 @@ async def test_graceful_shutdown_drains_batch_and_stops_kafka():
     assert len(sink.batches) == 1
 
 
-async def test_flush_updates_reputation_and_writes_redis_keys():
-    rows = [encode(make_row(score=95, verdict="block", request_id=f"r{i}")) for i in range(40)]
-    consumer, kafka, sink, tracker, redis = build([rows], flush_interval_s=0.05)
+async def test_flush_updates_reputation_from_evidence_only():
+    """Regression (audit H1): forged event rows (score 100, block, sample_rate
+    1000) never reach reputation; decide's evidence does, and is not inserted."""
+    forged = [
+        encode(make_row(score=100, verdict="block", sample_rate=1000, request_id=f"f{i}",
+                        ip_prefix="198.51.100.0/24", ja4="t13d_victim", bad=1, hard=1))
+        for i in range(200)
+    ]
+    evidence = [
+        encode_evidence(make_evidence(site_id=f"site_{s}", bad=1, hard=1))
+        for s in "abc" for _ in range(30)
+    ]
+    consumer, kafka, sink, tracker, redis = build([forged + evidence], flush_interval_s=0.05)
     await run_until(consumer, kafka, sink.flushed.wait)
-    assert "fp:rep:ip:203.0.113.0/24" in redis.store
+    assert sink.inserted == 200  # rows inserted, evidence not
+    assert consumer.meter.evidence == 90
+    assert "fp:rep:ip:198.51.100.0/24" not in redis.store
+    assert "fp:rep:ja4:t13d_victim" not in redis.store
     value, ttl = redis.store["fp:rep:ip:203.0.113.0/24"]
-    assert int(value) > 0
-    assert ttl == 6 * 3600
-    assert tracker.keys_written >= 3
+    assert int(value) > 0 and ttl == 6 * 3600
+
+
+async def test_evidence_header_is_required():
+    """A body that looks like evidence but arrives without decide's header is a row."""
+    rows = [encode(make_evidence(bad=1, hard=1)) for _ in range(3)]
+    consumer, kafka, sink, tracker, redis = build([rows], flush_interval_s=0.05)
+    await run_until(consumer, kafka, lambda: asyncio.sleep(0.3))
+    assert consumer.meter.evidence == 0 and len(tracker) == 0
 
 
 async def test_meter_line_format():
@@ -116,8 +143,12 @@ class FlakyRedis(FakeRedis):
 async def test_redis_outage_does_not_kill_the_consumer():
     # Reproduces the lab crash: one lost Redis connection used to propagate
     # out of the consume loop and stop the scorer for good.
-    rows = [encode(make_row(request_id=f"r{i}")) for i in range(500)]
-    second = [encode(make_row(request_id=f"s{i}")) for i in range(500)]
+    rows = [encode(make_row(request_id=f"r{i}")) for i in range(499)] + [
+        encode_evidence(make_evidence())
+    ]
+    second = [encode(make_row(request_id=f"s{i}")) for i in range(499)] + [
+        encode_evidence(make_evidence())
+    ]
     kafka = FakeKafka([rows, second])
     sink = FakeSink()
     tracker = ReputationTracker()
@@ -134,7 +165,7 @@ async def test_redis_outage_does_not_kill_the_consumer():
     await run_until(consumer, kafka, two_flushes)
 
     # Events kept flowing into ClickHouse through the outage...
-    assert sink.inserted == 1000
+    assert sink.inserted == 998
     # ...the failure was counted, and the next flush republished everything.
     assert tracker.publish_failures == 1
     assert redis.store, "reputation keys must be written once Redis is back"
@@ -166,7 +197,7 @@ async def test_publish_uses_a_pipeline_when_available():
             raise AssertionError("must not fall back to one SET per key")
 
     tracker = ReputationTracker()
-    tracker.ingest([make_row(request_id="a"), make_row(request_id="b")])
+    tracker.ingest([parse_evidence(make_evidence()), parse_evidence(make_evidence(site_id="b"))])
     redis = PipelinedRedis()
     written = await tracker.publish(redis)
 

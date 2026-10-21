@@ -11,6 +11,7 @@ import contextlib
 import json
 import time
 from typing import Any
+from urllib.parse import unquote
 
 import httpx
 import pytest
@@ -167,8 +168,10 @@ async def call(
     scope_type: str = "http",
 ) -> tuple[int, dict[str, str], bytes]:
     """Drive one request through an ASGI app and collect the response."""
-    # Split "/path?query" the way an ASGI server fills the scope.
-    path, _, query = path.partition("?")
+    # Split "/path?query" the way an ASGI server fills the scope: "path" is
+    # percent-decoded, "raw_path" is what came over the wire.
+    raw_path, _, query = path.partition("?")
+    path = unquote(raw_path)
     raw_headers = [(b"user-agent", ua.encode())] if ua else []
     for name, value in headers or []:
         raw_headers.append((name.lower().encode(), value.encode()))
@@ -177,7 +180,7 @@ async def call(
         "http_version": "1.1",
         "method": method,
         "path": path,
-        "raw_path": path.encode(),
+        "raw_path": raw_path.encode(),
         "query_string": query.encode(),
         "scheme": "http",
         "headers": raw_headers,

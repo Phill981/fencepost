@@ -65,14 +65,16 @@ type Config struct {
 	// TrustedProxies lists the proxies whose X-Forwarded-For entries are
 	// believed: CIDRs, addresses, "loopback", "private", or a platform whose
 	// client-IP header is authoritative ("cloudflare", "vercel", "fly",
-	// "netlify"). X-Forwarded-For is walked from the right; the first
-	// address outside these ranges is the client. nil keeps the legacy
-	// TrustProxy rule (warned once when X-Forwarded-For is present); an empty
-	// non-nil slice trusts nothing. README "Client IP and proxies".
+	// "netlify"; counted only without a socket peer, from the platform's
+	// published ranges or through a trusted proxy). X-Forwarded-For is
+	// walked from the right; the first address outside these ranges is the
+	// client. nil: the socket peer only, no header is read (warned once when
+	// X-Forwarded-For is present); an empty non-nil slice trusts nothing.
+	// README "Client IP and proxies".
 	TrustedProxies []string
-	// TrustProxy (legacy, ignored when TrustedProxies is set) uses the
-	// leftmost X-Forwarded-For entry as the client IP, which any client can
-	// set. Prefer TrustedProxies.
+	// TrustProxy (legacy, ignored when TrustedProxies is set) is shorthand
+	// for TrustedProxies: []string{"loopback", "private"}. It no longer
+	// believes the leftmost X-Forwarded-For entry. Prefer TrustedProxies.
 	TrustProxy bool
 	// MaxCacheEntries bounds the ip+ua verdict LRU (default 10000).
 	MaxCacheEntries int
@@ -198,7 +200,6 @@ func newClient(cfg Config, o options) (c *Client) {
 		onError:      OnErrorAllow,
 		routes:       append([]string(nil), cfg.Routes...),
 		tarpit:       tarpit,
-		ipPolicy:     ipPolicy{trustProxy: cfg.TrustProxy},
 		readyTimeout: ready,
 		logf:         logf,
 		now:          now,
@@ -206,6 +207,9 @@ func newClient(cfg Config, o options) (c *Client) {
 		cache:        newVerdictCache(cfg.MaxCacheEntries, now),
 		stop:         make(chan struct{}),
 		hook:         o.hook,
+	}
+	if cfg.TrustedProxies == nil && cfg.TrustProxy {
+		c.ipPolicy.trust = compileTrustedProxies([]string{"loopback", "private"})
 	}
 	if cfg.TrustedProxies != nil {
 		c.ipPolicy.trust = compileTrustedProxies(cfg.TrustedProxies)
@@ -360,8 +364,8 @@ func (c *Client) decide(r *http.Request, rid string) Decision {
 
 	if c.ipPolicy.trust == nil && len(r.Header.Values("X-Forwarded-For")) > 0 && !c.warnedXFF.Swap(true) {
 		c.logf("[fencepost] requests carry X-Forwarded-For but TrustedProxies is not set: " +
-			"the client IP is the socket peer, or with TrustProxy the leftmost X-Forwarded-For " +
-			"entry, which a client can spoof. Set TrustedProxies (README \"Client IP and proxies\").")
+			"the client IP is the socket peer only and X-Forwarded-For is ignored. Behind a " +
+			"proxy, set TrustedProxies (README \"Client IP and proxies\").")
 	}
 
 	if c.lic == nil || c.closed.Load() {
@@ -403,7 +407,7 @@ func (c *Client) decide(r *http.Request, rid string) Decision {
 	if fp, ok := fastPath(f, tables, policy); ok {
 		info, source = fp, SourceFastPath
 	} else {
-		key := cacheKey(f.IP, f.UA)
+		key := cacheKey(f.IP, f.UA, f.Method, f.Path)
 		if cached, ok := c.cache.get(key); ok {
 			info, source = cached, SourceCache
 		} else {
@@ -466,7 +470,12 @@ func (c *Client) callDecide(parent context.Context, f Features, rid, jwt string)
 	ctx, cancel := context.WithTimeout(parent, DecideTimeout)
 	defer cancel()
 
+	// A signed request sends the exact path its signature covers; the
+	// decision API normalises it before matching routes.
 	path := f.Path
+	if f.RawPath != "" {
+		path = f.RawPath
+	}
 	if f.Query != "" {
 		path += "?" + f.Query
 	}

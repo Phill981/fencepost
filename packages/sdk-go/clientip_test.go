@@ -49,18 +49,50 @@ func TestClientIPPresetsMatchSharedTable(t *testing.T) {
 	}
 }
 
+func TestPlatformRangesMatchSharedTable(t *testing.T) {
+	raw, err := os.ReadFile("../testdata/platform-ranges.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var shared struct {
+		Platforms map[string]struct {
+			Header string   `json:"header"`
+			Ranges []string `json:"ranges"`
+		} `json:"platforms"`
+	}
+	if err := json.Unmarshal(raw, &shared); err != nil {
+		t.Fatal(err)
+	}
+	ranges := map[string][]string{}
+	for name, p := range shared.Platforms {
+		ranges[name] = p.Ranges
+		if PlatformHeaders[name] != p.Header {
+			t.Errorf("%s header = %q, want %q", name, PlatformHeaders[name], p.Header)
+		}
+	}
+	if !reflect.DeepEqual(PlatformRanges, ranges) {
+		t.Errorf("PlatformRanges = %v, want %v", PlatformRanges, ranges)
+	}
+	for name, list := range PlatformRanges {
+		if bad := compileTrustedProxies(list).invalid; len(bad) > 0 {
+			t.Errorf("%s: invalid ranges %v", name, bad)
+		}
+	}
+}
+
 func TestClientIPVectors(t *testing.T) {
 	for _, tc := range loadIPVectors(t).Cases {
-		if tc.TrustedProxies == nil {
-			continue
-		}
 		t.Run(tc.Name, func(t *testing.T) {
 			r := httptest.NewRequest("GET", "/", nil)
 			r.RemoteAddr = tc.Peer
 			for _, h := range tc.Headers {
 				r.Header.Add(h[0], h[1])
 			}
-			got := extract(r, ipPolicy{trust: compileTrustedProxies(tc.TrustedProxies)}).IP
+			var p ipPolicy
+			if tc.TrustedProxies != nil {
+				p.trust = compileTrustedProxies(tc.TrustedProxies)
+			}
+			got := extract(r, p).IP
 			if got != *tc.Want {
 				t.Errorf("ip = %q, want %q", got, *tc.Want)
 			}

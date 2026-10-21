@@ -67,6 +67,11 @@ interface DecideResponse {
 }
 
 const DECIDE_TIMEOUT_MS = 25;
+// The license API is off the hot path: a fetch gets 5 s, and a request waits
+// for the first one at most 500 ms (then it passes through and the fetch
+// carries on in the background).
+const LICENSE_TIMEOUT_MS = 5000;
+const READY_TIMEOUT_MS = 500;
 const TARPIT_MS = 2000; // never exceed 5000
 const LICENSE_TTL_MS = 6 * 60 * 60 * 1000;
 const JWT_FALLBACK_TTL_MS = 24 * 60 * 60 * 1000;
@@ -88,6 +93,9 @@ interface LicenseCache {
 
 let license: LicenseCache | null = null;
 let licenseInFlight: Promise<void> | null = null;
+let lastAttemptAt = 0;
+let readyBy = 0;
+const LICENSE_RETRY_MS = 30_000; // a failed fetch is retried at most this often
 let lastWarnAt = 0;
 
 function warnHourly(msg: string): void {
@@ -109,9 +117,12 @@ function jwtExpiry(jwt: string): number | null {
 }
 
 async function refreshLicense(env: Env, apiUrl: string): Promise<void> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LICENSE_TIMEOUT_MS);
   try {
     const res = await fetch(`${apiUrl}/v1/license`, {
       headers: { authorization: `Bearer ${env.FENCEPOST_KEY}` },
+      signal: controller.signal,
     });
     if (res.status === 402) {
       license = {
@@ -139,22 +150,35 @@ async function refreshLicense(env: Env, apiUrl: string): Promise<void> {
       paymentRequired: false,
     };
   } catch {
-    // Unreachable: keep whatever we have (fail-open).
+    // Unreachable or timed out: keep whatever we have (fail-open).
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 async function getJwt(env: Env, apiUrl: string, ctx: Ctx): Promise<string | null> {
   const now = Date.now();
   const stale = !license || now - license.fetchedAt > LICENSE_TTL_MS;
-  if (stale && !licenseInFlight) {
+  if (stale && !licenseInFlight && now - lastAttemptAt >= LICENSE_RETRY_MS) {
+    lastAttemptAt = now;
+    if (!license) readyBy = now + READY_TIMEOUT_MS;
     licenseInFlight = refreshLicense(env, apiUrl).finally(() => {
       licenseInFlight = null;
     });
-    if (!license) {
-      await licenseInFlight; // first request waits for the boot fetch
-    } else {
-      ctx.waitUntil(licenseInFlight); // refresh in the background
-    }
+    ctx.waitUntil(licenseInFlight); // the fetch outlives this request if need be
+  }
+  const wait = readyBy - Date.now();
+  if (!license && licenseInFlight && wait > 0) {
+    // The first requests wait for the boot fetch, together at most
+    // READY_TIMEOUT_MS: a hanging license API must not stall the site.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      licenseInFlight,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, wait);
+      }),
+    ]);
+    clearTimeout(timer);
   }
   if (!license || license.paymentRequired) return null;
   if (now >= license.jwtExpiresAt) {
@@ -264,14 +288,16 @@ function extract(request: Request) {
     }
   }
   // Only a signed request needs the host and query: the signature base
-  // covers them. Everything else keeps the data-minimised bare path.
+  // covers them, and it gets the path exactly as sent. Everything else
+  // sends the data-minimised, normalised bare path.
   const url = new URL(request.url);
   const signed = h.get("signature-input") !== null;
   return {
     ip,
     ua: h.get("user-agent"),
     hdr,
-    path: url.pathname,
+    path: normalizePath(url.pathname),
+    rawPath: signed ? url.pathname : null,
     method: request.method.toUpperCase(),
     tok,
     authority: signed ? url.host : null,
@@ -280,14 +306,122 @@ function extract(request: Request) {
 }
 
 /* ------------------------------------------------------------------ */
+/* path normalisation (packages/testdata/paths.json, as @fencepost/node) */
+/* ------------------------------------------------------------------ */
+
+// "/%62log/x", "//blog//x" and "/a/../blog/x" are all "/blog/x": an encoding
+// trick cannot dodge a route rule. Escapes that would change the path's
+// structure (% / ? #) and control characters stay encoded.
+const KEEP_ENCODED = new Set([0x25, 0x2f, 0x3f, 0x23]);
+
+function hexValue(c: number): number {
+  if (c >= 0x30 && c <= 0x39) return c - 0x30;
+  if (c >= 0x41 && c <= 0x46) return c - 0x37;
+  if (c >= 0x61 && c <= 0x66) return c - 0x57;
+  return -1;
+}
+
+function utf8Length(bytes: number[], i: number): number {
+  const b0 = bytes[i] as number;
+  let n = 0;
+  let lo = 0x80;
+  let hi = 0xbf;
+  if (b0 >= 0xc2 && b0 <= 0xdf) n = 2;
+  else if (b0 >= 0xe0 && b0 <= 0xef) {
+    n = 3;
+    if (b0 === 0xe0) lo = 0xa0;
+    if (b0 === 0xed) hi = 0x9f;
+  } else if (b0 >= 0xf0 && b0 <= 0xf4) {
+    n = 4;
+    if (b0 === 0xf0) lo = 0x90;
+    if (b0 === 0xf4) hi = 0x8f;
+  } else return 0;
+  if (i + n > bytes.length) return 0;
+  for (let k = 1; k < n; k++) {
+    const b = bytes[i + k] as number;
+    if (b < (k === 1 ? lo : 0x80) || b > (k === 1 ? hi : 0xbf)) return 0;
+  }
+  return n;
+}
+
+function normalizePath(raw: string): string {
+  try {
+    if (!raw) return "/";
+    const input = new TextEncoder().encode(raw);
+    const bytes: number[] = [];
+    const escaped: boolean[] = [];
+    for (let i = 0; i < input.length; i++) {
+      const b = input[i] as number;
+      if (b === 0x25 && i + 2 < input.length) {
+        const h = hexValue(input[i + 1] as number);
+        const l = hexValue(input[i + 2] as number);
+        if (h >= 0 && l >= 0) {
+          bytes.push(h * 16 + l);
+          escaped.push(true);
+          i += 2;
+          continue;
+        }
+      }
+      bytes.push(b);
+      escaped.push(false);
+    }
+    const pct = (b: number) => "%" + b.toString(16).toUpperCase().padStart(2, "0");
+    let out = "";
+    for (let i = 0; i < bytes.length; ) {
+      const b = bytes[i] as number;
+      if (b < 0x80) {
+        const control = b < 0x20 || b === 0x7f;
+        out += control || (escaped[i] && KEEP_ENCODED.has(b)) ? pct(b) : String.fromCharCode(b);
+        i += 1;
+        continue;
+      }
+      const n = utf8Length(bytes, i);
+      if (n === 0) {
+        out += pct(b);
+        i += 1;
+        continue;
+      }
+      out += new TextDecoder().decode(Uint8Array.from(bytes.slice(i, i + n)));
+      i += n;
+    }
+    const segs = (out.startsWith("/") ? out : `/${out}`).split("/");
+    const stack: string[] = [];
+    let trailing = false;
+    for (let i = 1; i < segs.length; i++) {
+      const seg = segs[i] as string;
+      const last = i === segs.length - 1;
+      if (seg === "" || seg === "." || seg === "..") {
+        if (seg === "..") stack.pop();
+        if (last) trailing = true;
+        continue;
+      }
+      stack.push(seg);
+    }
+    return stack.length === 0 ? "/" : `/${stack.join("/")}${trailing ? "/" : ""}`;
+  } catch {
+    return "/";
+  }
+}
+
+/** The path as the client sent it (no query): Request.url keeps it encoded. */
+function rawPath(request: Request): string {
+  try {
+    return new URL(request.url).pathname;
+  } catch {
+    return "/";
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* routes                                                              */
 /* ------------------------------------------------------------------ */
 
+// Case-insensitive, against the normalised path.
 function matchesRoute(path: string, patterns: string[]): boolean {
   if (patterns.length === 0) return true;
-  const segs = path.split("/").filter(Boolean);
+  const segs = path.toLowerCase().split("/").filter(Boolean);
   outer: for (const pattern of patterns) {
-    const pat = pattern.trim().split("/").filter(Boolean);
+    const pat = pattern.trim().toLowerCase().split("/").filter(Boolean);
     for (let i = 0; i < pat.length; i++) {
       const p = pat[i];
       const isLast = i === pat.length - 1;
@@ -414,7 +548,7 @@ async function decide(
           rid,
           ip: features.ip,
           method: features.method,
-          path: features.query ? `${features.path}?${features.query}` : features.path,
+          path: `${features.rawPath ?? features.path}${features.query ? `?${features.query}` : ""}`,
           ua: features.ua,
           authority: features.authority ?? undefined,
           hdr: features.hdr,
@@ -464,8 +598,7 @@ async function handle(request: Request, env: Env, ctx: Ctx): Promise<Response> {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  const path = new URL(request.url).pathname;
-  if (!matchesRoute(path, routes)) return fetch(request); // bypass
+  if (!matchesRoute(normalizePath(rawPath(request)), routes)) return fetch(request); // bypass
 
   const jwt = await getJwt(env, apiUrl, ctx);
   if (!jwt) return fetch(request); // no-op (402 / expired / unreachable)

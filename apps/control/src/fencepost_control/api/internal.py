@@ -33,6 +33,11 @@ async def check_internal_token(
 @router.get("/entitlements", dependencies=[Depends(check_internal_token)])
 async def entitlements(
     x_fencepost_key: str | None = Header(default=None, description="full API key secret"),
+    x_fencepost_key_hash: str | None = Header(
+        default=None,
+        description="sha256 hex of the key: decide's revocation re-check of a license JWT "
+        "(claim kh), which never holds the secret itself",
+    ),
     key: str | None = Query(
         default=None,
         deprecated=True,
@@ -43,16 +48,19 @@ async def entitlements(
 ):
     # The header keeps the secret out of access logs and proxy URLs.
     key = x_fencepost_key or key
-    if not key:
+    by_hash = (x_fencepost_key_hash or "").strip().lower() if not key else ""
+    if not key and not (len(by_hash) == 64 and all(c in "0123456789abcdef" for c in by_hash)):
         raise HTTPException(status_code=422, detail="X-Fencepost-Key header required")
-    api_key = await db.scalar(select(ApiKey).where(ApiKey.hash == sha256_hex(key)))
+    key_hash = sha256_hex(key) if key else by_hash
+    api_key = await db.scalar(select(ApiKey).where(ApiKey.hash == key_hash))
     now = utcnow()
     if api_key is None or (api_key.expires_at and api_key.expires_at <= now):
         raise HTTPException(status_code=404, detail="Unknown or expired key")
 
-    api_key.last_seen_at = now
-    if host:
-        api_key.last_seen_host = host
+    if key:  # a hash re-check is decide's background revalidation, not an SDK sighting
+        api_key.last_seen_at = now
+        if host:
+            api_key.last_seen_host = host
 
     site = await db.get(Site, api_key.site_id)
     org = await db.get(Org, site.org_id)
@@ -65,6 +73,9 @@ async def entitlements(
         "plan": normalize_plan(org.plan),
         "status": site.status,
         "region": site_region(site),
+        # Registered domains: decide signs them into the license and binds Web
+        # Bot Auth signatures (@authority) to them.
+        "domains": [d for d in (site.domains or []) if isinstance(d, str)][:50],
     }
     if site.status == "suspended":
         return JSONResponse(status_code=402, content=body)

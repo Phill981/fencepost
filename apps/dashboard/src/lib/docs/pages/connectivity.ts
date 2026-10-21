@@ -326,7 +326,7 @@ export const connectivity: DocPage = {
 						[
 							'`ttl`',
 							'int seconds',
-							'how long the SDK may cache this verdict per IP + UA: 60, or 0 for charge decisions (never cached)'
+							'how long the SDK may cache this verdict per IP, UA, method and path: 60, or 0 for charge decisions (never cached)'
 						],
 						[
 							'`reason`',
@@ -451,7 +451,7 @@ export const connectivity: DocPage = {
 				},
 				{
 					type: 'p',
-					text: 'Verdicts are cached per IP + User-Agent for the response’s `ttl` (bounded to 10,000 entries), so a route flipped in the dashboard takes effect within the policy refresh (60 s) plus the cache (60 s). The kill switch is local: `mode: "off"` makes no API calls at all. Per-SDK details: [Node](/docs/nextjs#fail-open-guarantees), [Python](/docs/fastapi#the-one-rule), [Go](/docs/go#fail-open-guarantees), [Ruby](/docs/ruby), [PHP](/docs/php), [Cloudflare Worker](/docs/cloudflare-worker#fail-open-guarantee).'
+					text: 'Verdicts are cached per IP, User-Agent, method and normalised path for the response’s `ttl` (bounded to 10,000 entries), so a route flipped in the dashboard takes effect within the policy refresh (60 s) plus the cache (60 s). The kill switch is local: `mode: "off"` makes no API calls at all. Per-SDK details: [Node](/docs/nextjs#fail-open-guarantees), [Python](/docs/fastapi#the-one-rule), [Go](/docs/go#fail-open-guarantees), [Ruby](/docs/ruby), [PHP](/docs/php), [Cloudflare Worker](/docs/cloudflare-worker#fail-open-guarantee).'
 				}
 			]
 		},
@@ -554,17 +554,30 @@ export const connectivity: DocPage = {
 							'`private`',
 							'`10/8`, `172.16/12`, `192.168/16`, `100.64/10`, `169.254/16`, `fc00::/7`, `fe80::/10`'
 						],
-						['`cloudflare`', 'the platform header `CF-Connecting-IP` is the client'],
-						['`vercel`', '`X-Vercel-Forwarded-For` is the client'],
-						['`fly`', '`Fly-Client-IP` is the client'],
-						['`netlify`', '`X-Nf-Client-Connection-Ip` is the client']
+						[
+							'`cloudflare`',
+							'the platform header `CF-Connecting-IP` is the client, when the connection comes from Cloudflare’s published ranges'
+						],
+						[
+							'`vercel`',
+							'`X-Vercel-Forwarded-For` is the client (Vercel publishes no proxy ranges: only without a socket address or through a trusted proxy)'
+						],
+						[
+							'`fly`',
+							'`Fly-Client-IP` is the client, from Fly’s private network (`172.16.0.0/12`, `fdaa::/16`)'
+						],
+						[
+							'`netlify`',
+							'`X-Nf-Client-Connection-Ip` is the client (no published ranges: as for Vercel)'
+						]
 					]
 				},
 				{
 					type: 'list',
 					ordered: true,
 					items: [
-						'A configured platform header that holds one valid address wins (first configured first). Use a platform preset only when the origin is reachable through that platform alone: anyone who reaches it directly can set the header.',
+						'Nothing configured: the peer (the socket address) is the client and **no header is read**, neither `X-Forwarded-For` nor a platform header.',
+						'A configured platform header that holds one valid address wins (first configured first), but only when the peer is in that platform’s published ranges, the peer is itself a trusted proxy, or there is no socket address (edge and serverless runtimes). Anyone else who reaches the origin directly could set the header.',
 						'A peer (the socket address) outside the trusted ranges is the client; its `X-Forwarded-For` is ignored.',
 						'Otherwise `X-Forwarded-For` (every such header, in order) is walked **from the right**: the first address outside the trusted ranges is the client. A malformed or empty entry stops the walk at the nearest trusted hop; when every hop is trusted, the leftmost entry is the client.',
 						'An unknown peer (Next.js middleware has no socket address; a Unix socket is not an address) counts as trusted: the walk starts at the rightmost entry.',
@@ -573,36 +586,37 @@ export const connectivity: DocPage = {
 				},
 				{
 					type: 'p',
-					text: 'The rules are pinned by one file, `packages/testdata/client-ip.json`, that every SDK’s test suite runs (presets included), so the languages cannot drift apart.'
+					text: 'The rules are pinned by one file, `packages/testdata/client-ip.json`, that every SDK’s test suite runs (presets included), so the languages cannot drift apart. The platforms’ source ranges ship as data next to it (`packages/testdata/platform-ranges.json`, with how to update them in that folder’s README); every SDK embeds the same table and its tests check it.'
 				},
 				{
 					type: 'table',
-					head: ['SDK', 'option', 'unset (legacy, warned once)'],
+					head: ['SDK', 'option', 'unset (the default, warned once)'],
 					rows: [
 						[
-							'Node / Next.js',
-							'`trustedProxies: ["vercel"]`',
-							'the `ip` you pass, else the leftmost `x-forwarded-for`'
+							'Node',
+							'`trustedProxies: ["loopback"]`',
+							'the `ip` you pass (the socket address) only'
 						],
 						[
-							'Python (ASGI)',
-							'`trusted_proxies=["loopback"]`',
-							'the leftmost `X-Forwarded-For`, else the ASGI `client`'
+							'Next.js adapter',
+							'`trustedProxies: ["vercel"]`',
+							'`vercel` on Vercel (`VERCEL=1`), `netlify` on Netlify (`NETLIFY=true` or its edge runtime); elsewhere no client IP and one warning'
 						],
+						['Python (ASGI)', '`trusted_proxies=["loopback"]`', 'the ASGI `client` only'],
 						[
 							'Go',
 							'`TrustedProxies: []string{"private"}`',
-							'`r.RemoteAddr`; legacy `TrustProxy: true` → leftmost `X-Forwarded-For`'
+							'`r.RemoteAddr` only; legacy `TrustProxy: true` = `loopback` + `private`'
 						],
 						[
 							'Ruby (Rack)',
 							'`trusted_proxies: ["loopback"]`',
-							'`REMOTE_ADDR`; legacy `trust_proxy: true` → leftmost `X-Forwarded-For`'
+							'`REMOTE_ADDR` only; legacy `trust_proxy: true` = `loopback` + `private`'
 						],
 						[
 							'PHP',
 							"`'trustedProxies' => ['private']`",
-							'`REMOTE_ADDR`; legacy `trustProxy: true` → leftmost `X-Forwarded-For`'
+							'`REMOTE_ADDR` only; legacy `trustProxy: true` = `loopback` + `private`'
 						],
 						[
 							'Cloudflare Worker',
@@ -614,7 +628,7 @@ export const connectivity: DocPage = {
 				{
 					type: 'note',
 					tone: 'warn',
-					text: 'Without a trusted-proxies setting the SDKs keep their old rule for compatibility, and Node and Python then take the **leftmost** `X-Forwarded-For` entry, which any client can set. Each SDK logs one warning per instance when a request carries `X-Forwarded-For` and nothing is configured. The install testbed sets `0.0.0.0/0` and `::/0` on purpose so its simulated visitors can pick their addresses; never copy that.'
+					text: '**Behaviour change.** Without a trusted-proxies setting every SDK now uses the socket address only. Before, Node (without an `ip`), the Next.js adapter and Python took the **leftmost** `X-Forwarded-For` entry, which any client can set, the legacy `TrustProxy` / `trust_proxy` / `trustProxy` switches did the same, and platform headers were believed from any peer. Behind a proxy or CDN, set the trusted proxies, or the SDK sees your proxy’s address for every visitor. Each SDK logs one warning per instance when a request carries `X-Forwarded-For` and nothing is configured. The install testbed sets `0.0.0.0/0` and `::/0` on purpose so its simulated visitors can pick their addresses; never copy that.'
 				},
 				{
 					type: 'list',
@@ -712,7 +726,7 @@ export const connectivity: DocPage = {
 							'60 s, refreshed in the background, stale served meanwhile; a dashboard change reaches decisions within 60 s'
 						],
 						[
-							'verdict per IP + UA',
+							'verdict per IP, UA, method and path',
 							'SDK',
 							'the response’s `ttl` (60 s; 0 and charge decisions never); LRU of 10,000'
 						],

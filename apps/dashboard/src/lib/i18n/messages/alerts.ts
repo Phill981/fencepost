@@ -199,6 +199,14 @@ export const en = {
 	'alerts.log.redirect': 'HTTP {status} (redirect not followed)',
 	'alerts.log.failed': 'failed',
 	'alerts.log.ms': '{n} ms',
+	'alerts.log.state': 'Status',
+	'alerts.logHint':
+		'Alerts are queued and retried for up to 24 hours (8 attempts, same delivery id); a test is one attempt.',
+	'alerts.state.delivered': 'delivered',
+	'alerts.state.retried': 'retried',
+	'alerts.state.retrying': 'retrying, next try {time}',
+	'alerts.state.pending': 'pending',
+	'alerts.state.failed': 'failed',
 	'alerts.pickOne': 'Pick at least one destination, or pause the alert instead.',
 	'alerts.systemPickHint':
 		"Email to the owner follows the owner's notification settings; Slack and webhooks go to the whole organization."
@@ -408,6 +416,14 @@ export const de: Translation<typeof en> = {
 	'alerts.log.redirect': 'HTTP {status} (Weiterleitung nicht gefolgt)',
 	'alerts.log.failed': 'fehlgeschlagen',
 	'alerts.log.ms': '{n} ms',
+	'alerts.log.state': 'Status',
+	'alerts.logHint':
+		'Alarme werden in eine Warteschlange gestellt und bis zu 24 Stunden lang wiederholt (8 Versuche, gleiche Zustell-ID); ein Test ist ein einzelner Versuch.',
+	'alerts.state.delivered': 'zugestellt',
+	'alerts.state.retried': 'wiederholt',
+	'alerts.state.retrying': 'wird wiederholt, nächster Versuch {time}',
+	'alerts.state.pending': 'ausstehend',
+	'alerts.state.failed': 'fehlgeschlagen',
 	'alerts.pickOne': 'Wählen Sie mindestens ein Ziel – oder pausieren Sie den Alarm stattdessen.',
 	'alerts.systemPickHint':
 		'E-Mails an den Inhaber folgen dessen Benachrichtigungseinstellungen; Slack und Webhooks gehen an die ganze Organisation.'

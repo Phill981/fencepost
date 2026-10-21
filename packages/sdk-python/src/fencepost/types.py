@@ -27,6 +27,7 @@ class Extracted:
     ip: str
     ua: str
     headers: list[list[str]]  # ordered [name, value] pairs of selected headers
+    #: The normalised path (packages/testdata/paths.json), no query.
     path: str
     method: str
     #: Solved challenge token from the cookie or header, when present.
@@ -34,6 +35,8 @@ class Extracted:
     #: Host and query string — set only for Web Bot Auth signed requests.
     authority: str | None = None
     query: str | None = None
+    #: The path exactly as received — set only for Web Bot Auth signed requests.
+    raw_path: str | None = None
     #: Host of a cross-site Referer only (lowercased, no scheme/port/path/query,
     #: leading "www." stripped); "" when absent, same-site or malformed.
     referer_host: str = ""
@@ -135,8 +138,10 @@ class Config:
     keepalive_interval: float = 300.0
     #: Proxies whose X-Forwarded-For entries are believed: CIDRs, addresses,
     #: "loopback", "private", or a platform ("cloudflare", "vercel", "fly",
-    #: "netlify"). None keeps the legacy leftmost X-Forwarded-For (warned
-    #: once); [] trusts nothing. README "Client IP and proxies".
+    #: "netlify"; counted only without a socket peer, from the platform's
+    #: published ranges or through a trusted proxy). None: the socket peer
+    #: only, no header is read (warned once when X-Forwarded-For is present).
+    #: README "Client IP and proxies".
     trusted_proxies: list[str] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 

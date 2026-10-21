@@ -10,8 +10,9 @@ class RouteMatcher:
 
     ``None`` or an empty list means "all routes". ``"/blog/*"`` matches
     ``/blog``, ``/blog/`` and anything below it; a pattern without a
-    wildcard matches exactly. Non-matching requests bypass Fencepost
-    entirely.
+    wildcard matches exactly (a trailing slash aside). Matching is
+    case-insensitive and expects the normalised path (``fencepost.paths``).
+    Non-matching requests bypass Fencepost entirely.
     """
 
     def __init__(self, routes: Iterable[str] | None = None) -> None:
@@ -23,7 +24,7 @@ class RouteMatcher:
         if not patterns:
             self._match_all = True
             return
-        for pattern in patterns:
+        for pattern in (p.lower() for p in patterns):
             if pattern in ("*", "/*"):
                 self._match_all = True
             elif pattern.endswith("/*"):
@@ -31,11 +32,12 @@ class RouteMatcher:
                 self._exact.add(base)
                 self._prefixes.append(base.rstrip("/") + "/")
             else:
-                self._exact.add(pattern)
+                self._exact.add(pattern.rstrip("/") or "/")
 
     def matches(self, path: str) -> bool:
         if self._match_all:
             return True
-        if path in self._exact:
+        path = path.lower()
+        if (path.rstrip("/") or "/") in self._exact:
             return True
         return any(path.startswith(prefix) for prefix in self._prefixes)

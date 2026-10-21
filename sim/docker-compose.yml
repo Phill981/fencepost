@@ -157,6 +157,9 @@ services:
       CLICKHOUSE_URL: http://fp_ingest:fencepost-ingest@clickhouse:8123
       REDIS_URL: redis://:fencepost@redis:6379/0
       METRICS_PORT: "9100"
+      # The lab has one site; production requires 3 distinct sites to agree
+      # before shared reputation condemns an identifier (REP_MIN_SITES).
+      REP_MIN_SITES: "1"
     ports:
       - "127.0.0.1:9100:9100" # scorer /healthz and /metrics
     networks: [simlab]
@@ -180,6 +183,7 @@ services:
       CLICKHOUSE_URL: http://fp_ingest:fencepost-ingest@clickhouse-us:8123
       REDIS_URL: redis://:fencepost@redis:6379/1
       METRICS_PORT: "9100"
+      REP_MIN_SITES: "1" # one lab site, see scorer above
     networks: [simlab]
     depends_on:
       redpanda:
@@ -258,6 +262,9 @@ services:
       context: .. # repo root: the image bakes in packages/bots/bots.json
       dockerfile: services/decide/Dockerfile
     environment:
+      # Explicit: with CONTROL_URL set and no environment, decide assumes
+      # production and refuses the dev secrets below.
+      FENCEPOST_ENVIRONMENT: dev
       CONTROL_URL: http://control:8000
       INTERNAL_TOKEN: dev-internal-token
       FENCEPOST_JWT_SECRET: dev-secret-change-me
@@ -346,6 +353,10 @@ services:
       FENCEPOST_MODE: monitor
       # The dashboard's browser origin, for the CORS check.
       FENCEPOST_DASHBOARD_ORIGIN: http://app.localhost:8080
+      # The container listens on 0.0.0.0 so the port mapping works; the
+      # testbed refuses that without this (apps/testbed/README.md). The
+      # mapping below keeps it on the host's loopback.
+      TESTBED_ALLOW_PUBLIC: "1"
     ports:
       - "127.0.0.1:8090:8090"
     networks: [simlab]

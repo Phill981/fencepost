@@ -2,8 +2,12 @@
  * Client IP behind proxies (`trustedProxies`). The same semantics in every
  * Fencepost SDK, pinned by packages/testdata/client-ip.json:
  *
+ * 0. Not configured (`trustedProxies` unset): the socket peer, nothing else.
+ *    No header is read, so no client can choose its own address.
  * 1. A configured platform preset whose header carries one valid address
- *    wins (first configured first).
+ *    wins (first configured first), but only when there is no socket peer
+ *    (edge/serverless), the peer is in the platform's published ranges
+ *    (PLATFORM_RANGES) or the peer is itself a trusted proxy.
  * 2. A known peer outside the trusted ranges is the client.
  * 3. Otherwise X-Forwarded-For is walked from the right; the first address
  *    outside the trusted ranges is the client. A malformed entry stops the
@@ -34,16 +38,57 @@ export const PLATFORM_HEADERS: Readonly<Record<string, string>> = {
   netlify: "x-nf-client-connection-ip",
 };
 
+/**
+ * Where each platform's header may come from (packages/testdata/
+ * platform-ranges.json, how to update it: its README). Empty: the platform
+ * publishes no proxy ranges, so only a missing socket or a trusted proxy
+ * vouches for its header.
+ */
+export const PLATFORM_RANGES: Readonly<Record<string, readonly string[]>> = {
+  cloudflare: [
+    "173.245.48.0/20",
+    "103.21.244.0/22",
+    "103.22.200.0/22",
+    "103.31.4.0/22",
+    "141.101.64.0/18",
+    "108.162.192.0/18",
+    "190.93.240.0/20",
+    "188.114.96.0/20",
+    "197.234.240.0/22",
+    "198.41.128.0/17",
+    "162.158.0.0/15",
+    "104.16.0.0/13",
+    "104.24.0.0/14",
+    "172.64.0.0/13",
+    "131.0.72.0/22",
+    "2400:cb00::/32",
+    "2606:4700::/32",
+    "2803:f800::/32",
+    "2405:b500::/32",
+    "2405:8100::/32",
+    "2a06:98c0::/29",
+    "2c0f:f248::/32",
+  ],
+  fly: ["172.16.0.0/12", "fdaa::/16"],
+  vercel: [],
+  netlify: [],
+};
+
 interface Range {
   version: 4 | 6;
   value: bigint;
   bits: number;
 }
 
+interface Platform {
+  header: string;
+  ranges: Range[];
+}
+
 export interface TrustConfig {
   ranges: Range[];
-  /** Platform header names, in configured order. */
-  headers: string[];
+  /** Platform presets (header + source ranges), in configured order. */
+  platforms: Platform[];
   /** Entries that are neither a preset nor a valid address/CIDR (ignored). */
   invalid: string[];
 }
@@ -115,7 +160,7 @@ function parseRange(entry: string): Range | null {
 
 /** Compile a `trustedProxies` list once; invalid entries are kept aside. */
 export function compileTrustedProxies(entries: readonly unknown[]): TrustConfig {
-  const out: TrustConfig = { ranges: [], headers: [], invalid: [] };
+  const out: TrustConfig = { ranges: [], platforms: [], invalid: [] };
   for (const raw of entries) {
     const entry = typeof raw === "string" ? raw.trim() : "";
     const preset = TRUST_PRESETS[entry];
@@ -123,7 +168,10 @@ export function compileTrustedProxies(entries: readonly unknown[]): TrustConfig 
     if (preset) {
       for (const cidr of preset) out.ranges.push(parseRange(cidr) as Range);
     } else if (platform) {
-      if (!out.headers.includes(platform)) out.headers.push(platform);
+      if (!out.platforms.some((p) => p.header === platform)) {
+        const ranges = (PLATFORM_RANGES[entry] ?? []).map((c) => parseRange(c) as Range);
+        out.platforms.push({ header: platform, ranges });
+      }
     } else {
       const range = entry ? parseRange(entry) : null;
       if (range) out.ranges.push(range);
@@ -153,12 +201,14 @@ export function resolveClientIp(
   forwardedFor: readonly string[],
   trust: TrustConfig
 ): string {
-  for (const name of trust.headers) {
-    const addr = parseAddress(header(name));
+  const peerAddr = parseAddress(peer);
+  const peerTrusted = peerAddr !== null && trusted(peerAddr, trust.ranges);
+  for (const p of trust.platforms) {
+    if (peerAddr && !peerTrusted && !trusted(peerAddr, p.ranges)) continue;
+    const addr = parseAddress(header(p.header));
     if (addr) return addr.text;
   }
-  const peerAddr = parseAddress(peer);
-  if (peerAddr && !trusted(peerAddr, trust.ranges)) return peerAddr.text;
+  if (peerAddr && !peerTrusted) return peerAddr.text;
 
   let candidate = peerAddr ? peerAddr.text : "";
   const entries = forwardedFor.join(",");
@@ -171,4 +221,9 @@ export function resolveClientIp(
     candidate = addr.text;
   }
   return candidate;
+}
+
+/** The client IP without `trustedProxies`: the socket peer only ("" when none). */
+export function peerClientIp(peer: string | null | undefined): string {
+  return parseAddress(peer)?.text ?? "";
 }

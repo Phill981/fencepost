@@ -14,6 +14,9 @@ Every knob is a plain environment variable (no prefix magic):
   REP_TTL_S          TTL on fp:rep:* keys                (default: 21600 = 6 h)
   REP_HALF_LIFE_S    reputation decay half-life          (default: 7200 = 2 h)
   REGION             data region this scorer serves      (default: eu)
+  REP_MIN_SITES      distinct sites that must report bad evidence before an
+                     identifier gets a reputation          (default: 3)
+  REP_MAX_IDS        identifiers tracked in memory         (default: 200000)
 
 Data residency: run one scorer per data region, each consuming only its
 region's topic and writing only its region's ClickHouse and Redis. For a
@@ -44,6 +47,10 @@ class Config:
     metrics_port: int = 9100
     #: Data region this instance serves (labels logs; picks topic/group defaults).
     region: str = "eu"
+    #: Distinct sites needed before shared reputation condemns an identifier.
+    rep_min_sites: int = 3
+    #: Bound on tracked identifiers (lowest volume evicted first).
+    rep_max_ids: int = 200_000
 
     @classmethod
     def from_env(cls, env: dict[str, str] | None = None) -> Config:
@@ -66,4 +73,6 @@ class Config:
             rep_ttl_s=int(e.get("REP_TTL_S", d.rep_ttl_s)),
             rep_half_life_s=float(e.get("REP_HALF_LIFE_S", d.rep_half_life_s)),
             metrics_port=int(e.get("METRICS_PORT", d.metrics_port)),
+            rep_min_sites=max(1, int(e.get("REP_MIN_SITES", d.rep_min_sites))),
+            rep_max_ids=max(1, int(e.get("REP_MAX_IDS", d.rep_max_ids))),
         )

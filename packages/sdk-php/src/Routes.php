@@ -72,9 +72,10 @@ final class Routes
             if ($patterns === []) {
                 return true;
             }
-            $segs = self::segments($path);
+            // Case-insensitive, against the normalised path (Path).
+            $segs = self::segments(strtolower($path));
             foreach ($patterns as $p) {
-                if (self::matchOne(self::segments((string) $p), $segs)) {
+                if (self::matchOne(self::segments(strtolower((string) $p)), $segs)) {
                     return true;
                 }
             }

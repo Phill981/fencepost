@@ -11,6 +11,14 @@ weights, policy — comes from the server against a license JWT.
 - **Fail-open always**: the SDK never throws on your request path and never
   blocks on reporting.
 
+
+> **Behaviour change (unreleased).** Without `trustedProxies` the client IP is
+> now the socket peer only; no `X-Forwarded-For` or platform header is read.
+> Behind a proxy, load balancer or CDN, set `trustedProxies` (see
+> [Client IP and proxies](#client-ip-and-proxies)), or every visitor gets your
+> proxy's address. Verdicts are also cached per route now, and paths are
+> normalised. Details: [CHANGELOG](CHANGELOG.md).
+
 ## Install
 
 ```sh
@@ -92,13 +100,13 @@ fp.close();
 | `apiUrl` | `$FENCEPOST_API_URL` or `https://api.fencepost.dev` | API base URL. |
 | `site` | — | Site identifier sent with decide/event calls. |
 | `mode` | `"monitor"` | `"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule's mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`. |
-| `routes` | all | Route patterns; non-matching requests are allowed with **no** processing. |
+| `routes` | all | Route patterns; non-matching requests are allowed with **no** processing. Matched case-insensitively against the normalised path (`/%62log/x`, `//blog//x` and `/a/../blog/x` are `/blog/x`). |
 | `onError` | `"allow"` | On decide timeout/error: `"allow"` or `"allow-flagged"` (adds `X-Fencepost-Flagged: 1`). |
-| `cachePath` | — | Optional file path to persist the license/tables cache. |
+| `cachePath` | — | Optional file path to persist the license/tables cache (written owner-only, `0600`, via a temp file and rename: it holds the license JWT). |
 | `tarpitMs` | `2000` | Tarpit delay, capped at 5000 ms. |
-| `maxCacheEntries` | `10000` | Bound of the per-`ip+ua` verdict LRU cache. |
+| `maxCacheEntries` | `10000` | Bound of the verdict LRU cache (keyed by `ip`, `ua`, method and normalised path). |
 | `exposeTrafficClass` | `false` | Bot-free analytics: put a coarse `human` / `automated` flag on pass decisions (`decision.trafficClass`, `x-fencepost-traffic` header). See [Bot-free analytics](#bot-free-analytics-opt-in). |
-| `trustedProxies` | unset | Proxies whose `x-forwarded-for` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies). |
+| `trustedProxies` | unset (socket address only; Next.js: Vercel/Netlify detected) | Proxies whose `x-forwarded-for` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies). |
 | `keepAlive` | auto | Idle keep-alive (README "Keep-alive (idle sites)"): on in a long-lived Node.js process, off in edge runtimes, Cloudflare Workers and serverless functions. `true` forces it on, `false` switches it off. |
 | `onDecision` | — | `(decision, context) => void`, called after every decision (bypassed, no-op and kill-switch ones too) with the request facts it was made from. See [Status and the decision hook](#status-and-the-decision-hook). |
 
@@ -177,10 +185,14 @@ entries your own proxies added are trustworthy, and those are on the right.
 Resolution, identical in every Fencepost SDK (shared test vectors in
 [`packages/testdata/client-ip.json`](../testdata/client-ip.json)):
 
+0. Nothing configured: the socket peer is the client and **no header is
+   read**, neither `X-Forwarded-For` nor a platform header.
 1. A configured platform header that holds one valid address wins (first
-   configured first). Use a platform preset only when the origin is reachable
-   through that platform alone; anyone who can reach it directly can set the
-   header.
+   configured first), but only when the peer is in that platform's published
+   ranges ([`packages/testdata/platform-ranges.json`](../testdata/platform-ranges.json):
+   Cloudflare's list, Fly's private network; Vercel and Netlify publish none),
+   the peer is itself a trusted proxy, or there is no peer at all (edge and
+   serverless runtimes).
 2. A peer (`ip` passed to `handle`) outside the trusted ranges is the client;
    its `x-forwarded-for` is ignored.
 3. Otherwise `x-forwarded-for` (all such headers, in order) is walked from
@@ -202,10 +214,20 @@ trustedProxies: ["vercel"]              // Next.js on Vercel
 trustedProxies: []                      // trust nothing: always the peer
 ```
 
-**Unset (the default) keeps the old rule** for compatibility: the peer
-address, else the leftmost `x-forwarded-for` entry, which any client can set.
-The SDK warns once per instance when a request carries `x-forwarded-for`
-and `trustedProxies` is unset.
+**Unset (the default): the peer address only (changed).** No
+header is read; before, the leftmost `x-forwarded-for` entry was used when no
+`ip` was passed, which any client can set. The SDK warns once per instance
+when a request carries `x-forwarded-for` and `trustedProxies` is unset.
+
+**Next.js:** middleware has no socket address, so `fencepost()` from
+`@fencepost/node/next` picks the platform preset itself when `trustedProxies`
+is unset: `["vercel"]` on Vercel (`VERCEL=1`, a Vercel system environment
+variable) and `["netlify"]` on Netlify (`NETLIFY=true`, or the `Netlify`
+global of its edge runtime). Anywhere else it warns once and sends **no
+client IP** (decide then scores on the other signals) until you set it, for
+example `["loopback"]` behind a reverse proxy on the same host, or
+`["cloudflare"]` with the origin locked to Cloudflare. An explicit
+`trustedProxies` always wins over detection.
 
 ### Route patterns
 
@@ -217,6 +239,15 @@ and `trustedProxies` is unset.
 /docs/*          one or more segments
 /api/*/items     '*' mid-pattern = exactly one segment
 ```
+
+Paths are normalised before anything looks at them, the same way in every
+SDK ([`packages/testdata/paths.json`](../testdata/paths.json)): percent-escapes
+are decoded (except `%2F`, `%25`, `%3F`, `%23` and control characters), runs of
+`/` collapse and `.` / `..` segments are resolved, so `/%62log/x`, `//blog//x`
+and `/a/../blog/x` are all `/blog/x`. Route patterns match that path
+case-insensitively (`/BLOG/x` is under `/blog/*`). The decision API gets the
+same normalised path (a Web Bot Auth signed request keeps the exact path its
+signature covers), and the verdict cache and events use it too.
 
 ## The six behaviours
 
@@ -238,7 +269,7 @@ and `trustedProxies` is unset.
 3. **decide** — `POST /v1/decide` with `Authorization: Bearer <license-jwt>`
    and body `{site, rid, ip, method, path, ua, hdr, ja4, tok}` (+ `h2` when
    there is an [HTTP/2 fingerprint](#http2-fingerprint)). **Hard 25 ms
-   timeout.** Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded
+   timeout.** Verdicts are cached per `ip`, `ua`, method and normalised path (never across routes: route rules, honeypots and challenge/charge routes depend on the path) for `ttl` seconds in a bounded
    LRU (max 10k entries); a `ttl` of 0 and every pay-per-crawl decision are
    never cached. On timeout or error the configured `onError` applies.
 4. **enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass
@@ -540,3 +571,8 @@ The guards matter more than the mechanism:
 
 It raises the cost of scraping. It is not a CAPTCHA and does not claim to
 stop a determined adversary.
+
+The page's return address is always a path on your own site (a target such as
+`//evil.com` or `/\evil.com` returns to `/`), and its inline configuration is
+escaped for the script element (`<`, `>`, `&`, U+2028, U+2029), so no request
+path can inject markup or redirect elsewhere.

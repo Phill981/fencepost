@@ -9,6 +9,7 @@ import {
 	alertsApi,
 	deliveredLabel,
 	deliveryOutcome,
+	deliveryState,
 	destinationError,
 	destinationName,
 	eventsQuery,
@@ -19,6 +20,8 @@ import {
 } from './alerts';
 import type { WebhookDelivery } from '../types';
 import { selectSite } from './site';
+import { setLocale } from '../i18n/locale.svelte';
+import { setDisplayTimeZone } from '../utils/format';
 
 const MULT: ThresholdSpec = {
 	label: 'Multiplier',
@@ -97,7 +100,9 @@ describe('webhook destinations', () => {
 			ok: true,
 			statusCode: 204,
 			error: null,
-			durationMs: 31
+			durationMs: 31,
+			state: 'delivered',
+			nextAttemptAt: null
 		};
 		expect(deliveryOutcome(base)).toBe('HTTP 204');
 		expect(deliveryOutcome({ ...base, ok: false, statusCode: 302, error: 'HTTP 302' })).toBe(
@@ -109,6 +114,49 @@ describe('webhook destinations', () => {
 		expect(
 			deliveryOutcome({ ...base, ok: false, statusCode: null, error: 'blocked: private' })
 		).toBe('blocked: not a public address');
+	});
+
+	it('words the queue state of a delivery, in English and German', () => {
+		setDisplayTimeZone('UTC');
+		const base: WebhookDelivery = {
+			id: 'whd_1',
+			at: '2026-10-20T10:00:00Z',
+			eventId: 'evt_1',
+			eventType: 'alert.fired',
+			kind: 'spike',
+			attempt: 1,
+			ok: false,
+			statusCode: 503,
+			error: 'HTTP 503',
+			durationMs: 31,
+			state: 'retrying',
+			nextAttemptAt: '2026-10-20T10:00:10Z'
+		};
+		const queued = {
+			...base,
+			attempt: 0,
+			statusCode: null,
+			error: null,
+			state: 'pending' as const
+		};
+		try {
+			expect(deliveryState(base)).toBe('retrying, next try 20/10/2026, 10:00');
+			expect(deliveryState({ ...base, state: 'retried' })).toBe('retried');
+			expect(deliveryState({ ...base, state: 'failed', nextAttemptAt: null })).toBe('failed');
+			expect(deliveryState({ ...base, ok: true, state: 'delivered' })).toBe('delivered');
+			expect(deliveryState(queued)).toBe('pending');
+			expect(deliveryOutcome(queued)).toBe('—');
+			expect(deliveryOutcome({ ...queued, state: 'failed', error: 'destination paused' })).toBe(
+				'destination paused'
+			);
+			setLocale('de');
+			expect(deliveryState(base)).toBe('wird wiederholt, nächster Versuch 20.10.26, 10:00');
+			expect(deliveryState({ ...base, state: 'failed' })).toBe('fehlgeschlagen');
+			expect(deliveryState(queued)).toBe('ausstehend');
+		} finally {
+			setLocale('en');
+			setDisplayTimeZone(null);
+		}
 	});
 });
 
@@ -177,7 +225,9 @@ describe('demo store', () => {
 		expect(await alertsApi.deliveries(hook.id)).toEqual([]);
 		await alertsApi.testDestination(hook.id);
 		const log = await alertsApi.deliveries(hook.id);
-		expect(log.map((e) => [e.eventType, e.ok])).toEqual([['alert.test', true]]);
+		expect(log.map((e) => [e.eventType, e.ok, e.state])).toEqual([
+			['alert.test', true, 'delivered']
+		]);
 	});
 
 	it('system rules go to the owner and/or destinations, never nowhere', async () => {

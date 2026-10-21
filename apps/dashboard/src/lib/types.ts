@@ -312,6 +312,8 @@ export interface AlertDestination {
 }
 
 /** One attempt in a webhook's delivery log. */
+export type DeliveryState = 'pending' | 'retrying' | 'retried' | 'delivered' | 'failed';
+
 export interface WebhookDelivery {
 	id: string;
 	at: string;
@@ -323,6 +325,9 @@ export interface WebhookDelivery {
 	statusCode: number | null;
 	error: string | null;
 	durationMs: number;
+	/** The event's queue state; `attempt` 0 = queued, no attempt yet. */
+	state: DeliveryState;
+	nextAttemptAt: string | null;
 }
 
 export interface AlertEvent {

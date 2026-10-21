@@ -3,9 +3,17 @@
 Consumes KAFKA_TOPIC (consumer group ``fencepost-scorer``, offset reset
 ``earliest``), parses each message tolerantly (malformed JSON or non-object
 messages are skipped and counted), and flushes the batch every
-``flush_interval_s`` seconds or ``flush_max_rows`` rows, whichever comes
+``flush_interval_s`` seconds or ``flush_max_rows`` messages, whichever comes
 first. Every 30 s one metering line is logged. On shutdown the in-flight
 batch is drained before the consumer stops.
+
+Two kinds of message share the topic (reputation.py has the trust model):
+
+* event rows (no header): tenant-reported analytics, inserted into ClickHouse
+  and never counted towards shared reputation;
+* evidence (header ``fp-kind: evidence``, set only by decide's producer):
+  decide's own per-decision conclusions, folded into reputation and never
+  inserted.
 """
 
 from __future__ import annotations
@@ -16,9 +24,34 @@ import logging
 import time
 from dataclasses import dataclass
 
+from .reputation import parse_evidence
+
 log = logging.getLogger("scorer.consumer")
 
 REQUIRED_FIELDS = ("ts", "site_id")
+
+#: Kafka header decide sets on its reputation evidence (decide
+#: internal/events/evidence.go EvidenceHeader / EvidenceKind).
+EVIDENCE_HEADER = "fp-kind"
+EVIDENCE_KIND = b"evidence"
+
+
+def is_evidence(msg) -> bool:
+    """True for a decide-authored evidence message (by its header, never its body)."""
+    for key, value in getattr(msg, "headers", None) or ():
+        if key == EVIDENCE_HEADER and value == EVIDENCE_KIND:
+            return True
+    return False
+
+
+def parse_json_object(value: bytes | str) -> dict | None:
+    try:
+        if isinstance(value, bytes | bytearray):
+            value = value.decode("utf-8")
+        row = json.loads(value)
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return row if isinstance(row, dict) else None
 
 #: Upper bound on the per-row weight (``sample_rate``) a producer may claim;
 #: mirrors services/decide/internal/events.MaxSampleRate.
@@ -45,13 +78,8 @@ def _coerce_optional(row: dict) -> None:
 
 def parse_row(value: bytes | str) -> dict | None:
     """Parse one Kafka message into an events row; None when malformed."""
-    try:
-        if isinstance(value, bytes | bytearray):
-            value = value.decode("utf-8")
-        row = json.loads(value)
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return None
-    if not isinstance(row, dict):
+    row = parse_json_object(value)
+    if row is None:
         return None
     for field in REQUIRED_FIELDS:
         if not isinstance(row.get(field), str) or not row[field]:
@@ -64,11 +92,13 @@ def parse_row(value: bytes | str) -> dict | None:
 class Meter:
     consumed: int = 0
     malformed: int = 0
+    evidence: int = 0
 
     def line(self, sink, reputation) -> str:
         return (
             f"consumed={self.consumed} inserted={sink.inserted} "
-            f"malformed={self.malformed} rep_keys_written={reputation.keys_written} "
+            f"malformed={self.malformed} evidence={self.evidence} "
+            f"rep_keys_written={reputation.keys_written} "
             f"spill={sink.spilled} dropped={sink.dropped}"
         )
 
@@ -103,17 +133,20 @@ class ScorerConsumer:
         self._clock = clock
         self.meter = Meter()
         self._batch: list[dict] = []
+        self._evidence: list[dict] = []
         self._stop = asyncio.Event()
 
     def request_stop(self) -> None:
         self._stop.set()
 
     async def _flush(self) -> None:
-        if not self._batch:
+        if not self._batch and not self._evidence:
             return
         batch, self._batch = self._batch, []
-        await self.sink.insert(batch)
-        self.reputation.ingest(batch)
+        evidence, self._evidence = self._evidence, []
+        if batch:
+            await self.sink.insert(batch)
+        self.reputation.ingest(evidence)
         try:
             await self.reputation.publish(self.redis)
         except Exception:
@@ -136,14 +169,24 @@ class ScorerConsumer:
                 for _tp, messages in result.items():
                     for msg in messages:
                         self.meter.consumed += 1
+                        if is_evidence(msg):
+                            obj = parse_json_object(msg.value)
+                            ev = parse_evidence(obj) if obj is not None else None
+                            if ev is None:
+                                self.meter.malformed += 1
+                                continue
+                            self.meter.evidence += 1
+                            self._evidence.append(ev)
+                            continue
                         row = parse_row(msg.value)
                         if row is None:
                             self.meter.malformed += 1
                             continue
                         self._batch.append(row)
                 now = self._clock()
-                if len(self._batch) >= self.flush_max_rows or (
-                    self._batch and now - last_flush >= self.flush_interval_s
+                pending = len(self._batch) + len(self._evidence)
+                if pending >= self.flush_max_rows or (
+                    pending and now - last_flush >= self.flush_interval_s
                 ):
                     await self._flush()
                     last_flush = now

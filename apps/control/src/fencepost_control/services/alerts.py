@@ -28,6 +28,7 @@ from fencepost_control.models import (
     Site,
     UsageHourly,
 )
+from fencepost_control.services import webhook_queue
 from fencepost_control.services.alert_config import delivered_label, expand_destinations
 from fencepost_control.services.emailer import EmailSender
 from fencepost_control.services.slack import (
@@ -297,6 +298,8 @@ async def deliver_notice(
     """Send one alert to one destination. False when the entry is unusable.
 
     Raises when the delivery itself failed (the callers log or report it).
+    Webhooks are queued in ``db`` (services/webhook_queue.py) and count as
+    delivered here; test sends are posted at once, one attempt.
     """
     cfg = _resolve_settings(notifier, settings)
     locale = dest.get("locale") or "en"
@@ -342,8 +345,12 @@ async def deliver_notice(
             dashboard_link=notice.link or f"{dash}/alerts",
             fired_at=notice.fired_at,
         )
+        if notice.kind != "test":
+            # Durable: sent by the queue worker once the alert's transaction commits.
+            await webhook_queue.enqueue(db, row, event)
+            return True
         attempts = await notifier.webhooks.deliver(
-            db, row, event, retry=notice.kind != "test", secret_key=cfg.secret_key
+            db, row, event, retry=False, secret_key=cfg.secret_key
         )
         if not attempts or not attempts[-1].ok:
             raise WebhookDeliveryError(attempts[-1])

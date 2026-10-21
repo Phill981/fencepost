@@ -92,11 +92,11 @@ export const alertWebhooksDe: PageText = [
 		heading: 'Wiederholungen und Zustellprotokoll',
 		blocks: [
 			[
-				'Netzwerkfehler, Zeitüberschreitungen und die Antworten `408`, `429` und `5xx` werden zweimal wiederholt, nach 2 und nach 10 Sekunden. Jede andere Antwort ist endgültig.',
+				'Netzwerkfehler, Zeitüberschreitungen und die Antworten `408`, `429` und `5xx` werden wiederholt: nach etwa 2 s, 10 s, 1 min, 5 min, 30 min, 2 h und 6 h (jeweils ±20 %), höchstens 8 Versuche innerhalb von 24 Stunden. Jede andere Antwort ist endgültig. Jeder Versuch trägt dieselbe `X-Fencepost-Delivery`-ID.',
 				'Einer Weiterleitung (`3xx`) wird nie gefolgt; sie zählt als fehlgeschlagene Zustellung. Tragen Sie die endgültige URL als Ziel ein.',
 				'Tests werden einmal versucht.',
-				'Das **Zustellprotokoll** behält je Webhook die letzten 50 Versuche: Zeit, Event, Versuch, HTTP-Status oder Fehler und Dauer.',
-				'Wiederholungen laufen in der Control Plane, die den Alarm ausgelöst hat; sie sind keine dauerhafte Warteschlange über Neustarts hinweg.'
+				'Das **Zustellprotokoll** behält je Webhook die letzten 50 Versuche: Zeit, Event, Versuch, HTTP-Status oder Fehler, Status (ausstehend, wird wiederholt mit dem nächsten Versuch, wiederholt, zugestellt, fehlgeschlagen) und Dauer.',
+				'Webhook-Zustellungen werden im selben Schritt in der Datenbank eingereiht, in dem der Alarm gespeichert wird; ein Neustart oder Absturz verliert sie also nicht: Die nächste Control Plane übernimmt sie. Bei mehreren Control Planes übernimmt jeweils eine davon eine Zustellung. Die Zustellung erfolgt mindestens einmal – verwerfen Sie Duplikate anhand der Zustell-ID.'
 			]
 		]
 	},

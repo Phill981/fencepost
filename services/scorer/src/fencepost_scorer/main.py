@@ -69,7 +69,10 @@ async def amain() -> None:
     )
     kafka = _Prestarted(await _start_kafka(cfg))
     sink = ClickHouseSink(cfg.clickhouse_url)
-    tracker = ReputationTracker(half_life_s=cfg.rep_half_life_s, ttl_s=cfg.rep_ttl_s)
+    tracker = ReputationTracker(
+        half_life_s=cfg.rep_half_life_s, ttl_s=cfg.rep_ttl_s,
+        min_sites=cfg.rep_min_sites, max_identifiers=cfg.rep_max_ids,
+    )
     redis = aioredis.from_url(cfg.redis_url)
     consumer = ScorerConsumer(
         kafka, sink, tracker, redis,

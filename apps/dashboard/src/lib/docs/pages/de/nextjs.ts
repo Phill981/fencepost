@@ -37,7 +37,7 @@ export const nextjsDe: PageText = [
 					[
 						'`routes`',
 						'alle',
-						'Routenmuster; nicht passende Anfragen werden **ohne** jede Verarbeitung durchgelassen.'
+						'Routenmuster; nicht passende Anfragen werden **ohne** jede Verarbeitung durchgelassen. Verglichen ohne Groß-/Kleinschreibung mit dem normalisierten Pfad (`/%62log/x`, `//blog//x` und `/a/../blog/x` sind `/blog/x`).'
 					],
 					[
 						'`onError`',
@@ -47,13 +47,13 @@ export const nextjsDe: PageText = [
 					[
 						'`cachePath`',
 						'—',
-						'Optionaler Dateipfad, unter dem der Lizenz- und Tabellen-Cache gespeichert wird.'
+						'Optionaler Dateipfad, unter dem der Lizenz- und Tabellen-Cache gespeichert wird (nur für den Eigentümer lesbar, `0600`, über eine temporäre Datei und Umbenennen: er enthält das Lizenz-JWT).'
 					],
 					['`tarpitMs`', '`2000`', 'Verzögerung beim Tarpit, höchstens 5000 ms.'],
 					[
 						'`maxCacheEntries`',
 						'`10000`',
-						'Obergrenze des LRU-Caches für Entscheidungen je `ip+ua`.'
+						'Obergrenze des LRU-Caches für Entscheidungen (je `ip`, `ua`, Methode und normalisiertem Pfad).'
 					],
 					[
 						'`exposeTrafficClass`',
@@ -62,7 +62,7 @@ export const nextjsDe: PageText = [
 					],
 					[
 						'`trustedProxies`',
-						'nicht gesetzt',
+						'nicht gesetzt (nur die Socket-Adresse; Next.js: Vercel/Netlify erkannt)',
 						'Proxys, deren `x-forwarded-for`-Einträgen geglaubt wird: CIDRs, Adressen, `"loopback"`, `"private"` oder eine Plattform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). Siehe [Client-IP und Proxys](#client-ip-and-proxies).'
 					],
 					[
@@ -87,10 +87,10 @@ export const nextjsDe: PageText = [
 	{
 		heading: 'Client-IP und Proxys',
 		blocks: [
-			'`trustedProxies` nennt die Proxys, deren `X-Forwarded-For`-Einträgen geglaubt wird: CIDRs oder Adressen, `loopback`, `private` oder eine Plattform, deren Client-IP-Header verbindlich ist (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). Liegt die Gegenstelle (die an `handle` übergebene `ip`) außerhalb der vertrauten Bereiche, ist sie der Client; sonst wird `X-Forwarded-For` von rechts gelesen, und die erste nicht vertraute Adresse gilt. Genaue Regeln, Voreinstellungen und die gemeinsamen Testvektoren: [Proxys und weitergeleitete Header](/docs/connectivity#proxies).',
+			'`trustedProxies` nennt die Proxys, deren `X-Forwarded-For`-Einträgen geglaubt wird: CIDRs oder Adressen, `loopback`, `private` oder eine Plattform, deren Client-IP-Header verbindlich ist (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). Liegt die Gegenstelle (die an `handle` übergebene `ip`) außerhalb der vertrauten Bereiche, ist sie der Client; sonst wird `X-Forwarded-For` von rechts gelesen, und die erste nicht vertraute Adresse gilt. Plattform-Header zählen nur aus den veröffentlichten Bereichen der Plattform, über einen vertrauten Proxy oder ohne Socket-Adresse. Genaue Regeln, Voreinstellungen und die gemeinsamen Testvektoren: [Proxys und weitergeleitete Header](/docs/connectivity#proxies).',
 			null,
 			{
-				note: 'Nicht gesetzt (der Standard) gilt aus Kompatibilitätsgründen die alte Regel: die übergebene `ip`, sonst der linke Eintrag von `x-forwarded-for`, den jeder Client setzen kann; das SDK warnt einmal je Instanz, wenn eine Anfrage `x-forwarded-for` mitbringt. Die Next.js-Middleware kennt keine Socket-Adresse, daher beginnt die Suche beim rechten Eintrag. `[]` vertraut niemandem.'
+				note: '**Geänderter Standard.** Nicht gesetzt ist die Client-IP nur die Socket-Adresse (die übergebene `ip`), kein Header wird gelesen; das SDK warnt einmal je Instanz, wenn eine Anfrage `x-forwarded-for` mitbringt. Die Next.js-Middleware kennt keine Socket-Adresse, daher wählt `fencepost()` aus `@fencepost/node/next` die Plattform-Voreinstellung auf Vercel (`VERCEL=1`) und Netlify (`NETLIFY=true` oder dessen Edge-Laufzeit) selbst und warnt sonst einmal und sendet **keine Client-IP**, bis Sie `trustedProxies` setzen (etwa `["loopback"]` hinter einem Reverse Proxy auf demselben Host). Bisher galt der linke Eintrag von `x-forwarded-for`, den jeder Client setzen kann. Mit `trustedProxies` und ohne Socket beginnt die Suche beim rechten Eintrag; `[]` vertraut niemandem.'
 			}
 		]
 	},
@@ -146,7 +146,7 @@ export const nextjsDe: PageText = [
 			[
 				'**Erfassen** – IP (siehe [Client-IP und Proxys](#client-ip-and-proxies)), UA, ausgewählte Header in fester Reihenfolge (`accept`, `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`, die Web-Bot-Auth-Header `signature*` und die Pay-per-Crawl-Header `crawler-max-price` / `crawler-exact-price`), Pfad, Methode und, falls vorhanden, das Fencepost-Token (Header `X-Fencepost-Token` oder Cookie `_fencepost`).',
 				'**Fast Path** – UA und IP werden gegen die gecachten Tabellen der Betreiber und Suchmaschinen geprüft. Ein sicherer Treffer (UA-Token **und** IP in den veröffentlichten Bereichen der Familie, oder ein UA eines Rohwerkzeugs wie `python-requests`/`curl`/`Go-http-client`/`Scrapy`) liefert ohne Netzwerkaufruf eine lokale Entscheidung. Im Zweifel geht es weiter zur API.',
-				'**Entscheiden** – `POST /v1/decide` mit einem **harten Timeout von 25 ms**. Entscheidungen werden je `ip+ua` für `ttl` Sekunden in einem begrenzten LRU-Cache (höchstens 10.000 Einträge) gehalten; ein `ttl` von 0 und jede Pay-per-Crawl-Entscheidung werden nie gecacht. Bei Timeout oder Fehler gilt das konfigurierte `onError`.',
+				'**Entscheiden** – `POST /v1/decide` mit einem **harten Timeout von 25 ms**. Entscheidungen werden je `ip`, `ua`, Methode und normalisiertem Pfad für `ttl` Sekunden in einem begrenzten LRU-Cache (höchstens 10.000 Einträge) gehalten; ein `ttl` von 0 und jede Pay-per-Crawl-Entscheidung werden nie gecacht. Bei Timeout oder Fehler gilt das konfigurierte `onError`.',
 				'**Durchsetzen** – `allow`: durchlassen · `limit`: 429 + `Retry-After` · `cache`: durchlassen mit `X-Fencepost-Cache-Hint` · `tarpit`: bis zu 5 s verzögern, dann durchlassen · `block`: 403 (oder der Status aus der Richtlinie) mit einem kurzen Text samt Request-ID. Ist der wirksame Modus `monitor`, setzt das SDK nie durch.',
 				'**Melden** – stichprobenartige, asynchrone Events an `POST /v1/events`, alle 5 s oder ab 50 Events gesendet. Bei einfachem Zulassen jede zehnte Anfrage; jedes Nicht-Zulassen und jedes markierte Zulassen wird gemeldet. Siehe [Events und Datenschutz](#events-and-privacy).',
 				'**Lizenz erneuern** – beim Start und alle 6 h liefert `GET /v1/license` ein JWT und die Tabellenversion. Ein 402 macht das SDK wirkungslos (stündlich eine Warnung). Ist die API nicht erreichbar, arbeiten das gecachte JWT und die Tabellen bis zum Ablauf des JWT (24 h) weiter; danach tut das SDK nichts mehr. Solange noch gar keine Lizenz geholt wurde, wird der Abruf alle 30 s wiederholt.'

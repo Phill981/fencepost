@@ -23,7 +23,10 @@ export const privacyDe: PageText = [
 					['`method`, `status`', 'HTTP-Methode; Status (die SDKs melden ihn nicht, daher 0)'],
 					['`family`, `verified`, `score`, `verdict`, `mode`', 'die Entscheidung'],
 					['`ip_prefix`', 'das /24- (IPv4) bzw. /48-Netz (IPv6) des Clients, nie die Adresse'],
-					['`ua_hash`', 'die ersten 8 Bytes des SHA-256 des User-Agents'],
+					[
+						'`ua_hash`',
+						'die ersten 8 Bytes eines schlüsselbasierten HMAC-SHA-256 des User-Agents (ein Pseudonym: ohne den Schlüssel des Betreibers nicht umkehrbar)'
+					],
 					['`asn`, `country`, `ja4`, `latency_us`', 'bei SDK-Events leer (kein SDK meldet sie)'],
 					['`fastpath`', '1, wenn das SDK lokal entschieden hat'],
 					['`referer_host`', 'Host eines Referers von einer anderen Website, oder leer'],
@@ -37,7 +40,7 @@ export const privacyDe: PageText = [
 		heading: 'Rohe IPs und User-Agents',
 		blocks: [
 			'Die rohe Client-IP und der User-Agent erreichen den Analysespeicher nie. Die Decision-API kürzt sie bei der Annahme (`POST /v1/events`), bevor die Zeile in die Warteschlange kommt: Aus der IP wird ihr /24- bzw. /48-Netzpräfix, aus dem User-Agent ein 64-Bit-Hash. Die aus dem User-Agent ermittelte Familie wird neben dem Hash gespeichert.',
-			'Der Entscheidungsaufruf selbst (`POST /v1/decide`) bekommt die volle IP und den User-Agent, weil die Entscheidung von ihnen abhängt. Das SDK cacht Entscheidungen je IP + User-Agent für die TTL der Entscheidung im Arbeitsspeicher.'
+			'Der Entscheidungsaufruf selbst (`POST /v1/decide`) bekommt die volle IP und den User-Agent, weil die Entscheidung von ihnen abhängt. Das SDK cacht Entscheidungen je IP, User-Agent, Methode und Pfad für die TTL der Entscheidung im Arbeitsspeicher.'
 		]
 	},
 	{

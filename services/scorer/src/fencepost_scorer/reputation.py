@@ -1,65 +1,75 @@
-"""Rolling shared-reputation aggregates per ip_prefix / asn / ja4.
+"""Rolling shared-reputation aggregates per ip_prefix / ja4.
+
+Trust model
+-----------
+Shared reputation is cross-tenant: what one site's traffic does raises the
+score of the same IP prefix or JA4 on every other site of the region. So it is
+built only from **decide-authored evidence** (services/decide
+internal/events/evidence.go): one record per decision decide made, published
+with the Kafka header ``fp-kind: evidence``. Rows posted by tenants to
+``POST /v1/events`` arrive without that header; the consumer inserts them into
+ClickHouse and never shows them to this module, because their score, verdict
+and sample_rate are whatever the tenant claims.
+
+An evidence record carries ``site_id`` (the license's site), ``ip_prefix``,
+``ja4`` (both as the tenant's SDK reported them for that decision) and decide's
+own conclusion: ``bad`` (score before any reputation signal >= 60) and
+``hard`` (bad and the verdict was block or limit). Each record weighs 1: decide
+sees each decision once, nothing is sampled.
+
+Because a tenant still controls *which* ip_prefix / ja4 its decisions are
+about, no single tenant may condemn an identifier:
+
+  * every site's contribution is kept separately and capped at ``SITE_CAP``
+    decayed decisions, so a site sending a million bad decisions counts as
+    much as one sending ``SITE_CAP``;
+  * the published reputation is 0 unless at least ``min_sites`` distinct
+    sites (default 3, ``REP_MIN_SITES``) reported bad evidence for it.
+
+Sybil tenants (one operator signing up several sites) remain the residual
+risk; docs/security/threat-model.md has the discussion.
 
 Formula
 -------
-For each identifier (dimension ``ip``, ``asn`` or ``ja4``) the tracker keeps
-three exponentially decayed counters, updated on every flush:
+Per identifier and site, three exponentially decayed counters (half-life
+~2 h): ``n`` (decisions), ``bad`` and ``hard``. Before counters are read or
+added to they are multiplied by ``0.5 ** (dt / half_life)``. Then
 
-  n     decayed request count (volume)
-  bad   decayed count of requests with score >= 60
-  hard  decayed count of requests whose verdict was ``block`` or ``limit``
+  f_s        = min(1, SITE_CAP / n_s)          # per-site cap
+  n, bad, hard = sums of f_s * (n_s, bad_s, hard_s)
+  bad_sites  = sites with bad_s >= BAD_SITE_MIN
+  reputation = 0                                  if bad_sites < min_sites
+             = round(100 * w * (0.6 * bad/n + 0.4 * hard/n)), w = n / (n + K)
 
-Every row adds its ``sample_rate`` (not 1) to these counters. The SDKs keep
-only 1-in-10 plain allows and mark each kept one ``sample_rate = 10``; every
-non-allow and flagged allow is kept at ``sample_rate = 1``. Counting rows
-would therefore over-state ``bad / n`` and ``hard / n`` ~10x for any key that
-also carries real human traffic (a shared residential prefix, a popular ASN
-or a browser JA4), and the damping constant K was meant in real requests.
-Weighting makes both shares unbiased estimates of the real request mix. Rows
-without ``sample_rate`` (pre-v0.2 producers) weigh 1, as before.
-
-Decay is exponential with a configurable half-life (default ~2 h): before
-counters are read or added to, they are multiplied by
-``0.5 ** (dt / half_life)`` where ``dt`` is the time since the last update,
-so an actor that stops misbehaving fades back toward 0 within a few hours.
-
-The published reputation (0-100, higher = worse) is:
-
-  bad_share  = bad / n
-  hard_share = hard / n
-  weight     = n / (n + K)          # volume damping, K = 20
-  reputation = round(100 * weight * (0.6 * bad_share + 0.4 * hard_share))
-
-``weight`` keeps a handful of bad requests from instantly condemning an
-identifier: 5 events cap reputation at 20, ~180 events are needed to get
-within 10% of the undamped share. A consistently clean actor scores 0; a
-high-volume actor whose traffic is mostly score>=60 and blocked approaches
-100.
-
-Each flush the tracker recomputes every live identifier and writes
-``fp:rep:ip:<ip_prefix>``, ``fp:rep:asn:<asn>`` and ``fp:rep:ja4:<ja4>`` to
-Redis as plain integers with a 6 h TTL (refreshed on every write). Only these
-aggregates are stored — no raw identifiers beyond the key itself, and no raw
-events. Identifiers whose decayed volume falls below a floor are pruned (and
-their key left to expire via TTL).
+with K = 20 (volume damping, in decisions). Keys ``fp:rep:ip:<prefix>`` and
+``fp:rep:ja4:<ja4>`` are written as integers with a 6 h TTL. Identifiers whose
+volume decays below a floor are pruned; the tracker is bounded to
+``max_identifiers`` identifiers (lowest volume evicted first) and
+``MAX_SITES_PER_ID`` sites each, so a flood of distinct identifiers or sites
+costs bounded memory.
 """
 
 from __future__ import annotations
 
 import logging
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 log = logging.getLogger("scorer.reputation")
 
-BAD_SCORE_THRESHOLD = 60
-#: Mirrors consumer.MAX_SAMPLE_RATE (kept local to avoid an import cycle).
-MAX_ROW_WEIGHT = 1000
-HARD_VERDICTS = frozenset({"block", "limit"})
 VOLUME_DAMPING_K = 20.0
 BAD_WEIGHT = 0.6
 HARD_WEIGHT = 0.4
 PRUNE_BELOW = 0.05
+#: Decayed decisions one site may contribute per identifier.
+SITE_CAP = 50.0
+#: Decayed bad decisions that make a site count as reporting an identifier.
+BAD_SITE_MIN = 0.5
+DEFAULT_MIN_SITES = 3
+MAX_SITES_PER_ID = 64
+DEFAULT_MAX_IDENTIFIERS = 200_000
+#: Accepted identifier shapes (mirrors decide: a /24 or /48 text prefix, a JA4).
+MAX_IDENT_LEN = 64
 
 
 @dataclass
@@ -79,36 +89,58 @@ class _Stats:
         self.last = max(self.last, now)
 
 
-def score_of(stats: _Stats) -> int:
-    """Map decayed counters to a 0-100 reputation (higher = worse)."""
-    if stats.n <= 0:
+@dataclass
+class _Ident:
+    sites: dict[str, _Stats] = field(default_factory=dict)
+
+    def volume(self) -> float:
+        return sum(st.n for st in self.sites.values())
+
+
+def score_of(ident: _Ident, min_sites: int = DEFAULT_MIN_SITES) -> int:
+    """Map one identifier's per-site counters to a 0-100 reputation (higher = worse)."""
+    n = bad = hard = 0.0
+    bad_sites = 0
+    for st in ident.sites.values():
+        if st.n <= 0:
+            continue
+        f = min(1.0, SITE_CAP / st.n)
+        n += st.n * f
+        bad += st.bad * f
+        hard += st.hard * f
+        if st.bad >= BAD_SITE_MIN:
+            bad_sites += 1
+    if n <= 0 or bad_sites < min_sites:
         return 0
-    bad_share = stats.bad / stats.n
-    hard_share = stats.hard / stats.n
-    weight = stats.n / (stats.n + VOLUME_DAMPING_K)
-    rep = round(100.0 * weight * (BAD_WEIGHT * bad_share + HARD_WEIGHT * hard_share))
+    weight = n / (n + VOLUME_DAMPING_K)
+    rep = round(100.0 * weight * (BAD_WEIGHT * bad / n + HARD_WEIGHT * hard / n))
     return max(0, min(100, rep))
 
 
-def row_weight(row: dict) -> float:
-    """How many real requests ``row`` stands for (its ``sample_rate``, default 1)."""
-    rate = row.get("sample_rate", 1)
-    if isinstance(rate, bool) or not isinstance(rate, int | float) or rate != rate:
-        return 1.0
-    return float(min(max(rate, 1), MAX_ROW_WEIGHT))
+def _flag(v) -> bool:
+    return v is True or (isinstance(v, int) and not isinstance(v, bool) and v == 1)
 
 
-def _identifiers(row: dict) -> list[tuple[str, str]]:
-    out: list[tuple[str, str]] = []
+def _ident_ok(v) -> bool:
+    return isinstance(v, str) and 0 < len(v) <= MAX_IDENT_LEN and v.isascii() and v.isprintable()
+
+
+def parse_evidence(row: dict) -> dict | None:
+    """Validate one decoded evidence record; None when it is unusable."""
+    site = row.get("site_id")
+    if not isinstance(site, str) or not site or len(site) > 64:
+        return None
     ip = row.get("ip_prefix")
-    if isinstance(ip, str) and ip:
-        out.append(("ip", ip))
-    asn = row.get("asn")
-    if isinstance(asn, int) and asn > 0:
-        out.append(("asn", str(asn)))
     ja4 = row.get("ja4")
-    if isinstance(ja4, str) and ja4:
-        out.append(("ja4", ja4))
+    out = {
+        "site_id": site,
+        "ip_prefix": ip if _ident_ok(ip) else "",
+        "ja4": ja4 if _ident_ok(ja4) else "",
+        "bad": _flag(row.get("bad")),
+        "hard": _flag(row.get("hard")) and _flag(row.get("bad")),
+    }
+    if not out["ip_prefix"] and not out["ja4"]:
+        return None
     return out
 
 
@@ -118,47 +150,81 @@ class ReputationTracker:
         *,
         half_life_s: float = 2 * 3600.0,
         ttl_s: int = 6 * 3600,
+        min_sites: int = DEFAULT_MIN_SITES,
+        max_identifiers: int = DEFAULT_MAX_IDENTIFIERS,
         clock=time.time,
     ) -> None:
         self.half_life_s = half_life_s
         self.ttl_s = ttl_s
+        self.min_sites = max(1, min_sites)
+        self.max_identifiers = max(1, max_identifiers)
         self._clock = clock
-        self._stats: dict[tuple[str, str], _Stats] = {}
+        self._ids: dict[tuple[str, str], _Ident] = {}
         self.keys_written = 0
         self.publish_failures = 0
+        self.evicted = 0
 
-    def ingest(self, rows: list[dict]) -> None:
+    def __len__(self) -> int:
+        return len(self._ids)
+
+    def ingest(self, evidence: list[dict]) -> None:
+        """Fold decide-authored evidence records (see parse_evidence) in."""
         now = self._clock()
-        for row in rows:
-            score = row.get("score")
-            verdict = row.get("verdict")
-            is_bad = isinstance(score, int) and score >= BAD_SCORE_THRESHOLD
-            is_hard = verdict in HARD_VERDICTS
-            w = row_weight(row)  # weighted by sample_rate: see module docstring
-            for dim, ident in _identifiers(row):
-                st = self._stats.get((dim, ident))
-                if st is None:
-                    st = self._stats[(dim, ident)] = _Stats(last=now)
+        for ev in evidence:
+            for dim, ident in (("ip", ev.get("ip_prefix")), ("ja4", ev.get("ja4"))):
+                if ident:
+                    self._add(dim, ident, ev, now)
+        if len(self._ids) > self.max_identifiers:
+            self._evict(now)
+
+    def _add(self, dim: str, ident: str, ev: dict, now: float) -> None:
+        entry = self._ids.get((dim, ident))
+        if entry is None:
+            entry = self._ids[(dim, ident)] = _Ident()
+        site = ev["site_id"]
+        st = entry.sites.get(site)
+        if st is None:
+            if len(entry.sites) >= MAX_SITES_PER_ID:
+                for s in entry.sites.values():
+                    s.decay_to(now, self.half_life_s)
+                weakest = min(entry.sites, key=lambda k: entry.sites[k].n)
+                del entry.sites[weakest]
+            st = entry.sites[site] = _Stats(last=now)
+        st.decay_to(now, self.half_life_s)
+        st.n += 1.0
+        if ev["bad"]:
+            st.bad += 1.0
+        if ev["hard"]:
+            st.hard += 1.0
+
+    def _evict(self, now: float) -> None:
+        """Drop the lowest-volume identifiers down to 90% of the bound."""
+        for entry in self._ids.values():
+            for st in entry.sites.values():
                 st.decay_to(now, self.half_life_s)
-                st.n += w
-                if is_bad:
-                    st.bad += w
-                if is_hard:
-                    st.hard += w
+        keep = int(self.max_identifiers * 0.9)
+        ranked = sorted(self._ids, key=lambda k: self._ids[k].volume())
+        for key in ranked[: len(self._ids) - keep]:
+            del self._ids[key]
+            self.evicted += 1
 
     def snapshot(self) -> dict[str, int]:
         """Decay everything to now, prune dead entries, return {redis key: reputation}."""
         now = self._clock()
         out: dict[str, int] = {}
         dead: list[tuple[str, str]] = []
-        for (dim, ident), st in self._stats.items():
-            st.decay_to(now, self.half_life_s)
-            if st.n < PRUNE_BELOW:
+        for (dim, ident), entry in self._ids.items():
+            for site in list(entry.sites):
+                st = entry.sites[site]
+                st.decay_to(now, self.half_life_s)
+                if st.n < PRUNE_BELOW:
+                    del entry.sites[site]
+            if not entry.sites:
                 dead.append((dim, ident))
                 continue
-            out[f"fp:rep:{dim}:{ident}"] = score_of(st)
+            out[f"fp:rep:{dim}:{ident}"] = score_of(entry, self.min_sites)
         for key in dead:
-            del self._stats[key]
+            del self._ids[key]
         return out
 
     async def publish(self, redis) -> int:

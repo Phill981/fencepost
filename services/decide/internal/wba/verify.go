@@ -20,8 +20,9 @@
 //
 // Validity rules (Web Bot Auth profile, as this package applies them):
 //   - created is REQUIRED and may be at most MaxSkew (60 s) in the future.
-//   - expires, when present, must not have passed and must be >= created;
-//     without expires, created may be at most MaxAgeNoExpiry (5 min) old.
+//   - expires, when present, must not have passed, must be >= created and
+//     at most MaxValidity (5 min) after it; without expires, created may be
+//     at most MaxAgeNoExpiry (5 min) old. No signature is valid for longer.
 //   - tag, when present, must be "web-bot-auth". Labels carrying another tag
 //     are ignored; untagged labels are tried only when no label is tagged.
 //   - "@authority" must be covered (binds the signature to the site), and
@@ -36,8 +37,15 @@
 //   - The key directory response's own signature is NOT verified; trust
 //     comes from fetching over HTTPS from an allowlisted origin, with
 //     redirects disabled.
-//   - Nonces are not tracked (no replay cache); created/expires bound the
-//     replay window.
+//   - Replay (Service.Check): a signature with a nonce is accepted once per
+//     (keyid, nonce) within its validity window (ReplayGuard: Redis when
+//     configured, else per process). A signature without a nonce cannot be
+//     replay-checked; it still proves identity, but is not "bound".
+//   - Binding (Outcome.Bound): a verified signature that carries a nonce,
+//     covers the request target (@path, @target-uri or @request-target) and
+//     whose @authority is one of the site's registered domains. Only a bound
+//     signature can be charged for (pay-per-crawl), because only that one
+//     cannot be lifted from one request and reused for another.
 //   - Component parameters other than ;key (sf, bs, req, tr, name) and
 //     response components (@status) are unsupported: such a signature is
 //     treated as invalid (fail open).
@@ -59,7 +67,10 @@ import (
 const (
 	MaxSkew        = 60 * time.Second
 	MaxAgeNoExpiry = 5 * time.Minute
-	Tag            = "web-bot-auth"
+	// MaxValidity caps expires - created: a signature claiming a longer
+	// lifetime is invalid (a long-lived signature is a long replay window).
+	MaxValidity = 5 * time.Minute
+	Tag         = "web-bot-auth"
 )
 
 // Status classifies a verification attempt.
@@ -88,6 +99,14 @@ type Outcome struct {
 	Label  string // label of the verified signature
 	KeyID  string
 	Err    error // first reason for StatusInvalid
+
+	// Set on StatusValid only.
+	Nonce        string    // the signature's nonce parameter ("" when absent)
+	ValidUntil   time.Time // expires, or created + MaxAgeNoExpiry
+	CoversTarget bool      // @path, @target-uri or @request-target is covered
+	// Bound: see the package comment. Computed by Service.Check (it needs
+	// the replay guard and the site's registered domains).
+	Bound bool
 }
 
 // Evidence returns the evidence string for the outcome ("" for none).
@@ -207,6 +226,9 @@ func CheckValidity(s Signature, now time.Time) error {
 		if exp < created {
 			return errors.New("wba: expires before created")
 		}
+		if time.Duration(exp-created)*time.Second > MaxValidity {
+			return errors.New("wba: validity longer than allowed")
+		}
 		if now.After(time.Unix(exp, 0)) {
 			return errors.New("wba: signature expired")
 		}
@@ -315,5 +337,13 @@ func (v *Verifier) verifyOne(r Request, s Signature) Outcome {
 		return Outcome{Status: StatusInvalid, Label: s.Label, Origin: origin, KeyID: keyid,
 			Err: errors.New("wba: bad signature")}
 	}
-	return Outcome{Status: StatusValid, Label: s.Label, Origin: origin, KeyID: keyid}
+	o := Outcome{Status: StatusValid, Label: s.Label, Origin: origin, KeyID: keyid,
+		CoversTarget: covers(s, "@path") || covers(s, "@target-uri") || covers(s, "@request-target")}
+	o.Nonce, _ = s.strParam("nonce")
+	created, _ := s.intParam("created")
+	o.ValidUntil = time.Unix(created, 0).Add(MaxAgeNoExpiry)
+	if exp, ok := s.intParam("expires"); ok {
+		o.ValidUntil = time.Unix(exp, 0)
+	}
+	return o
 }

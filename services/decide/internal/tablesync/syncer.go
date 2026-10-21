@@ -29,6 +29,9 @@ type Config struct {
 	Poll      time.Duration // fallback poll interval (default 60 s)
 	CacheDir  string        // optional: last good bundle on disk for restarts
 	Channel   string        // Redis pub/sub channel (used by cmd/decide)
+	// Environment is this decide's FENCEPOST_ENVIRONMENT; a manifest
+	// published for another one is refused (CheckManifest).
+	Environment string
 }
 
 // DefaultPoll is the fallback poll interval when no notification arrives.
@@ -47,6 +50,11 @@ type Syncer struct {
 	mu   sync.Mutex // one sync at a time
 	etag string
 	seq  atomic.Int64
+	// floor is the highest seq this instance ever applied, persisted in
+	// CacheDir (seqFile) and loaded by New: after a restart a bundle older
+	// than it is a rollback even though nothing is applied yet.
+	floor atomic.Int64
+	now   func() time.Time
 
 	applied, rejected atomic.Int64
 }
@@ -56,8 +64,48 @@ func New(cfg Config, t *tables.Store, p *policy.Provider) *Syncer {
 	if cfg.Poll <= 0 {
 		cfg.Poll = DefaultPoll
 	}
-	return &Syncer{cfg: cfg, tables: t, policies: p}
+	s := &Syncer{cfg: cfg, tables: t, policies: p, now: time.Now}
+	s.floor.Store(s.readFloor())
+	return s
 }
+
+// seqFile holds the highest applied seq, next to the cached bundle.
+const seqFile = "seq"
+
+func (s *Syncer) readFloor() int64 {
+	if s.cfg.CacheDir == "" {
+		return 0
+	}
+	data, err := os.ReadFile(filepath.Join(s.cfg.CacheDir, seqFile))
+	if err != nil {
+		return 0
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(string(data)), 10, 64)
+	if err != nil || n < 0 {
+		slog.Warn("tables: unreadable seq floor, ignoring", "dir", s.cfg.CacheDir)
+		return 0
+	}
+	return n
+}
+
+func (s *Syncer) writeFloor(seq int64) {
+	if s.cfg.CacheDir == "" || seq <= s.floor.Load() {
+		return
+	}
+	s.floor.Store(seq)
+	if err := os.MkdirAll(s.cfg.CacheDir, 0o700); err != nil {
+		slog.Warn("tables: cache dir unusable", "dir", s.cfg.CacheDir, "err", err)
+		return
+	}
+	path := filepath.Join(s.cfg.CacheDir, seqFile)
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(strconv.FormatInt(seq, 10)+"\n"), 0o600); err != nil || os.Rename(tmp, path) != nil {
+		slog.Warn("tables: seq floor write failed", "path", path, "err", err)
+	}
+}
+
+// Floor is the persisted highest seq (0: none).
+func (s *Syncer) Floor() int64 { return s.floor.Load() }
 
 // Seq is the sequence number of the bundle in use (0: none yet).
 func (s *Syncer) Seq() int64 { return s.seq.Load() }
@@ -118,6 +166,9 @@ func (s *Syncer) fetch(ctx context.Context, envelope []byte) (*bundle, error) {
 	if err := s.checkSeq(m.Seq); err != nil {
 		return nil, err
 	}
+	if err := CheckManifest(m, s.now(), s.cfg.Environment); err != nil {
+		return nil, err
+	}
 	get := func(f File) ([]byte, error) {
 		data, _, _, err := s.cfg.S3.Get(ctx, s.key(f.Key), "")
 		if err != nil {
@@ -136,11 +187,16 @@ func (s *Syncer) fetch(ctx context.Context, envelope []byte) (*bundle, error) {
 }
 
 func (s *Syncer) checkSeq(seq int64) error {
-	switch cur := s.seq.Load(); {
-	case seq == cur:
+	cur, floor := s.seq.Load(), s.floor.Load()
+	switch {
+	case cur > 0 && seq == cur:
 		return errSame
 	case seq < cur:
 		return fmt.Errorf("%w: seq %d < %d", ErrStale, seq, cur)
+	case seq < floor:
+		// Nothing applied yet in this process, but an earlier run applied
+		// a newer bundle: rollback.
+		return fmt.Errorf("%w: seq %d < %d (applied before the restart)", ErrStale, seq, floor)
 	}
 	return nil
 }
@@ -175,6 +231,7 @@ func (s *Syncer) apply(b *bundle, trigger string) {
 	s.tables.Swap(b.tables)
 	s.policies.SetPublished(b.policies)
 	s.seq.Store(b.m.Seq)
+	s.writeFloor(b.m.Seq)
 	s.applied.Add(1)
 	slog.Info("tables: published bundle applied", "trigger", trigger, "seq", b.m.Seq,
 		"tables", b.tables.Version, "previous_tables", prev, "sites", len(b.policies),
@@ -230,6 +287,9 @@ func (s *Syncer) LoadCache() error {
 		return err
 	}
 	if err := s.checkSeq(m.Seq); err != nil {
+		return err
+	}
+	if err := CheckManifest(m, s.now(), s.cfg.Environment); err != nil {
 		return err
 	}
 	if err := CheckFile(m.Files.Bots, parts[1]); err != nil {
