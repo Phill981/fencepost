@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/base64"
@@ -62,11 +63,14 @@ func wbaFixture(t *testing.T, prime bool) (*httptest.Server, *Server, ed25519.Pr
 }
 
 // signedHdr returns the hdr pairs for a request to example.com/articles/1
-// signed over "@authority" "@method" "@path" "signature-agent".
+// signed over "@authority" "@method" "@path" "signature-agent", with a fresh
+// nonce per call.
 func signedHdr(priv ed25519.PrivateKey, keyid, origin string) [][]string {
 	now := time.Now().Unix()
-	params := fmt.Sprintf(`("@authority" "@method" "@path" "signature-agent");created=%d;expires=%d;keyid="%s";alg="ed25519";tag="web-bot-auth"`,
-		now, now+300, keyid)
+	var nb [12]byte
+	rand.Read(nb[:])
+	params := fmt.Sprintf(`("@authority" "@method" "@path" "signature-agent");created=%d;expires=%d;keyid="%s";nonce="%s";alg="ed25519";tag="web-bot-auth"`,
+		now, now+300, keyid, base64.RawURLEncoding.EncodeToString(nb[:]))
 	base := "\"@authority\": example.com\n\"@method\": GET\n\"@path\": /articles/1\n" +
 		"\"signature-agent\": \"" + origin + "\"\n\"@signature-params\": " + params
 	sig := ed25519.Sign(priv, []byte(base))
@@ -111,7 +115,7 @@ func TestDecideWBASignedAgentVerifiedFromNonRangeIP(t *testing.T) {
 		t.Errorf("signed browser-UA agent: got %+v", out)
 	}
 
-	got := s.checkWBA(&DecideRequest{Method: "GET", Path: "/articles/1", Authority: "example.com",
+	got := s.checkWBA(context.Background(), &DecideRequest{Method: "GET", Path: "/articles/1", Authority: "example.com",
 		Hdr: toPairs(signedHdr(priv, kid, origin))}, tables.Match{})
 	if !got.Verified || got.Evidence != "wba:verified" {
 		t.Errorf("checkWBA = %+v", got)
@@ -130,7 +134,7 @@ func TestDecideWBAInvalidSignatureFailsOpen(t *testing.T) {
 	if out.Verified || out.Family != "unknown" || out.Verdict != "allow" {
 		t.Errorf("invalid signature must be ignored, not punished: %+v", out)
 	}
-	got := s.checkWBA(&DecideRequest{Method: "GET", Path: "/articles/1", Authority: "other.example",
+	got := s.checkWBA(context.Background(), &DecideRequest{Method: "GET", Path: "/articles/1", Authority: "other.example",
 		Hdr: toPairs(signedHdr(priv, kid, origin))}, tables.Match{})
 	if got.Verified || got.Evidence != "wba:invalid" {
 		t.Errorf("checkWBA = %+v, want wba:invalid", got)
@@ -169,7 +173,7 @@ func TestDecideWBAUntrustedOriginIgnored(t *testing.T) {
 	if out.Verified {
 		t.Errorf("non-allowlisted origin verified: %+v", out)
 	}
-	if got := s.checkWBA(&DecideRequest{Method: "GET", Path: "/articles/1", Authority: "example.com",
+	if got := s.checkWBA(context.Background(), &DecideRequest{Method: "GET", Path: "/articles/1", Authority: "example.com",
 		Hdr: toPairs(signedHdr(priv, kid, "https://not-allowlisted.example"))}, tables.Match{}); got.Evidence != "wba:untrusted_origin" {
 		t.Errorf("evidence = %q", got.Evidence)
 	}

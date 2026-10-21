@@ -181,6 +181,9 @@ func main() {
 	}
 	if !wbaDisabled {
 		srv.WBA = wba.NewService(store.Current, wbaExtra)
+		if rdb != nil {
+			srv.WBA.Replay = wba.NewRedisReplay(rdb) // one nonce set for every instance
+		}
 	}
 	// Feature logging + shadow model (FEATURE_LOGGING, FEATURE_LOG_RATE,
 	// MODEL_FILE). Shadow only: never changes a verdict. nil when both are off.

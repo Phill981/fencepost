@@ -473,7 +473,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	res := score.Evaluate(score.Input{
 		UA: req.UA, IP: ip, Path: path,
 		Headers: headerMap(req.Hdr), RatePM: ratePM, Match: match,
-		WBA: s.checkWBA(req, match),
+		WBA: s.checkWBA(storeCtx, req, match),
 	})
 
 	// Layers 4-5 cost more than the table lookups above, so they only run
@@ -539,7 +539,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 
 // checkWBA runs Web Bot Auth verification. It never blocks: a key-cache miss
 // schedules a background fetch and the request is scored without WBA.
-func (s *Server) checkWBA(req *DecideRequest, match tables.Match) score.WBA {
+func (s *Server) checkWBA(ctx context.Context, req *DecideRequest, match tables.Match) score.WBA {
 	if s.WBA == nil {
 		return score.WBA{}
 	}
@@ -547,17 +547,21 @@ func (s *Server) checkWBA(req *DecideRequest, match tables.Match) score.WBA {
 	if match.Kind == tables.MatchSpoofed {
 		uaFamily = match.Claimed
 	}
-	out, fam, ok := s.WBA.Check(wba.Request{
+	var domains []string
+	if c := claimsFrom(ctx); c != nil {
+		domains = c.Domains
+	}
+	out, fam, ok := s.WBA.Check(ctx, wba.Request{
 		Method: req.Method, Scheme: req.Scheme, Authority: req.Authority,
 		Path: req.Path, Headers: req.Hdr,
-	}, uaFamily)
+	}, uaFamily, domains)
 	if !ok {
 		if out.Status == wba.StatusInvalid {
 			slog.Debug("wba: invalid signature, ignoring", "origin", out.Origin, "err", out.Err)
 		}
 		return score.WBA{Evidence: out.Evidence()}
 	}
-	return score.WBA{Verified: true, Family: fam.ID, Purpose: fam.Purpose, Evidence: out.Evidence()}
+	return score.WBA{Verified: true, Bound: out.Bound, Family: fam.ID, Purpose: fam.Purpose, Evidence: out.Evidence()}
 }
 
 // routePath is the normalised request path every path rule matches against

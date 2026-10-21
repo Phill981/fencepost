@@ -132,6 +132,11 @@ type Input struct {
 // invalid signature is never treated as impersonation by itself.
 type WBA struct {
 	Verified bool
+	// Bound: the verified signature is bound to this request (nonce,
+	// request target covered, @authority a registered domain; see
+	// internal/wba). Adds the "wba:bound" evidence; only bound signatures
+	// can be charged for.
+	Bound    bool
 	Family   string // family the verified origin vouches for
 	Purpose  string
 	Evidence string // "wba:verified", "wba:invalid", "wba:pending", ... or ""
@@ -213,6 +218,9 @@ func Evaluate(in Input) Result {
 		// an unexpected IP is still the operator it claims to be.
 		s := clamp(WVerifiedBot)
 		ev := []string{"wba:verified"}
+		if in.WBA.Bound {
+			ev = append(ev, "wba:bound")
+		}
 		switch {
 		case in.Match.Kind == tables.MatchNone:
 		case in.Match.ID == in.WBA.Family:

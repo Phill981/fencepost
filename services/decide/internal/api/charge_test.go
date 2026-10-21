@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/license"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/policy"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/score"
 )
@@ -252,11 +253,11 @@ func TestChargeSignedAgentGetsReceiptInHeaderAndLedger(t *testing.T) {
 	p := payPolicy("enforce")
 	p.DefaultActions["ai_agent"] = "charge"
 	s.Policies.Seed("site_dev", p, time.Minute)
-	jwt, _ := getLicense(t, ts, "fp_test_dev")
+	jwt := domainJWT(t, s, "example.com")
 
-	hdr := append(signedHdr(priv, kid, origin), []string{"crawler-max-price", "USD 0.01"})
 	receipts := map[string]bool{}
 	for range 2 {
+		hdr := append(signedHdr(priv, kid, origin), []string{"crawler-max-price", "USD 0.01"})
 		out, code := postDecide(t, ts, jwt, signedBody("95.216.10.10", "ChatGPT-User/1.0", hdr))
 		if code != http.StatusOK || !out.Charged || out.Status != 200 || out.Family != "openai:chatgpt-user" {
 			t.Fatalf("signed charged allow: http %d %+v", code, out)
@@ -293,5 +294,52 @@ func TestChargeSignedAgentGetsReceiptInHeaderAndLedger(t *testing.T) {
 	out, _ := postDecide(t, ts, jwt, signedBody("95.216.10.10", "ChatGPT-User/1.0", signedHdr(priv, kid, origin)))
 	if out.Status != 402 || out.Headers["crawler-receipt"] != "" || out.Charge.Receipt != "" {
 		t.Errorf("402 must not carry a receipt: %+v", out)
+	}
+}
+
+// domainJWT is a license for site_dev with registered domains (the dev keys
+// have none, so their Web Bot Auth signatures are never bound).
+func domainJWT(t *testing.T, s *Server, domains ...string) string {
+	t.Helper()
+	tok, err := license.IssueEntitlement(s.JWTSecret, &license.Entitlement{
+		SiteID: "site_dev", Plan: "growth", Status: "active", Domains: domains,
+	}, "", s.Tables.Current().Version, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tok
+}
+
+// Regression (audit M5): only a bound signature (nonce, @path covered, a
+// registered @authority) is billable; a replayed nonce or a foreign
+// authority does not verify at all.
+func TestChargeNeedsABoundSignature(t *testing.T) {
+	ts, s, priv, kid, origin := wbaFixture(t, true)
+	s.Ledger = events.NewTableSink("", events.LedgerTable)
+	t.Cleanup(s.Ledger.Close)
+	p := payPolicy("enforce")
+	p.DefaultActions["ai_agent"] = "charge"
+	s.Policies.Seed("site_dev", p, time.Minute)
+	offer := []string{"crawler-max-price", "USD 0.01"}
+
+	// No registered domains (dev key): verified, but never bound → 402.
+	devJWT, _ := getLicense(t, ts, "fp_test_dev")
+	out, _ := postDecide(t, ts, devJWT, signedBody("95.216.10.10", "ChatGPT-User/1.0", append(signedHdr(priv, kid, origin), offer)))
+	if !out.Verified || out.Charged || out.Headers["crawler-error"] != "SignatureRequired" {
+		t.Errorf("unbound signature: %+v", out)
+	}
+
+	jwt := domainJWT(t, s, "example.com")
+	hdr := append(signedHdr(priv, kid, origin), offer)
+	if out, _ := postDecide(t, ts, jwt, signedBody("95.216.10.10", "ChatGPT-User/1.0", hdr)); !out.Charged {
+		t.Fatalf("bound signature must be chargeable: %+v", out)
+	}
+	if out, _ := postDecide(t, ts, jwt, signedBody("95.216.10.10", "ChatGPT-User/1.0", hdr)); out.Verified || out.Charged {
+		t.Errorf("replayed nonce must not verify: %+v", out)
+	}
+
+	other := domainJWT(t, s, "victim.org")
+	if out, _ := postDecide(t, ts, other, signedBody("95.216.10.10", "ChatGPT-User/1.0", append(signedHdr(priv, kid, origin), offer))); out.Verified || out.Charged {
+		t.Errorf("a signature over an unregistered @authority must not verify: %+v", out)
 	}
 }

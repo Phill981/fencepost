@@ -146,11 +146,13 @@ func (s *Server) applyCharge(
 }
 
 // signed reports whether the identity was proven by a verified Web Bot Auth
-// signature (not only a published IP range). Only a signed request can be
-// charged, is billable and gets a receipt: an IP range names a network, a
-// signature names the operator who agreed to the price.
+// signature bound to this request (nonce, covered request target, a
+// registered @authority: "wba:bound"), not only a published IP range or a
+// reusable signature. Only a signed request can be charged, is billable and
+// gets a receipt: an IP range names a network, a bound signature names the
+// operator who agreed to the price for this very request.
 func signed(res score.Result) bool {
-	return res.Verified && slices.Contains(res.Evidence, "wba:verified")
+	return res.Verified && slices.Contains(res.Evidence, "wba:verified") && slices.Contains(res.Evidence, "wba:bound")
 }
 
 // receiptEncoding is lower-case RFC 4648 base32 without padding: header-,
