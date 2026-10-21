@@ -77,7 +77,11 @@ export const RB_CONFIG = {
 			'`"monitor"`',
 			'`"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule\'s mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`.'
 		],
-		['`routes`', 'all', 'Route patterns. Requests that match none pass with **no** processing.'],
+		[
+			'`routes`',
+			'all',
+			'Route patterns. Requests that match none pass with **no** processing. Matched case-insensitively against the normalised path (`/%62log/x`, `//blog//x` and `/a/../blog/x` are `/blog/x`).'
+		],
 		[
 			'`on_error`',
 			'`"allow"`',
@@ -92,9 +96,13 @@ export const RB_CONFIG = {
 		[
 			'`trust_proxy`',
 			'`false`',
-			'Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `trusted_proxies` is set.'
+			'Legacy shorthand for `trusted_proxies: %w[loopback private]` (walked from the right; it no longer takes the leftmost entry); ignored when `trusted_proxies` is set.'
 		],
-		['`max_cache_entries`', '`10000`', 'Upper bound on the per-`ip+ua` verdict LRU.'],
+		[
+			'`max_cache_entries`',
+			'`10000`',
+			'Upper bound on the verdict LRU (keyed by `ip`, `ua`, method and normalised path).'
+		],
 		['`ready_timeout`', '`0.5`', 'Seconds the first requests wait for the boot license.'],
 		['`flush_interval`', '`5`', 'Event batch flush interval in seconds.'],
 		['`license_refresh`', '`21600`', 'License refresh interval in seconds (6 h).'],
@@ -262,7 +270,7 @@ trusted_proxies: []                    # trust nothing: always REMOTE_ADDR`
 				{
 					type: 'note',
 					tone: 'warn',
-					text: 'Unset (`nil`, the default) keeps the old rule for compatibility: the socket peer, or with the legacy `trust_proxy: true` the leftmost `X-Forwarded-For` entry, which any client can set. The SDK logs one warning when a request carries `X-Forwarded-For` and `trusted_proxies` is nil. `[]` trusts nothing.'
+					text: 'Unset (`nil`, the default): the socket peer only, no header is read. **Changed:** the legacy `trust_proxy: true` now means `loopback` + `private` walked from the right; it used to take the leftmost `X-Forwarded-For` entry, which any client can set. Platform headers count only from the platform’s published ranges, through a trusted proxy, or when there is no socket address. The SDK logs one warning when a request carries `X-Forwarded-For` and `trusted_proxies` is nil. `[]` trusts nothing.'
 				}
 			]
 		},

@@ -67,16 +67,24 @@ export const NODE_CONFIG = {
 		[
 			'`routes`',
 			'all',
-			'Route patterns; non-matching requests are allowed with **no** processing.'
+			'Route patterns; non-matching requests are allowed with **no** processing. Matched case-insensitively against the normalised path (`/%62log/x`, `//blog//x` and `/a/../blog/x` are `/blog/x`).'
 		],
 		[
 			'`onError`',
 			'`"allow"`',
 			'On decide timeout/error: `"allow"` or `"allow-flagged"` (adds `X-Fencepost-Flagged: 1`).'
 		],
-		['`cachePath`', '—', 'Optional file path to persist the license/tables cache.'],
+		[
+			'`cachePath`',
+			'—',
+			'Optional file path to persist the license/tables cache (written owner-only, `0600`, via a temp file and rename: it holds the license JWT).'
+		],
 		['`tarpitMs`', '`2000`', 'Tarpit delay, capped at 5000 ms.'],
-		['`maxCacheEntries`', '`10000`', 'Bound of the per-`ip+ua` verdict LRU cache.'],
+		[
+			'`maxCacheEntries`',
+			'`10000`',
+			'Bound of the verdict LRU cache (keyed by `ip`, `ua`, method and normalised path).'
+		],
 		[
 			'`exposeTrafficClass`',
 			'`false`',
@@ -84,7 +92,7 @@ export const NODE_CONFIG = {
 		],
 		[
 			'`trustedProxies`',
-			'unset',
+			'unset (socket address only; Next.js: Vercel/Netlify detected)',
 			'Proxies whose `x-forwarded-for` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies).'
 		],
 		[
@@ -199,7 +207,7 @@ export const nextjs: DocPage = {
 			blocks: [
 				{
 					type: 'p',
-					text: '`trustedProxies` lists the proxies whose `X-Forwarded-For` entries are believed: CIDRs or addresses, `loopback`, `private`, or a platform whose client-IP header is authoritative (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). A peer (the `ip` passed to `handle`) outside the trusted ranges is the client; otherwise `X-Forwarded-For` is walked from the right and the first untrusted address wins. Exact rules, presets and the shared test vectors: [Proxies and forwarded headers](/docs/connectivity#proxies).'
+					text: '`trustedProxies` lists the proxies whose `X-Forwarded-For` entries are believed: CIDRs or addresses, `loopback`, `private`, or a platform whose client-IP header is authoritative (`cloudflare` → `CF-Connecting-IP`, `vercel` → `X-Vercel-Forwarded-For`, `fly` → `Fly-Client-IP`, `netlify` → `X-Nf-Client-Connection-Ip`). A peer (the `ip` passed to `handle`) outside the trusted ranges is the client; otherwise `X-Forwarded-For` is walked from the right and the first untrusted address wins. Platform headers count only from the platform’s published ranges, through a trusted proxy, or when there is no socket address. Exact rules, presets and the shared test vectors: [Proxies and forwarded headers](/docs/connectivity#proxies).'
 				},
 				{
 					type: 'code',
@@ -213,7 +221,7 @@ trustedProxies: []                      // trust nothing: always the peer`
 				{
 					type: 'note',
 					tone: 'warn',
-					text: 'Unset (the default) keeps the old rule for compatibility: the `ip` you pass, else the leftmost `x-forwarded-for` entry, which any client can set; the SDK warns once per instance when a request carries `x-forwarded-for`. Next.js middleware has no socket address, so the walk starts at the rightmost entry. `[]` trusts nothing.'
+					text: '**Changed default.** Unset, the client IP is the socket address only (the `ip` you pass) and no header is read; the SDK warns once per instance when a request carries `x-forwarded-for`. Next.js middleware has no socket address, so `fencepost()` from `@fencepost/node/next` picks the platform preset itself on Vercel (`VERCEL=1`) and Netlify (`NETLIFY=true` or its edge runtime) and otherwise warns once and sends **no client IP** until you set `trustedProxies` (e.g. `["loopback"]` behind a reverse proxy on the same host). Before, the leftmost `x-forwarded-for` entry was used, which any client can set. With `trustedProxies` and no socket the walk starts at the rightmost entry; `[]` trusts nothing.'
 				}
 			]
 		},
@@ -263,7 +271,7 @@ trustedProxies: []                      // trust nothing: always the peer`
 					items: [
 						'**extract** — ip (see [Client IP and proxies](#client-ip-and-proxies)), ua, selected headers in order (`accept`, `accept-language`, `accept-encoding`, `referer`, `sec-fetch-*`, the Web Bot Auth `signature*` headers and the pay-per-crawl `crawler-max-price` / `crawler-exact-price`), path, method, and the fencepost token (`X-Fencepost-Token` header or `_fencepost` cookie) if present.',
 						'**fast-path** — UA+IP checked against cached operator/search-engine tables. A confident match (UA token **and** IP inside the family’s published ranges, or a raw-tool UA like `python-requests`/`curl`/`Go-http-client`/`Scrapy`) returns a verdict locally with no network call. When in doubt it falls through to the API.',
-						'**decide** — `POST /v1/decide` with a **hard 25 ms timeout**. Verdicts are cached per `ip+ua` for `ttl` seconds in a bounded LRU (max 10k entries); a `ttl` of 0 and every pay-per-crawl decision are never cached. On timeout or error the configured `onError` applies.',
+						'**decide** — `POST /v1/decide` with a **hard 25 ms timeout**. Verdicts are cached per `ip`, `ua`, method and normalised path for `ttl` seconds in a bounded LRU (max 10k entries); a `ttl` of 0 and every pay-per-crawl decision are never cached. On timeout or error the configured `onError` applies.',
 						'**enforce** — `allow`: pass · `limit`: 429 + `Retry-After` · `cache`: pass with `X-Fencepost-Cache-Hint` · `tarpit`: delay ≤ 5 s then pass · `block`: 403 (or policy-provided status) with a short plain-text body including the request id. When the effective mode is `monitor` the SDK never enforces.',
 						'**report** — sampled async events to `POST /v1/events`, flushed every 5 s or at 50 events. 1-in-10 sample for plain allows; every non-allow and every flagged allow is reported. See [Events and privacy](#events-and-privacy).',
 						'**refresh-license** — on boot and every 6 h, `GET /v1/license` returns a JWT and tables version. A 402 turns the SDK into a no-op (warned once per hour). If the API is unreachable, the cached JWT and tables keep working until JWT expiry (24 h), then the SDK no-ops. While no license was obtained at all, the fetch is retried every 30 s.'

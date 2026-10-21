@@ -9,6 +9,14 @@ All intelligence is server-side: the middleware extracts a handful of
 request facts, asks the Fencepost decision API for a verdict, and enforces
 it. The SDK holds nothing but a license JWT.
 
+
+> **Behaviour change (unreleased).** Without `trusted_proxies` the client IP is
+> now the socket peer only; no `X-Forwarded-For` or platform header is read.
+> Behind a proxy, load balancer or CDN, set `trusted_proxies` (see
+> [Client IP and proxies](#client-ip-and-proxies)), or every visitor gets your
+> proxy's address. Verdicts are also cached per route now, and paths are
+> normalised. Details: [CHANGELOG](CHANGELOG.md).
+
 ## Quickstart
 
 ```python
@@ -57,7 +65,7 @@ entirely.
    (`curl`, `python-requests`, `Scrapy`, ...) are classified locally as
    unverified automation.
 3. **decide** — `POST /v1/decide` with a **hard 25 ms budget**. Verdicts are
-   cached per ip+ua for the server-provided TTL (bounded, max 10k entries);
+   cached per ip, ua, method and normalised path (never across routes) for the server-provided TTL (bounded, max 10k entries);
    a TTL of 0 and every pay-per-crawl decision are never cached.
    On error or timeout the request proceeds per `on_error`.
 4. **enforce** —
@@ -126,6 +134,17 @@ used when it is at most 2048 bytes (UTF-8) without NUL, with the request id
 appended; otherwise the 402 carries the default `Access denied by site
 policy.` text. A charge decision is never cached.
 
+## Paths and routes
+
+Paths are normalised before anything looks at them, the same way in every
+SDK ([`packages/testdata/paths.json`](../testdata/paths.json)): percent-escapes
+are decoded (except `%2F`, `%25`, `%3F`, `%23` and control characters), runs of
+`/` collapse and `.` / `..` segments are resolved, so `/%62log/x`, `//blog//x`
+and `/a/../blog/x` are all `/blog/x`. Route patterns match that path
+case-insensitively (`/BLOG/x` is under `/blog/*`). The decision API gets the
+same normalised path (a Web Bot Auth signed request keeps the exact path its
+signature covers), and the verdict cache and events use it too.
+
 ## Client IP and proxies
 
 The fast path checks a crawler's IP against its operator's published ranges,
@@ -148,10 +167,14 @@ entries your own proxies added are trustworthy, and those are on the right.
 Resolution, identical in every Fencepost SDK (shared test vectors in
 [`packages/testdata/client-ip.json`](../testdata/client-ip.json)):
 
+0. Nothing configured: the socket peer is the client and **no header is
+   read**, neither `X-Forwarded-For` nor a platform header.
 1. A configured platform header that holds one valid address wins (first
-   configured first). Use a platform preset only when the origin is reachable
-   through that platform alone; anyone who can reach it directly can set the
-   header.
+   configured first), but only when the peer is in that platform's published
+   ranges ([`packages/testdata/platform-ranges.json`](../testdata/platform-ranges.json):
+   Cloudflare's list, Fly's private network; Vercel and Netlify publish none),
+   the peer is itself a trusted proxy, or there is no peer at all (edge and
+   serverless runtimes).
 2. A peer (`scope["client"]`) outside the trusted ranges is the client; its
    `X-Forwarded-For` is ignored.
 3. Otherwise `X-Forwarded-For` (all such headers, in order) is walked from
@@ -173,10 +196,10 @@ trusted_proxies=["fly", "private"]
 trusted_proxies=[]               # trust nothing: always the socket peer
 ```
 
-**Unset (`None`, the default) keeps the old rule** for compatibility: the
-leftmost `X-Forwarded-For` entry, else the socket peer, which lets any client
-pick its IP. The middleware logs one warning (logger `fencepost`) when a
-request carries `X-Forwarded-For` and `trusted_proxies` is unset. Uvicorn's
+**Unset (`None`, the default): the socket peer only (changed).**
+No header is read; before, the leftmost `X-Forwarded-For` entry won, which let
+any client pick its IP. The middleware logs one warning (logger `fencepost`)
+when a request carries `X-Forwarded-For` and `trusted_proxies` is unset. Uvicorn's
 own `--forwarded-allow-ips` rewrites only `scope["client"]`; with it in front,
 `trusted_proxies=[]` takes that rewritten peer as is.
 
@@ -263,3 +286,8 @@ The guards matter more than the mechanism:
 
 It raises the cost of scraping. It is not a CAPTCHA and does not claim to
 stop a determined adversary.
+
+The page's return address is always a path on your own site (a target such as
+`//evil.com` or `/\evil.com` returns to `/`), and its inline configuration is
+escaped for the script element (`<`, `>`, `&`, U+2028, U+2029), so no request
+path can inject markup or redirect elsewhere.

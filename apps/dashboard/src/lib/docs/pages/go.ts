@@ -56,7 +56,11 @@ export const GO_CONFIG = {
 			'`"monitor"`',
 			'`"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule\'s mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`.'
 		],
-		['`Routes`', 'all', 'Route patterns. Requests that match none pass with **no** processing.'],
+		[
+			'`Routes`',
+			'all',
+			'Route patterns. Requests that match none pass with **no** processing. Matched case-insensitively against the normalised path (`/%62log/x`, `//blog//x` and `/a/../blog/x` are `/blog/x`).'
+		],
 		[
 			'`OnError`',
 			'`"allow"`',
@@ -71,9 +75,13 @@ export const GO_CONFIG = {
 		[
 			'`TrustProxy`',
 			'`false`',
-			'Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `TrustedProxies` is set.'
+			'Legacy shorthand for `TrustedProxies: []string{"loopback", "private"}` (walked from the right; it no longer takes the leftmost entry); ignored when `TrustedProxies` is set.'
 		],
-		['`MaxCacheEntries`', '`10000`', 'Upper bound on the per-`ip+ua` verdict LRU.'],
+		[
+			'`MaxCacheEntries`',
+			'`10000`',
+			'Upper bound on the verdict LRU (keyed by `ip`, `ua`, method and normalised path).'
+		],
 		[
 			'`ReadyTimeout`',
 			'`500ms`',
@@ -217,7 +225,7 @@ TrustedProxies: []string{}                     // trust nothing: always r.Remote
 				{
 					type: 'note',
 					tone: 'warn',
-					text: 'Unset (`nil`, the default) keeps the old rule for compatibility: the socket peer, or with the legacy `TrustProxy: true` the leftmost `X-Forwarded-For` entry, which any client can set. The SDK logs one warning through `Logf` when a request carries `X-Forwarded-For` and `TrustedProxies` is nil. An empty non-nil slice trusts nothing.'
+					text: 'Unset (`nil`, the default): the socket peer only, no header is read. **Changed:** the legacy `TrustProxy: true` now means `loopback` + `private` walked from the right; it used to take the leftmost `X-Forwarded-For` entry, which any client can set. Platform headers count only from the platform’s published ranges, through a trusted proxy, or when there is no socket address. The SDK logs one warning through `Logf` when a request carries `X-Forwarded-For` and `TrustedProxies` is nil. An empty non-nil slice trusts nothing.'
 				}
 			]
 		},

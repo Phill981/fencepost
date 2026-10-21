@@ -128,7 +128,11 @@ export const PHP_CONFIG = {
 			'`"monitor"`',
 			'`"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule\'s mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`.'
 		],
-		['`routes`', 'all', 'Route patterns. Requests that match none pass with **no** processing.'],
+		[
+			'`routes`',
+			'all',
+			'Route patterns. Requests that match none pass with **no** processing. Matched case-insensitively against the normalised path (`/%62log/x`, `//blog//x` and `/a/../blog/x` are `/blog/x`).'
+		],
 		[
 			'`onError`',
 			'`"allow"`',
@@ -143,9 +147,13 @@ export const PHP_CONFIG = {
 		[
 			'`trustProxy`',
 			'`false`',
-			'Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `trustedProxies` is set.'
+			"Legacy shorthand for `'trustedProxies' => ['loopback', 'private']` (walked from the right; it no longer takes the leftmost entry); ignored when `trustedProxies` is set."
 		],
-		['`maxCacheEntries`', '`10000`', 'Upper bound on the in-process `ip+ua` verdict LRU.'],
+		[
+			'`maxCacheEntries`',
+			'`10000`',
+			'Upper bound on the in-process verdict LRU (keyed by `ip`, `ua`, method and normalised path).'
+		],
 		['`readyTimeoutMs`', '`500`', 'Budget of the inline first license fetch.'],
 		['`flushIntervalMs`', '`5000`', 'Event batch interval for `flush()` in long-lived workers.'],
 		['`licenseRefreshMs`', '`21600000`', 'License refresh interval (6 h).'],
@@ -379,7 +387,7 @@ export const php: DocPage = {
 				{
 					type: 'note',
 					tone: 'warn',
-					text: 'Unset (the default) keeps the old rule for compatibility: the socket peer, or with the legacy `trustProxy => true` the leftmost `X-Forwarded-For` entry, which any client can set. The SDK logs one warning per `Client` when a request carries `X-Forwarded-For` and `trustedProxies` is unset. `[]` trusts nothing.'
+					text: 'Unset (the default): the socket peer only, no header is read. **Changed:** the legacy `trustProxy => true` now means `loopback` + `private` walked from the right; it used to take the leftmost `X-Forwarded-For` entry, which any client can set. Platform headers count only from the platform’s published ranges, through a trusted proxy, or when there is no socket address. The SDK logs one warning per `Client` when a request carries `X-Forwarded-For` and `trustedProxies` is unset. `[]` trusts nothing.'
 				}
 			]
 		},

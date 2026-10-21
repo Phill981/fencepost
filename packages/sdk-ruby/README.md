@@ -12,6 +12,14 @@ weights, policy) comes from the server and is unlocked by a license JWT.
 - **Fails open, always.** The SDK never raises on your request path, and
   reporting never blocks a request.
 
+
+> **Behaviour change (unreleased).** Without `trusted_proxies` the client IP is
+> now the socket peer only; no `X-Forwarded-For` or platform header is read.
+> Behind a proxy, load balancer or CDN, set `trusted_proxies` (see
+> [Client IP and proxies](#client-ip-and-proxies)), or every visitor gets your
+> proxy's address. Verdicts are also cached per route now, and paths are
+> normalised. Details: [CHANGELOG](CHANGELOG.md).
+
 ## Install
 
 ```ruby
@@ -120,12 +128,12 @@ accepts it; HTTP header names are case-insensitive).
 | `api_url` | `$FENCEPOST_API_URL` or `https://api.fencepost.dev` | API base URL. |
 | `site` | — | Site identifier sent with decide and event calls. |
 | `mode` | `"monitor"` | `"monitor"` (record only, never interrupt) or `"enforce"` (act on verdicts) is the default for decisions that carry no mode of their own (fast-path, fail-open): whenever the decision API returns a mode, the route rule's mode set in the dashboard, the SDK follows it. `"off"` is the kill switch: the SDK does nothing, with no API calls, no events and no headers. Any other value means `"monitor"`. |
-| `routes` | all | Route patterns. Requests that match none pass with **no** processing. |
+| `routes` | all | Route patterns. Requests that match none pass with **no** processing. Matched case-insensitively against the normalised path (`/%62log/x`, `//blog//x` and `/a/../blog/x` are `/blog/x`). |
 | `on_error` | `"allow"` | What to do when decide times out or fails: `"allow"`, or `"allow-flagged"`, which adds `X-Fencepost-Flagged: 1`. |
 | `tarpit_delay` | `2` | Tarpit delay in seconds, capped at 5. |
 | `trusted_proxies` | `nil` | Proxies whose `X-Forwarded-For` entries are believed: CIDRs, addresses, `"loopback"`, `"private"`, or a platform (`"cloudflare"`, `"vercel"`, `"fly"`, `"netlify"`). See [Client IP and proxies](#client-ip-and-proxies). |
-| `trust_proxy` | `false` | Legacy: the leftmost `X-Forwarded-For` entry, spoofable; ignored when `trusted_proxies` is set. |
-| `max_cache_entries` | `10000` | Upper bound on the per-`ip+ua` verdict LRU. |
+| `trust_proxy` | `false` | Legacy shorthand for `trusted_proxies: %w[loopback private]` (walked from the right; it no longer takes the leftmost entry); ignored when `trusted_proxies` is set. |
+| `max_cache_entries` | `10000` | Upper bound on the verdict LRU (keyed by `ip`, `ua`, method and normalised path). |
 | `ready_timeout` | `0.5` | Seconds the first requests wait for the boot license. |
 | `flush_interval` | `5` | Event batch flush interval in seconds. |
 | `license_refresh` | `21600` | License refresh interval in seconds (6 h). |
@@ -171,10 +179,14 @@ entries your own proxies added are trustworthy, and those are on the right.
 Resolution, identical in every Fencepost SDK (shared test vectors in
 [`packages/testdata/client-ip.json`](../testdata/client-ip.json)):
 
+0. Nothing configured: the socket peer is the client and **no header is
+   read**, neither `X-Forwarded-For` nor a platform header.
 1. A configured platform header that holds one valid address wins (first
-   configured first). Use a platform preset only when the origin is reachable
-   through that platform alone; anyone who can reach it directly can set the
-   header.
+   configured first), but only when the peer is in that platform's published
+   ranges ([`packages/testdata/platform-ranges.json`](../testdata/platform-ranges.json):
+   Cloudflare's list, Fly's private network; Vercel and Netlify publish none),
+   the peer is itself a trusted proxy, or there is no peer at all (edge and
+   serverless runtimes).
 2. A peer (`REMOTE_ADDR`) outside the trusted ranges is the client; its
    `X-Forwarded-For` is ignored.
 3. Otherwise `X-Forwarded-For` (all such headers, in order) is walked from
@@ -196,10 +208,11 @@ trusted_proxies: %w[fly private]
 trusted_proxies: []                    # trust nothing: always REMOTE_ADDR
 ```
 
-**Unset (`nil`, the default) keeps the old rule** for compatibility: the
-socket peer, or with the legacy `trust_proxy: true` the leftmost
-`X-Forwarded-For` entry, which any client can set. `trust_proxy` is ignored
-once `trusted_proxies` is set. The SDK logs one warning when a request
+**Unset (`nil`, the default): the socket peer only.** No header is read.
+**Changed:** the legacy `trust_proxy: true` is now shorthand for
+`trusted_proxies: %w[loopback private]`, walked from the right; it used to
+take the leftmost `X-Forwarded-For` entry, which any client can set.
+`trust_proxy` is ignored once `trusted_proxies` is set. The SDK logs one warning when a request
 carries `X-Forwarded-For` and `trusted_proxies` is nil.
 
 ### Route patterns
@@ -212,6 +225,15 @@ carries `X-Forwarded-For` and `trusted_proxies` is nil.
 /docs/*          one or more segments
 /api/*/items     '*' mid-pattern = exactly one segment
 ```
+
+Paths are normalised before anything looks at them, the same way in every
+SDK ([`packages/testdata/paths.json`](../testdata/paths.json)): percent-escapes
+are decoded (except `%2F`, `%25`, `%3F`, `%23` and control characters), runs of
+`/` collapse and `.` / `..` segments are resolved, so `/%62log/x`, `//blog//x`
+and `/a/../blog/x` are all `/blog/x`. Route patterns match that path
+case-insensitively (`/BLOG/x` is under `/blog/*`). The decision API gets the
+same normalised path (a Web Bot Auth signed request keeps the exact path its
+signature covers), and the verdict cache and events use it too.
 
 ### Threads and forking servers
 
@@ -249,7 +271,7 @@ at most 2 s); `fp.close` does the same explicitly.
    and the body `{site, rid, ip, method, path, ua, authority, hdr, ja4, tok}`.
    The call has a **hard 25 ms deadline** (`Timeout.timeout` plus socket
    timeouts, over a kept-alive connection pool). Verdicts are cached per
-   `ip+ua` for `ttl` seconds in a bounded LRU. A `ttl` of 0, challenged
+   `ip`, `ua`, method and normalised path (never across routes) for `ttl` seconds in a bounded LRU. A `ttl` of 0, challenged
    verdicts and pay-per-crawl decisions are never cached. On a timeout or an
    error, `on_error` applies.
 4. **enforce**: `allow` passes. `limit` returns 429 with `Retry-After`
@@ -369,6 +391,11 @@ the API as `tok`.
   address keeps the original query.
 - Monitor mode never serves the challenge, and a challenged verdict is never
   cached.
+
+The page's return address is always a path on your own site (a target such as
+`//evil.com` or `/\evil.com` returns to `/`), and its inline configuration is
+escaped for the script element (`<`, `>`, `&`, U+2028, U+2029), so no request
+path can inject markup or redirect elsewhere.
 
 ## Web Bot Auth
 
