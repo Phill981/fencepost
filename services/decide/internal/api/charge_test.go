@@ -79,45 +79,37 @@ func ledgerRows(t *testing.T, s *Server) []ledgerRow {
 	return rows
 }
 
-func TestChargeVerifiedWithSufficientMaxPriceIsChargedAllow(t *testing.T) {
+// Regression (audit M4): a crawler verified only by its published IP range
+// is not billable (no signature names an operator who agreed to pay), so a
+// price header alone must never buy access: it gets the 402 with a
+// SignatureRequired reason, and the ledger records the payment demand.
+func TestChargeIPVerifiedOnlyIsNeverLetThroughForAPrice(t *testing.T) {
 	decide, s := chargeServer(t, payPolicy("enforce"))
-	out := decide(gptbot("/blog/a", []string{"crawler-max-price", "USD 0.01"}))
-	if out.Verdict != "allow" || out.Status != 200 || !out.Charged {
-		t.Fatalf("got %+v, want a charged allow", out)
-	}
-	if out.Headers["crawler-charged"] != "USD 0.002" {
-		t.Errorf("crawler-charged = %q, want the configured price (not the max)", out.Headers["crawler-charged"])
-	}
-	if out.TTL != 0 {
-		t.Errorf("ttl = %d, want 0 so SDKs never cache a priced verdict", out.TTL)
-	}
-	if out.Charge == nil || out.Charge.Outcome != "charged" || out.Charge.PriceUSD != 0.002 ||
-		out.Charge.OfferUSD != 0.01 || !out.Charge.Beta {
-		t.Errorf("charge info = %+v", out.Charge)
-	}
-	if !strings.HasSuffix(out.Reason, ";charge:charged") {
-		t.Errorf("reason = %q", out.Reason)
+	for _, hdr := range [][]string{{"crawler-max-price", "USD 0.01"}, {"crawler-exact-price", "USD 0.002"}} {
+		out := decide(gptbot("/blog/a", hdr))
+		if out.Verdict != "block" || out.Status != 402 || out.Charged {
+			t.Fatalf("%v: got %+v, want block + 402", hdr, out)
+		}
+		if out.Headers["crawler-error"] != "SignatureRequired" || out.Headers["crawler-price"] != "USD 0.002" {
+			t.Errorf("headers = %v", out.Headers)
+		}
+		if _, ok := out.Headers["crawler-receipt"]; ok || out.Charge.Receipt != "" || out.TTL != 0 {
+			t.Errorf("no receipt and no caching for a 402: %+v", out)
+		}
+		if out.Charge == nil || out.Charge.Outcome != "payment_required" || out.Charge.OfferUSD == 0 ||
+			!strings.HasSuffix(out.Reason, ";charge:payment_required") || !strings.Contains(out.Body, "Web Bot Auth") {
+			t.Errorf("charge = %+v reason %q", out.Charge, out.Reason)
+		}
 	}
 	rows := ledgerRows(t, s)
-	if len(rows) != 1 || rows[0].Outcome != "charged" || rows[0].PriceMicros != 2000 ||
-		rows[0].OfferMicros != 10000 || rows[0].Family != "openai:gptbot" || rows[0].Verified != 1 ||
-		rows[0].SiteID != "site_dev" || rows[0].Route != "/blog/a" || rows[0].SampleRate != 1 {
+	if len(rows) == 0 || rows[0].Outcome != "payment_required" || rows[0].Signed != 0 || rows[0].ReceiptID != "" ||
+		rows[0].Family != "openai:gptbot" || rows[0].Verified != 1 || rows[0].Route != "/blog/a" || rows[0].SampleRate != 1 {
 		t.Errorf("ledger rows = %+v", rows)
-	}
-	// Verified by IP range only: charged as before, but not billable, so no receipt.
-	if _, ok := out.Headers["crawler-receipt"]; ok || out.Charge.Receipt != "" {
-		t.Errorf("an unsigned charge must carry no receipt, got %+v", out)
-	}
-	if rows[0].Signed != 0 || rows[0].ReceiptID != "" || rows[0].Currency != "USD" {
-		t.Errorf("unsigned ledger row = %+v", rows[0])
 	}
 }
 
 func TestChargeExactPrice(t *testing.T) {
 	decide, _ := chargeServer(t, payPolicy("enforce"))
-	if out := decide(gptbot("/blog/a", []string{"crawler-exact-price", "USD 0.002"})); !out.Charged {
-		t.Errorf("exact match must charge, got %+v", out)
-	}
 	out := decide(gptbot("/blog/a", []string{"crawler-exact-price", "USD 0.003"}))
 	if out.Status != 402 || out.Headers["crawler-error"] != "InvalidCrawlerExactPrice" {
 		t.Errorf("exact mismatch: got %+v", out)
@@ -199,8 +191,11 @@ func TestChargeMonitorModeWouldCharge(t *testing.T) {
 	if out.Verdict != "block" || out.Charge == nil || out.Charge.Outcome != "would_charge" {
 		t.Errorf("monitor verdict/charge = %q %+v", out.Verdict, out.Charge)
 	}
-	if out := decide(gptbot("/blog/a", []string{"crawler-max-price", "USD 0.01"})); out.Verdict != "allow" || out.Charged {
-		t.Errorf("monitor with a sufficient offer: %+v", out)
+	// IP-verified only: enforcement would demand payment (signature
+	// required), so monitor reports that, not a charge.
+	if out := decide(gptbot("/blog/a", []string{"crawler-max-price", "USD 0.01"})); out.Verdict != "block" ||
+		out.Charged || out.Status != 200 || !strings.HasSuffix(out.Reason, ";charge:would_require_payment") {
+		t.Errorf("monitor with a sufficient offer, unsigned: %+v", out)
 	}
 	rows := ledgerRows(t, s)
 	if len(rows) == 0 || rows[0].Outcome != "would_charge" || rows[0].Mode != "monitor" {
