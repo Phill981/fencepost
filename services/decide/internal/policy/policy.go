@@ -42,6 +42,12 @@ type Policy struct {
 	// and what unverified traffic gets instead. Absent = no pricing; a
 	// "charge" action without a resolvable price falls back (see charge.go).
 	Charge *ChargeConfig `json:"charge,omitempty"`
+	// CaseSensitivePaths switches path rules (routes, charge and challenge
+	// routes, honeypots) to case-sensitive matching. Absent/false — the
+	// default — matches case-insensitively, so "/BLOG/x" cannot dodge a
+	// "/blog/*" rule on a server whose router ignores case. Paths are always
+	// normalised first (NormalizePath).
+	CaseSensitivePaths bool `json:"case_sensitive_paths,omitempty"`
 }
 
 // ChallengeConfig configures the client challenge for a site.
@@ -51,7 +57,8 @@ type ChallengeConfig struct {
 	Routes     []string `json:"routes,omitempty"`     // empty = every route
 }
 
-// ChallengeFor reports whether path should be challenged, and how hard.
+// ChallengeFor reports whether path (normalised, see NormalizePath) should
+// be challenged, and how hard.
 func (p *Policy) ChallengeFor(path string) (bool, int) {
 	if p == nil || p.Challenge == nil || !p.Challenge.Enabled {
 		return false, 0
@@ -60,7 +67,7 @@ func (p *Policy) ChallengeFor(path string) (bool, int) {
 		return true, p.Challenge.Difficulty
 	}
 	for _, pattern := range p.Challenge.Routes {
-		if MatchPattern(pattern, path) {
+		if p.MatchPath(pattern, path) {
 			return true, p.Challenge.Difficulty
 		}
 	}
@@ -130,8 +137,10 @@ func Default(site string) *Policy {
 	}
 }
 
-// MatchPattern reports whether path matches pattern. A trailing "/*" matches
-// the prefix and anything below it; otherwise the match is exact.
+// MatchPattern reports whether path matches pattern, case-sensitively. A
+// trailing "/*" matches the prefix and anything below it; otherwise the
+// match is exact. Request paths go through Policy.MatchPath instead, which
+// applies the site's case rule.
 func MatchPattern(pattern, path string) bool {
 	if prefix, ok := strings.CutSuffix(pattern, "/*"); ok {
 		return path == prefix || strings.HasPrefix(path, prefix+"/")
@@ -183,7 +192,8 @@ func (p *Policy) familyOverride(family string) (string, bool) {
 	return "", false
 }
 
-// Decide resolves the action and mode for a path, family group and decided
+// Decide resolves the action and mode for a path (normalised, see
+// NormalizePath), family group and decided
 // family id. Precedence: allowlist (checked by the caller before Decide) >
 // family_actions override > route-rule group action > default group action.
 // The first matching route wins: its mode (if set) applies, and its action
@@ -206,7 +216,7 @@ func (p *Policy) Decide(path, group, family string) Decision {
 	var matched *Route
 	for i := range p.Routes {
 		r := &p.Routes[i]
-		if !MatchPattern(r.Pattern, path) {
+		if !p.MatchPath(r.Pattern, path) {
 			continue
 		}
 		matched = r

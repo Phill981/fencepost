@@ -393,6 +393,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	ip, _ := netip.ParseAddr(req.IP) // invalid IP → zero Addr → no IP evidence
 
 	pol := s.Policies.Get(site)
+	path := routePath(req.Path)
 
 	// Allowlist short-circuits everything.
 	if reason, ok := pol.Allowlisted(req.UA, ip); ok {
@@ -418,7 +419,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	}
 
 	res := score.Evaluate(score.Input{
-		UA: req.UA, IP: ip, Path: routePath(req.Path),
+		UA: req.UA, IP: ip, Path: path,
 		Headers: headerMap(req.Hdr), RatePM: ratePM, Match: match,
 		WBA: s.checkWBA(req, match),
 	})
@@ -434,7 +435,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 	// client ran a browser's JS, so it lowers the score; an unsolved or
 	// invalid one on an enabled route asks for a proof. Verification failures
 	// fail open — they are treated as "no token", never as a block.
-	challengeOn, difficulty := pol.ChallengeFor(routePath(req.Path))
+	challengeOn, difficulty := pol.ChallengeFor(path)
 	var askChallenge bool
 	if challengeOn {
 		if req.Tok != nil && *req.Tok != "" {
@@ -450,7 +451,7 @@ func (s *Server) decide(ctx context.Context, site string, req *DecideRequest) De
 		}
 	}
 
-	dec := pol.Decide(routePath(req.Path), res.Group, res.Family)
+	dec := pol.Decide(path, res.Group, res.Family)
 
 	resp := DecideResponse{
 		Verdict:  dec.Action,
@@ -507,16 +508,14 @@ func (s *Server) checkWBA(req *DecideRequest, match tables.Match) score.WBA {
 	return score.WBA{Verified: true, Family: fam.ID, Purpose: fam.Purpose, Evidence: out.Evidence()}
 }
 
-// routePath is the request path without its query string. SDKs send the
-// full path because Web Bot Auth signatures may cover the query (@query,
-// @target-uri); policy routes, honeypots and the challenge match the path
-// alone, so "/pricing?ref=x" still matches a "/pricing" rule.
+// routePath is the normalised request path every path rule matches against
+// (policy.NormalizePath: query cut, escapes decoded, "//" and dot segments
+// resolved). SDKs send the raw path with its query because Web Bot Auth
+// signatures cover it as sent (@path, @query, @target-uri); only matching
+// uses the normalised form, so "/pricing?ref=x" and "/%70ricing" both match
+// a "/pricing" rule.
 func routePath(p string) string {
-	path, _, _ := strings.Cut(p, "?")
-	if path == "" {
-		return "/"
-	}
-	return path
+	return policy.NormalizePath(p)
 }
 
 func headerMap(hdr [][2]string) map[string]string {
