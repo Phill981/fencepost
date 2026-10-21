@@ -83,7 +83,11 @@ Plus `/login` (magic link; "Continue with GitHub" when `/auth/config` reports
 it), the "check your inbox" state (resend with a 30 s cooldown, "wrong email?
 change it", the dev-only link button only when `/auth/config` says
 `dev_links`), the link landing `/login/verify` (expired / used / invalid
-states, the two-factor code step, also `/login/verify?mfa=1` after GitHub)
+states, the two-factor code step, also `/login/verify?mfa=1` after GitHub;
+a link this browser did not ask for — `src/lib/auth/requested-link.ts`
+remembers requests for 20 minutes — first shows "Sign in with this link? …
+as {email}" from `POST /auth/verify/preview` and waits for a click, against
+login CSRF)
 `/unsubscribe` (notification emails; signed in, it links to Settings →
 Notifications) and `/email-change?token=` (confirms a new address, works
 signed out). Field checks mirror the control
@@ -120,8 +124,11 @@ Your account (`src/lib/api/account.ts`, apps/control `api/account.py`):
   shown read-only. The first save stores the browser's time zone.
 - **Email address** — request a change: a 15-minute link goes to the new
   address; until it is opened the pending address is shown with "Cancel
-  change". `/email-change` confirms (also signed out) and the old address is
-  told.
+  change". Asking needs re-authentication: with two-factor on a current
+  code (an extra field), otherwise a sign-in from the last 15 minutes (else
+  the section offers "Email me a sign-in link" to the current address).
+  `/email-change` confirms (also signed out), every other session of the
+  account ends and the old address is told.
 - **Two-factor authentication** — QR + manual key, verify, recovery codes
   shown once with copy and download, new codes, turn off (`#two-factor`).
 - **Sessions** — device from the User-Agent family
