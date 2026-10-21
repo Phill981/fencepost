@@ -25,9 +25,15 @@ from sqlalchemy.pool import StaticPool
 from fencepost_control.config import Settings
 from fencepost_control.db import Base, utcnow
 from fencepost_control.main import create_app
-from fencepost_control.models import AlertDestination, AlertRule, User, WebhookDelivery
+from fencepost_control.models import (
+    AlertDestination,
+    AlertRule,
+    User,
+    WebhookDelivery,
+    WebhookOutbox,
+)
 from fencepost_control.seed import seed_bot_families, seed_demo
-from fencepost_control.services import notify_prefs, webhooks
+from fencepost_control.services import notify_prefs, webhook_queue, webhooks
 from fencepost_control.services.alerts import RecordingNotifier
 from fencepost_control.services.billing import FakeStripe
 from fencepost_control.services.clickhouse import ClickHouse
@@ -454,6 +460,67 @@ async def test_delivery_log_keeps_the_last_attempts_only(app, api):
         assert len(await webhooks.recent_deliveries(s, dest.id, 1000)) == webhooks.LOG_KEEP
 
 
+async def test_delivery_log_shows_the_queue_state_of_each_event(app, api):
+    created = await add_webhook(api)
+    did, q = created["id"], api["q"]
+    answers = {"n": 0}
+
+    def flaky(request):
+        answers["n"] += 1
+        return httpx.Response(503 if answers["n"] == 1 else 200)
+
+    sender = WebhookSender(make_settings(), transport=httpx.MockTransport(flaky))
+    gone = WebhookSender(make_settings(), transport=httpx.MockTransport(
+        lambda r: httpx.Response(410)))
+    now = utcnow()
+    async with app.state.sessionmaker() as s:
+        dest = await s.get(AlertDestination, did)
+        failed = await webhook_queue.enqueue(s, dest, _event(), now=now - timedelta(minutes=3))
+        await s.commit()
+    await webhook_queue.process(app.state.sessionmaker, gone, now=now - timedelta(minutes=3))
+    async with app.state.sessionmaker() as s:
+        dest = await s.get(AlertDestination, did)
+        retried = await webhook_queue.enqueue(s, dest, _event(), now=now - timedelta(minutes=2))
+        await s.commit()
+    await webhook_queue.process(app.state.sessionmaker, sender, now=now - timedelta(minutes=2))
+    async with app.state.sessionmaker() as s:
+        dest = await s.get(AlertDestination, did)
+        pending = await webhook_queue.enqueue(s, dest, _event(), now=now + timedelta(minutes=5))
+        await s.commit()
+
+    log = (await api["owner"].get(f"/api/v1/alerts/destinations/{did}/deliveries{q}")).json()
+    assert [(e["eventId"], e["attempt"], e["state"]) for e in log] == [
+        (pending.event_id, 0, "pending"),
+        (retried.event_id, 1, "retrying"),
+        (failed.event_id, 1, "failed"),
+    ]
+    by_state = {e["state"]: e for e in log}
+    assert by_state["pending"]["eventId"] == pending.event_id
+    assert by_state["pending"]["attempt"] == 0 and by_state["pending"]["nextAttemptAt"]
+    assert by_state["retrying"]["eventId"] == retried.event_id
+    assert by_state["retrying"]["statusCode"] == 503 and by_state["retrying"]["nextAttemptAt"]
+    assert by_state["failed"]["eventId"] == failed.event_id
+    assert by_state["failed"]["statusCode"] == 410 and by_state["failed"]["nextAttemptAt"] is None
+
+    await webhook_queue.process(app.state.sessionmaker, sender, now=now + timedelta(minutes=1))
+    log = (await api["owner"].get(f"/api/v1/alerts/destinations/{did}/deliveries{q}")).json()
+    mine = [(e["attempt"], e["state"]) for e in log if e["eventId"] == retried.event_id]
+    assert mine == [(2, "delivered"), (1, "retried")]
+
+    sent = await api["owner"].post(f"/api/v1/alerts/destinations/{did}/test{q}")
+    assert sent.status_code == 200  # test sends stay synchronous: logged, never queued
+    log = (await api["owner"].get(f"/api/v1/alerts/destinations/{did}/deliveries{q}")).json()
+    test = next(e for e in log if e["eventType"] == "alert.test")
+    assert test["state"] == "delivered" and test["attempt"] == 1
+    async with app.state.sessionmaker() as s:
+        rows = (await s.scalars(select(WebhookOutbox))).all()
+        assert {r.event_type for r in rows} == {"alert.fired"}
+
+    assert (await api["owner"].delete(f"/api/v1/alerts/destinations/{did}{q}")).status_code == 204
+    async with app.state.sessionmaker() as s:
+        assert (await s.scalars(select(WebhookOutbox))).all() == []
+
+
 async def test_members_cannot_rotate_or_test(app, api):
     created = await add_webhook(api)
     await api["owner"].post(f"/api/v1/orgs/{api['site']['org_id']}/members",
@@ -538,6 +605,8 @@ async def test_system_alert_goes_to_slack_and_webhook_in_the_owners_language(lab
         )
         await s.commit()
     assert len(fired) == 1
+    assert notifier.webhook == []  # queued with the alert, not posted inline
+    await webhook_queue.process(lab.state.sessionmaker, notifier.webhooks)
     assert emailer.sent == []  # the owner is not among this rule's targets
     msg = notifier.slack[0]
     assert msg["url"] == HOOK
@@ -580,6 +649,7 @@ async def test_owner_email_respects_preferences_while_slack_still_fires(lab):
             s, fake_clickhouse(ROWS), emailer, make_settings(lowconf_min=50), notifier=notifier
         )
         await s.commit()
+    await webhook_queue.process(lab.state.sessionmaker, notifier.webhooks)
     assert inner.sent == []  # the owner switched this kind off
     assert len(notifier.slack) == 1 and len(notifier.webhook) == 1
     assert notifier.slack[0]["payload"]["blocks"][0]["text"]["text"] == "Fencepost: Unsure traffic"

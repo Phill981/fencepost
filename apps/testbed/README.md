@@ -46,6 +46,15 @@ FENCEPOST_MGMT_TOKEN=fpm_… \
 pnpm --filter testbed dev        # http://localhost:8090
 ```
 
+The testbed is a local tool and **refuses to run** (it exits at startup)
+when `FENCEPOST_KEY` is a live key (`fp_live_…`) or when the server listens
+on anything but loopback: it believes every `X-Forwarded-For`, its console
+API (`/api/testbed/*`) shows raw IPs and user agents, and anyone who reaches
+it can fire simulated traffic under its key. `dev` and `start` bind
+`127.0.0.1`. `TESTBED_ALLOW_PUBLIC=1` makes the exposure deliberate (the sim
+lab sets it, because the container must listen on `0.0.0.0`, and maps the
+port to the host's loopback only).
+
 `pnpm --filter testbed build && pnpm --filter testbed start` for the
 production build (`output: standalone`; `sim/testbed.Dockerfile` is the
 container recipe).
@@ -66,6 +75,7 @@ container recipe).
 | `FENCEPOST_DASHBOARD_ORIGIN` | `http://localhost:8080` | the origin the CORS check asks the control plane about |
 | `TESTBED_SELF_URL` | `http://127.0.0.1:$PORT` | where the server reaches itself for the simulated visitors |
 | `PORT` | `8090` | listen port |
+| `TESTBED_ALLOW_PUBLIC` | — | `1` lets the testbed run with a live key or on a non-loopback address (see above) |
 
 In the lab: `FENCEPOST_API=http://decide:8080`, `FENCEPOST_CONTROL_URL=http://control:8000`
 (the Docker service names), key `fp_test_dev`, and the management token the

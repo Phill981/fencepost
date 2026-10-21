@@ -84,16 +84,21 @@ module Fencepost
     # mode:: "monitor" (default) | "enforce": the default for decisions that
     #        carry no mode of their own; a mode from the decision API always
     #        wins. "off" is the kill switch. Anything else means "monitor".
-    # routes:: path patterns; requests matching none bypass the SDK.
+    # routes:: path patterns; requests matching none bypass the SDK (matched
+    #          case-insensitively against the normalised path).
     # on_error:: "allow" (default) | "allow-flagged".
     # tarpit_delay:: seconds (default 2, capped at 5).
     # trusted_proxies:: proxies whose X-Forwarded-For entries are believed:
     #                    CIDRs, addresses, "loopback", "private", or a
-    #                    platform ("cloudflare", "vercel", "fly", "netlify").
-    #                    nil keeps the legacy rule (warned once); [] trusts
-    #                    nothing. README "Client IP and proxies".
-    # trust_proxy:: legacy, ignored with trusted_proxies: the leftmost
-    #               X-Forwarded-For, which any client can set.
+    #                    platform ("cloudflare", "vercel", "fly", "netlify";
+    #                    counted only without a socket peer, from its published
+    #                    ranges or through a trusted proxy). nil: the socket
+    #                    peer only, no header is read (warned once when
+    #                    X-Forwarded-For is present); [] trusts nothing.
+    #                    README "Client IP and proxies".
+    # trust_proxy:: legacy, ignored with trusted_proxies: shorthand for
+    #               trusted_proxies: %w[loopback private] (no longer the
+    #               leftmost X-Forwarded-For).
     # max_cache_entries:: verdict LRU bound (default 10000).
     # ready_timeout:: seconds the first requests wait for the license (0.5).
     # flush_interval:: event flush interval in seconds (5).
@@ -128,9 +133,9 @@ module Fencepost
       @on_error = on_error.to_s == ON_ERROR_ALLOW_FLAGGED ? ON_ERROR_ALLOW_FLAGGED : ON_ERROR_ALLOW
       tarpit = tarpit_delay.is_a?(Numeric) ? tarpit_delay.to_f : DEFAULT_TARPIT
       @tarpit = tarpit.clamp(0.0, MAX_TARPIT)
-      @trust_proxy = trust_proxy == true
       @warned_xff = false
-      @trust = nil
+      # trust_proxy (legacy) is shorthand for trusted_proxies: loopback + private.
+      @trust = trust_proxy == true ? ClientIp.compile(%w[loopback private]) : nil
       unless trusted_proxies.nil?
         @trust = ClientIp.compile(trusted_proxies)
         unless @trust.invalid.empty?
@@ -310,8 +315,8 @@ module Fencepost
       if @trust.nil? && !@warned_xff && env.key?("HTTP_X_FORWARDED_FOR")
         @warned_xff = true
         log("[fencepost] requests carry X-Forwarded-For but trusted_proxies is not set: the client " \
-            "IP is the socket peer, or with trust_proxy the leftmost X-Forwarded-For entry, which a " \
-            "client can spoof. Set trusted_proxies (README \"Client IP and proxies\").")
+            "IP is the socket peer only and X-Forwarded-For is ignored. Behind a proxy, set " \
+            "trusted_proxies (README \"Client IP and proxies\").")
       end
 
       if @license.nil? || @closed
@@ -332,7 +337,7 @@ module Fencepost
       return pass_decision(rid, SOURCE_NOOP) if jwt.nil? # 402, expired or not loaded
 
       stage("extract")
-      f = Extract.extract(env, @trust_proxy, @trust)
+      f = Extract.extract(env, @trust)
       tables, policy = @license.snapshot
 
       flagged = false
@@ -341,7 +346,7 @@ module Fencepost
         info = fp
         source = SOURCE_FASTPATH
       else
-        key = Cache.key(f.ip, f.ua)
+        key = Cache.key(f.ip, f.ua, f.method, f.path)
         if (cached = @cache.get(key))
           info = cached
           source = SOURCE_CACHE
@@ -394,7 +399,9 @@ module Fencepost
 
     # Behaviour 3: POST /v1/decide with a hard 25 ms deadline.
     def call_decide(f, rid, jwt)
-      path = f.path
+      # A signed request sends the exact path its signature covers; the
+      # decision API normalises it before matching routes.
+      path = f.raw_path.to_s.empty? ? f.path : f.raw_path
       path += "?#{f.query}" unless f.query.empty?
       body = {
         "site" => @site.empty? ? nil : @site,

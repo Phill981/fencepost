@@ -7,7 +7,12 @@ from pathlib import Path
 import pytest
 from conftest import ApiState, call, middleware
 
-from fencepost.clientip import PLATFORM_HEADERS, TRUST_PRESETS, compile_trusted_proxies
+from fencepost.clientip import (
+    PLATFORM_HEADERS,
+    PLATFORM_RANGES,
+    TRUST_PRESETS,
+    compile_trusted_proxies,
+)
 from fencepost.extract import extract
 
 VECTORS = json.loads(
@@ -22,17 +27,35 @@ def test_presets_match_the_shared_table():
     assert PLATFORM_HEADERS == VECTORS["platforms"]
 
 
-@pytest.mark.parametrize("case", CONFIGURED, ids=[c["name"] for c in CONFIGURED])
-def test_vector(case):
-    scope = {
+def test_platform_ranges_match_the_shared_table():
+    shared = json.loads(
+        (Path(__file__).resolve().parents[2] / "testdata" / "platform-ranges.json").read_text()
+    )["platforms"]
+    assert {name: p["ranges"] for name, p in shared.items()} == PLATFORM_RANGES
+    assert {name: p["header"] for name, p in shared.items()} == PLATFORM_HEADERS
+    for ranges in PLATFORM_RANGES.values():
+        assert compile_trusted_proxies(ranges).invalid == []
+
+
+def _scope(case) -> dict:
+    return {
         "type": "http",
         "method": "GET",
         "path": "/",
         "headers": [(n.encode(), v.encode()) for n, v in case["headers"]],
         "client": (case["peer"], 0) if case["peer"] else None,
     }
+
+
+@pytest.mark.parametrize("case", CONFIGURED, ids=[c["name"] for c in CONFIGURED])
+def test_vector(case):
     trust = compile_trusted_proxies(case["trustedProxies"])
-    assert extract(scope, trust).ip == case["want"]
+    assert extract(_scope(case), trust).ip == case["want"]
+
+
+@pytest.mark.parametrize("case", UNCONFIGURED, ids=[c["name"] for c in UNCONFIGURED])
+def test_unconfigured_vector(case):
+    assert extract(_scope(case), None).ip == case["want"]
 
 
 @pytest.mark.parametrize("case", UNCONFIGURED, ids=[c["name"] for c in UNCONFIGURED])

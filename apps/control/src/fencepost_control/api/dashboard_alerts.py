@@ -15,7 +15,8 @@ org owner, the default) next to destination ids; at least one is required.
 
 Webhook destinations get a signing secret, returned once on create and on
 rotate (services/webhooks.py); their delivery log is
-``GET /alerts/destinations/{id}/deliveries``.
+``GET /alerts/destinations/{id}/deliveries`` (attempts plus the queue state of
+each event: pending, retrying, failed, delivered; services/webhook_queue.py).
 
 A test send goes through the real delivery path: email through the alert
 emailer (console-only unless FENCEPOST_RESEND_API_KEY and FENCEPOST_ALERT_FROM
@@ -43,10 +44,11 @@ from fencepost_control.models import (
     AlertRule,
     Site,
     WebhookDelivery,
+    WebhookOutbox,
 )
 from fencepost_control.services import alert_config as cfg
 from fencepost_control.services import demo_dashboard as demo
-from fencepost_control.services import webhooks
+from fencepost_control.services import webhook_queue, webhooks
 from fencepost_control.services.alerts import deliver_one
 from fencepost_control.services.security import audit
 from fencepost_control.services.webhooks import WebhookDeliveryError
@@ -435,17 +437,39 @@ async def rotate_destination_secret(
     }
 
 
+def _delivery_state(
+    d: WebhookDelivery, latest: dict[str, int], rows: dict[str, WebhookOutbox]
+) -> tuple[str, WebhookOutbox | None]:
+    """delivered | retried (a later attempt followed) | retrying | failed."""
+    if d.ok:
+        return "delivered", None
+    if d.attempt < latest.get(d.event_id, d.attempt):
+        return "retried", None
+    row = rows.get(d.event_id)
+    if row is not None and row.status in webhook_queue.OPEN:
+        return "retrying", row
+    return "failed", None
+
+
 @router.get("/alerts/destinations/{dest_id}/deliveries")
 async def destination_deliveries(
     dest_id: str,
     ctx: DashCtx = Depends(dash_ctx),
     db: AsyncSession = Depends(get_db),
 ):
-    """The webhook's delivery log: the last attempts, newest first."""
+    """The webhook's delivery log, newest first: every attempt with its event's
+    queue state, plus queued events without an attempt yet (``attempt`` 0)."""
     site = _need_site(ctx)
     dest = await _site_dest(db, site, dest_id)
-    return [
-        {
+    attempts = await webhooks.recent_deliveries(db, dest.id)
+    rows = {r.event_id: r for r in await webhook_queue.recent_rows(db, dest.id)}
+    latest: dict[str, int] = {}
+    for d in attempts:
+        latest[d.event_id] = max(latest.get(d.event_id, 0), d.attempt)
+    out: list[dict[str, Any]] = []
+    for d in attempts:
+        state, row = _delivery_state(d, latest, rows)
+        out.append({
             "id": d.id,
             "at": _iso(d.at),
             "eventId": d.event_id,
@@ -456,9 +480,29 @@ async def destination_deliveries(
             "statusCode": d.status_code,
             "error": d.error,
             "durationMs": d.duration_ms,
-        }
-        for d in await webhooks.recent_deliveries(db, dest.id)
-    ]
+            "state": state,
+            "nextAttemptAt": _iso(row.next_attempt_at) if row else None,
+        })
+    for r in rows.values():
+        if r.event_id in latest or r.status == webhook_queue.DONE:
+            continue
+        waiting = r.status in webhook_queue.OPEN
+        out.append({
+            "id": r.id,
+            "at": _iso(r.created_at),
+            "eventId": r.event_id,
+            "eventType": r.event_type,
+            "kind": cfg.KIND_OUT.get(r.alert_kind, r.alert_kind),
+            "attempt": 0,
+            "ok": False,
+            "statusCode": None,
+            "error": r.last_error,
+            "durationMs": 0,
+            "state": "pending" if waiting else "failed",
+            "nextAttemptAt": _iso(r.next_attempt_at) if waiting else None,
+        })
+    out.sort(key=lambda e: (e["at"] or "", e["attempt"]), reverse=True)
+    return out[: webhooks.LOG_KEEP]
 
 
 class DestinationPatch(BaseModel):
@@ -511,6 +555,7 @@ async def delete_destination(
           {"kind": dest.kind, "target": cfg.mask_target(dest.kind, dest.target),
            "via": "dashboard"})
     await db.execute(delete(WebhookDelivery).where(WebhookDelivery.destination_id == dest.id))
+    await db.execute(delete(WebhookOutbox).where(WebhookOutbox.destination_id == dest.id))
     await db.delete(dest)
     await db.commit()
     return Response(status_code=204)

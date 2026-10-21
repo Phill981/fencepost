@@ -25,10 +25,10 @@ Or install the console script globally: `uv tool install ./packages/mcp`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `FENCEPOST_API_URL` | `http://localhost:8000` | Control plane base URL (no `/api/v1`). |
+| `FENCEPOST_API_URL` | `http://localhost:8000` | Control plane base URL (no `/api/v1`). With a token it must be `https://`; plain `http://` only to this machine (`localhost`, `127.0.0.1`, `::1`), otherwise the server refuses to start. |
 | `FENCEPOST_TOKEN` | unset | Management token, sent as `Authorization: Bearer …`. Always needed; the sim lab seeds one (`FENCEPOST_SEED_MGMT_TOKEN`, default `fpm_simlab_testbed_token_0000000000000000`). |
 | `FENCEPOST_SITE` | unset | Site id to work on. Defaults to the token's first active site. The `sites` tool lists the ids. |
-| `FENCEPOST_MCP_READ_ONLY` | `0` | `1` removes the write tool completely. |
+| `FENCEPOST_MCP_READ_ONLY` | `1` | **Read-only by default.** `0` (or `false`, `no`, `off`) registers the write tool `set_family_action`; anything else keeps it out. |
 | `FENCEPOST_TIMEOUT` | `10` | HTTP timeout in seconds. |
 
 Management tokens are scoped to an org and act with admin rights inside it. Create one in
@@ -54,6 +54,9 @@ Add this to `claude_desktop_config.json` (macOS: `~/Library/Application Support/
   }
 }
 ```
+
+`"FENCEPOST_MCP_READ_ONLY": "0"` turns the write tool on; leave it out to stay
+read-only.
 
 ### Claude Code
 
@@ -101,6 +104,17 @@ Against the sim lab, use the token the lab seeds for its org:
 
 ## Safety design
 
+- **Read-only unless the operator says otherwise.** The assistant decides when
+  to pass `confirm=true`, and text it reads can try to talk it into that, so
+  the write tool exists only when you set `FENCEPOST_MCP_READ_ONLY=0`.
+- **The token never travels in the clear.** A management token acts with admin
+  rights in its org; the server refuses to start when it would send one over
+  plain `http://` to anything but this machine.
+- **Visitor text is marked as data.** Request paths and route patterns come
+  from HTTP requests that bots write. Results list those fields under
+  `visitor_supplied` (with `visitor_note`), control and bidi characters are
+  shown as `\uXXXX`, long values are cut at 200 characters, and the server's
+  instructions tell the assistant never to follow them.
 - **Confirm before writing.** `set_family_action` without `confirm=true` changes nothing. It
   returns a plain-language preview worked out from the live policy, e.g.
   *"Allow openai:gptbot site-wide (every route) — overrides the /blog/\* block rule and the

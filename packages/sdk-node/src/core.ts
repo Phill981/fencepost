@@ -5,6 +5,7 @@ import {
 } from "./challenge.js";
 import { compileTrustedProxies, type TrustConfig } from "./clientip.js";
 import { extract, headerValues, resolvePath, resolveQuery } from "./extract.js";
+import { safeReturnTo } from "./path.js";
 import { applyTrafficClass } from "./analytics.js";
 import { fastPath } from "./fastpath.js";
 import { EventReporter } from "./events.js";
@@ -37,8 +38,8 @@ const DEFAULT_TARPIT_MS = 2000;
 
 const FORWARDED_FOR_WARNING =
   "[fencepost] requests carry X-Forwarded-For but trustedProxies is not set: the client IP " +
-  "is the socket address or else the leftmost X-Forwarded-For entry, which a client can " +
-  "spoof. Set trustedProxies (README \"Client IP and proxies\").";
+  "is the socket address only and X-Forwarded-For is ignored. Behind a proxy, set " +
+  "trustedProxies (README \"Client IP and proxies\").";
 
 function warn(message: string): void {
   try {
@@ -487,7 +488,7 @@ class FencepostCore implements Fencepost {
       info = fp;
       source = "fastpath";
     } else {
-      const key = verdictCacheKey(features.ip, features.ua);
+      const key = verdictCacheKey(features.ip, features.ua, features.method, features.path);
       const cached = this.cache.get(key);
       if (cached) {
         info = cached;
@@ -609,7 +610,9 @@ class FencepostCore implements Fencepost {
             rid: requestId,
             ip: features.ip,
             method: features.method,
-            path: features.query ? `${features.path}?${features.query}` : features.path,
+            // A signed request sends the exact path its signature covers;
+            // the decision API normalises it before matching routes.
+            path: signedPath(features),
             ua: features.ua,
             authority: features.authority ?? undefined,
             hdr: features.hdr,
@@ -655,7 +658,7 @@ class FencepostCore implements Fencepost {
         token: info.challenge as string,
         difficulty: info.challengeDifficulty ?? 16,
         // Keep the visitor's query (/search?q=x) through the reload.
-        returnTo,
+        returnTo: safeReturnTo(returnTo),
       });
       return {
         verdict: info.verdict,
@@ -813,6 +816,12 @@ class FencepostCore implements Fencepost {
       /* never throws */
     }
   }
+}
+
+/** The path sent to /v1/decide (with the query only for signed requests). */
+function signedPath(f: Features): string {
+  const path = f.rawPath ?? f.path;
+  return f.query ? `${path}?${f.query}` : path;
 }
 
 /** What `mode: "off"` returns for every request: pass, with nothing added. */

@@ -9,6 +9,7 @@
 		alertsApi,
 		deliveredLabel,
 		deliveryOutcome,
+		deliveryState,
 		destinationError,
 		destinationName,
 		parseThreshold,
@@ -488,6 +489,7 @@
 							<tr class="log-row">
 								<td colspan="6" id={`log-${d.id}`}>
 									<p class="small strong">{t('alerts.logTitle', { name: destinationName(d) })}</p>
+									<p class="muted small">{t('alerts.logHint')}</p>
 									{#if logError}
 										<p class="error small" role="alert">{logError}</p>
 									{:else if !logs[d.id]?.length}
@@ -501,17 +503,25 @@
 												><tr
 													><th>{t('alerts.when')}</th><th>{t('alerts.log.event')}</th><th
 														>{t('alerts.log.attempt')}</th
-													><th>{t('alerts.log.result')}</th><th>{t('alerts.log.duration')}</th></tr
+													><th>{t('alerts.log.result')}</th><th>{t('alerts.log.state')}</th><th
+														>{t('alerts.log.duration')}</th
+													></tr
 												></thead
 											>
 											<tbody>
 												{#each logs[d.id] as e (e.id)}
-													<tr class:failed={!e.ok}>
+													<tr
+														class:failed={e.state === 'failed' || (e.attempt > 0 && !e.ok)}
+														data-state={e.state}
+													>
 														<td class="mono" title={fmtDateTime(e.at)}>{timeAgo(e.at)}</td>
 														<td class="mono">{e.eventType}</td>
-														<td class="num">{e.attempt}</td>
+														<td class="num">{e.attempt || '—'}</td>
 														<td class="mono" title={e.error ?? undefined}>{deliveryOutcome(e)}</td>
-														<td class="num">{t('alerts.log.ms', { n: e.durationMs })}</td>
+														<td class="state">{deliveryState(e)}</td>
+														<td class="num"
+															>{e.attempt ? t('alerts.log.ms', { n: e.durationMs }) : '—'}</td
+														>
 													</tr>
 												{/each}
 											</tbody>
@@ -890,5 +900,8 @@
 	}
 	table.log tr.failed td {
 		color: var(--block);
+	}
+	table.log td.state {
+		white-space: nowrap;
 	}
 </style>

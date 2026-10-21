@@ -82,7 +82,7 @@ export const goDe: PageText = [
 					[
 						'`Routes`',
 						'alle',
-						'Routenmuster. Anfragen, die zu keinem passen, gehen **ohne** Verarbeitung durch.'
+						'Routenmuster. Anfragen, die zu keinem passen, gehen **ohne** Verarbeitung durch. Verglichen ohne Groß-/Kleinschreibung mit dem normalisierten Pfad (`/%62log/x`, `//blog//x` und `/a/../blog/x` sind `/blog/x`).'
 					],
 					[
 						'`OnError`',
@@ -98,12 +98,12 @@ export const goDe: PageText = [
 					[
 						'`TrustProxy`',
 						'`false`',
-						'Veraltet: der linke Eintrag von `X-Forwarded-For`, fälschbar; wird ignoriert, wenn `TrustedProxies` gesetzt ist.'
+						'Veraltete Kurzform für `TrustedProxies: []string{"loopback", "private"}` (von rechts gelesen; nicht mehr der linke Eintrag); wird ignoriert, wenn `TrustedProxies` gesetzt ist.'
 					],
 					[
 						'`MaxCacheEntries`',
 						'`10000`',
-						'Obergrenze des LRU-Caches für Entscheidungen je `ip+ua`.'
+						'Obergrenze des LRU-Caches für Entscheidungen (je `ip`, `ua`, Methode und normalisiertem Pfad).'
 					],
 					[
 						'`ReadyTimeout`',
@@ -143,7 +143,7 @@ export const goDe: PageText = [
 			proxiesIntro('TrustedProxies', '`r.RemoteAddr`'),
 			null,
 			{
-				note: 'Nicht gesetzt (`nil`, der Standard) gilt aus Kompatibilitätsgründen die alte Regel: die Socket-Gegenstelle oder, mit dem veralteten `TrustProxy: true`, der linke Eintrag von `X-Forwarded-For`, den jeder Client setzen kann. Das SDK schreibt über `Logf` eine Warnung, wenn eine Anfrage `X-Forwarded-For` mitbringt und `TrustedProxies` nil ist. Ein leeres, nicht-nil Slice vertraut niemandem.'
+				note: 'Nicht gesetzt (`nil`, der Standard): nur die Socket-Gegenstelle, kein Header wird gelesen. **Geändert:** Das veraltete `TrustProxy: true` bedeutet jetzt `loopback` + `private`, von rechts gelesen; bisher nahm es den linken Eintrag von `X-Forwarded-For`, den jeder Client setzen kann. Plattform-Header zählen nur aus den veröffentlichten Bereichen der Plattform, über einen vertrauten Proxy oder ohne Socket-Adresse. Das SDK schreibt über `Logf` eine Warnung, wenn eine Anfrage `X-Forwarded-For` mitbringt und `TrustedProxies` nil ist. Ein leeres, nicht-nil Slice vertraut niemandem.'
 			}
 		]
 	},

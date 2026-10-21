@@ -166,3 +166,24 @@ def test_bots_copy_has_not_drifted():
         "src/fencepost_cli/data/bots.json drifted from packages/bots/bots.json; "
         "run `uv run python scripts/sync_bots.py`"
     )
+
+
+def test_log_derived_text_cannot_reach_the_terminal_raw():
+    from fencepost_cli.parsers import ParseStats, Record
+
+    analysis = Analysis(Classifier())
+    evil_path = "/x\x1b[2J\x1b]0;pwned\x07‮"
+    records = [
+        Record(ip="203.0.113.9\x1b[31m", ua="Mozilla/5.0 (compatible; GPTBot/1.1)", path=evil_path),
+        Record(ip="198.51.100.1", ua="curl/8.0", path=evil_path),
+    ]
+    analysis.add_source(ParseStats(source="evil\x1b[1m.log", format="combined"), records)
+    for color in (False, True):
+        text = render_text(analysis, color=color)
+        plain = text.replace("\x1b[", "<CSI>") if not color else text
+        # Our own styling may use CSI sequences; nothing else may.
+        for bad in ("\x1b[2J", "\x1b]0;", "\x07", "‮", "\x1b[31m\n"):
+            assert bad not in plain
+        assert "\\x1b[2J" in text
+        assert "\\u202e" in text
+        assert "\\x1b[1m.log" in text

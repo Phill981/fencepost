@@ -79,7 +79,7 @@ export const privacy: DocPage = {
 				},
 				{
 					type: 'p',
-					text: 'The decision call itself (`POST /v1/decide`) does receive the full IP and User-Agent, because verdicts depend on them. The SDK caches verdicts in memory per IP + User-Agent for the verdict TTL.'
+					text: 'The decision call itself (`POST /v1/decide`) does receive the full IP and User-Agent, because verdicts depend on them. The SDK caches verdicts in memory per IP, User-Agent, method and path for the verdict TTL.'
 				}
 			]
 		},

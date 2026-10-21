@@ -19,7 +19,7 @@ from fencepost_control.emails.messages import (
 )
 from fencepost_control.models import AuditLog, Org, Site
 from fencepost_control.services import locale as loc
-from fencepost_control.services import notify_prefs
+from fencepost_control.services import notify_prefs, webhook_queue
 from fencepost_control.services.alerts import Notifier, evaluate_alerts
 from fencepost_control.services.anomaly import scan_anomalies
 from fencepost_control.services.billing import PLANS, StripeGateway, overage_cost_cents
@@ -530,9 +530,24 @@ async def hourly_scheduler_loop(
 
 
 def start_scheduler(app_state: Any, settings: Settings) -> list[asyncio.Task]:
+    """The periodic tasks: the alert-webhook queue worker (FENCEPOST_WEBHOOK_WORKER,
+    on by default, safe on every replica), the daily and hourly jobs
+    (FENCEPOST_ENABLE_SCHEDULER, one replica)."""
+    tasks: list[asyncio.Task] = []
+    if settings.webhook_worker:
+        tasks.append(
+            asyncio.create_task(
+                webhook_queue.worker_loop(
+                    app_state.sessionmaker,
+                    lambda: app_state.notifier.webhooks,
+                    settings.secret_key,
+                    interval_seconds=settings.webhook_queue_interval,
+                )
+            )
+        )
     if not settings.enable_scheduler:
-        return []
-    return [
+        return tasks
+    return tasks + [
         asyncio.create_task(
             scheduler_loop(
                 app_state.sessionmaker,

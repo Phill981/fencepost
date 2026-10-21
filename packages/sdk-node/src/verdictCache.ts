@@ -1,5 +1,6 @@
 /**
- * Bounded LRU map with per-entry TTL. Used to cache API verdicts per ip+ua.
+ * Bounded LRU map with per-entry TTL. Used to cache API verdicts per client
+ * (ip + ua) and route (method + normalised path).
  */
 export class VerdictCache<T> {
   private readonly map = new Map<string, { value: T; expiresAt: number }>();
@@ -39,6 +40,17 @@ export class VerdictCache<T> {
   }
 }
 
-export function verdictCacheKey(ip: string | null, ua: string | null): string {
-  return `${ip ?? ""}\u0000${ua ?? ""}`;
+/**
+ * The decision API's answer depends on the path (route rules and their mode,
+ * honeypots, challenge and charge routes) but not on the query, so the key is
+ * the client plus method and normalised path: a verdict for "/" is never
+ * reused for "/blog/x", while repeat requests for one page stay cached.
+ */
+export function verdictCacheKey(
+  ip: string | null,
+  ua: string | null,
+  method: string,
+  path: string
+): string {
+  return `${ip ?? ""}\u0000${ua ?? ""}\u0000${method}\u0000${path}`;
 }

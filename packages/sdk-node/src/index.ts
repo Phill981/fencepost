@@ -12,7 +12,8 @@ export {
 } from "./analytics.js";
 export type { SnippetOptions } from "./analytics.js";
 export { DEFAULT_H2_HEADER, captureNativeH2 } from "./h2.js";
-export { PLATFORM_HEADERS, TRUST_PRESETS } from "./clientip.js";
+export { PLATFORM_HEADERS, PLATFORM_RANGES, TRUST_PRESETS } from "./clientip.js";
+export { normalizePath } from "./path.js";
 export { SDK_VERSION } from "./version.js";
 export { KEEPALIVE_INTERVAL_MS } from "./keepalive.js";
 export {

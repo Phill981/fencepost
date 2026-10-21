@@ -16,6 +16,7 @@
  * the server's reason); an in-memory demo store when no control plane is set.
  */
 import { t } from '$lib/i18n/translate';
+import { fmtDateTime } from '$lib/utils/format';
 import type {
 	AlertDestination,
 	AlertEvent,
@@ -175,6 +176,7 @@ export function testLabel(kind: DestinationKind): string {
 
 /** The delivery log entry's outcome in words. */
 export function deliveryOutcome(d: WebhookDelivery): string {
+	if (d.attempt === 0) return d.error ?? '—';
 	if (d.ok) return d.statusCode ? `HTTP ${d.statusCode}` : t('alerts.log.ok');
 	if (d.error === 'timeout') return t('alerts.log.timeout');
 	if (d.error?.startsWith('blocked')) return t('alerts.log.blocked');
@@ -182,6 +184,18 @@ export function deliveryOutcome(d: WebhookDelivery): string {
 		return t('alerts.log.redirect', { status: d.statusCode });
 	if (d.statusCode) return `HTTP ${d.statusCode}`;
 	return d.error ?? t('alerts.log.failed');
+}
+
+/** The event's queue state in words (retrying names the next attempt). */
+export function deliveryState(d: WebhookDelivery): string {
+	if (d.state === 'retrying' && d.nextAttemptAt)
+		return t('alerts.state.retrying', {
+			time: fmtDateTime(d.nextAttemptAt, { dateStyle: 'short', timeStyle: 'short' })
+		});
+	if (d.state === 'delivered') return t('alerts.state.delivered');
+	if (d.state === 'retried') return t('alerts.state.retried');
+	if (d.state === 'failed') return t('alerts.state.failed');
+	return t('alerts.state.pending');
 }
 
 /** Kinds a new rule may use: evaluated kinds always, system kinds only when absent. */
@@ -411,7 +425,9 @@ const local = {
 					ok: true,
 					statusCode: 200,
 					error: null,
-					durationMs: 12
+					durationMs: 12,
+					state: 'delivered',
+					nextAttemptAt: null
 				},
 				...(deliveries[d.id] ?? [])
 			];

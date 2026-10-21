@@ -10,7 +10,9 @@ import "strings"
 //	:name+    one or more remaining segments (must be last)
 //	*         as last segment: one or more remaining; mid-pattern: exactly one
 //
-// No configured routes means every path matches.
+// No configured routes means every path matches. Matching is
+// case-insensitive and expects the normalised path (path.go), so "/BLOG/x"
+// and "/%62log/x" cannot slip past a "/blog/*" filter.
 
 func segments(p string) []string {
 	parts := strings.Split(p, "/")
@@ -64,9 +66,9 @@ func matchesRoute(path string, patterns []string) (ok bool) {
 	if len(patterns) == 0 {
 		return true
 	}
-	segs := segments(path)
+	segs := segments(strings.ToLower(path))
 	for _, p := range patterns {
-		if matchOne(segments(p), segs) {
+		if matchOne(segments(strings.ToLower(p)), segs) {
 			return true
 		}
 	}

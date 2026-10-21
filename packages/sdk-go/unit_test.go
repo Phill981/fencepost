@@ -125,16 +125,20 @@ func TestExtractBasics(t *testing.T) {
 }
 
 func TestExtractTrustProxy(t *testing.T) {
-	r := newReq("GET", "/", "ua", "X-Forwarded-For", " 198.51.100.4 , 10.0.0.1")
+	r := newReq("GET", "/", "ua", "X-Forwarded-For", "192.0.2.66, 198.51.100.4 , 10.0.0.1")
 	if ip := extract(r, ipPolicy{}).IP; ip != "203.0.113.7" {
-		t.Errorf("TrustProxy off: ip = %q, want socket peer", ip)
+		t.Errorf("default: ip = %q, want the socket peer", ip)
 	}
-	if ip := extract(r, ipPolicy{trustProxy: true}).IP; ip != "198.51.100.4" {
-		t.Errorf("TrustProxy on: ip = %q, want leftmost XFF", ip)
+	// TrustProxy is now loopback + private, walked from the right: a spoofed
+	// leftmost entry never wins, and an untrusted peer is the client.
+	legacy := New(Config{TrustProxy: true})
+	defer legacy.Close()
+	if ip := extract(r, legacy.ipPolicy).IP; ip != "203.0.113.7" {
+		t.Errorf("TrustProxy, public peer: ip = %q, want the peer", ip)
 	}
-	r2 := newReq("GET", "/", "ua")
-	if ip := extract(r2, ipPolicy{trustProxy: true}).IP; ip != "203.0.113.7" {
-		t.Errorf("TrustProxy on without XFF: ip = %q", ip)
+	r.RemoteAddr = "10.0.0.2:1234"
+	if ip := extract(r, legacy.ipPolicy).IP; ip != "198.51.100.4" {
+		t.Errorf("TrustProxy, private peer: ip = %q, want the first untrusted hop", ip)
 	}
 	r3 := newReq("GET", "/", "ua")
 	r3.RemoteAddr = "[2001:db8::1]:443"

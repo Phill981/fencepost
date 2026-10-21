@@ -53,8 +53,8 @@ func canChallenge(path, query, accept string) bool {
 }
 
 // challengePage builds the self-contained page: no external assets, one
-// inline script. json.Marshal escapes <, > and & so returnTo cannot close
-// the script element.
+// inline script. json.Marshal escapes <, >, &, U+2028 and U+2029, so
+// returnTo cannot close the script element; safeReturnTo keeps it on site.
 func challengePage(token string, difficulty int, returnTo string) (string, error) {
 	if difficulty <= 0 {
 		difficulty = 16
@@ -62,7 +62,7 @@ func challengePage(token string, difficulty int, returnTo string) (string, error
 	cfg, err := json.Marshal(map[string]any{
 		"token":      token,
 		"difficulty": difficulty,
-		"returnTo":   returnTo,
+		"returnTo":   safeReturnTo(returnTo),
 		"cookie":     ChallengeCookie,
 		"marker":     ChallengeMarker,
 		"maxAge":     1800,

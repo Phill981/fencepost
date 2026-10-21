@@ -62,18 +62,41 @@ final class ClientIpTest extends TestCase
         self::assertSame($v['platforms'], ClientIp::PLATFORM_HEADERS);
     }
 
+    public function testPlatformRangesMatchTheSharedTable(): void
+    {
+        $raw = file_get_contents(__DIR__ . '/../../testdata/platform-ranges.json');
+        $shared = json_decode((string) $raw, true, 512, JSON_THROW_ON_ERROR)['platforms'];
+        self::assertSame(array_map(static fn (array $p): array => $p['ranges'], $shared), ClientIp::PLATFORM_RANGES);
+        self::assertSame(array_map(static fn (array $p): string => $p['header'], $shared), ClientIp::PLATFORM_HEADERS);
+        foreach (ClientIp::PLATFORM_RANGES as $ranges) {
+            self::assertSame([], ClientIp::compile($ranges)->invalid);
+        }
+    }
+
+    /** @param array<string, mixed> $c */
+    #[DataProvider('unconfigured')]
+    public function testUnconfiguredIsThePeerOnly(array $c): void
+    {
+        self::assertSame($c['want'], Extract::fromServer(self::server($c), [])->ip, 'server');
+        $r = new ServerRequest('GET', 'http://example.test/', [], null, '1.1', ['REMOTE_ADDR' => $c['peer']]);
+        foreach ($c['headers'] as [$name, $value]) {
+            $r = $r->withAddedHeader($name, $value);
+        }
+        self::assertSame($c['want'], Extract::fromPsr($r)->ip, 'psr');
+    }
+
     /** @param array<string, mixed> $c */
     #[DataProvider('configured')]
     public function testVector(array $c): void
     {
         $trust = ClientIp::compile($c['trustedProxies']);
-        self::assertSame($c['want'], Extract::fromServer(self::server($c), [], false, $trust)->ip, 'server');
+        self::assertSame($c['want'], Extract::fromServer(self::server($c), [], $trust)->ip, 'server');
 
         $r = new ServerRequest('GET', 'http://example.test/', [], null, '1.1', ['REMOTE_ADDR' => $c['peer']]);
         foreach ($c['headers'] as [$name, $value]) {
             $r = $r->withAddedHeader($name, $value);
         }
-        self::assertSame($c['want'], Extract::fromPsr($r, false, $trust)->ip, 'psr');
+        self::assertSame($c['want'], Extract::fromPsr($r, $trust)->ip, 'psr');
     }
 
     /** @param array<string, mixed> $c */
