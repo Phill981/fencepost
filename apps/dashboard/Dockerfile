@@ -44,9 +44,11 @@ RUN test -n "$PUBLIC_CONTROL_URL" || { echo "PUBLIC_CONTROL_URL build arg is req
 RUN test -n "$PUBLIC_DECIDE_URL" || { echo "PUBLIC_DECIDE_URL build arg is required" >&2; exit 1; }
 RUN pnpm --filter dashboard build
 
-FROM nginx:1.27-alpine
+# Current stable nginx, master and workers as uid 101, listening on 8080.
+FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
 COPY --from=build /repo/apps/dashboard/build /usr/share/nginx/html
 COPY apps/dashboard/nginx.conf /etc/nginx/conf.d/default.conf
-EXPOSE 80
+COPY apps/dashboard/nginx-headers.conf /etc/nginx/snippets/fencepost-headers.conf
+EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=5 \
-    CMD wget -q -O /dev/null http://127.0.0.1/healthz || exit 1
+    CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1

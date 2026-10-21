@@ -310,7 +310,7 @@ services:
         PUBLIC_APP_URL: http://app.localhost:8080
         PUBLIC_ADMIN_URL: http://admin.localhost:8080
     ports:
-      - "8080:80"
+      - "127.0.0.1:8080:8080"
     networks: [simlab]
     depends_on:
       control:

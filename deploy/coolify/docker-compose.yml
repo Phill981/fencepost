@@ -341,12 +341,12 @@ services:
     restart: unless-stopped
     environment:
       # Coolify: the dashboard service carries every host (Domains → dashboard:
-      # https://<domain>:80,https://www.<domain>:80,https://app.<domain>:80,
-      # https://admin.<domain>:80); nginx serves the same build for each and
-      # sends www. to the apex.
-      SERVICE_URL_DASHBOARD_80:
+      # https://<domain>:8080,https://www.<domain>:8080,https://app.<domain>:8080,
+      # https://admin.<domain>:8080); nginx (unprivileged, port 8080) serves
+      # the same build for each and sends www. to the apex.
+      SERVICE_URL_DASHBOARD_8080:
     expose:
-      - "80"
+      - "8080"
     depends_on:
       control:
         condition: service_started
