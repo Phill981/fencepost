@@ -36,9 +36,12 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Session revocation, management-token expiry | ✓ | `services/sessions.py`, `api/deps.py` |
 | Rate limiting on sign-in endpoints | ✓ | `services/ratelimit.py` (Redis or per-process) |
 | CSRF protection for cookie sessions | ✓ | `middleware.py` |
-| Production refuses default secrets | ✗ | Dev defaults in `config.py` and `decide` `main.go` |
+| Production refuses default secrets | ◐ | Control plane: defaults to `production`, refuses the shipped secrets, open metrics, FakeStripe webhooks and missing billing config at startup (`main.py`, `services/billing.py`); `decide` `main.go` not reviewed here |
+| Least privilege for machine credentials | ◐ | Management tokens cannot create tokens or change people; no scopes yet (TODO) |
+| Login CSRF / OAuth state, re-authentication for account changes | ✓ | GitHub state + PKCE, sign-in link confirm step, email change needs TOTP or a fresh sign-in (`api/auth.py`, `api/account.py`) |
+| Security headers on control-plane responses | ✓ | `middleware.py` (`SecurityHeadersMiddleware`) |
 | MFA on all provider consoles (hosting, Stripe, email, GitHub), quarterly access reviews | ✗ | Policy written in `access-control.md`, not evidenced |
-| Tamper-evident, retained audit log; logging of staff access to production | ✗ | |
+| Tamper-evident, retained audit log; logging of staff access to production | ◐ | Org audit log kept 24 months, sessions purged 30 days after they end (`services/jobs.py`); not tamper-evident; staff access not logged |
 
 ## System operations and monitoring (CC7)
 

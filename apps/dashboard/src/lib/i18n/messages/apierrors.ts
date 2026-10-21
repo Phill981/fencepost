@@ -162,7 +162,8 @@ export const en = {
 	'apierr.destination_exists': 'That destination already exists.',
 	'apierr.destination_limit': 'A site can have at most 20 destinations.',
 	'apierr.store_refused': 'The analytics store ({region}) refused the request. Try again later.',
-	'apierr.store_refused_purge': 'The analytics store ({region}) refused the purge of {table}. Try again later.',
+	'apierr.store_refused_purge':
+		'The analytics store ({region}) refused the purge of {table}. Try again later.',
 	'apierr.rule_destination_limit': 'A rule can have at most 20 destinations.',
 	'apierr.destination_object': 'Each destination must be an object.',
 	'apierr.inline_destination_kind':
@@ -447,8 +448,10 @@ export const de: Translation<typeof en> = {
 	'apierr.system_alert_no_delete': 'Systemalarme lassen sich pausieren, aber nicht löschen.',
 	'apierr.destination_exists': 'Dieses Ziel gibt es bereits.',
 	'apierr.destination_limit': 'Eine Website kann höchstens 20 Ziele haben.',
-	'apierr.store_refused': 'Der Analysespeicher ({region}) hat die Anfrage abgelehnt. Versuchen Sie es später erneut.',
-	'apierr.store_refused_purge': 'Der Analysespeicher ({region}) hat das Löschen von {table} abgelehnt. Versuchen Sie es später erneut.',
+	'apierr.store_refused':
+		'Der Analysespeicher ({region}) hat die Anfrage abgelehnt. Versuchen Sie es später erneut.',
+	'apierr.store_refused_purge':
+		'Der Analysespeicher ({region}) hat das Löschen von {table} abgelehnt. Versuchen Sie es später erneut.',
 	'apierr.rule_destination_limit': 'Eine Regel kann höchstens 20 Ziele haben.',
 	'apierr.destination_object': 'Jedes Ziel muss ein Objekt sein.',
 	'apierr.inline_destination_kind':
