@@ -26,14 +26,18 @@ use Psr\Http\Message\ServerRequestInterface;
  *                    that carry no mode of their own; a mode from the decision
  *                    API always wins. "off" is the kill switch.
  *   routes           path patterns; requests matching none bypass the SDK
+ *                    (case-insensitive, against the normalised path)
  *   onError          "allow" (default) | "allow-flagged"
  *   tarpitMs         tarpit delay (default 2000, capped at 5000)
  *   trustedProxies   proxies whose X-Forwarded-For entries are believed: CIDRs,
  *                    addresses, "loopback", "private", or a platform
- *                    ("cloudflare", "vercel", "fly", "netlify"); unset keeps
- *                    the legacy rule (warned once), [] trusts nothing
- *   trustProxy       legacy, ignored with trustedProxies: the leftmost
- *                    X-Forwarded-For, which any client can set
+ *                    ("cloudflare", "vercel", "fly", "netlify"; counted only
+ *                    without a socket peer, from its published ranges or
+ *                    through a trusted proxy); unset: the socket peer only,
+ *                    no header is read (warned once), [] trusts nothing
+ *   trustProxy       legacy, ignored with trustedProxies: shorthand for
+ *                    ['loopback', 'private'] (no longer the leftmost
+ *                    X-Forwarded-For)
  *   maxCacheEntries  verdict LRU bound (default 10000)
  *   readyTimeoutMs   budget of the inline first license fetch (default 500)
  *   flushIntervalMs  event batch interval for long-lived workers (default 5000)
@@ -74,7 +78,6 @@ final class Client
     /** @var list<string> */
     private array $routes = [];
     private float $tarpit = self::DEFAULT_TARPIT;
-    private bool $trustProxy = false;
     private ?ClientIp $trust = null;
     private bool $warnedForwardedFor = false;
     private bool $closed = false;
@@ -145,7 +148,10 @@ final class Client
             $this->tarpit = (float) $c['tarpitMs'] / 1000;
         }
         $this->tarpit = min(max($this->tarpit, 0.0), self::MAX_TARPIT);
-        $this->trustProxy = ($c['trustProxy'] ?? false) === true;
+        if (($c['trustProxy'] ?? false) === true) {
+            // Legacy shorthand for trustedProxies ['loopback', 'private'].
+            $this->trust = ClientIp::compile(['loopback', 'private']);
+        }
         if (is_array($c['trustedProxies'] ?? null)) {
             $this->trust = ClientIp::compile($c['trustedProxies']);
             if ($this->trust->invalid !== []) {
@@ -218,8 +224,8 @@ final class Client
     public function decide(ServerRequestInterface $request): Decision
     {
         return $this->run(
-            static fn (): string => $request->getUri()->getPath() ?: '/',
-            fn (): Features => Extract::fromPsr($request, $this->trustProxy, $this->trust),
+            static fn (): string => Path::normalize($request->getUri()->getPath()),
+            fn (): Features => Extract::fromPsr($request, $this->trust),
             static fn (): bool => $request->hasHeader('X-Forwarded-For'),
         );
     }
@@ -236,8 +242,8 @@ final class Client
         $server ??= $_SERVER;
         $cookies ??= $_COOKIE;
         return $this->run(
-            fn (): string => Extract::fromServer($server, [], false)->path,
-            fn (): Features => Extract::fromServer($server, $cookies, $this->trustProxy, $this->trust),
+            fn (): string => Extract::fromServer($server, [])->path,
+            fn (): Features => Extract::fromServer($server, $cookies, $this->trust),
             static fn (): bool => isset($server['HTTP_X_FORWARDED_FOR']),
         );
     }
@@ -401,8 +407,8 @@ final class Client
         if ($this->trust === null && !$this->warnedForwardedFor && $hasForwardedFor()) {
             $this->warnedForwardedFor = true;
             $this->log('[fencepost] requests carry X-Forwarded-For but trustedProxies is not set: the client IP '
-                . 'is the socket peer, or with trustProxy the leftmost X-Forwarded-For entry, which a client '
-                . 'can spoof. Set trustedProxies (README "Client IP and proxies").');
+                . 'is the socket peer only and X-Forwarded-For is ignored. Behind a proxy, set '
+                . 'trustedProxies (README "Client IP and proxies").');
         }
         if ($this->license === null || $this->closed) {
             if ($this->license === null && !$this->warnedNoKey) {
@@ -429,7 +435,7 @@ final class Client
         if ($info !== null) {
             $source = Decision::SOURCE_FASTPATH;
         } else {
-            $key = Cache::key($f->ip, $f->ua);
+            $key = Cache::key($f->ip, $f->ua, $f->method, $f->path);
             $cached = $this->cache->get($key);
             if (is_array($cached)) {
                 $info = $cached;
@@ -503,7 +509,9 @@ final class Client
     private function callDecide(Features $f, string $rid, string $jwt): ?array
     {
         try {
-            $path = $f->path;
+            // A signed request sends the exact path its signature covers; the
+            // decision API normalises it before matching routes.
+            $path = $f->rawPath !== '' ? $f->rawPath : $f->path;
             if ($f->query !== '') {
                 $path .= '?' . $f->query;
             }

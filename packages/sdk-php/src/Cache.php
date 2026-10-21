@@ -29,9 +29,15 @@ final class Cache
         $this->clock = $clock ?? static fn (): float => microtime(true);
     }
 
-    public static function key(string $ip, string $ua): string
+    /**
+     * decide's answer depends on the path (route rules and their mode,
+     * honeypots, challenge and charge routes) but not on the query, so a
+     * verdict for "/" is never reused for "/blog/x" while repeat requests
+     * for one page stay cached.
+     */
+    public static function key(string $ip, string $ua, string $method, string $path): string
     {
-        return $ip . "\0" . $ua;
+        return $ip . "\0" . $ua . "\0" . $method . "\0" . $path;
     }
 
     public function get(string $key): mixed

@@ -4,7 +4,10 @@
   "platforms": {
     "cloudflare": {
       "header": "cf-connecting-ip",
-      "sources": ["https://www.cloudflare.com/ips-v4", "https://www.cloudflare.com/ips-v6"],
+      "sources": [
+        "https://www.cloudflare.com/ips-v4",
+        "https://www.cloudflare.com/ips-v6"
+      ],
       "ranges": [
         "173.245.48.0/20",
         "103.21.244.0/22",
@@ -30,19 +33,29 @@
         "2c0f:f248::/32"
       ]
     },
-    "fly": {
-      "header": "fly-client-ip",
-      "sources": ["https://fly.io/docs/networking/private-networking/", "https://fly.io/docs/networking/request-headers/"],
-      "ranges": ["172.16.0.0/12", "fdaa::/16"]
-    },
     "vercel": {
       "header": "x-vercel-forwarded-for",
-      "sources": ["https://vercel.com/docs/headers/request-headers"],
+      "sources": [
+        "https://vercel.com/docs/headers/request-headers"
+      ],
       "ranges": []
+    },
+    "fly": {
+      "header": "fly-client-ip",
+      "sources": [
+        "https://fly.io/docs/networking/private-networking/",
+        "https://fly.io/docs/networking/request-headers/"
+      ],
+      "ranges": [
+        "172.16.0.0/12",
+        "fdaa::/16"
+      ]
     },
     "netlify": {
       "header": "x-nf-client-connection-ip",
-      "sources": ["https://docs.netlify.com/edge-functions/api/"],
+      "sources": [
+        "https://docs.netlify.com/edge-functions/api/"
+      ],
       "ranges": []
     }
   }

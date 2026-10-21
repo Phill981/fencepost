@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace Fencepost;
 
 /**
- * The extracted features of one request. $query and $authority are set only
- * for Web Bot Auth signed requests; $rawQuery is the request's query, used
- * only locally (the challenge marker and return address), never sent.
+ * The extracted features of one request. $path is normalised (Path).
+ * $query, $authority and $rawPath (the path exactly as received) are set
+ * only for Web Bot Auth signed requests; $rawQuery is the request's query,
+ * used only locally (the challenge marker and return address), never sent.
  */
 final class Features
 {
@@ -22,4 +23,5 @@ final class Features
     public string $query = '';
     public string $refererHost = '';
     public string $rawQuery = '';
+    public string $rawPath = '';
 }

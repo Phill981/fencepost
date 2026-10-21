@@ -7,6 +7,8 @@ namespace Fencepost\Tests;
 use Fencepost\Cache;
 use Fencepost\Challenge;
 use Fencepost\Cidr;
+use Fencepost\Client;
+use Fencepost\ClientIp;
 use Fencepost\Extract;
 use Fencepost\PayCrawl;
 use Fencepost\Routes;
@@ -64,7 +66,7 @@ final class UnitTest extends TestCase
         $f = Extract::fromPsr($this->req('get', '/x', 'UA', [
             'sec-fetch-mode' => 'navigate', 'accept' => 'text/html', 'x-other' => 'drop',
             'accept-language' => 'en', 'crawler-max-price' => 'USD 0.01', 'sec-fetch-dest' => 'document',
-        ]), false);
+        ]));
         self::assertSame([['accept', 'text/html'], ['accept-language', 'en'], ['sec-fetch-dest', 'document'],
             ['sec-fetch-mode', 'navigate'], ['crawler-max-price', 'USD 0.01']], $f->hdr);
         self::assertSame('GET', $f->method);
@@ -74,7 +76,7 @@ final class UnitTest extends TestCase
     public function testRepeatedHeaderLinesAreJoined(): void
     {
         $r = $this->req('GET', '/', 'UA')->withAddedHeader('Signature', 'a=:x:')->withAddedHeader('Signature', 'b=:y:');
-        self::assertSame([['signature', 'a=:x:, b=:y:']], Extract::fromPsr($r, false)->hdr);
+        self::assertSame([['signature', 'a=:x:, b=:y:']], Extract::fromPsr($r)->hdr);
     }
 
     public function testWebBotAuthSignedOnlyAuthorityAndQuery(): void
@@ -82,12 +84,12 @@ final class UnitTest extends TestCase
         $signed = Extract::fromPsr($this->req('GET', '/a?q=1', 'UA', [
             'signature' => 'sig1=:abc:', 'signature-input' => 'sig1=("@authority");tag="web-bot-auth"',
             'signature-agent' => '"https://chatgpt.com"',
-        ], host: 'shop.example'), false);
+        ], host: 'shop.example'));
         self::assertSame(['signature', 'signature-input', 'signature-agent'], array_column($signed->hdr, 0));
         self::assertSame('shop.example', $signed->authority);
         self::assertSame('q=1', $signed->query);
 
-        $plain = Extract::fromPsr($this->req('GET', '/a?q=1', 'UA'), false);
+        $plain = Extract::fromPsr($this->req('GET', '/a?q=1', 'UA'));
         self::assertSame('', $plain->authority);
         self::assertSame('', $plain->query, 'unsigned traffic never sends the query');
     }
@@ -98,7 +100,7 @@ final class UnitTest extends TestCase
             'REQUEST_METHOD' => 'post', 'REQUEST_URI' => '/blog/x?secret=1', 'QUERY_STRING' => 'secret=1',
             'REMOTE_ADDR' => '198.51.100.4', 'HTTP_HOST' => 'example.com', 'HTTP_USER_AGENT' => 'UA',
             'HTTP_ACCEPT' => '*/*', 'HTTP_X_FORWARDED_FOR' => '20.171.206.9', 'HTTP_SIGNATURE_INPUT' => 'x',
-        ], ['_fencepost' => 'tok.1'], false);
+        ], ['_fencepost' => 'tok.1']);
         self::assertSame('/blog/x', $f->path);
         self::assertSame('POST', $f->method);
         self::assertSame('198.51.100.4', $f->ip);
@@ -110,15 +112,21 @@ final class UnitTest extends TestCase
 
     public function testTokenFromHeaderAndCookie(): void
     {
-        self::assertSame('tok.x.42', Extract::fromPsr($this->req('GET', '/', 'UA', ['cookie' => 'a=1; _fencepost=tok%2Ex.42']), false)->tok);
-        self::assertSame('hdr', Extract::fromPsr($this->req('GET', '/', 'UA', ['x-fencepost-token' => 'hdr', 'cookie' => '_fencepost=c']), false)->tok);
+        self::assertSame('tok.x.42', Extract::fromPsr($this->req('GET', '/', 'UA', ['cookie' => 'a=1; _fencepost=tok%2Ex.42']))->tok);
+        self::assertSame('hdr', Extract::fromPsr($this->req('GET', '/', 'UA', ['x-fencepost-token' => 'hdr', 'cookie' => '_fencepost=c']))->tok);
     }
 
     public function testTrustProxy(): void
     {
-        $r = $this->req('GET', '/', 'UA', ['x-forwarded-for' => ' 20.171.206.9 , 10.0.0.1']);
-        self::assertSame('203.0.113.7', Extract::fromPsr($r, false)->ip, 'XFF is ignored by default');
-        self::assertSame('20.171.206.9', Extract::fromPsr($r, true)->ip);
+        $r = $this->req('GET', '/', 'UA', ['x-forwarded-for' => '192.0.2.66, 20.171.206.9 , 10.0.0.1']);
+        self::assertSame('203.0.113.7', Extract::fromPsr($r)->ip, 'XFF is ignored by default');
+        // trustProxy is loopback + private walked from the right: never the
+        // spoofable leftmost entry, and a public peer is the client itself.
+        $trust = (new \ReflectionProperty(Client::class, 'trust'))->getValue(new Client(['trustProxy' => true]));
+        self::assertInstanceOf(ClientIp::class, $trust);
+        self::assertSame('203.0.113.7', Extract::fromPsr($r, $trust)->ip);
+        $private = $this->req('GET', '/', 'UA', ['x-forwarded-for' => '192.0.2.66, 20.171.206.9 , 10.0.0.1'], remote: '10.0.0.2');
+        self::assertSame('20.171.206.9', Extract::fromPsr($private, $trust)->ip);
     }
 
     public function testRefererHostRule(): void
@@ -132,7 +140,7 @@ final class UnitTest extends TestCase
         self::assertSame('', Extract::refererHost('android-app://com.x', 'example.com'));
         self::assertSame('', Extract::refererHost('not a url', 'example.com'));
         self::assertSame('[2001:db8::1]', Extract::refererHost('http://[2001:DB8::1]:8080/x', 'example.com'));
-        $f = Extract::fromPsr($this->req('GET', '/', 'UA', ['referer' => 'https://other.org/a?b', 'x-forwarded-host' => 'public.example'], host: 'internal:3000'), false);
+        $f = Extract::fromPsr($this->req('GET', '/', 'UA', ['referer' => 'https://other.org/a?b', 'x-forwarded-host' => 'public.example'], host: 'internal:3000'));
         self::assertSame('other.org', $f->refererHost);
     }
 
