@@ -33,8 +33,19 @@ trap cleanup EXIT INT TERM
 (
 	cd "$repo/apps/control"
 	[ -f .env ] && echo "  control plane: reading apps/control/.env"
+	export FENCEPOST_ENVIRONMENT="${FENCEPOST_ENVIRONMENT:-dev}"
+	# The schema comes from Alembic, never from create_all: a dev.db that
+	# create_all made long ago has no alembic_version and misses every column
+	# added since, so it is moved aside once (it holds only local test data).
+	if [ -f dev.db ] && ! uv run python -c 'import sqlite3,sys; sys.exit(0 if sqlite3.connect("dev.db").execute("select 1 from sqlite_master where name=\"alembic_version\"").fetchone() else 1)'; then
+		aside="dev.db.pre-alembic-$(date +%Y%m%d-%H%M%S)"
+		mv dev.db "$aside"
+		echo "  control plane: dev.db had no migration history, moved to apps/control/$aside"
+	fi
+	uv run alembic upgrade head >/dev/null
+	echo "  control plane: database migrated (alembic upgrade head)"
 	# The control plane defaults to production rules; this is a dev run.
-	FENCEPOST_ENVIRONMENT="${FENCEPOST_ENVIRONMENT:-dev}" \
+	FENCEPOST_AUTO_CREATE_DB=0 \
 		FENCEPOST_DASHBOARD_URL="$app" \
 		FENCEPOST_SITE_URL="$site" \
 		FENCEPOST_ADMIN_URL="$admin" \
