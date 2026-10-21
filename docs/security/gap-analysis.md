@@ -36,7 +36,9 @@ Status: ✗ missing · ◐ partial · ✓ in place (for contrast only).
 | Session revocation, management-token expiry | ✓ | `services/sessions.py`, `api/deps.py` |
 | Rate limiting on sign-in endpoints | ✓ | `services/ratelimit.py` (Redis or per-process) |
 | CSRF protection for cookie sessions | ✓ | `middleware.py` |
-| Production refuses default secrets | ✗ | Dev defaults in `config.py` and `decide` `main.go` |
+| Production refuses default secrets | ◐ | Both refuse them outside `dev`/`test`; `decide` assumes production when `CONTROL_URL` is set, the control plane still defaults to `dev` |
+| Revocation of issued license tokens | ◐ | Key-hash re-check every 5 min (`decide` `license/revoke.go`); fail open while the control plane is down |
+| Threat model for cross-tenant paths (reputation, events, Web Bot Auth) | ◐ | [threat-model.md](threat-model.md); sybil tenants remain a residual risk for shared reputation |
 | MFA on all provider consoles (hosting, Stripe, email, GitHub), quarterly access reviews | ✗ | Policy written in `access-control.md`, not evidenced |
 | Tamper-evident, retained audit log; logging of staff access to production | ✗ | |
 

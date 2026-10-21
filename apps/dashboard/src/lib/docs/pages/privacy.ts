@@ -53,7 +53,10 @@ export const privacy: DocPage = {
 						['`method`, `status`', 'HTTP method; status (the SDKs do not report it, so it is 0)'],
 						['`family`, `verified`, `score`, `verdict`, `mode`', 'the decision'],
 						['`ip_prefix`', 'the client’s /24 (IPv4) or /48 (IPv6) network, never the address'],
-						['`ua_hash`', 'first 8 bytes of SHA-256 of the User-Agent'],
+						[
+							'`ua_hash`',
+							'first 8 bytes of a keyed HMAC-SHA-256 of the User-Agent (a pseudonym: not reversible without the deployment key)'
+						],
 						['`asn`, `country`, `ja4`, `latency_us`', 'empty for SDK events (no SDK reports them)'],
 						['`fastpath`', '1 when the SDK decided locally'],
 						['`referer_host`', 'host of a cross-site Referer, or empty'],

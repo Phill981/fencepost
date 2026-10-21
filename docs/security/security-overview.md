@@ -33,9 +33,11 @@ There is no CDN or DNS proxy: the customer's traffic never routes through Fencep
    behaviours".)
 3. `decide` scores the request using in-memory tables and short-lived counters (Redis or memory) and returns a
    verdict. Nothing about the request is written to disk on this path.
-4. The SDK posts a sampled batch of event rows to `POST /v1/events`. `decide` normalises each row before it is
-   queued: IP → /24 or /48 prefix, User-Agent → 64-bit SHA-256 hash, Referer → cross-site host only, `site_id` →
-   the license's site, unknown fields dropped (`services/decide/internal/events/normalize.go`).
+4. The SDK posts a sampled batch of event rows to `POST /v1/events`. `decide` rebuilds each row from a column
+   allowlist before it is queued: IP → /24 or /48 prefix (re-derived for every producer), User-Agent → 64-bit
+   keyed HMAC-SHA-256 pseudonym, Referer → cross-site host only, `site_id` → the license's site, unknown
+   fields and non-object rows dropped (`services/decide/internal/events/normalize.go`). These rows never feed
+   shared reputation; only decide's own per-decision evidence does ([threat-model.md](threat-model.md)).
 5. Rows go to ClickHouse (directly or through Kafka and the scorer). The control plane reads them to render the
    dashboard.
 
@@ -76,8 +78,13 @@ during the decision, and as part of short-lived Redis counter keys.
 
 - Every control-plane request resolves the caller's role in the organisation that owns the requested site
   (`apps/control/src/fencepost_control/api/deps.py`).
-- Every event is pinned to the site of the license that posted it (`normalize.go`).
-- Shared reputation only stores aggregate scores per network identifier.
+- Every event is pinned to the site of the license that posted it (`normalize.go`), and one tenant's rows
+  cannot fail another tenant's insert (column allowlist, per-site retry).
+- Shared reputation only stores aggregate scores per network identifier, is built only from decide-authored
+  evidence and needs agreement from several sites with a per-site cap; trust model and residual (sybil) risk
+  in [threat-model.md](threat-model.md).
+- JA4 UA-rotation counters are scoped per site and source network; Web Bot Auth signatures are bound to the
+  site's registered domains.
 
 ## Availability
 
@@ -88,8 +95,13 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
 
 - Development defaults for `FENCEPOST_SECRET_KEY`, `FENCEPOST_JWT_SECRET` and `FENCEPOST_INTERNAL_TOKEN` are
   shipped in code. Control plane and `decide` refuse to start with them (or with an empty value) unless
-  `FENCEPOST_ENVIRONMENT` is `dev` or `test`, so a deployment that forgets to set the environment still
-  runs with the dev secrets: production must set `FENCEPOST_ENVIRONMENT=production` on both.
+  `FENCEPOST_ENVIRONMENT` is `dev` or `test`. `decide` treats an unset environment as `production` whenever
+  `CONTROL_URL` is set; the control plane still defaults to `dev`, so production must set
+  `FENCEPOST_ENVIRONMENT=production` there.
+- License JWTs (24 h) are revocable within about 5 minutes (key-hash re-check against the control plane,
+  fail open while it is unreachable); tokens minted before the `kh` claim existed are not.
+- `decide`'s abuse limits on `/v1/license` and `/v1/events` count per process, and the per-IP license
+  limit trusts forwarded headers (chi `RealIP`). See [threat-model.md](threat-model.md).
 - The control plane still accepts the secret key as a `key` query parameter on `/internal/v1/entitlements`
   for `decide` builds older than the `X-Fencepost-Key` header; current `decide` sends the header only. The
   query fallback should be removed once every `decide` is upgraded.
