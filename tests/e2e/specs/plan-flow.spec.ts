@@ -38,6 +38,9 @@ test('pricing → Starter → sign-up → wizard plan step → Checkout → Bill
 	// clear it before the link is opened, as another browser would have.
 	await page.evaluate(() => localStorage.clear());
 	await page.getByRole('link', { name: 'Open sign-in link' }).click();
+	// Another browser did not ask for this link: it names the account first.
+	await expect(page.getByRole('heading', { name: 'Create this account?' })).toBeVisible();
+	await page.getByRole('button', { name: `Continue as ${email}` }).click();
 	await expect(page).toHaveURL(/\/signup\/company\?plan=starter/);
 	await fillCompanyStep(page, { company: org, website: `shop-${Date.now()}.example.com` });
 	await expect(page).toHaveURL(/\/onboarding$/);
