@@ -21,8 +21,21 @@ class ClientIpTest < Minitest::Test
     assert_equal VECTORS["platforms"], Fencepost::ClientIp::PLATFORM_HEADERS
   end
 
+  def test_platform_ranges_match_the_shared_table
+    shared = JSON.parse(File.read(File.expand_path("../../testdata/platform-ranges.json", __dir__)))["platforms"]
+    assert_equal(shared.transform_values { |p| p["ranges"] }, Fencepost::ClientIp::PLATFORM_RANGES)
+    assert_equal(shared.transform_values { |p| p["header"] }, Fencepost::ClientIp::PLATFORM_HEADERS)
+    Fencepost::ClientIp::PLATFORM_RANGES.each_value do |ranges|
+      assert_empty Fencepost::ClientIp.compile(ranges).invalid
+    end
+  end
+
   VECTORS["cases"].each_with_index do |c, i|
     if c["trustedProxies"].nil?
+      define_method("test_vector_#{i}_peer_only") do
+        assert_equal c["want"], Fencepost::Extract.extract(self.class.env_for(c)).ip, c["name"]
+      end
+
       define_method("test_vector_#{i}_warns") do
         logs = []
         client = Fencepost::Client.new(logger: ->(m) { logs << m })
@@ -34,7 +47,7 @@ class ClientIpTest < Minitest::Test
     else
       define_method("test_vector_#{i}") do
         trust = Fencepost::ClientIp.compile(c["trustedProxies"])
-        ip = Fencepost::Extract.extract(self.class.env_for(c), false, trust).ip
+        ip = Fencepost::Extract.extract(self.class.env_for(c), trust).ip
 
         assert_equal c["want"], ip, c["name"]
       end

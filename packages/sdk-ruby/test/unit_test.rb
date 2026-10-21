@@ -57,7 +57,7 @@ class ExtractTest < Minitest::Test
                     "sec-fetch-mode" => "navigate", "accept" => "text/html", "x-other" => "drop",
                     "accept-language" => "en", "crawler-max-price" => "USD 0.01", "sec-fetch-dest" => "document"
                   })
-    f = Fencepost::Extract.extract(env, false)
+    f = Fencepost::Extract.extract(env)
     assert_equal [["accept", "text/html"], ["accept-language", "en"], ["sec-fetch-dest", "document"],
                   ["sec-fetch-mode", "navigate"], ["crawler-max-price", "USD 0.01"]], f.hdr
     assert_equal "GET", f.method
@@ -69,27 +69,32 @@ class ExtractTest < Minitest::Test
                        "signature" => "sig1=:abc:", "signature-input" => 'sig1=("@authority");tag="web-bot-auth"',
                        "signature-agent" => '"https://chatgpt.com"'
                      }, host: "shop.example")
-    f = Fencepost::Extract.extract(signed, false)
+    f = Fencepost::Extract.extract(signed)
     assert_equal %w[signature signature-input signature-agent], f.hdr.map(&:first)
     assert_equal "shop.example", f.authority
     assert_equal "q=1", f.query
 
-    plain = Fencepost::Extract.extract(env_for("GET", "/a?q=1", "UA"), false)
+    plain = Fencepost::Extract.extract(env_for("GET", "/a?q=1", "UA"))
     assert_equal "", plain.authority
     assert_equal "", plain.query, "unsigned traffic never sends the query"
   end
 
   def test_token_from_header_and_cookie
-    f = Fencepost::Extract.extract(env_for("GET", "/", "UA", { "cookie" => "a=1; _fencepost=tok%2Ex.42" }), false)
+    f = Fencepost::Extract.extract(env_for("GET", "/", "UA", { "cookie" => "a=1; _fencepost=tok%2Ex.42" }))
     assert_equal "tok.x.42", f.tok
-    f = Fencepost::Extract.extract(env_for("GET", "/", "UA", { "x-fencepost-token" => "hdr", "cookie" => "_fencepost=c" }), false)
+    f = Fencepost::Extract.extract(env_for("GET", "/", "UA", { "x-fencepost-token" => "hdr", "cookie" => "_fencepost=c" }))
     assert_equal "hdr", f.tok
   end
 
   def test_trust_proxy
-    env = env_for("GET", "/", "UA", { "x-forwarded-for" => " 20.171.206.9 , 10.0.0.1" })
-    assert_equal "203.0.113.7", Fencepost::Extract.extract(env, false).ip, "XFF is ignored by default"
-    assert_equal "20.171.206.9", Fencepost::Extract.extract(env, true).ip
+    env = env_for("GET", "/", "UA", { "x-forwarded-for" => "192.0.2.66, 20.171.206.9 , 10.0.0.1" })
+    assert_equal "203.0.113.7", Fencepost::Extract.extract(env).ip, "XFF is ignored by default"
+    # trust_proxy is loopback + private walked from the right: never the
+    # spoofable leftmost entry, and a public peer is the client itself.
+    trust = Fencepost::Client.new(trust_proxy: true).instance_variable_get(:@trust)
+    assert_equal "203.0.113.7", Fencepost::Extract.extract(env, trust).ip
+    env["REMOTE_ADDR"] = "10.0.0.2"
+    assert_equal "20.171.206.9", Fencepost::Extract.extract(env, trust).ip
   end
 
   def test_referer_host_rule
