@@ -124,6 +124,15 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
         )
     billing_setup = billing_mode(settings)  # raises on an unsafe billing setup
     logging.getLogger("fencepost.billing").info("billing: %s", billing_setup)
+    from fencepost_control.admin.access import _local_host
+
+    if settings.environment == "dev" and settings.admin_email_list and _local_host(
+        settings.base_url
+    ):
+        logging.getLogger("fencepost.admin").warning(
+            "DEV admin login is on: %s sign into the admin panel without a link or TOTP",
+            ", ".join(sorted(settings.admin_email_list)),
+        )
     engine = engine or make_engine(settings.database_url)
     sessionmaker = make_sessionmaker(engine)
 

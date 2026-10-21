@@ -15,6 +15,7 @@ Refusals carry a ``code`` the panel branches on: ``not_admin``,
 from dataclasses import dataclass
 from datetime import timedelta
 from typing import Any
+from urllib.parse import urlsplit
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy import or_, select
@@ -30,6 +31,30 @@ def is_admin(user: User | None, settings: Settings) -> bool:
     if user is None:
         return False
     return bool(user.is_admin) or user.email.lower() in settings.admin_email_list
+
+
+def _local_host(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").lower()
+    return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")
+
+
+def dev_admin_login(email: str | None, settings: Settings) -> bool:
+    """Local development only (the owner's explicit choice): a listed admin
+    address signs straight into the admin panel, no link and no TOTP.
+
+    All three must hold, so no deployment can reach it by accident: the
+    environment is explicitly ``dev`` (not ``test``, so the suite keeps
+    checking the real rule; production is the default), the address is in
+    FENCEPOST_ADMIN_EMAILS (the operator's own config, never the database
+    flag), and the control plane's base URL is a loopback / ``*.localhost``
+    host.
+    """
+    return (
+        settings.environment == "dev"
+        and bool(email)
+        and email.strip().lower() in settings.admin_email_list
+        and _local_host(settings.base_url)
+    )
 
 
 async def admin_count(db: AsyncSession, settings: Settings) -> int:
@@ -97,6 +122,8 @@ async def signed_in_admin(request: Request, actor: Actor = Depends(get_actor)) -
 
 async def require_admin(request: Request, admin: Admin = Depends(signed_in_admin)) -> Admin:
     settings: Settings = request.app.state.settings
+    if dev_admin_login(admin.user.email, settings):
+        return admin
     if admin.user.totp_enabled_at is None:
         raise _refuse(403, "mfa_not_enrolled", "Enrol two-factor authentication in Settings first")
     if not mfa_fresh(admin.session, settings):
@@ -133,6 +160,7 @@ def record(
 __all__ = [
     "Admin",
     "admin_origin_only",
+    "dev_admin_login",
     "admin_count",
     "admin_expires_at",
     "get_db",

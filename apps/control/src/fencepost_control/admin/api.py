@@ -43,6 +43,7 @@ from fencepost_control.admin.access import (
     admin_count,
     admin_expires_at,
     admin_origin_only,
+    dev_admin_login,
     is_admin,
     mfa_fresh,
     record,
@@ -50,7 +51,7 @@ from fencepost_control.admin.access import (
     signed_in_admin,
 )
 from fencepost_control.api.admin import IpPrefixRequest, ip_prefix_request
-from fencepost_control.api.auth import _email_rate_limit, login_rate_limit
+from fencepost_control.api.auth import _email_rate_limit, login_rate_limit, session_json
 from fencepost_control.api.dashboard import _clickhouses
 from fencepost_control.api.deps import Actor, get_actor, get_db
 from fencepost_control.api.mfa import second_factor_or_400
@@ -132,13 +133,38 @@ async def admin_magic_link(
     return out
 
 
+@auth_router.post("/dev-login", dependencies=[Depends(login_rate_limit)])
+async def admin_dev_login(
+    body: AdminLinkRequest, request: Request, db: AsyncSession = Depends(get_db)
+):
+    """Local dev only: a FENCEPOST_ADMIN_EMAILS address is signed in at once.
+
+    404 everywhere else (see ``access.dev_admin_login``), so the panel falls
+    back to the sign-in link.
+    """
+    settings: Settings = request.app.state.settings
+    email = body.email.strip().lower()
+    if not dev_admin_login(email, settings):
+        raise HTTPException(status_code=404, detail="Not found")
+    user = await db.scalar(select(User).where(User.email == email))
+    if user is None:
+        user = User(email=email, is_admin=True, email_verified_at=utcnow())
+        db.add(user)
+        await db.flush()
+    elif user.suspended_at is not None:
+        raise HTTPException(status_code=404, detail="Not found")
+    return await session_json(request, db, user, {"ok": True}, mfa_verified=True)
+
+
 @router.get("/session")
 async def admin_session(request: Request, admin: Admin = Depends(signed_in_admin)):
     settings: Settings = request.app.state.settings
+    dev = dev_admin_login(admin.user.email, settings)
     return {
         "user": {"id": admin.user.id, "email": admin.user.email, "name": admin.user.name},
-        "mfa_enrolled": admin.user.totp_enabled_at is not None,
-        "mfa_fresh": mfa_fresh(admin.session, settings),
+        "mfa_enrolled": dev or admin.user.totp_enabled_at is not None,
+        "mfa_fresh": dev or mfa_fresh(admin.session, settings),
+        "dev_login": dev,
         "expires_at": _iso(admin_expires_at(admin.session, settings)),
         "app_url": settings.dashboard_url.rstrip("/"),
         "test_mode": isinstance(request.app.state.stripe, FakeStripe),

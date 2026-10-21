@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import Logo from '$lib/components/Logo.svelte';
 	import { AdminError, admin } from '$lib/admin/api';
 	import { t } from '$lib/i18n';
@@ -14,14 +15,19 @@
 		busy = true;
 		error = '';
 		try {
-			const res = await admin.requestLink(email.trim());
-			// `vite dev` (pnpm dev:split) only: the control plane hands back the
-			// link when no mail goes out, so go straight to it instead of the
-			// inbox step. Built bundles keep the explicit button.
-			if (import.meta.env.DEV && res.dev_link) {
-				location.assign(res.dev_link);
-				return;
+			// `vite dev` (pnpm dev:split) only: a FENCEPOST_ADMIN_EMAILS address
+			// goes straight to the dashboard. The control plane answers 404 for
+			// anything else, and then the normal sign-in link follows.
+			if (import.meta.env.DEV) {
+				try {
+					await admin.devLogin(email.trim());
+					await goto('/admin');
+					return;
+				} catch (err) {
+					if (!(err instanceof AdminError && err.status === 404)) throw err;
+				}
 			}
+			const res = await admin.requestLink(email.trim());
 			sent = true;
 			devLink = res.dev_link ?? '';
 		} catch (err) {

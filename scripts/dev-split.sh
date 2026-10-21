@@ -73,7 +73,7 @@ pids+=($!)
 echo
 echo "  website:  $site"
 echo "  product:  $app/login   (control plane on 127.0.0.1:${control_port}, via /_control)"
-echo "  admin:    $admin/admin   (admins: FENCEPOST_ADMIN_EMAILS in apps/control/.env, TOTP required)"
+echo "  admin:    $admin/admin   (dev: a FENCEPOST_ADMIN_EMAILS address from apps/control/.env signs straight in)"
 echo
 # Stop both when either exits (bash 3.2 on macOS has no `wait -n`).
 while kill -0 "${pids[0]}" 2>/dev/null && kill -0 "${pids[1]}" 2>/dev/null; do sleep 1; done

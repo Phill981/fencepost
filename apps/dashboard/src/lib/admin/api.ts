@@ -416,6 +416,16 @@ export const admin = {
 		adminCall<{ mfa_fresh: boolean; expires_at: string }>('POST', '/admin/v1/session/step-up', {
 			code
 		}),
+	/** Local dev only (404 elsewhere): a listed admin address is signed in at once. */
+	devLogin: async (email: string) => {
+		const res = await adminCall<{ ok: true; csrf_token?: string }>(
+			'POST',
+			'/admin/auth/dev-login',
+			{ email }
+		);
+		if (res.csrf_token) setCsrfToken(res.csrf_token);
+		return res;
+	},
 	requestLink: (email: string) =>
 		adminCall<{ sent: true; dev_link?: string }>('POST', '/admin/auth/magic-link', { email }),
 	verify: async (token: string) => {

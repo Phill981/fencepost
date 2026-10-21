@@ -62,6 +62,8 @@ PRE_AUTH_PATHS = frozenset(
         # Opened from the new mailbox, maybe in a browser with another session.
         "/auth/email-change/confirm",
         "/admin/auth/magic-link",
+        # Local dev only (404 elsewhere): signs a listed admin straight in.
+        "/admin/auth/dev-login",
     }
 )
 
