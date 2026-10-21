@@ -245,6 +245,9 @@ services:
       context: .. # repo root: the image bakes in packages/bots/bots.json
       dockerfile: services/decide/Dockerfile
     environment:
+      # Explicit: with CONTROL_URL set and no environment, decide assumes
+      # production and refuses the dev secrets below.
+      FENCEPOST_ENVIRONMENT: dev
       CONTROL_URL: http://control:8000
       INTERNAL_TOKEN: dev-internal-token
       FENCEPOST_JWT_SECRET: dev-secret-change-me

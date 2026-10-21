@@ -77,7 +77,8 @@ func main() {
 		slog.Error("tables: bad publisher configuration", "err", err)
 		os.Exit(1)
 	}
-	if environment := env("FENCEPOST_ENVIRONMENT", "dev"); !devEnvironments[environment] {
+	environment := deployEnvironment(os.Getenv("FENCEPOST_ENVIRONMENT"), controlURL)
+	if !devEnvironments[environment] {
 		if insecure := insecureDefaults(jwtSecret, internalToken); len(insecure) > 0 {
 			slog.Error("refusing to start with the shipped dev secrets", "environment", environment, "set", insecure)
 			os.Exit(1)
@@ -358,6 +359,22 @@ const (
 
 // devEnvironments may run with the shipped dev secrets (the sim lab included).
 var devEnvironments = map[string]bool{"dev": true, "test": true}
+
+// deployEnvironment is FENCEPOST_ENVIRONMENT, lower-cased. Unset, it is
+// "production" as soon as a control plane is configured (a real deployment:
+// the shipped JWT secret would let anyone mint license tokens for any site)
+// and "dev" only for the stand-alone dev mode without CONTROL_URL. Running
+// against a control plane with dev secrets needs an explicit
+// FENCEPOST_ENVIRONMENT=dev (the sim lab sets it).
+func deployEnvironment(value, controlURL string) string {
+	if v := strings.ToLower(strings.TrimSpace(value)); v != "" {
+		return v
+	}
+	if controlURL != "" {
+		return "production"
+	}
+	return "dev"
+}
 
 // insecureDefaults names the secrets still at their shipped dev value (or empty).
 // healthcheck GETs /healthz of the instance listening on addr (a wildcard host
