@@ -5,8 +5,12 @@ module Fencepost
   class Cache
     DEFAULT_MAX = 10_000
 
-    def self.key(ip, ua)
-      "#{ip}\u0000#{ua}"
+    # decide's answer depends on the path (route rules and their mode,
+    # honeypots, challenge and charge routes) but not on the query, so a
+    # verdict for "/" is never reused for "/blog/x" while repeat requests for
+    # one page stay cached.
+    def self.key(ip, ua, method, path)
+      "#{ip}\u0000#{ua}\u0000#{method}\u0000#{path}"
     end
 
     def initialize(max = DEFAULT_MAX, clock = nil)

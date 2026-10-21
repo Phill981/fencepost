@@ -22,7 +22,7 @@ async def test_no_auth_header_in_lab_mode(server, cp):
 
 
 async def test_site_param_added_everywhere(make_server, cp):
-    server = make_server(site="site_42")
+    server = make_server(site="site_42", read_only=False)
     await call(server, "overview")
     await call(server, "set_family_action", family="openai:gptbot", action="block", confirm=True)
     assert cp.requests and all(r.url.params.get("site") == "site_42" for r in cp.requests)

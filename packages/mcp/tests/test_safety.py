@@ -9,6 +9,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from fencepost_mcp import tools
 from fencepost_mcp.api import FencepostApi
 from fencepost_mcp.config import Config
+from fencepost_mcp.server import build_server
 
 
 async def test_preview_without_confirm_never_writes(server, cp):
@@ -119,4 +120,36 @@ def test_config_from_env():
     assert cfg.read_only is True
     default = Config.from_env({})
     assert default.api_url == "http://localhost:8000"
-    assert default.token is None and default.read_only is False
+    assert default.token is None and default.read_only is True
+
+
+@pytest.mark.parametrize("value", ["0", "false", "no", "off", " OFF "])
+def test_writes_need_an_explicit_opt_in(value):
+    assert Config.from_env({"FENCEPOST_MCP_READ_ONLY": value}).read_only is False
+    assert Config.from_env({"FENCEPOST_MCP_READ_ONLY": "maybe"}).read_only is True
+    assert Config().read_only is True
+
+
+async def test_default_server_has_no_write_tool(cp):
+    server = build_server(Config(), transport=cp.transport)
+    names = {t.name for t in await server.list_tools()}
+    assert "set_family_action" not in names
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["http://cp.example.com", "http://10.0.0.5:8000", "http://localhost.evil.com", "ftp://cp.example.com"],
+)
+def test_token_is_never_sent_over_plain_http_to_another_host(url, cp):
+    with pytest.raises(ValueError, match="Refusing to send FENCEPOST_TOKEN"):
+        build_server(Config(api_url=url, token="fp_mgmt_x"), transport=cp.transport)
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://cp.example.com", "http://localhost:8000", "http://127.0.0.1:8000", "http://[::1]:8000", "http://app.localhost"],
+)
+def test_token_over_https_or_to_this_machine(url, cp):
+    build_server(Config(api_url=url, token="fp_mgmt_x"), transport=cp.transport)
+    # Without a token nothing secret is sent anywhere.
+    build_server(Config(api_url="http://cp.example.com"), transport=cp.transport)

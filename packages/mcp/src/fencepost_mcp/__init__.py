@@ -25,7 +25,10 @@ def main() -> None:
 
     # httpx logs every request at INFO; keep stderr quiet (stdout is the MCP channel).
     logging.getLogger("httpx").setLevel(logging.WARNING)
-    server = build_server()
+    try:
+        server = build_server()
+    except ValueError as exc:
+        parser.exit(2, f"fencepost-mcp: {exc}\n")
     if args.transport == "stdio":
         server.run("stdio")
     else:

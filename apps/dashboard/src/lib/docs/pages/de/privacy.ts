@@ -37,7 +37,7 @@ export const privacyDe: PageText = [
 		heading: 'Rohe IPs und User-Agents',
 		blocks: [
 			'Die rohe Client-IP und der User-Agent erreichen den Analysespeicher nie. Die Decision-API kürzt sie bei der Annahme (`POST /v1/events`), bevor die Zeile in die Warteschlange kommt: Aus der IP wird ihr /24- bzw. /48-Netzpräfix, aus dem User-Agent ein 64-Bit-Hash. Die aus dem User-Agent ermittelte Familie wird neben dem Hash gespeichert.',
-			'Der Entscheidungsaufruf selbst (`POST /v1/decide`) bekommt die volle IP und den User-Agent, weil die Entscheidung von ihnen abhängt. Das SDK cacht Entscheidungen je IP + User-Agent für die TTL der Entscheidung im Arbeitsspeicher.'
+			'Der Entscheidungsaufruf selbst (`POST /v1/decide`) bekommt die volle IP und den User-Agent, weil die Entscheidung von ihnen abhängt. Das SDK cacht Entscheidungen je IP, User-Agent, Methode und Pfad für die TTL der Entscheidung im Arbeitsspeicher.'
 		]
 	},
 	{

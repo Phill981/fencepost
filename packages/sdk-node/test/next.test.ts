@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { fencepost } from "../src/next.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { detectPlatform, fencepost } from "../src/next.js";
 import { makeApi } from "./helpers.js";
 
 function nextRequest(opts: {
@@ -21,6 +21,11 @@ function nextRequest(opts: {
 }
 
 describe("next wrapper", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
   it("returns undefined (continue) for allowed requests", async () => {
     const api = makeApi({ decide: { verdict: "allow", ttl: 0 } });
     const middleware = fencepost({
@@ -117,7 +122,50 @@ describe("next wrapper", () => {
     expect(api.decideCalls()).toBe(0);
   });
 
-  it("derives the client ip from x-forwarded-for when request.ip is absent", async () => {
+  it("unconfigured off-platform: never believes x-forwarded-for, warns once", async () => {
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("NETLIFY", "");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const api = makeApi({ decide: { verdict: "allow", ttl: 0 } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "enforce",
+      fetchImpl: api.fetch,
+    });
+    await middleware(
+      nextRequest({ path: "/x", headers: { "x-forwarded-for": "203.0.113.5, 10.0.0.1" } })
+    );
+    const body = api.lastDecideBody() as { ip: string | null };
+    expect(body.ip).toBeNull();
+    const hits = warn.mock.calls.filter((c) => String(c[0]).includes("no socket address"));
+    expect(hits.length).toBe(1);
+    middleware.close();
+  });
+
+  it("trustedProxies walks x-forwarded-for from the right", async () => {
+    const api = makeApi({ decide: { verdict: "allow", ttl: 0 } });
+    const middleware = fencepost({
+      key: "sk_test",
+      apiUrl: "https://api.test",
+      mode: "enforce",
+      trustedProxies: ["private"],
+      fetchImpl: api.fetch,
+    });
+    await middleware(
+      nextRequest({
+        path: "/x",
+        headers: { "x-forwarded-for": "192.0.2.66, 203.0.113.5, 10.0.0.1" },
+      })
+    );
+    const body = api.lastDecideBody() as { ip: string };
+    expect(body.ip).toBe("203.0.113.5");
+    middleware.close();
+  });
+
+  it("on Vercel (VERCEL=1) the Vercel header is the client, x-forwarded-for is not", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const api = makeApi({ decide: { verdict: "allow", ttl: 0 } });
     const middleware = fencepost({
       key: "sk_test",
@@ -128,11 +176,25 @@ describe("next wrapper", () => {
     await middleware(
       nextRequest({
         path: "/x",
-        headers: { "x-forwarded-for": "203.0.113.5, 10.0.0.1" },
+        headers: {
+          "x-vercel-forwarded-for": "203.0.113.9",
+          "x-forwarded-for": "192.0.2.66",
+        },
       })
     );
     const body = api.lastDecideBody() as { ip: string };
-    expect(body.ip).toBe("203.0.113.5");
+    expect(body.ip).toBe("203.0.113.9");
+    expect(warn.mock.calls.some((c) => String(c[0]).includes("no socket address"))).toBe(false);
+    middleware.close();
+  });
+
+  it("detects the platform from its documented markers", () => {
+    expect(detectPlatform({ VERCEL: "1" }, {})).toBe("vercel");
+    expect(detectPlatform({ NETLIFY: "true" }, {})).toBe("netlify");
+    expect(detectPlatform({}, { Netlify: { env: {} } })).toBe("netlify");
+    expect(detectPlatform({ VERCEL: "0" }, {})).toBeNull();
+    expect(detectPlatform({}, {})).toBeNull();
+    expect(detectPlatform(undefined, {})).toBeNull();
   });
 
   it("invokes onDecision and swallows its errors", async () => {

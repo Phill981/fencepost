@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { PLATFORM_HEADERS, TRUST_PRESETS, compileTrustedProxies } from "../src/clientip.js";
+import {
+  PLATFORM_HEADERS,
+  PLATFORM_RANGES,
+  TRUST_PRESETS,
+  compileTrustedProxies,
+} from "../src/clientip.js";
 import { createFencepost } from "../src/core.js";
 import { extract } from "../src/extract.js";
 
@@ -29,6 +34,22 @@ describe("client IP vectors (packages/testdata/client-ip.json)", () => {
     expect(PLATFORM_HEADERS).toEqual(vectors.platforms);
   });
 
+  it("platform ranges match packages/testdata/platform-ranges.json", () => {
+    const shared = JSON.parse(
+      readFileSync(new URL("../../testdata/platform-ranges.json", import.meta.url), "utf8")
+    ) as { platforms: Record<string, { header: string; ranges: string[] }> };
+    const ranges: Record<string, string[]> = {};
+    for (const [name, p] of Object.entries(shared.platforms)) {
+      ranges[name] = p.ranges;
+      expect(PLATFORM_HEADERS[name]).toBe(p.header);
+    }
+    expect(PLATFORM_RANGES).toEqual(ranges);
+    // Every range compiles (an invalid one would silently trust nothing).
+    for (const name of Object.keys(ranges)) {
+      expect(compileTrustedProxies(ranges[name] as string[]).invalid).toEqual([]);
+    }
+  });
+
   for (const v of vectors.cases.filter((c) => c.trustedProxies !== null)) {
     it(v.name, () => {
       const trust = compileTrustedProxies(v.trustedProxies as string[]);
@@ -47,6 +68,10 @@ describe("client IP vectors (packages/testdata/client-ip.json)", () => {
   }
 
   for (const v of vectors.cases.filter((c) => c.trustedProxies === null)) {
+    it(`${v.name} (address)`, () => {
+      const f = extract({ ip: v.peer, method: "GET", path: "/", headers: v.headers }, undefined, null);
+      expect(f.ip ?? "").toBe(v.want);
+    });
     it(v.name, async () => {
       const spy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const fp = createFencepost({ key: undefined });

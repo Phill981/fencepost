@@ -38,7 +38,7 @@ final class Extract
     /**
      * From a PSR-7 server request.
      */
-    public static function fromPsr(ServerRequestInterface $r, bool $trustProxy, ?ClientIp $trust = null): Features
+    public static function fromPsr(ServerRequestInterface $r, ?ClientIp $trust = null): Features
     {
         $headers = [];
         foreach ($r->getHeaders() as $name => $values) {
@@ -55,7 +55,6 @@ final class Extract
             path: $path === '' ? '/' : $path,
             query: $uri->getQuery(),
             cookieToken: is_string($cookies[self::TOKEN_COOKIE] ?? null) ? $cookies[self::TOKEN_COOKIE] : null,
-            trustProxy: $trustProxy,
             trust: $trust,
         );
     }
@@ -67,7 +66,7 @@ final class Extract
      * @param array<string, mixed> $server
      * @param array<string, mixed> $cookies
      */
-    public static function fromServer(array $server, array $cookies, bool $trustProxy, ?ClientIp $trust = null): Features
+    public static function fromServer(array $server, array $cookies, ?ClientIp $trust = null): Features
     {
         $headers = [];
         foreach ($server as $k => $v) {
@@ -98,13 +97,13 @@ final class Extract
             path: $path === '' ? '/' : $path,
             query: $query,
             cookieToken: is_string($cookies[self::TOKEN_COOKIE] ?? null) ? $cookies[self::TOKEN_COOKIE] : null,
-            trustProxy: $trustProxy,
             trust: $trust,
         );
     }
 
     /**
      * @param array<string, string> $headers lower-cased name => joined value
+     * @param string $path the path as received; Features::$path is normalised
      */
     public static function build(
         array $headers,
@@ -113,7 +112,6 @@ final class Extract
         string $path,
         string $query,
         ?string $cookieToken,
-        bool $trustProxy,
         ?ClientIp $trust = null,
     ): Features {
         $f = new Features();
@@ -124,9 +122,9 @@ final class Extract
         }
         $f->ip = $trust !== null
             ? $trust->resolve($headers, $remoteAddr)
-            : self::clientIp($headers, $remoteAddr, $trustProxy);
+            : self::clientIp($remoteAddr);
         $f->ua = $headers['user-agent'] ?? '';
-        $f->path = $path;
+        $f->path = Path::normalize($path);
         $m = strtoupper($method);
         $f->method = $m === '' ? 'GET' : $m;
         $f->tok = self::token($headers, $cookieToken);
@@ -148,37 +146,21 @@ final class Extract
             }
             $f->authority = $authority;
             $f->query = $query;
+            $f->rawPath = $path;
         }
         return $f;
     }
 
     /**
-     * Legacy client IP (no trustedProxies): the socket peer, or the leftmost
-     * X-Forwarded-For entry when trustProxy is set. X-Forwarded-For is
-     * client-controlled: trusting its leftmost entry lets anyone pick the IP
-     * the fast path verifies against a crawler's published ranges.
-     *
-     * @param array<string, string> $headers
+     * The client IP without trustedProxies: the socket peer only ("" when it
+     * is not an address). No header is read: X-Forwarded-For is
+     * client-controlled, and believing it would let anyone pick the IP the
+     * fast path verifies against a crawler's published ranges.
      */
-    public static function clientIp(array $headers, string $remoteAddr, bool $trustProxy): string
+    public static function clientIp(string $remoteAddr): string
     {
-        if ($trustProxy) {
-            $xff = $headers['x-forwarded-for'] ?? '';
-            if ($xff !== '') {
-                $left = trim(explode(',', $xff, 2)[0]);
-                if ($left !== '') {
-                    return $left;
-                }
-            }
-        }
-        $remote = trim($remoteAddr);
-        if (preg_match('/^\[([^\]]+)\](?::\d+)?$/', $remote, $m) === 1) {
-            return $m[1];
-        }
-        if (preg_match('/^(\d{1,3}(?:\.\d{1,3}){3}):\d+$/', $remote, $m) === 1) {
-            return $m[1];
-        }
-        return $remote;
+        $parsed = ClientIp::parseAddress($remoteAddr);
+        return $parsed === null ? '' : $parsed[0];
     }
 
     /** @param array<string, string> $headers */

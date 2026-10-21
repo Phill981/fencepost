@@ -11,8 +11,12 @@ import (
 // Client IP behind proxies (Config.TrustedProxies). The same semantics in
 // every Fencepost SDK, pinned by packages/testdata/client-ip.json:
 //
+//  0. Not configured (TrustedProxies nil, TrustProxy false): the socket
+//     peer, nothing else. No header is read.
 //  1. A configured platform preset whose header carries one valid address
-//     wins (first configured first).
+//     wins (first configured first), but only when there is no socket peer,
+//     the peer is in the platform's published ranges (PlatformRanges) or the
+//     peer is itself a trusted proxy.
 //  2. A known peer outside the trusted ranges is the client.
 //  3. Otherwise X-Forwarded-For is walked from the right; the first address
 //     outside the trusted ranges is the client. A malformed entry stops the
@@ -43,10 +47,49 @@ var PlatformHeaders = map[string]string{
 	"netlify":    "x-nf-client-connection-ip",
 }
 
-type trustConfig struct {
+// PlatformRanges are where each platform's header may come from
+// (packages/testdata/platform-ranges.json; how to update it: its README).
+// Empty: the platform publishes no proxy ranges, so only a missing socket or
+// a trusted proxy vouches for its header.
+var PlatformRanges = map[string][]string{
+	"cloudflare": {
+		"173.245.48.0/20",
+		"103.21.244.0/22",
+		"103.22.200.0/22",
+		"103.31.4.0/22",
+		"141.101.64.0/18",
+		"108.162.192.0/18",
+		"190.93.240.0/20",
+		"188.114.96.0/20",
+		"197.234.240.0/22",
+		"198.41.128.0/17",
+		"162.158.0.0/15",
+		"104.16.0.0/13",
+		"104.24.0.0/14",
+		"172.64.0.0/13",
+		"131.0.72.0/22",
+		"2400:cb00::/32",
+		"2606:4700::/32",
+		"2803:f800::/32",
+		"2405:b500::/32",
+		"2405:8100::/32",
+		"2a06:98c0::/29",
+		"2c0f:f248::/32",
+	},
+	"fly":     {"172.16.0.0/12", "fdaa::/16"},
+	"vercel":  {},
+	"netlify": {},
+}
+
+type platform struct {
+	header   string
 	prefixes []netip.Prefix
-	headers  []string // platform header names, in configured order
-	invalid  []string // neither a preset nor an address/CIDR (ignored)
+}
+
+type trustConfig struct {
+	prefixes  []netip.Prefix
+	platforms []platform // platform presets, in configured order
+	invalid   []string   // neither a preset nor an address/CIDR (ignored)
 }
 
 var mappedDotted = regexp.MustCompile(`^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$`)
@@ -139,11 +182,16 @@ func compileTrustedProxies(entries []string) *trustConfig {
 		}
 		if h, ok := PlatformHeaders[entry]; ok {
 			dup := false
-			for _, have := range t.headers {
-				dup = dup || have == h
+			for _, have := range t.platforms {
+				dup = dup || have.header == h
 			}
 			if !dup {
-				t.headers = append(t.headers, h)
+				pl := platform{header: h}
+				for _, cidr := range PlatformRanges[entry] {
+					p, _ := parseTrustPrefix(cidr)
+					pl.prefixes = append(pl.prefixes, p)
+				}
+				t.platforms = append(t.platforms, pl)
 			}
 			continue
 		}
@@ -154,6 +202,15 @@ func compileTrustedProxies(entries []string) *trustConfig {
 		}
 	}
 	return t
+}
+
+func inPrefixes(ip netip.Addr, prefixes []netip.Prefix) bool {
+	for _, p := range prefixes {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 func (t *trustConfig) trusted(ip netip.Addr) bool {
@@ -167,13 +224,17 @@ func (t *trustConfig) trusted(ip netip.Addr) bool {
 
 // resolve returns the client IP, "" when nothing usable is known.
 func (t *trustConfig) resolve(peer string, h http.Header) string {
-	for _, name := range t.headers {
-		if a, ok := parseAddress(strings.Join(h.Values(name), ",")); ok {
+	peerAddr, ok := parseAddress(peer)
+	peerTrusted := ok && t.trusted(peerAddr.ip)
+	for _, pl := range t.platforms {
+		if ok && !peerTrusted && !inPrefixes(peerAddr.ip, pl.prefixes) {
+			continue
+		}
+		if a, ok := parseAddress(strings.Join(h.Values(pl.header), ",")); ok {
 			return a.text
 		}
 	}
-	peerAddr, ok := parseAddress(peer)
-	if ok && !t.trusted(peerAddr.ip) {
+	if ok && !peerTrusted {
 		return peerAddr.text
 	}
 	candidate := ""
@@ -196,4 +257,13 @@ func (t *trustConfig) resolve(peer string, h http.Header) string {
 		candidate = a.text
 	}
 	return candidate
+}
+
+// peerClientIP is the client IP without TrustedProxies: the socket peer only
+// ("" when it is not an address).
+func peerClientIP(peer string) string {
+	if a, ok := parseAddress(peer); ok {
+		return a.text
+	}
+	return ""
 }

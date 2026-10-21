@@ -48,7 +48,7 @@ export const cloudflareWorkerDe: PageText = [
 				rows: [
 					[
 						'Erfassen',
-						'IP (nur `cf-connecting-ip`, die Proxy-Voreinstellung `cloudflare`; `X-Forwarded-For` wird nie gelesen), UA, ausgewählte Header in fester Reihenfolge (auch die Pay-per-Crawl-Header `crawler-max-price` / `crawler-exact-price`), Pfad, Methode, Fencepost-Token/-Cookie'
+						'IP (nur `cf-connecting-ip`, die Proxy-Voreinstellung `cloudflare`; `X-Forwarded-For` wird nie gelesen), UA, ausgewählte Header in fester Reihenfolge (auch die Pay-per-Crawl-Header `crawler-max-price` / `crawler-exact-price`), der normalisierte Pfad (`packages/testdata/paths.json`: `/%62log/x`, `//blog//x` und `/a/../blog/x` sind `/blog/x`; signierte Anfragen senden den Pfad unverändert), Methode, Fencepost-Token/-Cookie. `FENCEPOST_ROUTES` wird ohne Groß-/Kleinschreibung mit dem normalisierten Pfad verglichen'
 					],
 					[
 						'Fast Path',
@@ -68,7 +68,7 @@ export const cloudflareWorkerDe: PageText = [
 					],
 					[
 						'Lizenz erneuern',
-						'`GET /v1/license`, je Isolate 6 h gecacht; 402 → wirkungslos (stündlich eine Warnung); nicht erreichbar → gecachtes JWT bis zum Ablauf (24 h), dann wirkungslos'
+						'`GET /v1/license`, je Isolate 6 h gecacht, jeder Abruf nach 5 s abgebrochen; die ersten Anfragen eines Isolates warten zusammen höchstens 500 ms darauf und gehen dann durch, während der Abruf weiterläuft; ein gescheiterter Abruf wird höchstens alle 30 s wiederholt; 402 → wirkungslos (stündlich eine Warnung); nicht erreichbar → gecachtes JWT bis zum Ablauf (24 h), dann wirkungslos'
 					]
 				]
 			},
