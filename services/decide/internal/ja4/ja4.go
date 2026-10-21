@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"hash/fnv"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -44,13 +45,59 @@ var rawToolSeed = []string{
 	"t12d1409", // legacy python-urllib on TLS 1.2 (OpenSSL 1.1)
 }
 
+// MaxLen bounds an accepted fingerprint. A real JA4 is 36 characters
+// ("t13d1516h2_8daaf6152771_02713d6af862"); the field comes from the
+// customer's SDK, so anything longer or outside [a-z0-9_] is ignored
+// entirely (Valid) rather than stored in a Redis key or a reputation lookup.
+const MaxLen = 64
+
+// Valid reports whether fp looks like a JA4 fingerprint: 1..MaxLen bytes of
+// lower-case letters, digits and "_". Invalid fingerprints are neutral.
+func Valid(fp string) bool {
+	if fp == "" || len(fp) > MaxLen {
+		return false
+	}
+	for i := 0; i < len(fp); i++ {
+		c := fp[i]
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+// RotationKey scopes the UA-rotation counter to one fingerprint from one
+// source network (/24 or /48) on one site. A global per-fingerprint counter
+// let any tenant's traffic (or a forged ja4 field) raise the score of every
+// visitor sharing a common browser JA4 on every other site, and millions of
+// real users share one Chrome JA4 with many UA strings. The fingerprint is
+// hashed so keys stay short and fixed-size. "" when ip is invalid.
+func RotationKey(site string, ip netip.Addr, fp string) string {
+	if !ip.IsValid() {
+		return ""
+	}
+	bits := 48
+	if ip.Is4() || ip.Is4In6() {
+		ip, bits = ip.Unmap(), 24
+	}
+	pfx, err := ip.Prefix(bits)
+	if err != nil {
+		return ""
+	}
+	h := fnv.New64a()
+	h.Write([]byte(fp))
+	return fmt.Sprintf("%s:%s:%016x", site, pfx.Masked(), h.Sum64())
+}
+
 // Stats are the per-fingerprint counters after recording one request.
 type Stats struct {
 	DistinctUAs int // distinct UA strings seen with this ja4 in the window
 	RatePM      int // requests/min for this ja4 (sliding estimate)
 }
 
-// Tracker records one (ja4, ua) observation and returns the counters.
+// Tracker records one (key, ua) observation and returns the counters. The
+// key is a scoped counter key (RotationKey, or h2fp.RotationKey), never a
+// raw client-supplied fingerprint.
 type Tracker interface {
 	Observe(ctx context.Context, fp, ua string) Stats
 }
@@ -68,7 +115,7 @@ func MatchesRawToolSeed(fp string) bool {
 // Signals maps a fingerprint and its counters to score signals. An empty
 // fingerprint is neutral (many SDK transports cannot capture JA4).
 func Signals(fp string, st Stats) []score.Signal {
-	if fp == "" {
+	if !Valid(fp) {
 		return nil
 	}
 	var sigs []score.Signal
@@ -159,8 +206,11 @@ func (m *Memory) Observe(_ context.Context, fp, ua string) Stats {
 
 // Redis keeps the counters in Redis (one pipeline per observation):
 //
-//	fp:ja4:ua:<fp>       set of UA hashes (SADD, EXPIRE 10m, SCARD)
-//	fp:ja4:rl:<fp>:<min> per-minute request counter (INCR, EXPIRE 2m)
+//	fp:ja4:ua:<key>       set of UA hashes (SADD, EXPIRE 10m, SCARD)
+//	fp:ja4:rl:<key>:<min> per-minute request counter (INCR, EXPIRE 2m)
+//
+// <key> is RotationKey(site, ip, ja4) (or the h2fp equivalent): bounded
+// length, scoped to one site and source network.
 //
 // Any Redis error fails open to zero counters (neutral).
 type Redis struct {
