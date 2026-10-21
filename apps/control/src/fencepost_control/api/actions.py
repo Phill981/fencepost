@@ -25,7 +25,7 @@ from fencepost_control.services.overrides import (
 router = APIRouter(tags=["actions"])
 
 _PAGE = """<!doctype html>
-<html lang="en">
+<html lang="{lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -54,8 +54,9 @@ _PAGE = """<!doctype html>
 </html>"""
 
 
-def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
-    return HTMLResponse(_PAGE.format(title=title, body=body), status_code=status)
+def _page(title: str, body: str, status: int = 200, lang: str = "en") -> HTMLResponse:
+    """``title`` and ``body`` are HTML: callers escape everything they interpolate."""
+    return HTMLResponse(_PAGE.format(title=title, body=body, lang=lang), status_code=status)
 
 
 @router.get("/actions/low-confidence", response_class=HTMLResponse)

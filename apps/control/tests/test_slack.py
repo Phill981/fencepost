@@ -461,3 +461,99 @@ async def test_link_button_rejects_tampered_tokens(client, app):
         )
         assert resp.status_code == 400
     assert await _family_action(app, sid) is None
+
+
+async def _owner_locale(app, locale: str | None) -> None:
+    from fencepost_control.models import Membership, User
+
+    async with app.state.sessionmaker() as s:
+        site = await s.get(Site, app.state.demo_site_id)
+        owner = await s.scalar(
+            select(User).join(Membership, Membership.user_id == User.id)
+            .where(Membership.org_id == site.org_id, Membership.role == "owner")
+        )
+        if owner is None:  # the seeded demo org has no owner yet
+            owner = User(email="slack-owner@example.com")
+            s.add(owner)
+            await s.flush()
+            s.add(Membership(user_id=owner.id, org_id=site.org_id, role="owner"))
+        owner.locale = locale
+        await s.commit()
+
+
+def _link(app, family: str = FAMILY, action: str = "block") -> str:
+    from fencepost_control.services.slack import sign_link_token
+
+    return sign_link_token(SECRET, app.state.demo_site_id, family, action)
+
+
+async def _post_link(client, token: str, **headers):
+    return await client.post(
+        "/slack/action", content=urlencode({"token": token}),
+        headers={"Content-Type": "application/x-www-form-urlencoded", **headers},
+    )
+
+
+async def test_link_pages_follow_the_owners_language(client, app):
+    await _owner_locale(app, "de")
+    token = _link(app, action="allow")
+    page = await client.get("/slack/action", params={"token": token},
+                            headers={"Accept-Language": "en-US"})  # the owner's wins
+    assert page.status_code == 200 and '<html lang="de">' in page.text
+    assert f"{FAMILY} zulassen?" in page.text and "wird auf <strong>Demo Site</strong>" in page.text
+    assert f"<button type='submit'>{FAMILY} zulassen</button>" in page.text
+
+    done = await _post_link(client, token)
+    assert done.status_code == 200 and '<html lang="de">' in done.text
+    assert f"Zugelassen: {FAMILY}" in done.text
+    assert "websiteweit <strong>zugelassen</strong>" in done.text
+    assert "innerhalb von etwa 60 Sekunden" in done.text
+    assert await _family_action(app, app.state.demo_site_id) == "allow"
+
+    await _owner_locale(app, "en")
+    page = await client.get("/slack/action", params={"token": _link(app)},
+                            headers={"Accept-Language": "de-AT,de;q=0.9"})
+    assert '<html lang="en">' in page.text and f"Block {FAMILY}?" in page.text
+    done = await _post_link(client, _link(app))
+    assert f"Blocked: {FAMILY}" in done.text and "is now <strong>blocked</strong>" in done.text
+
+
+async def test_link_pages_fall_back_to_accept_language(client, app):
+    await _owner_locale(app, None)
+    page = await client.get("/slack/action", params={"token": _link(app)},
+                            headers={"Accept-Language": "fr-FR, de;q=0.8, en;q=0.5"})
+    assert '<html lang="de">' in page.text and f"{FAMILY} blockieren?" in page.text
+    page = await client.get("/slack/action", params={"token": _link(app)})
+    assert '<html lang="en">' in page.text and f"Block {FAMILY}?" in page.text
+
+    bad = await client.get("/slack/action", params={"token": "garbage"},
+                           headers={"Accept-Language": "de"})
+    assert bad.status_code == 400 and '<html lang="de">' in bad.text
+    assert "Link abgelaufen oder ungültig" in bad.text
+    bad = await _post_link(client, "garbage")
+    assert bad.status_code == 400 and "Link expired or invalid" in bad.text
+
+    from fencepost_control.services.slack import sign_link_token
+
+    gone = sign_link_token(SECRET, "site_missing", FAMILY, "block")
+    page = await client.get("/slack/action", params={"token": gone},
+                            headers={"Accept-Language": "de"})
+    assert page.status_code == 404 and "Website nicht gefunden" in page.text
+
+
+async def test_link_pages_escape_everything_they_show(client, app):
+    await _owner_locale(app, "de")
+    async with app.state.sessionmaker() as s:
+        (await s.get(Site, app.state.demo_site_id)).name = '<b onmouseover="x()">Evil</b> & co'
+        await s.commit()
+    family = "<img src=x onerror=alert(1)>"
+    token = _link(app, family=family)
+    page = await client.get("/slack/action", params={"token": token})
+    assert "<img" not in page.text and "<b onmouseover" not in page.text
+    assert "&lt;img src=x onerror=alert(1)&gt;" in page.text
+    assert "&lt;b onmouseover=&quot;x()&quot;&gt;Evil&lt;/b&gt; &amp; co" in page.text
+    assert f"value='{token}'" in page.text  # the token is URL-safe and quoted
+
+    unknown = await _post_link(client, token)
+    assert unknown.status_code == 422 and "<img" not in unknown.text
+    assert "ist nicht mehr im Bot-Katalog" in unknown.text and '<html lang="de">' in unknown.text
