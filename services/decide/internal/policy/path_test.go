@@ -1,6 +1,53 @@
 package policy
 
-import "testing"
+import (
+	"encoding/json"
+	"os"
+	"testing"
+)
+
+// The SDKs' shared path vectors (packages/testdata/paths.json on the SDK
+// branch, copied here until both are on main). Decide must normalise exactly
+// like the SDKs, and normalising an already normalised path changes nothing.
+func TestNormalizePathMatchesSDKVectors(t *testing.T) {
+	data, err := os.ReadFile("testdata/paths.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Normalize []struct{ Name, In, Want string }
+		Routes    []struct {
+			Patterns []string
+			Path     string
+			Want     bool
+		}
+	}
+	if err := json.Unmarshal(data, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Normalize) < 40 {
+		t.Fatalf("only %d vectors", len(doc.Normalize))
+	}
+	for _, v := range doc.Normalize {
+		if got := NormalizePath(v.In); got != v.Want {
+			t.Errorf("%s: NormalizePath(%q) = %q, want %q", v.Name, v.In, got, v.Want)
+		}
+		if again := NormalizePath(v.Want); again != v.Want {
+			t.Errorf("%s: not idempotent: %q -> %q", v.Name, v.Want, again)
+		}
+	}
+	// The SDK routes filter and decide's default (case-insensitive) rules agree.
+	var p *Policy
+	for _, r := range doc.Routes {
+		got := false
+		for _, pat := range r.Patterns {
+			got = got || p.MatchPath(pat, NormalizePath(r.Path))
+		}
+		if got != r.Want {
+			t.Errorf("routes %v on %q = %v, want %v", r.Patterns, r.Path, got, r.Want)
+		}
+	}
+}
 
 func TestNormalizePath(t *testing.T) {
 	cases := map[string]string{
@@ -20,7 +67,7 @@ func TestNormalizePath(t *testing.T) {
 		"/blog/x/..":           "/blog/",
 		"/a%2Fb":               "/a%2Fb",
 		"/a%2fb":               "/a%2Fb",
-		"/a%5cb":               "/a%5Cb",
+		"/a%5cb":               "/a\\b",
 		"/a%3Fb":               "/a%3Fb",
 		"/a%00b":               "/a%00b",
 		"/a%25b":               "/a%25b",

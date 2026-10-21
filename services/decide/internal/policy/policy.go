@@ -139,13 +139,14 @@ func Default(site string) *Policy {
 
 // MatchPattern reports whether path matches pattern, case-sensitively. A
 // trailing "/*" matches the prefix and anything below it; otherwise the
-// match is exact. Request paths go through Policy.MatchPath instead, which
+// match is exact up to one trailing slash ("/pricing" covers "/pricing/").
+// Request paths go through Policy.MatchPath instead, which
 // applies the site's case rule.
 func MatchPattern(pattern, path string) bool {
 	if prefix, ok := strings.CutSuffix(pattern, "/*"); ok {
 		return path == prefix || strings.HasPrefix(path, prefix+"/")
 	}
-	return path == pattern
+	return path == pattern || trimSlash(path) == trimSlash(pattern)
 }
 
 // Allowlisted reports whether the request matches an allowlist entry.

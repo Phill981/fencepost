@@ -156,23 +156,29 @@ writes to the default region's ClickHouse only.
 
 Every path rule — policy routes and their modes, charge routes, challenge
 routes and honeypots — matches `policy.NormalizePath(path)`, never the raw
-value (`internal/policy/path.go`): query and fragment cut; percent-escapes
-decoded except `%2F` `%5C` `%3F` `%23` `%25` and control bytes (kept
-encoded, upper-case hex); runs of `/` collapsed; `.`/`..` segments resolved
-(never above the root); a trailing `/` kept. Matching is
-**case-insensitive by default** (`/BLOG/x` hits `/blog/*`); a site whose
-router is case-sensitive can set `"case_sensitive_paths": true` in its policy
-(not exposed in the dashboard yet). Honeypots always match
-case-insensitively. Without this, `/%62log/x`, `//blog/x` or `/BLOG/x`
-reached the same handler as `/blog/x` but dodged its rule.
+value (`internal/policy/path.go`), with the SDKs' rules (shared vectors
+`packages/testdata/paths.json`, copied to `internal/policy/testdata/` and
+checked by `TestNormalizePathMatchesSDKVectors`): query and fragment cut;
+a percent-escape decoded when its bytes form valid UTF-8, except `%25` `%2F`
+`%3F` `%23` and control characters; every escape left encoded (also
+non-UTF-8 bytes) written with upper-case hex; a malformed escape kept as is;
+raw control or non-UTF-8 bytes percent-encoded; runs of `/` collapsed;
+`.`/`..` segments resolved (never above the root); a trailing `/` kept.
+Normalising twice changes nothing. Matching is **case-insensitive by
+default** (`/BLOG/x` hits `/blog/*`), and an exact rule covers one trailing
+slash (`/pricing` hits `/pricing/`); a site whose router is case-sensitive
+can set `"case_sensitive_paths": true` in its policy (not exposed in the
+dashboard yet). Honeypots always match case-insensitively. Without this,
+`/%62log/x`, `//blog/x` or `/BLOG/x` reached the same handler as `/blog/x`
+but dodged its rule.
 
-**SDK contract:** send `path` as the request target arrived — raw,
-percent-encoded, with the query (`EscapedPath()` + `?` + `RawQuery`,
-`req.originalUrl`, ASGI `raw_path`). Do not decode it: Web Bot Auth
-signatures cover `@path`/`@query`/`@target-uri` exactly as the client sent
-them, and decide normalises for matching only. An SDK that applies its own
-`routes` filter (which requests to send to decide at all) must normalise
-the same way first, or a spelling can skip decide entirely.
+**SDK contract:** for unsigned requests the SDKs send the normalised path
+(the same rules; they also key their verdict cache by ip + ua + method +
+normalised path and apply their `routes` filter to it). A request carrying
+a Web Bot Auth signature is sent with its exact raw path (and query), because
+the signature covers `@path`/`@query`/`@target-uri` as the client sent them:
+decide verifies the signature over the path as received and normalises it
+before every rule match.
 
 ### Client challenge (opt-in)
 
