@@ -86,7 +86,16 @@ func RotationKey(site string, ip netip.Addr, fp string) string {
 	}
 	h := fnv.New64a()
 	h.Write([]byte(fp))
-	return fmt.Sprintf("%s:%s:%016x", site, pfx.Masked(), h.Sum64())
+	b := make([]byte, 0, len(site)+64)
+	b = append(b, site...)
+	b = append(b, ':')
+	b = pfx.Masked().AppendTo(b)
+	b = append(b, ':')
+	sum := h.Sum64()
+	for shift := 60; shift >= 0; shift -= 4 {
+		b = append(b, "0123456789abcdef"[sum>>uint(shift)&15])
+	}
+	return string(b)
 }
 
 // Stats are the per-fingerprint counters after recording one request.

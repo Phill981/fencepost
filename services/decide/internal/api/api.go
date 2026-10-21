@@ -563,11 +563,7 @@ func (s *Server) recordEvidence(ctx context.Context, site string, ip netip.Addr,
 	if !s.Sink.WantsEvidence(region) {
 		return
 	}
-	ev := events.Evidence{
-		TS:       time.Now().UTC().Format("2006-01-02 15:04:05.000"),
-		SiteID:   site,
-		IPPrefix: events.PrefixOf(ip),
-	}
+	ev := events.Evidence{SiteID: site, At: time.Now(), Addr: ip}
 	if ja4.Valid(fp) {
 		ev.JA4 = fp
 	}

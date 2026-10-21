@@ -35,6 +35,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"net/netip"
 	"time"
 
 	"github.com/segmentio/kafka-go"
@@ -46,7 +47,9 @@ const (
 	EvidenceKind   = "evidence"
 )
 
-// Evidence is one decide-authored reputation observation.
+// Evidence is one decide-authored reputation observation. The request path
+// fills At and Addr; TS and IPPrefix are derived from them by the sink's
+// worker (Finish), keeping the formatting off the hot path.
 type Evidence struct {
 	TS       string `json:"ts"`
 	SiteID   string `json:"site_id"`
@@ -54,6 +57,23 @@ type Evidence struct {
 	JA4      string `json:"ja4,omitempty"`
 	Bad      uint8  `json:"bad"`
 	Hard     uint8  `json:"hard"`
+
+	At   time.Time  `json:"-"`
+	Addr netip.Addr `json:"-"`
+}
+
+// Finish derives TS and IPPrefix from At and Addr when they are unset.
+func (e *Evidence) Finish() {
+	if e.TS == "" {
+		at := e.At
+		if at.IsZero() {
+			at = time.Now()
+		}
+		e.TS = at.UTC().Format(chTime)
+	}
+	if e.IPPrefix == "" {
+		e.IPPrefix = PrefixOf(e.Addr)
+	}
 }
 
 // WantsEvidence reports whether a region's sink would ship evidence (it has
@@ -123,6 +143,7 @@ func (s *Sink) runEvidence() {
 				flush()
 				return
 			}
+			e.Finish()
 			batch = append(batch, e)
 			if len(batch) >= batchMax {
 				flush()
