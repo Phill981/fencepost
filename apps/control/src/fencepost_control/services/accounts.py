@@ -269,10 +269,7 @@ async def has_org(db: AsyncSession, user_id: str) -> bool:
     )
 
 
-async def redeem_link(
-    db: AsyncSession, settings: Settings, token: str
-) -> tuple[User, str, bool]:
-    """Verify a sign-in link and burn its nonce. Returns (user, next path, created)."""
+def _link_data(settings: Settings, token: str) -> tuple[dict[str, Any], str, str]:
     try:
         data = magic_link_serializer(settings.secret_key).loads(
             token, max_age=settings.magic_link_max_age
@@ -284,6 +281,22 @@ async def redeem_link(
     nonce, email = data.get("nonce"), data.get("email")
     if not isinstance(nonce, str) or not isinstance(email, str) or not nonce:
         raise LinkError("invalid", "This sign-in link is not valid.")
+    return data, nonce, email
+
+
+async def preview_link(db: AsyncSession, settings: Settings, token: str) -> dict[str, Any]:
+    """What a sign-in link would do, without redeeming it (the confirm step)."""
+    data, nonce, email = _link_data(settings, token)
+    if await db.get(MagicLinkRedemption, nonce) is not None:
+        raise LinkError("used", "This sign-in link has already been used.")
+    return {"email": email, "signup": isinstance(data.get("signup"), dict)}
+
+
+async def redeem_link(
+    db: AsyncSession, settings: Settings, token: str
+) -> tuple[User, str, bool]:
+    """Verify a sign-in link and burn its nonce. Returns (user, next path, created)."""
+    data, nonce, email = _link_data(settings, token)
 
     now = utcnow()
     await db.execute(

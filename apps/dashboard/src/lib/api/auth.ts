@@ -10,6 +10,7 @@ import { serverErrorText } from '$lib/i18n/server';
 import { t } from '$lib/i18n/translate';
 import { env } from '$env/dynamic/public';
 import type { PlanId, SdkStatus } from '../types';
+import { rememberLinkRequest } from '$lib/auth/requested-link';
 import { csrfHeaders, setCsrfToken } from './csrf';
 
 const TIMEOUT_MS = 5000;
@@ -92,6 +93,12 @@ export interface Me {
 	locale?: Locale | null;
 	/** An email change waiting for the link sent to the new address. */
 	pending_email?: { email: string; expires_at: string | null } | null;
+}
+
+export interface LinkPreview {
+	email: string;
+	/** A sign-up link: opening it creates the account. */
+	signup: boolean;
 }
 
 export interface LinkSent {
@@ -298,10 +305,17 @@ export const auth = {
 		}
 	},
 	/** `locale`: the email to an address without an account is in this language. */
-	requestLink: (email: string, next: string) =>
-		call<LinkSent>('POST', '/auth/magic-link', { email, next, locale: i18n.locale }),
+	requestLink: async (email: string, next: string) => {
+		const sent = await call<LinkSent>('POST', '/auth/magic-link', {
+			email,
+			next,
+			locale: i18n.locale
+		});
+		rememberLinkRequest(email);
+		return sent;
+	},
 	/** Sign-up step 1: nothing is stored until the emailed link is opened. */
-	signup: (body: {
+	signup: async (body: {
 		email: string;
 		first_name: string;
 		last_name: string;
@@ -310,7 +324,13 @@ export const auth = {
 		next: string;
 		/** From `/signup?plan=`; stored on the first org as `intended_plan`. */
 		plan?: PlanId;
-	}) => call<LinkSent>('POST', '/auth/signup', { ...body, locale: i18n.locale }),
+	}) => {
+		const sent = await call<LinkSent>('POST', '/auth/signup', { ...body, locale: i18n.locale });
+		rememberLinkRequest(body.email);
+		return sent;
+	},
+	/** Whose account a link opens, without using it up (the confirm step). */
+	previewLink: (token: string) => call<LinkPreview>('POST', '/auth/verify/preview', { token }),
 	/** Sign-up step 2 (signed in, no org yet): creates the org and starts the trial. */
 	company: (body: CompanyBody) =>
 		call<{ org: OrgOut; next: string }>('POST', '/auth/signup/company', body),

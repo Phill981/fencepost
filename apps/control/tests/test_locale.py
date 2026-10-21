@@ -91,7 +91,7 @@ async def test_signup_in_german_sends_german_mail_and_the_account_keeps_the_lang
     assert "Hallo Ada" in mail["body"] and "Impressum" in mail["body"]
     assert 'lang="de"' in mail["html"]
 
-    await client.get("/auth/callback", params={"token": _token(app)}, follow_redirects=False)
+    await client.post("/auth/verify", json={"token": _token(app)})
     assert (await _user(app, "neu@example.com")).locale == "de"
 
 
@@ -108,7 +108,7 @@ async def test_magic_link_follows_accept_language_for_a_new_address(client, app)
 async def test_without_any_language_hint_mail_is_english_and_nothing_is_stored(client, app):
     await client.post("/auth/magic-link", json={"email": "plain@example.com"})
     assert app.state.emailer.sent[-1]["subject"] == "Confirm your Fencepost account"
-    await client.get("/auth/callback", params={"token": _token(app)}, follow_redirects=False)
+    await client.post("/auth/verify", json={"token": _token(app)})
     assert (await _user(app, "plain@example.com")).locale is None
 
 

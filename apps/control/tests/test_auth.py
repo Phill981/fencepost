@@ -21,13 +21,13 @@ async def test_magic_link_email_is_logged_not_sent(client, app):
     assert "/login/verify?token=" in app.state.emailer.sent[0]["body"]
 
 
-async def test_callback_rejects_garbage_and_wrong_signer(client, settings):
-    resp = await client.get("/auth/callback", params={"token": "garbage"})
+async def test_verify_rejects_garbage_and_wrong_signer(client, settings):
+    resp = await client.post("/auth/verify", json={"token": "garbage"})
     assert resp.status_code == 400
     forged = URLSafeTimedSerializer("wrong-secret", salt="fencepost.magic-link").dumps(
         {"email": "evil@example.com"}
     )
-    resp = await client.get("/auth/callback", params={"token": forged})
+    resp = await client.post("/auth/verify", json={"token": forged})
     assert resp.status_code == 400
 
 

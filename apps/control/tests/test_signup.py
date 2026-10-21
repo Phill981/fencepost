@@ -202,10 +202,9 @@ async def test_link_works_exactly_once(client, app):
     again = await client.post("/auth/verify", json={"token": token})
     assert again.status_code == 400
     assert again.json()["detail"]["code"] == "used"
-    # the GET callback burns the same nonce
-    direct = await client.get("/auth/callback", params={"token": token}, follow_redirects=False)
-    assert direct.status_code == 400
-    assert direct.json()["detail"]["code"] == "used"
+    preview = await client.post("/auth/verify/preview", json={"token": token},
+                                headers={"X-CSRF-Token": client.cookies["fp_csrf"]})
+    assert preview.status_code == 400 and preview.json()["detail"]["code"] == "used"
 
 
 async def test_expired_and_invalid_links(client, app):
@@ -227,12 +226,35 @@ async def test_token_without_nonce_is_invalid(client, app):
     assert resp.json()["detail"]["code"] == "invalid"
 
 
-async def test_callback_redirects_to_dashboard_next(client, app):
-    await login(client, app, "cb@example.com")
-    await client.post("/auth/magic-link", json={"email": "cb@example.com", "next": "/bots"})
-    resp = await client.get("/auth/callback", params={"token": _token(app)}, follow_redirects=False)
-    assert resp.status_code == 302
-    assert resp.headers["location"] == "http://localhost:5173/bots"
+async def test_get_callback_never_redeems_it_hands_over_to_the_confirm_page(app):
+    """Login CSRF: a link opened by a GET (an <img>, a prefetch, a forwarded
+    link) must not sign the browser in; only POST /auth/verify redeems."""
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
+        await c.post("/auth/magic-link", json={"email": "cb@example.com", "next": "/bots"})
+        token = _token(app)
+        resp = await c.get("/auth/callback", params={"token": token}, follow_redirects=False)
+        assert resp.status_code == 302
+        assert resp.headers["location"] == f"http://localhost:5173/login/verify?token={token}"
+        assert not [h for h in resp.headers.get_list("set-cookie") if "fp_session" in h]
+        assert (await c.get("/auth/me")).status_code == 401
+        # The confirm step shows whose account the link opens, without using it up.
+        preview = await c.post("/auth/verify/preview", json={"token": token})
+        assert preview.json() == {"email": "cb@example.com", "signup": False}
+        done = await c.post("/auth/verify", json={"token": token})
+        assert done.status_code == 200
+        assert done.json()["next"] == "/signup/company?next=%2Fbots"
+
+
+async def test_preview_reports_signup_links_and_bad_tokens(client, app):
+    resp = await client.post("/auth/signup", json={
+        "email": "fresh@example.com", "first_name": "F", "last_name": "R", "accept_terms": True})
+    assert resp.status_code == 200, resp.text
+    preview = await client.post("/auth/verify/preview", json={"token": _token(app)})
+    assert preview.json() == {"email": "fresh@example.com", "signup": True}
+    bad = await client.post("/auth/verify/preview", json={"token": "garbage"})
+    assert bad.status_code == 400 and bad.json()["detail"]["code"] == "invalid"
 
 
 # --- sign-up ---

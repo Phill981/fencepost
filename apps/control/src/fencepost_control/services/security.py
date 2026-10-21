@@ -39,6 +39,10 @@ def github_signup_serializer(secret_key: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(secret_key, salt="fencepost.github-signup")
 
 
+def github_state_serializer(secret_key: str) -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(secret_key, salt="fencepost.github-state")
+
+
 def unsubscribe_serializer(secret_key: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(secret_key, salt="fencepost.unsubscribe")
 

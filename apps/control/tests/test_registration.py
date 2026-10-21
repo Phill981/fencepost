@@ -1,7 +1,9 @@
 """Two-step registration: validation, consents, company step, admins, GitHub, profile."""
 
+import base64
 import hashlib
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 import httpx
 import pytest
@@ -317,9 +319,19 @@ async def test_the_seed_without_admins_creates_no_user(app):
 # --- GitHub -------------------------------------------------------------------
 
 
+GITHUB_EXCHANGES: list[httpx.Request] = []
+
+
+def _state(start: httpx.Response) -> str:
+    return parse_qs(urlsplit(start.headers["location"]).query)["state"][0]
+
+
 def _fake_github(monkeypatch, name="Grace Hopper", email="gh@example.com"):
+    GITHUB_EXCHANGES.clear()
+
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/login/oauth/access_token":
+            GITHUB_EXCHANGES.append(request)
             return httpx.Response(200, json={"access_token": "gho_x"})
         if request.url.path == "/user/emails":
             return httpx.Response(200, json=[{"email": email, "primary": True, "verified": True}])
@@ -368,7 +380,8 @@ async def test_github_sign_up_stores_consent_with_source_github(gh_client):
         follow_redirects=False,
     )
     assert start.status_code == 307 and auth_api.GITHUB_SIGNUP_COOKIE in start.cookies
-    done = await c.get("/auth/github/callback", params={"code": "c"}, follow_redirects=False)
+    done = await c.get("/auth/github/callback", params={"code": "c", "state": _state(start)},
+                       follow_redirects=False)
     assert done.status_code == 302
     assert done.headers["location"] == "http://localhost:5173/signup/company?next=%2Fonboarding"
     async with application.state.sessionmaker() as db:
@@ -381,10 +394,51 @@ async def test_github_sign_up_stores_consent_with_source_github(gh_client):
 
 async def test_github_from_the_login_page_leaves_consent_to_step2(gh_client):
     c, application = gh_client
-    await c.get("/auth/github", follow_redirects=False)
-    await c.get("/auth/github/callback", params={"code": "c"}, follow_redirects=False)
+    start = await c.get("/auth/github", follow_redirects=False)
+    await c.get("/auth/github/callback", params={"code": "c", "state": _state(start)},
+                follow_redirects=False)
     async with application.state.sessionmaker() as db:
         assert (await db.scalars(select(LegalConsent))).all() == []
+
+
+async def test_github_callback_needs_the_state_this_browser_started_with(gh_client):
+    """Login CSRF: a callback URL with someone else's code must not sign us in."""
+    c, application = gh_client
+    for params in ({"code": "attacker"}, {"code": "attacker", "state": "guess"}):
+        resp = await c.get("/auth/github/callback", params=params, follow_redirects=False)
+        assert resp.status_code == 400 and resp.json()["code"] == "github_state"
+    start = await c.get("/auth/github", follow_redirects=False)
+    wrong = await c.get("/auth/github/callback", params={"code": "c", "state": "x" + _state(start)},
+                        follow_redirects=False)
+    assert wrong.status_code == 400
+    c.cookies.delete(auth_api.GITHUB_STATE_COOKIE)  # another browser: no state cookie
+    other = await c.get("/auth/github/callback", params={"code": "c", "state": _state(start)},
+                        follow_redirects=False)
+    assert other.status_code == 400
+    assert GITHUB_EXCHANGES == []  # no code was ever exchanged
+    async with application.state.sessionmaker() as db:
+        assert (await db.scalars(select(User))).all() == []
+
+
+async def test_github_round_trip_uses_pkce_and_an_encoded_redirect_uri(gh_client):
+    c, _ = gh_client
+    start = await c.get("/auth/github", follow_redirects=False)
+    query = parse_qs(urlsplit(start.headers["location"]).query)
+    assert query["code_challenge_method"] == ["S256"]
+    assert query["redirect_uri"] == ["http://localhost:8000/auth/github/callback"]
+    assert "redirect_uri=http%3A%2F%2Flocalhost%3A8000%2Fauth%2Fgithub%2Fcallback" in (
+        start.headers["location"])
+    done = await c.get("/auth/github/callback", params={"code": "c", "state": _state(start)},
+                       follow_redirects=False)
+    assert done.status_code == 302
+    sent = parse_qs(GITHUB_EXCHANGES[0].content.decode())
+    verifier = sent["code_verifier"][0]
+    digest = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+    assert digest.decode().rstrip("=") == query["code_challenge"][0]
+    # The state is single use: the cookie is gone after the round trip.
+    again = await c.get("/auth/github/callback", params={"code": "c", "state": _state(start)},
+                        follow_redirects=False)
+    assert again.status_code == 400
 
 
 # --- profile + company editing ------------------------------------------------

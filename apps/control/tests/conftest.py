@@ -127,8 +127,8 @@ async def login(
     assert resp.status_code == 200, resp.text
     body = app.state.emailer.sent[-1]["body"]
     token = body.split("token=", 1)[1].split()[0]
-    resp = await client.get("/auth/callback", params={"token": token}, follow_redirects=False)
-    assert resp.status_code == 302, resp.text
+    resp = await client.post("/auth/verify", json={"token": token})
+    assert resp.status_code == 200, resp.text
     # Like the SPA: echo the readable CSRF cookie on state-changing requests.
     client.headers["X-CSRF-Token"] = resp.cookies[app.state.settings.csrf_cookie_name]
     me = await client.get("/auth/me")

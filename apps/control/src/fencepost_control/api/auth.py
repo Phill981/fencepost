@@ -14,9 +14,13 @@ which also makes them ``Secure``; all are ``Path=/``, no ``Domain``,
   ``GET /auth/callback``, the GitHub callback — stops there for such a user.
 """
 
+import base64
+import hashlib
+import hmac
 import logging
+import secrets
 from functools import cache
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlencode
 from zoneinfo import available_timezones as _zones
 
 import httpx
@@ -51,6 +55,7 @@ from fencepost_control.services.ratelimit import client_ip, enforce
 from fencepost_control.services.security import (
     csrf_token_for,
     github_signup_serializer,
+    github_state_serializer,
     mfa_challenge_serializer,
     sha256_hex,
     sign_session,
@@ -64,6 +69,9 @@ NEXT_COOKIE = "fp_next"  # where to land after the GitHub round trip
 # Sign-up's "Continue with GitHub" carries the consent + newsletter choice
 # through the round trip (signed, 10 minutes).
 GITHUB_SIGNUP_COOKIE = "fp_gh_signup"
+# OAuth state + PKCE verifier of the round trip this browser started (signed).
+GITHUB_STATE_COOKIE = "fp_gh_state"
+GITHUB_STATE_REFUSED = "This GitHub sign-in did not start in this browser or took too long."
 LOGIN_WINDOW_S = 10 * 60
 EMAIL_WINDOW_S = 15 * 60
 
@@ -437,15 +445,24 @@ async def verify_link(
     )
 
 
-@router.get("/callback", dependencies=[Depends(login_rate_limit)])
-async def magic_link_callback(token: str, request: Request, db: AsyncSession = Depends(get_db)):
-    """Direct redemption (API clients, scripts); the dashboard uses POST /auth/verify."""
-    settings = request.app.state.settings
+@router.post("/verify/preview", dependencies=[Depends(login_rate_limit)])
+async def preview_link(body: VerifyRequest, request: Request, db: AsyncSession = Depends(get_db)):
+    """The address a sign-in link signs in as, without redeeming it.
+
+    The dashboard asks before redeeming a link this browser did not request,
+    so a link someone else sent cannot sign a person into a foreign account
+    unnoticed (login CSRF).
+    """
     try:
-        user, next_path, _ = await accounts.redeem_link(db, settings, token)
+        return await accounts.preview_link(db, request.app.state.settings, body.token)
     except accounts.LinkError as exc:
         raise _link_error(exc) from exc
-    return await _finish_redirect(request, db, user, next_path)
+
+
+@router.get("/callback")
+async def magic_link_callback(token: str, request: Request):
+    """Old link shape: never redeems on a GET; hands the token to the confirm page."""
+    return RedirectResponse(accounts.link_url(request.app.state.settings, quote(token)), 302)
 
 
 @router.get("/github", dependencies=[Depends(login_rate_limit)])
@@ -468,16 +485,29 @@ async def github_login(
             ),
         )
     redirect_uri = f"{settings.base_url}/auth/github/callback"
-    response = RedirectResponse(
-        "https://github.com/login/oauth/authorize"
-        f"?client_id={settings.github_client_id}&redirect_uri={redirect_uri}&scope=user:email"
-    )
+    state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(64)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
+    query = urlencode({
+        "client_id": settings.github_client_id,
+        "redirect_uri": redirect_uri,
+        "scope": "user:email",
+        "state": state,
+        "code_challenge": challenge.decode().rstrip("="),
+        "code_challenge_method": "S256",
+    })
+    response = RedirectResponse(f"https://github.com/login/oauth/authorize?{query}")
     cookie = {
         "max_age": 600,
         "httponly": True,
         "samesite": "lax",
         "secure": settings.secure_cookies,
     }
+    response.set_cookie(
+        GITHUB_STATE_COOKIE,
+        github_state_serializer(settings.secret_key).dumps({"state": state, "verifier": verifier}),
+        **cookie,
+    )
     response.set_cookie(NEXT_COOKIE, quote(accounts.safe_next(next), safe=""), **cookie)
     if accept_terms:
         meta = accounts.consent_meta(client_ip(request), request.headers.get("user-agent"))
@@ -500,11 +530,33 @@ def _github_signup(request: Request, settings: Settings) -> dict | None:
     return data if isinstance(data, dict) else None
 
 
+def _github_verifier(request: Request, settings: Settings, state: str) -> str:
+    """The PKCE verifier of the round trip this browser started; 400 otherwise."""
+    refused = HTTPException(status_code=400, detail=GITHUB_STATE_REFUSED)
+    raw = request.cookies.get(GITHUB_STATE_COOKIE)
+    if not raw or not state:
+        raise refused
+    try:
+        data = github_state_serializer(settings.secret_key).loads(raw, max_age=600)
+    except BadSignature as exc:
+        raise refused from exc
+    expected = data.get("state") if isinstance(data, dict) else None
+    verifier = data.get("verifier") if isinstance(data, dict) else None
+    if not isinstance(expected, str) or not isinstance(verifier, str):
+        raise refused
+    if not hmac.compare_digest(expected.encode(), state.encode()):
+        raise refused
+    return verifier
+
+
 @router.get("/github/callback", dependencies=[Depends(login_rate_limit)])
-async def github_callback(code: str, request: Request, db: AsyncSession = Depends(get_db)):
+async def github_callback(
+    code: str, request: Request, state: str = "", db: AsyncSession = Depends(get_db)
+):
     settings = request.app.state.settings
     if not (settings.github_client_id and settings.github_client_secret):
         raise HTTPException(status_code=503, detail="GitHub OAuth is not configured.")
+    verifier = _github_verifier(request, settings, state)
     async with httpx.AsyncClient(timeout=10) as client:
         token_resp = await client.post(
             "https://github.com/login/oauth/access_token",
@@ -513,6 +565,8 @@ async def github_callback(code: str, request: Request, db: AsyncSession = Depend
                 "client_id": settings.github_client_id,
                 "client_secret": settings.github_client_secret,
                 "code": code,
+                "redirect_uri": f"{settings.base_url}/auth/github/callback",
+                "code_verifier": verifier,
             },
         )
         token_resp.raise_for_status()
@@ -568,6 +622,7 @@ async def github_callback(code: str, request: Request, db: AsyncSession = Depend
     response = await _finish_redirect(request, db, user, next_path)
     response.delete_cookie(NEXT_COOKIE)
     response.delete_cookie(GITHUB_SIGNUP_COOKIE)
+    response.delete_cookie(GITHUB_STATE_COOKIE)
     return response
 
 

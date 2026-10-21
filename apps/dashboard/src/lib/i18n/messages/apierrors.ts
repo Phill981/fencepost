@@ -43,6 +43,7 @@ export const en = {
 		'GitHub OAuth is not configured. Set FENCEPOST_GITHUB_CLIENT_ID and FENCEPOST_GITHUB_CLIENT_SECRET to enable it.',
 	'apierr.github_off': 'GitHub OAuth is not configured.',
 	'apierr.github_exchange_failed': 'GitHub code exchange failed',
+	'apierr.github_state': 'This GitHub sign-in did not start in this browser or took too long.',
 	'apierr.github_no_email': 'No verified primary email on GitHub account',
 	'apierr.github_email_unusable': 'GitHub email is not usable',
 	'apierr.email_failed': 'We could not send the email just now. Try again in a minute.',
@@ -160,7 +161,8 @@ export const en = {
 	'apierr.destination_limit': 'A site can have at most 20 destinations.',
 	'apierr.rule_destination_limit': 'A rule can have at most 20 destinations.',
 	'apierr.destination_object': 'Each destination must be an object.',
-	'apierr.inline_destination_kind': 'Inline destinations are email or slack; add webhooks as a destination.',
+	'apierr.inline_destination_kind':
+		'Inline destinations are email or slack; add webhooks as a destination.',
 	'apierr.alert_email_members_only': 'Alert emails go only to members of the organisation.',
 	'apierr.delivery_failed': 'Delivery failed: {reason}',
 	'apierr.no_threshold': '{label} has no adjustable threshold.',
@@ -287,7 +289,8 @@ export const de: Translation<typeof en> = {
 		'Für die Region dieser Websites ist kein Analysespeicher eingerichtet; es gibt nichts zu löschen.',
 	'apierr.requires_role': 'Dafür ist die Rolle {role} nötig.',
 	'apierr.token_other_org': 'Das Token gehört zu einer anderen Organisation.',
-	'apierr.humans_only': 'Nur eine angemeldete Person kann Tokens, Mitglieder und Einladungen verwalten.',
+	'apierr.humans_only':
+		'Nur eine angemeldete Person kann Tokens, Mitglieder und Einladungen verwalten.',
 	'apierr.mgmt_token_invalid': 'Ungültiges Management-Token.',
 	'apierr.mgmt_token_expired': 'Das Management-Token ist abgelaufen.',
 	'apierr.sessions_users_only': 'Sitzungen gibt es nur für Benutzer, nicht für Tokens.',
@@ -307,6 +310,8 @@ export const de: Translation<typeof en> = {
 		'Die Anmeldung mit GitHub ist nicht eingerichtet. Setzen Sie FENCEPOST_GITHUB_CLIENT_ID und FENCEPOST_GITHUB_CLIENT_SECRET, um sie zu aktivieren.',
 	'apierr.github_off': 'Die Anmeldung mit GitHub ist nicht eingerichtet.',
 	'apierr.github_exchange_failed': 'Die Anmeldung bei GitHub ist fehlgeschlagen.',
+	'apierr.github_state':
+		'Diese GitHub-Anmeldung wurde nicht in diesem Browser gestartet oder hat zu lange gedauert.',
 	'apierr.github_no_email': 'Das GitHub-Konto hat keine verifizierte primäre E-Mail-Adresse.',
 	'apierr.github_email_unusable': 'Die E-Mail-Adresse des GitHub-Kontos ist nicht verwendbar.',
 	'apierr.email_failed':
@@ -438,7 +443,8 @@ export const de: Translation<typeof en> = {
 	'apierr.destination_limit': 'Eine Website kann höchstens 20 Ziele haben.',
 	'apierr.rule_destination_limit': 'Eine Regel kann höchstens 20 Ziele haben.',
 	'apierr.destination_object': 'Jedes Ziel muss ein Objekt sein.',
-	'apierr.inline_destination_kind': 'Direkt angegebene Ziele sind E-Mail oder Slack; legen Sie Webhooks als Ziel an.',
+	'apierr.inline_destination_kind':
+		'Direkt angegebene Ziele sind E-Mail oder Slack; legen Sie Webhooks als Ziel an.',
 	'apierr.alert_email_members_only': 'Alarm-E-Mails gehen nur an Mitglieder der Organisation.',
 	'apierr.delivery_failed': 'Zustellung fehlgeschlagen: {reason}',
 	'apierr.no_threshold': '{label} hat keinen einstellbaren Schwellenwert.',

@@ -37,6 +37,25 @@ test.describe('sign-in', () => {
 		const { email } = await api.account('next-server');
 		const link = await new Api(page.request).loginLink(email, '//evil.example/steal');
 		await page.goto(`/login/verify?token=${encodeURIComponent(tokenOf(link))}`);
+		await page.getByRole('button', { name: `Continue as ${email}` }).click();
+		await expect(page).toHaveURL(`${DASHBOARD}/overview`);
+	});
+
+	test('a link this browser did not ask for asks first (login CSRF)', async ({ page, request }) => {
+		// Someone else's link (here: requested through another client) must not
+		// sign this browser in silently: the page names the account and waits.
+		const { email } = await new Api(request).account('foreign-link');
+		const link = await new Api(request).loginLink(email);
+		await page.goto(`/login/verify?token=${encodeURIComponent(tokenOf(link))}`);
+		await expect(page.getByRole('heading', { name: 'Sign in with this link?' })).toBeVisible();
+		await expect(page.getByText(`This link signs you in as ${email}.`)).toBeVisible();
+		expect((await page.request.get(`${CONTROL}/auth/me`)).status()).toBe(401);
+		await page.getByRole('link', { name: 'Not me – back to sign-in' }).click();
+		await expect(page).toHaveURL(`${DASHBOARD}/login`);
+		expect((await page.request.get(`${CONTROL}/auth/me`)).status()).toBe(401);
+		// The same link is still usable by its owner.
+		await page.goto(`/login/verify?token=${encodeURIComponent(tokenOf(link))}`);
+		await page.getByRole('button', { name: `Continue as ${email}` }).click();
 		await expect(page).toHaveURL(`${DASHBOARD}/overview`);
 	});
 
@@ -48,6 +67,7 @@ test.describe('sign-in', () => {
 
 		const first = await browser.newPage();
 		await first.goto(path);
+		await first.getByRole('button', { name: `Continue as ${email}` }).click();
 		await expect(first).toHaveURL(`${DASHBOARD}/overview`);
 		await first.close();
 

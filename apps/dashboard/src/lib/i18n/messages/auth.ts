@@ -46,6 +46,14 @@ export const en = {
 		'It may be incomplete: copy the whole link from the email, or request a new one.',
 	'auth.unreachableTitle': 'Could not reach Fencepost',
 	'auth.unreachableBody': 'Check your connection, then try the link again.',
+	'auth.confirmLinkTitle': 'Sign in with this link?',
+	'auth.confirmLinkBody': 'This link signs you in as {email}.',
+	'auth.confirmSignupTitle': 'Create this account?',
+	'auth.confirmSignupBody': 'This link creates the Fencepost account {email} and signs you in.',
+	'auth.confirmLinkHint':
+		'Continue only if you asked for this link yourself. A link someone else sent you opens their account, not yours.',
+	'auth.confirmLinkContinue': 'Continue as {email}',
+	'auth.confirmLinkCancel': 'Not me – back to sign-in',
 	'auth.signingInTitle': 'Signing in · Fencepost',
 	'auth.twoFactor': 'Two-factor authentication',
 	'auth.twoFactorLede': 'Enter the 6-digit code from your authenticator app, or a recovery code.',
@@ -136,6 +144,15 @@ export const de: Translation<typeof en> = {
 		'Er ist möglicherweise unvollständig: Kopieren Sie den ganzen Link aus der E-Mail oder fordern Sie einen neuen an.',
 	'auth.unreachableTitle': 'Fencepost ist nicht erreichbar',
 	'auth.unreachableBody': 'Prüfen Sie Ihre Verbindung und versuchen Sie den Link erneut.',
+	'auth.confirmLinkTitle': 'Mit diesem Link anmelden?',
+	'auth.confirmLinkBody': 'Dieser Link meldet Sie als {email} an.',
+	'auth.confirmSignupTitle': 'Dieses Konto anlegen?',
+	'auth.confirmSignupBody':
+		'Dieser Link legt das Fencepost-Konto {email} an und meldet Sie damit an.',
+	'auth.confirmLinkHint':
+		'Fahren Sie nur fort, wenn Sie diesen Link selbst angefordert haben. Ein Link, den Ihnen jemand anderes geschickt hat, öffnet dessen Konto, nicht Ihres.',
+	'auth.confirmLinkContinue': 'Weiter als {email}',
+	'auth.confirmLinkCancel': 'Nicht ich – zurück zur Anmeldung',
 	'auth.signingInTitle': 'Anmeldung · Fencepost',
 	'auth.twoFactor': 'Zwei-Faktor-Authentifizierung',
 	'auth.twoFactorLede':

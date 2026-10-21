@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { ApiError, auth, hasControlPlane } from '$lib/api/auth';
 	import { safeNext } from '$lib/auth/next';
+	import { forgetLinkRequest, requestedHere } from '$lib/auth/requested-link';
 	import AuthShell from '$lib/components/auth/AuthShell.svelte';
 	import { t } from '$lib/i18n';
 
@@ -14,6 +15,8 @@
 
 	let failure: Failure | null = $state(null);
 	let message = $state('');
+	// A link this browser did not ask for: whose account it opens, until confirmed.
+	let confirmFor: { email: string; signup: boolean } | null = $state(null);
 	// Two-factor step: set when the account has TOTP on (from /auth/verify, or
 	// ?mfa=1 when the control plane redirected here after GitHub / a GET link).
 	let mfaNext: string | null = $state(
@@ -77,30 +80,47 @@
 		}
 	};
 
-	async function redeem() {
+	function showFailure(err: unknown) {
+		if (err instanceof ApiError && err.status === 0) failure = 'unreachable';
+		else if (err instanceof ApiError && (err.code === 'expired' || err.code === 'used'))
+			failure = err.code;
+		else failure = 'invalid';
+		message = err instanceof ApiError ? err.message : '';
+	}
+
+	async function open() {
 		failure = null;
 		if (!token || !hasControlPlane()) {
 			failure = 'invalid';
 			return;
 		}
 		try {
+			const preview = await auth.previewLink(token);
+			if (requestedHere(preview.email)) await redeem();
+			else confirmFor = preview;
+		} catch (err) {
+			showFailure(err);
+		}
+	}
+
+	async function redeem() {
+		failure = null;
+		confirmFor = null;
+		try {
 			const res = await auth.verify(token);
+			forgetLinkRequest();
 			if (res.mfa_required) {
 				mfaNext = safeNext(res.next);
 				return;
 			}
 			await goto(safeNext(res.next), { replaceState: true });
 		} catch (err) {
-			if (err instanceof ApiError && err.status === 0) failure = 'unreachable';
-			else if (err instanceof ApiError && (err.code === 'expired' || err.code === 'used'))
-				failure = err.code;
-			else failure = 'invalid';
-			message = err instanceof ApiError ? err.message : '';
+			showFailure(err);
 		}
 	}
 
 	onMount(() => {
-		if (mfaNext === null) redeem();
+		if (mfaNext === null) open();
 	});
 	// Not in onMount: on a full page load (the link from the email) the router
 	// is not ready there yet and replaceState throws, so the link was never redeemed.
@@ -145,15 +165,27 @@
 			{#if message && failure === 'invalid'}<p class="muted">{message}</p>{/if}
 			<div class="actions">
 				{#if failure === 'unreachable'}
-					<button type="button" class="btn btn-primary" onclick={redeem}
-						>{t('auth.tryAgain')}</button
-					>
+					<button type="button" class="btn btn-primary" onclick={open}>{t('auth.tryAgain')}</button>
 				{:else}
 					<a class="btn btn-primary" href="/login">{t('auth.newLink')}</a>
 				{/if}
 				{#if failure === 'used'}
 					<a class="btn" href="/overview">{t('auth.openDash')}</a>
 				{/if}
+			</div>
+		{:else if confirmFor}
+			<h1>{confirmFor.signup ? t('auth.confirmSignupTitle') : t('auth.confirmLinkTitle')}</h1>
+			<p class="lede">
+				{t(confirmFor.signup ? 'auth.confirmSignupBody' : 'auth.confirmLinkBody', {
+					email: confirmFor.email
+				})}
+			</p>
+			<p class="muted">{t('auth.confirmLinkHint')}</p>
+			<div class="actions">
+				<button type="button" class="btn btn-primary" onclick={redeem}>
+					{t('auth.confirmLinkContinue', { email: confirmFor.email })}
+				</button>
+				<a class="btn" href="/login">{t('auth.confirmLinkCancel')}</a>
 			</div>
 		{:else}
 			<h1>{t('auth.signingIn')}</h1>

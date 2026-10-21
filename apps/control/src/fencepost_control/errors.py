@@ -45,6 +45,7 @@ MESSAGES: dict[str, str] = {
     ),
     "github_off": "GitHub OAuth is not configured.",
     "github_exchange_failed": "GitHub code exchange failed",
+    "github_state": "This GitHub sign-in did not start in this browser or took too long.",
     "github_no_email": "No verified primary email on GitHub account",
     "github_email_unusable": "GitHub email is not usable",
     "email_failed": "We could not send the email just now. Try again in a minute.",
