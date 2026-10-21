@@ -5,6 +5,7 @@ import {
 	ADMIN_CONTROL,
 	ADMIN_EMAIL,
 	ADMIN_EMAIL_2,
+	ADMIN_EMAIL_CSP,
 	ADMIN_EMAIL_I18N,
 	ADMIN_EMAIL_NO_TOTP,
 	ADMIN_HOST,
@@ -103,7 +104,7 @@ export default defineConfig({
 		{
 			// Website and product on two hosts (support/env.ts, SPLIT_*).
 			name: 'split',
-			testMatch: /split\.spec\.ts/,
+			testMatch: /(split|csp)\.spec\.ts/,
 			use: {
 				...devices['Desktop Chrome'],
 				baseURL: SPLIT_SITE,
@@ -113,7 +114,7 @@ export default defineConfig({
 		{
 			// The admin panel on admin.site.test, with its own control plane.
 			name: 'admin',
-			testMatch: /admin\.spec\.ts/,
+			testMatch: /(admin|csp)\.spec\.ts/,
 			use: {
 				...devices['Desktop Chrome'],
 				baseURL: ADMIN_HOST,
@@ -139,7 +140,8 @@ export default defineConfig({
 				ADMIN_EMAIL,
 				ADMIN_EMAIL_2,
 				ADMIN_EMAIL_NO_TOTP,
-				ADMIN_EMAIL_I18N
+				ADMIN_EMAIL_I18N,
+				ADMIN_EMAIL_CSP
 			].join(','),
 			FENCEPOST_CORS_ORIGINS: `${ADMIN_APP},${ADMIN_SITE}`,
 			// Fast enough for a test; the pace itself is covered by pytest.

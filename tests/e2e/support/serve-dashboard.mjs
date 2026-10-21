@@ -15,12 +15,16 @@ const repo = resolve(fileURLToPath(import.meta.url), '../../../..');
 const dashboard = join(repo, 'apps/dashboard');
 const root = join(dashboard, 'build');
 
+const entries = (process.env.E2E_DASHBOARDS ?? '').split(',').filter(Boolean);
+
 if (process.env.E2E_SKIP_BUILD !== '1') {
 	const built = spawnSync('pnpm', ['exec', 'vite', 'build'], {
 		cwd: dashboard,
 		stdio: 'inherit',
 		env: {
 			...process.env,
+			// connect-src of the pages' CSP: every control plane this build talks to.
+			FENCEPOST_CSP_CONNECT_SRC: entries.map((e) => e.split('=')[1].split('|')[0]).join(' '),
 			PUBLIC_CONTROL_URL: '',
 			PUBLIC_SITE_URL: '',
 			PUBLIC_APP_URL: '',
@@ -82,7 +86,7 @@ function serve(port, controlUrl, siteUrl, appUrl, adminUrl) {
 	});
 }
 
-for (const pair of (process.env.E2E_DASHBOARDS ?? '').split(',').filter(Boolean)) {
+for (const pair of entries) {
 	const [port, rest] = pair.split('=');
 	const [controlUrl, siteUrl, appUrl, adminUrl] = rest.split('|');
 	serve(Number(port), controlUrl, siteUrl, appUrl, adminUrl);
