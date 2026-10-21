@@ -6,11 +6,11 @@ import (
 	"testing"
 )
 
-// The SDKs' shared path vectors (packages/testdata/paths.json on the SDK
-// branch, copied here until both are on main). Decide must normalise exactly
-// like the SDKs, and normalising an already normalised path changes nothing.
+// The path vectors every SDK runs too (packages/testdata/paths.json). Decide
+// must normalise exactly like the SDKs, and normalising an already normalised
+// path changes nothing.
 func TestNormalizePathMatchesSDKVectors(t *testing.T) {
-	data, err := os.ReadFile("testdata/paths.json")
+	data, err := os.ReadFile("../../../../packages/testdata/paths.json")
 	if err != nil {
 		t.Fatal(err)
 	}
