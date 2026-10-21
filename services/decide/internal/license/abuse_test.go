@@ -51,7 +51,7 @@ func TestMalformedKeysNeverLeaveTheProcess(t *testing.T) {
 	if calls.Load() != 0 || v.CacheLen() != 0 {
 		t.Errorf("control calls %d, cache %d; want 0 / 0", calls.Load(), v.CacheLen())
 	}
-	if !WellFormedKey("fp_live_" + strings.Repeat("a", 32)) || !WellFormedKey("fp_test_dev") {
+	if !WellFormedKey("fp_live_"+strings.Repeat("a", 32)) || !WellFormedKey("fp_test_dev") {
 		t.Error("real key shapes must be accepted")
 	}
 }

@@ -43,9 +43,13 @@ type Server struct {
 	Tables    *tables.Store
 	Policies  *policy.Provider
 	Keys      *license.KeyValidator
-	Limiter   ratelimit.Counter
-	Sink      *events.Sink
-	Meter     *events.Meter
+	// Revocations refuses license JWTs whose key was revoked or whose site
+	// was suspended since issue (claim kh, re-checked in the background).
+	// Optional: nil (dev mode) never revokes.
+	Revocations *license.Revocations
+	Limiter     ratelimit.Counter
+	Sink        *events.Sink
+	Meter       *events.Meter
 	// Ledger receives pay-per-crawl ledger rows (crawl_ledger table).
 	// Optional: nil records nothing, decisions are unaffected.
 	Ledger *events.Sink
@@ -187,6 +191,10 @@ func (s *Server) licenseAuth(next http.Handler) http.Handler {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid license token"})
 			return
 		}
+		if s.Revocations.Revoked(claims.KeyHash) {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "license revoked"})
+			return
+		}
 		s.Heartbeats.Seen(claims.Site)
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), claimsKey, claims)))
 	})
@@ -270,12 +278,14 @@ func (s *Server) handleLicense(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	version := s.Tables.Current().Version
-	tok, err := license.IssueRegion(s.JWTSecret, ent.SiteID, ent.Plan, ent.Region, version, time.Now())
+	kh := license.KeyHash(key)
+	tok, err := license.IssueEntitlement(s.JWTSecret, ent, kh, version, time.Now())
 	if err != nil {
 		slog.Error("license: sign failed", "err", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not issue license"})
 		return
 	}
+	s.Revocations.MarkValid(kh)
 	writeJSON(w, http.StatusOK, map[string]string{"jwt": tok, "tables": version})
 }
 

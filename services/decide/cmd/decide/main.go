@@ -168,6 +168,7 @@ func main() {
 		Tables:       store,
 		Policies:     policies,
 		Keys:         license.NewKeyValidator(controlURL, internalToken),
+		Revocations:  license.NewRevocations(controlURL, internalToken),
 		Limiter:      limiter,
 		Sink:         sink,
 		Ledger:       ledger,

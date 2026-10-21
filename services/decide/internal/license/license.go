@@ -36,6 +36,15 @@ type Claims struct {
 	// Region is the site's data region; empty (pre-region tokens) means
 	// DefaultRegion. Read it through DataRegion, never directly.
 	Region string `json:"region,omitempty"`
+	// KeyHash is the SHA-256 hex of the secret key the token was issued for
+	// (KeyHash). It lets decide re-check the key in the background and
+	// refuse the token once the key is revoked or the site suspended
+	// (Revocations). Empty on tokens minted before the claim existed.
+	KeyHash string `json:"kh,omitempty"`
+	// Domains are the site's registered domains (control plane
+	// Site.domains, normalised). Web Bot Auth signatures must cover an
+	// @authority on one of them (internal/wba); empty = none registered.
+	Domains []string `json:"domains,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -109,6 +118,72 @@ func IssueRegion(secret []byte, site, plan, region, tablesVersion string, now ti
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(secret)
 }
 
+// IssueEntitlement signs a license JWT for an entitlement: its site, plan,
+// region and registered domains, plus the hash of the key it was issued for.
+func IssueEntitlement(secret []byte, ent *Entitlement, keyHash, tablesVersion string, now time.Time) (string, error) {
+	c := Claims{
+		Site:    ent.SiteID,
+		Plan:    ent.Plan,
+		Quota:   PlanQuota(ent.Plan),
+		Tables:  tablesVersion,
+		Region:  NormalizeRegion(ent.Region),
+		KeyHash: keyHash,
+		Domains: NormalizeDomains(ent.Domains),
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    "fencepost-decide",
+			Subject:   ent.SiteID,
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(TTL)),
+		},
+	}
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, c).SignedString(secret)
+}
+
+// MaxDomains bounds the registered domains carried in a license.
+const MaxDomains = 50
+
+// NormalizeDomains reduces registered domains to bare lower-case hosts
+// (scheme, port, path and a trailing dot removed; a leading "*." kept as a
+// wildcard marker), dropping anything that is not a plausible host name.
+func NormalizeDomains(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, d := range in {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if i := strings.Index(d, "://"); i >= 0 {
+			d = d[i+3:]
+		}
+		if i := strings.IndexAny(d, "/?#"); i >= 0 {
+			d = d[:i]
+		}
+		if i := strings.LastIndexByte(d, ':'); i >= 0 && !strings.Contains(d, "]") {
+			d = d[:i]
+		}
+		d = strings.TrimSuffix(d, ".")
+		host := strings.TrimPrefix(d, "*.")
+		if host == "" || len(host) > 253 || !strings.Contains(host, ".") && host != "localhost" {
+			continue
+		}
+		ok := true
+		for i := 0; i < len(host); i++ {
+			c := host[i]
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.') {
+				ok = false
+				break
+			}
+		}
+		if !ok || seen[d] {
+			continue
+		}
+		seen[d] = true
+		out = append(out, d)
+		if len(out) == MaxDomains {
+			break
+		}
+	}
+	return out
+}
+
 // Validate parses and verifies a license JWT (HS256 only).
 func Validate(secret []byte, token string) (*Claims, error) {
 	var c Claims
@@ -135,6 +210,8 @@ type Entitlement struct {
 	// Region is the site's data region (Site.data_region). A control plane
 	// that predates regions omits it, which means DefaultRegion.
 	Region string `json:"region"`
+	// Domains are the site's registered domains (Site.domains).
+	Domains []string `json:"domains,omitempty"`
 }
 
 var (
