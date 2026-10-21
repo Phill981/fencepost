@@ -3,6 +3,8 @@ from contextlib import asynccontextmanager
 
 # Never read the operator's apps/control/.env (a real Resend key would send mail).
 os.environ["FENCEPOST_ENV_FILE"] = ""
+# The default environment is production; the suite opts into the test rules.
+os.environ["FENCEPOST_ENVIRONMENT"] = "test"
 
 import httpx  # noqa: E402
 import pytest  # noqa: E402

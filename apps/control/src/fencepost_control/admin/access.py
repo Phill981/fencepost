@@ -39,6 +39,30 @@ async def admin_count(db: AsyncSession, settings: Settings) -> int:
     return len((await db.scalars(select(User.id).where(or_(*conds)))).all())
 
 
+ADMIN_ORIGIN_REFUSED = "The admin API answers the admin panel's own origin only"
+
+
+async def admin_origin_only(request: Request) -> None:
+    """With an admin host configured, browsers reach the admin API only from it.
+
+    Checked for every method (reads too): the product and the website are
+    credentialed origins of the same control plane, and a script on them must
+    not drive or read the admin API with an admin's cookie. A request without
+    ``Origin`` passes only when the browser says it is not cross-site
+    (``Sec-Fetch-Site``) or it is no browser at all.
+    """
+    settings: Settings = request.app.state.settings
+    if not settings.admin_url:
+        return
+    origin = request.headers.get("origin")
+    if origin is not None:
+        if origin.rstrip("/").lower() != settings.admin_url.rstrip("/").lower():
+            raise _refuse(403, "admin_origin", ADMIN_ORIGIN_REFUSED)
+        return
+    if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+        raise _refuse(403, "admin_origin", ADMIN_ORIGIN_REFUSED)
+
+
 def _refuse(status: int, code: str, detail: str) -> HTTPException:
     return HTTPException(status_code=status, detail={"code": code, "message": detail})
 
@@ -108,6 +132,7 @@ def record(
 
 __all__ = [
     "Admin",
+    "admin_origin_only",
     "admin_count",
     "admin_expires_at",
     "get_db",

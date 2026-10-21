@@ -12,6 +12,7 @@ database load problem.
 
 from __future__ import annotations
 
+import hmac
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -21,6 +22,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fencepost_control.api.deps import get_db
+from fencepost_control.config import DEV_ENVIRONMENTS
 from fencepost_control.models import Site, UsageHourly
 
 router = APIRouter(tags=["metrics"])
@@ -143,12 +145,13 @@ async def metrics(
     if not settings.metrics_enabled:
         raise HTTPException(status_code=404, detail="metrics disabled")
 
-    # Unauthenticated inside a private network by default; set
-    # FENCEPOST_METRICS_TOKEN to require a bearer token at the edge.
-    if settings.metrics_token:
+    # Open without a token only in dev/test; production refuses to start
+    # without one (main.py) and this keeps a mis-wired app closed anyway.
+    if settings.metrics_token or settings.environment not in DEV_ENVIRONMENTS:
         auth = request.headers.get("authorization", "")
         presented = auth[7:] if auth.lower().startswith("bearer ") else ""
-        if presented != settings.metrics_token:
+        expected = settings.metrics_token or ""
+        if not expected or not hmac.compare_digest(presented.encode(), expected.encode()):
             raise HTTPException(status_code=401, detail="metrics token required")
 
     now = time.time()

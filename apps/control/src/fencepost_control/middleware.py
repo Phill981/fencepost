@@ -26,6 +26,7 @@ without opting in.
 
 import hmac
 
+from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -41,6 +42,8 @@ CSRF_EXEMPT_PREFIXES = (
     "/webhooks/stripe",
     "/slack/interactions",
     "/slack/action",
+    # Low-confidence email buttons: the signed token in the form is the credential.
+    "/actions/low-confidence",
     # One-click unsubscribe: the signed address in the URL is the credential.
     "/email/unsubscribe",
     # FakeStripe's hosted pages (dev/test only): the session id in the path is
@@ -54,6 +57,7 @@ PRE_AUTH_PATHS = frozenset(
         "/auth/magic-link",
         "/auth/signup",
         "/auth/verify",
+        "/auth/verify/preview",
         "/auth/mfa/verify",
         # Opened from the new mailbox, maybe in a browser with another session.
         "/auth/email-change/confirm",
@@ -118,3 +122,47 @@ class SessionCsrfMiddleware:
         if not sent or not hmac.compare_digest(sent.encode(), expected.encode()):
             return _refuse("CSRF token missing or invalid")
         return None
+
+
+#: CSP for the control plane's own HTML pages (Slack confirmations, the
+#: low-confidence action, unsubscribe, FakeStripe invoices): inline styles
+#: only, forms back to this origin, never framed. Pages that need more set
+#: their own Content-Security-Policy, which is kept.
+HTML_CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; "
+    "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+)
+#: Swagger/ReDoc (dev/test only) load their assets from a CDN.
+_DOCS_PATHS = ("/docs", "/redoc")
+
+
+class SecurityHeadersMiddleware:
+    """nosniff, no framing, no referrer on every response; a CSP on HTML; HSTS over https.
+
+    Headers a route already set win (``setdefault``).
+    """
+
+    def __init__(self, app: ASGIApp, settings: Settings) -> None:
+        self.app = app
+        self.hsts = settings.base_url.startswith("https://")
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        docs = scope.get("path", "").startswith(_DOCS_PATHS)
+
+        async def send_with_headers(message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers.setdefault("X-Content-Type-Options", "nosniff")
+                headers.setdefault("X-Frame-Options", "DENY")
+                headers.setdefault("Referrer-Policy", "no-referrer")
+                if self.hsts:
+                    headers.setdefault("Strict-Transport-Security", "max-age=31536000")
+                html = headers.get("content-type", "").startswith("text/html")
+                if html and not docs:
+                    headers.setdefault("Content-Security-Policy", HTML_CSP)
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)

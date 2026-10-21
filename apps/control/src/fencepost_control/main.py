@@ -54,7 +54,7 @@ from fencepost_control.api import (
 from fencepost_control.config import DEV_ENVIRONMENTS, Settings, get_settings
 from fencepost_control.db import Base, make_engine, make_sessionmaker
 from fencepost_control.errors import coded
-from fencepost_control.middleware import SessionCsrfMiddleware
+from fencepost_control.middleware import SecurityHeadersMiddleware, SessionCsrfMiddleware
 from fencepost_control.services import broadcast, legal, table_publisher
 from fencepost_control.services.alerts import HttpxNotifier
 from fencepost_control.services.billing import billing_mode, make_stripe
@@ -83,6 +83,12 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
     if settings.webhook_allow_private and settings.environment not in DEV_ENVIRONMENTS:
         raise RuntimeError(
             "FENCEPOST_WEBHOOK_ALLOW_PRIVATE is a test fixture; refusing to start with it"
+        )
+    dev = settings.environment in DEV_ENVIRONMENTS
+    if not dev and settings.metrics_enabled and not settings.metrics_token:
+        raise RuntimeError(
+            "FENCEPOST_METRICS_TOKEN is empty: /metrics would list every tenant's sites "
+            "to anyone. Set a token (openssl rand -hex 32) or FENCEPOST_METRICS_ENABLED=0"
         )
     if settings.resend_api_key and not settings.email_from:
         raise RuntimeError(
@@ -121,7 +127,10 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
             task.cancel()
         await engine.dispose()
 
-    app = FastAPI(title="Fencepost Control Plane", version="0.1.0", lifespan=lifespan)
+    # The interactive API docs (and the schema they load) only in dev/test:
+    # Swagger pulls its assets from a CDN on the origin that holds the cookies.
+    docs = {} if dev else {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    app = FastAPI(title="Fencepost Control Plane", version="0.1.0", lifespan=lifespan, **docs)
     logbuffer.install()
     app.state.settings = settings
     setup_tracing(app, settings)
@@ -167,6 +176,8 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
 
     # Session parsing + CSRF for every route, including ones added later.
     app.add_middleware(SessionCsrfMiddleware)
+    # Security headers on every response, refusals included.
+    app.add_middleware(SecurityHeadersMiddleware, settings=settings)
     # Added last → runs first, so CORS headers are set even on auth failures.
     app.add_middleware(
         CORSMiddleware,

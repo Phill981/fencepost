@@ -182,3 +182,31 @@ async def test_metrics_survive_an_unreachable_clickhouse(app_factory):
     assert resp.status_code == 200
     assert "fencepost_sites_total" in resp.text
     assert "fencepost_events_ingested_total" not in resp.text
+
+
+# --- production: never public -------------------------------------------------
+
+
+def test_production_refuses_to_start_with_public_metrics():
+    from tests.conftest import production_settings
+
+    with pytest.raises(RuntimeError, match="FENCEPOST_METRICS_TOKEN"):
+        create_app(settings=production_settings(metrics_token=""))
+    create_app(settings=production_settings(metrics_token="", metrics_enabled=False))
+
+
+async def test_production_metrics_need_the_token(app_factory):
+    app = await app_factory(open_dashboard=False)
+    app.state.settings.environment = "production"
+    app.state.settings.metrics_token = ""
+    assert (await scrape(app)).status_code == 401  # mis-wired: still closed
+    app.state.settings.metrics_token = "s3cret-token"
+    assert (await scrape(app)).status_code == 401
+    assert (await scrape(app, {"Authorization": "Bearer s3cret-tokenX"})).status_code == 401
+    assert (await scrape(app, {"Authorization": "Bearer s3cret-token"})).status_code == 200
+
+
+def test_the_token_is_compared_in_constant_time():
+    import inspect
+
+    assert "hmac.compare_digest" in inspect.getsource(metrics.metrics)

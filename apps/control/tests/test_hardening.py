@@ -1,8 +1,10 @@
+from pathlib import Path
+
 import pytest
 
 from fencepost_control.config import Settings
 from fencepost_control.main import create_app
-from tests.conftest import INTERNAL, production_settings
+from tests.conftest import INTERNAL, PRODUCTION_REQUIRED, production_settings
 
 
 def _settings(**overrides) -> Settings:
@@ -74,3 +76,108 @@ async def test_internal_token_missing_or_empty_401(client):
     for headers in ({}, {"X-Internal-Token": ""}, {"X-Internal-Token": "dev-internal-tokenX"}):
         resp = await client.get("/internal/v1/entitlements", params={"key": "x"}, headers=headers)
         assert resp.status_code == 401
+
+
+# --- fail closed: production unless dev/test is asked for ---------------------
+
+
+def test_the_default_environment_is_production(monkeypatch):
+    monkeypatch.delenv("FENCEPOST_ENVIRONMENT", raising=False)
+    s = Settings(_env_file=None)
+    assert s.environment == "production"
+    assert s.secure_cookies and s.session_cookie_name == "__Host-fp_session"
+    assert s.cors_origin_list == []
+    # Shipped dev secrets: the app does not even start.
+    with pytest.raises(RuntimeError, match="FENCEPOST_SECRET_KEY"):
+        create_app(settings=s)
+
+
+async def test_without_an_environment_no_sign_in_link_leaks_into_the_response(monkeypatch):
+    import httpx
+
+    from fencepost_control.services import accounts
+
+    monkeypatch.delenv("FENCEPOST_ENVIRONMENT", raising=False)
+    s = Settings(_env_file=None, **{k: v for k, v in PRODUCTION_REQUIRED.items()})
+    assert accounts.dev_links_enabled(s) is False
+    app = create_app(settings=s.model_copy(update={"database_url": "sqlite+aiosqlite://"}))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://test"
+    ) as c:
+        assert (await c.get("/auth/config")).json()["dev_links"] is False
+
+
+def test_local_runs_opt_into_dev_explicitly():
+    root = Path(__file__).parents[3]
+    assert 'FENCEPOST_ENVIRONMENT="${FENCEPOST_ENVIRONMENT:-dev}"' in (
+        root / "scripts/dev-split.sh").read_text()
+    assert "FENCEPOST_ENVIRONMENT: dev" in (root / "sim/docker-compose.yml").read_text()
+    assert "FENCEPOST_ENVIRONMENT: 'test'" in (root / "tests/e2e/playwright.config.ts").read_text()
+    assert "FENCEPOST_ENVIRONMENT: production" in (
+        root / "deploy/coolify/docker-compose.yml").read_text()
+
+
+async def test_api_docs_are_dev_only():
+    import httpx
+
+    for settings, open_ in ((production_settings(), False), (_settings(environment="test"), True)):
+        app = create_app(settings=settings)
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as c:
+            for path in ("/docs", "/redoc", "/openapi.json"):
+                status = (await c.get(path)).status_code
+                assert (status == 200) is open_, (path, status)
+
+
+async def test_security_headers_on_api_and_html_pages(client, app):
+    api = await client.get("/healthz")
+    assert api.headers["x-content-type-options"] == "nosniff"
+    assert api.headers["x-frame-options"] == "DENY"
+    assert api.headers["referrer-policy"] == "no-referrer"
+    assert "strict-transport-security" not in api.headers  # http base_url
+    assert "content-security-policy" not in api.headers
+    pages = 0
+    for path in ("/actions/low-confidence?token=bogus", "/slack/action?token=bogus"):
+        page = await client.get(path)
+        assert page.headers["content-type"].startswith("text/html"), path
+        pages += 1
+        csp = page.headers["content-security-policy"]
+        assert "default-src 'none'" in csp and "frame-ancestors 'none'" in csp, path
+        assert page.headers["x-frame-options"] == "DENY"
+    assert pages == 2
+    refused = await client.get("/api/v1/orgs")  # 401 still carries them
+    assert refused.headers["x-content-type-options"] == "nosniff"
+
+
+async def test_hsts_when_the_control_plane_is_served_over_https():
+    import httpx
+
+    app = create_app(settings=production_settings())
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="https://test"
+    ) as c:
+        resp = await c.get("/healthz")
+    assert resp.headers["strict-transport-security"] == "max-age=31536000"
+
+
+async def test_a_page_with_its_own_csp_keeps_it():
+    import httpx
+    from fastapi import FastAPI
+    from fastapi.responses import HTMLResponse
+
+    from fencepost_control.middleware import SecurityHeadersMiddleware
+
+    inner = FastAPI()
+
+    @inner.get("/own")
+    async def own():
+        return HTMLResponse("<p>x</p>", headers={"Content-Security-Policy": "script-src 'self'"})
+
+    inner.add_middleware(SecurityHeadersMiddleware, settings=_settings(environment="test"))
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=inner), base_url="http://test"
+    ) as c:
+        resp = await c.get("/own")
+    assert resp.headers["content-security-policy"] == "script-src 'self'"
+    assert resp.headers["x-frame-options"] == "DENY"

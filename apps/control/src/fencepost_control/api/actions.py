@@ -1,12 +1,15 @@
 """One-click action links from low-confidence emails.
 
 ``GET /actions/low-confidence?token=<signed>`` verifies the itsdangerous token
-(7-day expiry) and applies the block/allow through the same ``family_actions``
-override mechanism as the Blocked view, then renders a tiny self-contained
-confirmation page (house colors, no external assets).
+(7-day expiry) and only shows what the link would do, with a button; the
+``POST`` of that form applies the block/allow through the same
+``family_actions`` override mechanism as the Blocked view. A GET never changes
+the policy: mail scanners and link previews open every link in an email.
+Both render a tiny self-contained page (house colors, no external assets).
 """
 
 import html
+from urllib.parse import parse_qs
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import HTMLResponse
@@ -58,39 +61,79 @@ def _page(title: str, body: str, status: int = 200) -> HTMLResponse:
     return HTMLResponse(_PAGE.format(title=title, body=body), status_code=status)
 
 
-@router.get("/actions/low-confidence", response_class=HTMLResponse)
-async def low_confidence_action(
-    request: Request,
-    token: str = Query(...),
-    db: AsyncSession = Depends(get_db),
-):
-    settings = request.app.state.settings
-    payload = read_action_token(settings.secret_key, token)
-    if payload is None:
-        return _page(
-            "Link expired or invalid",
-            "<p class='err'>This action link is no longer valid (links expire after "
-            "7 days and cannot be altered). Use the dashboard's Blocked screen instead.</p>",
-            status=400,
-        )
+def _invalid() -> HTMLResponse:
+    return _page(
+        "Link expired or invalid",
+        "<p class='err'>This action link is no longer valid (links expire after "
+        "7 days and cannot be altered). Use the dashboard's Blocked screen instead.</p>",
+        status=400,
+    )
 
-    family = str(payload.get("family", ""))
+
+async def _resolve(db: AsyncSession, settings, token: str):
+    """(payload, site) for a valid token, or the error page to show instead."""
+    payload = read_action_token(settings.secret_key, token) if token else None
+    if payload is None:
+        return None, _invalid()
     action = str(payload.get("action", ""))
-    site_id = str(payload.get("site", ""))
     if action not in OVERRIDE_ACTIONS:
-        return _page(
+        return None, _page(
             "Unknown action",
             f"<p class='err'>Action <code>{html.escape(action)}</code> is not supported.</p>",
             status=400,
         )
-    site = await db.scalar(select(Site).where(Site.id == site_id))
+    site = await db.scalar(select(Site).where(Site.id == str(payload.get("site", ""))))
     if site is None:
-        return _page(
+        return None, _page(
             "Site not found",
             "<p class='err'>The site this link was issued for no longer exists.</p>",
             status=404,
         )
+    return (payload, site), None
 
+
+_VERB = {"allow": "allowed", "block": "blocked", "limit": "limited"}
+
+
+@router.get("/actions/low-confidence", response_class=HTMLResponse)
+async def low_confidence_confirm(
+    request: Request,
+    token: str = Query(...),
+    db: AsyncSession = Depends(get_db),
+):
+    found, error = await _resolve(db, request.app.state.settings, token)
+    if error is not None:
+        return error
+    payload, site = found
+    action = str(payload["action"])
+    fam = html.escape(str(payload.get("family", "")))
+    verb = _VERB.get(action, "cleared for")
+    button = {"allow": "Allow", "block": "Block", "limit": "Limit"}.get(action, "Clear")
+    return _page(
+        f"{button} {fam}?",
+        f"<p>This sets a site-wide override: <code>{fam}</code> will be "
+        f"<strong class='{'err' if action == 'block' else 'ok'}'>{verb}</strong> on "
+        f"<strong>{html.escape(site.name)}</strong>.</p>"
+        "<form method='post' action='/actions/low-confidence'>"
+        f"<input type='hidden' name='token' value='{html.escape(token, quote=True)}'>"
+        f"<p><button type='submit'>{button} {fam}</button></p></form>",
+    )
+
+
+@router.post("/actions/low-confidence", response_class=HTMLResponse)
+async def low_confidence_action(request: Request, db: AsyncSession = Depends(get_db)):
+    # A plain urlencoded form, parsed by hand (no python-multipart dependency).
+    try:
+        form = parse_qs((await request.body()).decode("utf-8"))
+    except UnicodeDecodeError:
+        form = {}
+    token = (form.get("token") or [""])[0]
+    found, error = await _resolve(db, request.app.state.settings, token)
+    if error is not None:
+        return error
+    payload, site = found
+    family = str(payload.get("family", ""))
+    action = str(payload["action"])
     try:
         result = await apply_family_action(
             db, site, family, action, actor="low-confidence-link", via="email-link"
@@ -103,9 +146,7 @@ async def low_confidence_action(
             status=422,
         )
 
-    verb = {"allow": "allowed", "block": "blocked", "limit": "limited"}.get(
-        action, "cleared for"
-    )
+    verb = _VERB.get(action, "cleared for")
     return _page(
         f"{verb.capitalize()}: {html.escape(result['family'])}",
         f"<p><code>{html.escape(result['family'])}</code> is now "

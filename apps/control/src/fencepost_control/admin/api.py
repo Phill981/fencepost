@@ -42,6 +42,7 @@ from fencepost_control.admin.access import (
     Admin,
     admin_count,
     admin_expires_at,
+    admin_origin_only,
     is_admin,
     mfa_fresh,
     record,
@@ -84,8 +85,12 @@ from fencepost_control.services.ratelimit import client_ip
 from fencepost_control.services.security import csrf_token_for
 from fencepost_control.services.stripe_objects import from_ts
 
-router = APIRouter(prefix="/admin/v1", tags=["admin"])
-auth_router = APIRouter(prefix="/admin/auth", tags=["admin"])
+router = APIRouter(
+    prefix="/admin/v1", tags=["admin"], dependencies=[Depends(admin_origin_only)]
+)
+auth_router = APIRouter(
+    prefix="/admin/auth", tags=["admin"], dependencies=[Depends(admin_origin_only)]
+)
 public_router = APIRouter(tags=["public"])
 consent_router = APIRouter(prefix="/auth/legal", tags=["auth"])
 

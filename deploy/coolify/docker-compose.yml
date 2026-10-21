@@ -229,16 +229,20 @@ services:
       # Operators (is_admin) by address, comma-separated.
       FENCEPOST_ADMIN_EMAILS: ${FENCEPOST_ADMIN_EMAILS:-}
       FENCEPOST_BLOCK_DISPOSABLE_EMAILS: ${FENCEPOST_BLOCK_DISPOSABLE_EMAILS:-1}
-      # Stripe. Empty = FakeStripe (its hosted pages answer 404 in production).
+      # Stripe: key + webhook secret, or FENCEPOST_BILLING_OFFLINE=1 to run
+      # without payments (FakeStripe sells nothing, /webhooks/stripe refuses
+      # everything). Neither → the control plane refuses to start.
       FENCEPOST_STRIPE_SECRET_KEY: ${FENCEPOST_STRIPE_SECRET_KEY:-}
       FENCEPOST_STRIPE_WEBHOOK_SECRET: ${FENCEPOST_STRIPE_WEBHOOK_SECRET:-}
+      FENCEPOST_BILLING_OFFLINE: ${FENCEPOST_BILLING_OFFLINE:-}
       FENCEPOST_STRIPE_AUTOMATIC_TAX: ${FENCEPOST_STRIPE_AUTOMATIC_TAX:-0}
       # Optional integrations.
       FENCEPOST_GITHUB_CLIENT_ID: ${FENCEPOST_GITHUB_CLIENT_ID:-}
       FENCEPOST_GITHUB_CLIENT_SECRET: ${FENCEPOST_GITHUB_CLIENT_SECRET:-}
       FENCEPOST_SLACK_SIGNING_SECRET: ${FENCEPOST_SLACK_SIGNING_SECRET:-}
-      # /metrics is public on the control domain: a token keeps it private.
-      FENCEPOST_METRICS_TOKEN: ${FENCEPOST_METRICS_TOKEN:-}
+      # /metrics needs this bearer token (required: the app refuses to start
+      # without one while metrics are enabled).
+      FENCEPOST_METRICS_TOKEN: ${FENCEPOST_METRICS_TOKEN:?}
       FENCEPOST_OTEL_ENDPOINT: ${FENCEPOST_OTEL_ENDPOINT:-}
       # Impressum in every email footer (keep in sync with the website).
       FENCEPOST_COMPANY_NAME: ${FENCEPOST_COMPANY_NAME:-[Firmenname]}

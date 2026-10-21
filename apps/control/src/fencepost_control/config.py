@@ -60,7 +60,11 @@ class Settings(BaseSettings):
             return field.default
         return value
 
-    environment: str = "dev"
+    # Fail closed: anything but an explicit dev/test runs with production
+    # rules (no dev secrets, no dev_link sign-in links, Secure cookies, no
+    # test fixtures). Local runs set FENCEPOST_ENVIRONMENT=dev
+    # (scripts/dev-split.sh, the sim lab, apps/control/.env), tests use test.
+    environment: str = "production"
     base_url: str = "http://localhost:8000"
     # The product's origin (app.<domain>): sign-in links, invites, Checkout
     # returns and every email link into the dashboard. The website's origin is
@@ -124,7 +128,8 @@ class Settings(BaseSettings):
 
     @property
     def secure_cookies(self) -> bool:
-        return self.environment == "production"
+        """Secure + ``__Host-`` cookies everywhere but an explicit dev/test."""
+        return self.environment not in DEV_ENVIRONMENTS
 
     @property
     def session_cookie_name(self) -> str:
@@ -269,7 +274,8 @@ class Settings(BaseSettings):
     # endpoints without sign-in plumbing; the app refuses to start with it
     # outside dev/test, and no lab or deployment sets it any more.
     open_dashboard: bool = False
-    cors_origins: str = "http://localhost:5173,http://localhost:8080"
+    # Extra credentialed browser origins besides dashboard/admin URL (rare).
+    cors_origins: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

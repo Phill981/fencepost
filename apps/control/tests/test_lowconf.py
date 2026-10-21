@@ -5,6 +5,8 @@ ever sent in tests (or in dev: FENCEPOST_RESEND_API_KEY / FENCEPOST_ALERT_FROM
 stay empty, which selects the console path).
 """
 
+from urllib.parse import urlencode
+
 import httpx
 import pytest
 from sqlalchemy import select
@@ -253,14 +255,35 @@ def test_alert_emailer_stays_console_until_both_envs_set():
 
 
 # --------------------------------------------------------------------------
-# Action links: GET /actions/low-confidence
+# Action links: GET /actions/low-confidence (confirm) + POST (apply)
 # --------------------------------------------------------------------------
+
+
+async def _apply(client, token: str):
+    return await client.post(
+        "/actions/low-confidence", content=urlencode({"token": token}),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+
+
+async def test_opening_the_link_only_asks(app, client):
+    """Mail scanners and link previews GET every link: that must change nothing."""
+    site_id = app.state.demo_site_id
+    token = sign_action_token(SECRET, site_id, "openai:gptbot", "block")
+    for _ in range(2):
+        resp = await client.get("/actions/low-confidence", params={"token": token})
+        assert resp.status_code == 200
+        assert "<form method='post' action='/actions/low-confidence'>" in resp.text
+        assert "Block openai:gptbot?" in resp.text
+    doc = (await client.get(f"/internal/v1/policies/{site_id}", headers=INTERNAL)).json()
+    assert doc["family_actions"] == {}
+
 
 async def test_action_link_applies_override_and_audits(app, client):
     site_id = app.state.demo_site_id
     token = sign_action_token(SECRET, site_id, "openai:gptbot", "block")
 
-    resp = await client.get("/actions/low-confidence", params={"token": token})
+    resp = await _apply(client, token)
     assert resp.status_code == 200
     assert resp.headers["content-type"].startswith("text/html")
     page = resp.text
@@ -288,7 +311,7 @@ async def test_action_link_applies_override_and_audits(app, client):
 async def test_action_link_allow(app, client):
     site_id = app.state.demo_site_id
     token = sign_action_token(SECRET, site_id, "anthropic:claudebot", "allow")
-    resp = await client.get("/actions/low-confidence", params={"token": token})
+    resp = await _apply(client, token)
     assert resp.status_code == 200
     assert "allowed" in resp.text
     doc = (await client.get(f"/internal/v1/policies/{site_id}", headers=INTERNAL)).json()
@@ -297,7 +320,7 @@ async def test_action_link_allow(app, client):
 
 async def test_action_link_rejects_tampered_token(app, client):
     token = sign_action_token(SECRET, app.state.demo_site_id, "openai:gptbot", "block")
-    resp = await client.get("/actions/low-confidence", params={"token": token + "x"})
+    resp = await _apply(client, token + "x")
     assert resp.status_code == 400
     assert "no longer valid" in resp.text
     # Nothing was applied.
@@ -315,7 +338,7 @@ async def test_action_link_unknown_site_is_404(client):
 
 async def test_action_link_unknown_family_is_422(app, client):
     token = sign_action_token(SECRET, app.state.demo_site_id, "martianbot", "block")
-    resp = await client.get("/actions/low-confidence", params={"token": token})
+    resp = await _apply(client, token)
     assert resp.status_code == 422
 
 

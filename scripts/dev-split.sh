@@ -33,7 +33,9 @@ trap cleanup EXIT INT TERM
 (
 	cd "$repo/apps/control"
 	[ -f .env ] && echo "  control plane: reading apps/control/.env"
-	FENCEPOST_DASHBOARD_URL="$app" \
+	# The control plane defaults to production rules; this is a dev run.
+	FENCEPOST_ENVIRONMENT="${FENCEPOST_ENVIRONMENT:-dev}" \
+		FENCEPOST_DASHBOARD_URL="$app" \
 		FENCEPOST_SITE_URL="$site" \
 		FENCEPOST_ADMIN_URL="$admin" \
 		FENCEPOST_BASE_URL="$app/_control" \

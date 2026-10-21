@@ -133,6 +133,32 @@ async def test_admin_url_is_a_cors_and_csrf_origin(settings):
     assert s.admin_origin == "https://admin.fencepost.dev"
 
 
+async def test_with_an_admin_host_the_admin_api_refuses_other_origins(client, app, admin):
+    """The product and the website are credentialed origins too; the admin API
+    answers the admin host only (reads included)."""
+    app.state.settings.admin_url = "https://admin.fencepost.dev"
+    app.state.settings.dashboard_url = "https://app.fencepost.dev"
+    for origin in ("https://app.fencepost.dev", "https://fencepost.dev", "https://evil.example"):
+        resp = await client.get("/admin/v1/kpis/overview", headers={"Origin": origin})
+        assert resp.status_code == 403, origin
+        assert resp.json()["detail"]["code"] == "admin_origin"
+        link = await client.post("/admin/auth/magic-link", json={"email": ADMIN},
+                                 headers={"Origin": origin})
+        assert link.status_code == 403
+    cross = await client.get("/admin/v1/session", headers={"Sec-Fetch-Site": "same-site"})
+    assert cross.status_code == 403
+    ok = await client.get("/admin/v1/kpis/overview",
+                          headers={"Origin": "https://admin.fencepost.dev"})
+    assert ok.status_code == 200, ok.text
+    # Not a browser (curl, the test client): no Origin, no Sec-Fetch-Site.
+    assert (await client.get("/admin/v1/kpis/overview")).status_code == 200
+
+
+async def test_without_an_admin_host_the_panel_on_the_product_origin_works(client, admin):
+    resp = await client.get("/admin/v1/kpis/overview", headers={"Origin": "http://localhost:5173"})
+    assert resp.status_code == 200
+
+
 # --- KPIs on known fixtures ------------------------------------------------------------
 
 
