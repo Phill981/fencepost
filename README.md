@@ -68,7 +68,9 @@ without a card.
 docker compose -f infra/docker-compose.dev.yml up -d
 
 # Control plane
-cd apps/control && uv sync && uv run uvicorn fencepost_control.main:app --reload --port 8000
+# (the control plane defaults to production rules; local runs say dev)
+cd apps/control && uv sync && FENCEPOST_ENVIRONMENT=dev uv run uvicorn fencepost_control.main:app --reload --port 8000
+# or both at once, website/product/admin on their own hosts: pnpm dev:split
 
 # Decision API
 cd services/decide && go run ./cmd/decide

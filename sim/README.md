@@ -179,7 +179,8 @@ Create a us site in the demo org, send it a few events, and check both stores:
 curl -s -c /tmp/fp.jar localhost:8000/auth/magic-link -H 'content-type: application/json' \
   -d "{\"email\":\"$LAB_OWNER\"}" >/dev/null
 TOKEN=$(docker compose logs control | grep -o 'token=[^ ]*' | tail -1 | cut -d= -f2)
-curl -s -b /tmp/fp.jar -c /tmp/fp.jar "localhost:8000/auth/callback?token=$TOKEN" >/dev/null
+curl -s -b /tmp/fp.jar -c /tmp/fp.jar -H 'Content-Type: application/json' \
+  -d "{\"token\":\"$TOKEN\"}" localhost:8000/auth/verify >/dev/null
 ORG=$(curl -s -b /tmp/fp.jar localhost:8000/api/v1/orgs | python3 -c 'import sys,json;print([o["id"] for o in json.load(sys.stdin) if o["name"]=="Demo Org"][0])')
 
 # 2. a us site and its key

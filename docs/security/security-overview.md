@@ -88,15 +88,17 @@ serving, unfiltered. See [business-continuity.md](business-continuity.md).
 
 - Development defaults for `FENCEPOST_SECRET_KEY`, `FENCEPOST_JWT_SECRET` and `FENCEPOST_INTERNAL_TOKEN` are
   shipped in code. Control plane and `decide` refuse to start with them (or with an empty value) unless
-  `FENCEPOST_ENVIRONMENT` is `dev` or `test`, so a deployment that forgets to set the environment still
-  runs with the dev secrets: production must set `FENCEPOST_ENVIRONMENT=production` on both.
-- The control plane still accepts the secret key as a `key` query parameter on `/internal/v1/entitlements`
-  for `decide` builds older than the `X-Fencepost-Key` header; current `decide` sends the header only. The
-  query fallback should be removed once every `decide` is upgraded.
+  `FENCEPOST_ENVIRONMENT` is `dev` or `test`. The control plane defaults to `production` when the variable is
+  missing (fail closed); `decide`'s own default is reviewed separately, so production still sets
+  `FENCEPOST_ENVIRONMENT=production` on both.
+- Outside dev/test the control plane also refuses to start without `FENCEPOST_METRICS_TOKEN` (while metrics
+  are on) and without a billing setup (Stripe key + webhook secret, or `FENCEPOST_BILLING_OFFLINE=1`, under
+  which FakeStripe sells nothing and `/webhooks/stripe` refuses every event).
 - Rate limits (sign-in per IP and per email, second factor per user, API per session/token) count per
   process unless `FENCEPOST_REDIS_URL` is set; with several replicas and no Redis the effective limit is
   that many times higher. Behind a proxy, `FENCEPOST_TRUSTED_PROXY_HOPS` must be set or every client shares
-  the proxy's IP bucket. There is no account lockout beyond these windows.
+  the proxy's IP bucket. Ten wrong second-factor codes in a day pause code sign-in for that account for
+  the rest of the day and email it; there is no lockout for sign-in links beyond the rate limits.
 - CSRF protection (`apps/control/src/fencepost_control/middleware.py`) relies on a session-bound token plus an
   `Origin`/`Sec-Fetch-Site` check. A request with neither header from a non-browser client is only stopped by
   the token, which is the intended design; it does not protect against an XSS on a trusted origin.

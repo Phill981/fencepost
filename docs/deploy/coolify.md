@@ -216,12 +216,18 @@ openssl rand -hex 32     # einmal pro Secret ausführen
 | `FENCEPOST_SITE_URL` | `https://<domain>` | Website-Origin: Build-Arg `PUBLIC_SITE_URL` (Canonical/OG, Host-Weiche), Mail-Footer, Report-Links; CORS/CSRF |
 | `FENCEPOST_APP_URL` | `https://app.<domain>` | Produkt-Origin: Build-Arg `PUBLIC_APP_URL`, `FENCEPOST_DASHBOARD_URL` (Sign-in-, Einladungs-, Checkout-Links, Mail-Buttons); CORS/CSRF. Beide gleich = Website und Produkt auf einem Origin |
 
-| `FENCEPOST_ADMIN_URL` | `https://admin.<domain>` | Admin-Panel-Origin (empfohlen; [5a](#5a-admin-panel)): Build-Arg `PUBLIC_ADMIN_URL`, Ziel der Admin-Anmeldelinks; CORS/CSRF. Leer = `/admin` auf `app.<domain>` |
+| `FENCEPOST_ADMIN_URL` | `https://admin.<domain>` | Admin-Panel-Origin (empfohlen; [5a](#5a-admin-panel)): Build-Arg `PUBLIC_ADMIN_URL`, Ziel der Admin-Anmeldelinks; CORS/CSRF. Gesetzt, beantwortet die Admin-API nur noch Anfragen von genau diesem Origin. Leer = `/admin` auf `app.<domain>` |
+| `FENCEPOST_METRICS_TOKEN` | `openssl rand -hex 32` | **Pflicht:** Bearer-Token für `/metrics` (listet sonst die Sites aller Kunden); ohne Token startet die Control-Plane nicht (die Compose-Datei verlangt ihn mit `:?`) |
+| `FENCEPOST_STRIPE_SECRET_KEY` + `FENCEPOST_STRIPE_WEBHOOK_SECRET` **oder** `FENCEPOST_BILLING_OFFLINE=1` | Stripe-Keys / `1` | **Pflicht, eins von beiden:** Live-Billing (Schritte in `apps/control/README.md` → „Going live with Stripe“, Webhook-URL `https://control.<domain>/webhooks/stripe`) oder bewusst ohne Zahlungen: dann läuft FakeStripe, niemand kann einen Tarif kaufen (Tarife nur im Admin-Panel), und `/webhooks/stripe` lehnt jedes Ereignis ab. Ohne beides startet die Control-Plane nicht; das Start-Log nennt den Modus (`billing: …`) |
 
 Die Control-Plane und Decide **verweigern den Start**, wenn eines ihrer Secrets
 leer ist oder dem Dev-Default entspricht (`refusing to start … with the shipped
-dev value`), sobald `FENCEPOST_ENVIRONMENT` nicht `dev`/`test` ist — und die
-Compose-Datei setzt `production` fest.
+dev value`), sobald `FENCEPOST_ENVIRONMENT` nicht `dev`/`test` ist. Die
+Control-Plane nimmt ohne Angabe ohnehin `production` an (nur ein ausdrückliches
+`dev`/`test` schaltet Dev-Secrets, `dev_link`, `/docs` und FakeStripe-Webhooks
+frei); die Compose-Datei setzt `production` zusätzlich fest. Ebenso verweigert
+sie den Start ohne `FENCEPOST_METRICS_TOKEN` (solange Metriken an sind) und
+ohne Billing-Konfiguration (Tabelle oben).
 
 **Optional** (haben in der Compose-Datei einen leeren oder den Code-Default):
 
@@ -232,8 +238,8 @@ Compose-Datei setzt `production` fest.
 | `FENCEPOST_EMAIL_REPLY_TO` | optional: `Reply-To` für alle Mails (ein betreutes Postfach) |
 | `FENCEPOST_ADMIN_EMAILS` | kommagetrennte Adressen, die beim Login Betreiber-Rechte (`is_admin`) bekommen; nur hier, nie im Repository |
 | `FENCEPOST_BLOCK_DISPOSABLE_EMAILS` | Standard `1`: Registrierungen mit Wegwerf-Adressen ablehnen |
-| `FENCEPOST_STRIPE_SECRET_KEY`, `FENCEPOST_STRIPE_WEBHOOK_SECRET`, `FENCEPOST_STRIPE_AUTOMATIC_TAX` | Live-Billing; die Schritte stehen in `apps/control/README.md` → „Going live with Stripe“. Webhook-URL: `https://control.<domain>/webhooks/stripe`. Ohne Key läuft FakeStripe, dessen Checkout-Seiten in `production` 404 liefern — niemand kauft versehentlich mit einer Testkarte |
-| `FENCEPOST_METRICS_TOKEN` | `openssl rand -hex 32`; `/metrics` auf `control.<domain>` ist sonst für jeden lesbar |
+| `FENCEPOST_STRIPE_AUTOMATIC_TAX` | nur live: Stripe Tax berechnet die USt im Checkout |
+| `FENCEPOST_CONSOLE_EMAILER_UNSAFE` | nur für Weg B (Abschnitt 7): ohne Resend-Key stehen Mails samt Anmeldelinks im Log; danach wieder entfernen |
 | `FENCEPOST_CORS_ORIGINS` | nur für einen weiteren Browser-Origin außer Website und Produkt (die beiden sind automatisch erlaubt) |
 | `FENCEPOST_ADMIN_EMAILS` | kommagetrennte Adressen der Admins (nur hier in Coolify, nie im Repo); siehe [5a](#5a-admin-panel) |
 | `FENCEPOST_COMPANY_NAME`, `_LEGAL_FORM`, `_ADDRESS`, `_REGISTER`, `_VAT_ID`, `_EMAIL` | Rückfall für das Impressum im Mail-Footer; das im Admin-Panel gepflegte Firmenprofil hat Vorrang |
@@ -354,10 +360,14 @@ die Owner-Rolle anlegt; danach das Onboarding. Steht die eigene Adresse in
 `FENCEPOST_ADMIN_EMAILS`, bekommt der Account Betreiber-Rechte.
 
 **Weg B — ohne Resend: der Link steht im Log.** Ohne Resend-Key benutzt die
-Control-Plane den *Console-Emailer*: er versendet nichts, sondern schreibt jede
-Mail als Logzeile. Das gilt auch in `production` — nur den `dev_link` in der
-API-Antwort (und den „Link öffnen“-Button im Dashboard) gibt es ausschließlich
-in `dev`/`test`. Also:
+Control-Plane den *Console-Emailer*: er versendet nichts. In `production`
+schreibt er standardmäßig nur Empfänger und Betreff ins Log, nie den Inhalt —
+ein Anmeldelink im Log wäre für jeden mit Log-Zugriff ein Generalschlüssel.
+Für den allerersten Account setzen Sie deshalb vorübergehend
+`FENCEPOST_CONSOLE_EMAILER_UNSAFE=1` (Coolify → Environment Variables,
+neu deployen); dann steht die ganze Mail im Log. Den `dev_link` in der
+API-Antwort (und den „Link öffnen“-Button im Dashboard) gibt es weiterhin
+ausschließlich in `dev`/`test`. Also:
 
 1. `https://app.<domain>/signup` ausfüllen und absenden (das Dashboard meldet
    „Mail verschickt“).
@@ -371,11 +381,14 @@ in `dev`/`test`. Also:
    https://app.<domain>/login/verify?token=eyJ...
    ```
 
-3. Den Link im Browser öffnen. Fertig — Session-Cookie gesetzt, Onboarding
-   startet.
+3. Den Link im Browser öffnen und mit „Weiter als …“ bestätigen (ein Link, den
+   dieser Browser nicht selbst angefordert hat, fragt immer nach). Fertig —
+   Session-Cookie gesetzt, Onboarding startet.
+4. `FENCEPOST_CONSOLE_EMAILER_UNSAFE` wieder entfernen und neu deployen.
 
-Sicherheitshinweis zu Weg B: Wer die Container-Logs lesen kann, kann sich als
-jede Adresse anmelden. Für den allerersten Account ist das in Ordnung; bevor
+Sicherheitshinweis zu Weg B: Solange `FENCEPOST_CONSOLE_EMAILER_UNSAFE=1`
+gesetzt ist, kann sich jeder mit Zugriff auf die Container-Logs als jede Adresse
+anmelden. Für den allerersten Account ist das in Ordnung; bevor
 Teammitglieder eingeladen oder Kunden zugelassen werden, Resend konfigurieren.
 Rate-Limits greifen trotzdem (5 Links pro Adresse / 15 min, 30 Login-Schritte
 pro IP / 10 min).
@@ -771,14 +784,16 @@ Compose-Datei hängt:
 - [ ] Ressource: Build Pack Docker Compose, Base Directory `/deploy/coolify`, Compose Location `/docker-compose.yml`, *Connect to predefined network* aus
 - [ ] Domains pro Service mit `https://` und Container-Port; `SERVICE_URL_*` gefüllt
 - [ ] Fünf Secrets mit `openssl rand -hex 32`, im Passwort-Manager gesichert
-- [ ] `FENCEPOST_METRICS_TOKEN` gesetzt
+- [ ] `FENCEPOST_METRICS_TOKEN` gesetzt (Pflicht)
+- [ ] Stripe-Keys + Webhook-Secret **oder** `FENCEPOST_BILLING_OFFLINE=1`; das Start-Log der Control-Plane nennt `billing: …`
+- [ ] `FENCEPOST_CONSOLE_EMAILER_UNSAFE` nicht (mehr) gesetzt
 - [ ] Erstes Deploy grün: alle Container healthy, `clickhouse-init: done`, Alembic-Upgrade gelaufen, `Seeded … demo: {'skipped': True …}`
 - [ ] `/healthz` ×3 und `/auth/config` (`"environment":"production","dev_links":false`) von außen
 - [ ] Erster Account (Resend oder Link aus dem Log), TOTP aktiviert
 - [ ] Resend-Key + verifizierte Absenderdomain, bevor Dritte eingeladen werden
 - [ ] Site + Live-Key angelegt, SDK zeigt im Dashboard das erste Event
 - [ ] `/v1/license` → JWT, `/v1/decide` → Verdict, Zeile in `fencepost.events`
-- [ ] Stripe live (Produkte, Portal, Webhook, Keys) — oder bewusst noch FakeStripe
+- [ ] Stripe live (Produkte, Portal, Webhook, Keys) — oder bewusst noch offline (`FENCEPOST_BILLING_OFFLINE=1`)
 - [ ] Impressum-Variablen gesetzt; Legal-Texte der Website veröffentlicht
 - [ ] Backups: Hetzner-Backups an, Postgres-Dump-Cron mit zweitem Speicherort, ClickHouse-Backup wöchentlich, Restore-Test terminiert
 - [ ] Uptime-Monitor auf die drei `/healthz`, Coolify-Notifications an

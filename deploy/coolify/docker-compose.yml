@@ -221,8 +221,11 @@ services:
       FENCEPOST_TABLES_S3_ACCESS_KEY: ${FENCEPOST_TABLES_S3_ACCESS_KEY:-}
       FENCEPOST_TABLES_S3_SECRET_KEY: ${FENCEPOST_TABLES_S3_SECRET_KEY:-}
       FENCEPOST_TABLES_SIGNING_KEY: ${FENCEPOST_TABLES_SIGNING_KEY:-}
-      # Email. Empty = console emailer (sign-in links only in the logs).
+      # Email. Empty = console emailer: logs recipient + subject only; set
+      # FENCEPOST_CONSOLE_EMAILER_UNSAFE=1 briefly for the first account
+      # (the whole mail incl. sign-in link in the log, guide section 7).
       FENCEPOST_RESEND_API_KEY: ${FENCEPOST_RESEND_API_KEY:-}
+      FENCEPOST_CONSOLE_EMAILER_UNSAFE: ${FENCEPOST_CONSOLE_EMAILER_UNSAFE:-}
       FENCEPOST_EMAIL_FROM: ${FENCEPOST_EMAIL_FROM:-Fencepost <login@fencepost.dev>}
       FENCEPOST_ALERT_FROM: ${FENCEPOST_ALERT_FROM:-}
       FENCEPOST_EMAIL_REPLY_TO: ${FENCEPOST_EMAIL_REPLY_TO:-}

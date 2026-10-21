@@ -229,8 +229,8 @@ website, country, vat_id?, job_role, company_size, primary_goals[], heard_about?
 plan?, first_name?, last_name?, accept_terms?, marketing_opt_in?}` (step 2),
 `PATCH /auth/profile {first_name?, last_name?, job_role?, heard_about?,
 marketing_opt_in?, notification_emails?, timezone?}`, `POST /email/unsubscribe {token}`,
-`POST /auth/verify {token}`, `GET /auth/callback?token=`, `GET /auth/github?next=`
-(+callback), `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/sessions`,
+`POST /auth/verify {token}`, `POST /auth/verify/preview {token}`, `GET /auth/callback?token=`
+(redirect only), `GET /auth/github?next=` (+callback), `POST /auth/logout`, `POST /auth/logout-all`, `GET /auth/sessions`,
 `DELETE /auth/sessions/{id}`, `POST /auth/sessions/revoke-others`, `GET /auth/csrf`,
 `GET /auth/me` (with `locale`), `PATCH /auth/me {locale: "en"|"de"|null}` (the
 language of app and emails; null = follow the browser), the account endpoints of Settings (below, "The user's own
@@ -244,7 +244,13 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
   them with `POST /auth/verify` (sets the cookie, returns `{ok, next, created}`).
   A link works **once** (its nonce is stored in `magic_link_redemptions`) and for
   15 minutes; failures are 400 with `detail.code` = `expired` | `used` |
-  `invalid`. `GET /auth/callback` redeems the same way and redirects (scripts).
+  `invalid`. Nothing redeems a link on a GET: `GET /auth/callback?token=`
+  (older links, scripts) only redirects to `/login/verify?token=…`.
+  **Login CSRF:** `/login/verify` first calls `POST /auth/verify/preview`
+  (`{email, signup}`, nothing used up) and redeems at once only when this
+  browser asked for a link to that address (the dashboard remembers the
+  request for 20 minutes, `lib/auth/requested-link.ts`); otherwise it shows
+  "Sign in with this link? … as {email}" and waits for a click.
 - **Two-step sign-up** (`services/accounts.py`, `services/signup.py`).
   Step 1 `POST /auth/signup` creates nothing: the signed link carries the
   names, the consent (time, IP prefix, UA hash) and the newsletter choice.
@@ -270,6 +276,11 @@ management token gets 403), and the TOTP endpoints under `/auth/mfa` (below).
   `company_size` and `primary_goals` come from fixed lists. Settings → Company
   edits go through `PATCH /orgs/{id}` with the same checks (a new country
   re-checks the stored VAT ID).
+- **GitHub OAuth** carries a random `state` and a PKCE S256 challenge; state and
+  verifier sit in the signed, HttpOnly `fp_gh_state` cookie (10 minutes) and
+  the callback refuses a missing or different state (400 `github_state`)
+  before any code exchange; the exchange sends `code_verifier` and the
+  `redirect_uri` (URL-encoded in the authorize URL).
 - **GitHub** from the sign-up page passes `accept_terms=1&marketing=0|1`;
   they travel in the signed `fp_gh_signup` cookie and a new account gets its
   consent rows with `source='github'` (names from the GitHub profile). From
@@ -326,7 +337,11 @@ Sessions only; a management token gets 403.
   only have the all-off switch. Sign-in links, security notices, invites,
   failed payments and paid invoices are always sent.
 - **Email change** (`services/email_change.py`, `pending_email_changes`):
-  `POST /auth/email-change {email}` → 202 `{sent, email, expires_in: 900}`.
+  `POST /auth/email-change {email, code?}` → 202 `{sent, email, expires_in: 900}`.
+  **Re-authentication first:** with TOTP on, `code` (a current authenticator
+  code; 403 `reauth_mfa` without, 400 when wrong); without TOTP, the session
+  must be younger than 15 minutes (403 `reauth_required`; the dashboard then
+  offers a sign-in link to the current address).
   The address is validated like sign-up (422 `same_email`,
   `disposable_email`, …) and rate limited per user (5 per hour) and per
   address (the sign-in limit). A free address gets a 15-minute, single-use
@@ -340,14 +355,19 @@ Sessions only; a management token gets 403.
   when the address was taken meanwhile; otherwise `users.email` switches,
   `email_verified_at` is set, an all-off suppression moves along, every org
   of the user logs `user.email_changed`, and the old address gets a notice.
-  Sessions stay signed in. The three templates are English only for now.
+  Every other session of the account ends (`sessions.revoke_all`); the
+  confirming browser keeps its session when it is the account's own.
 - **Sessions**: `GET /auth/sessions` adds `ip_prefix` (the /24 or /48 the
-  session was created from, `user_sessions.ip_prefix`); `POST
+  session was created from, `user_sessions.ip_prefix`) and `device` (`{browser,
+  os}`; `user_agent` is that label as text — only `Chrome|macOS`-style labels
+  are stored, never the raw User-Agent). Ended sessions are deleted 30 days
+  after they expired or were revoked (daily job); `POST
   /auth/sessions/revoke-others` → `{revoked}` keeps the calling session.
 - **Export**: `GET /auth/export` → a JSON attachment
   (`fencepost-account-export/1`): profile, legal consents, memberships,
   notification settings, a pending email change, sessions (no hashes) and up
-  to 1000 audit rows the user made. Org data is the owner's org export.
+  to 1000 audit rows the user made in orgs they belong to. Org data is the
+  owner's org export.
 - **Deletion preview**: `GET /auth/account/deletion` → `{blocking,
   deleted_with_account, kept, mfa_required}` (see `POST
   /api/v1/account/delete` under "Data deletion and export").
@@ -381,13 +401,16 @@ Sessions only; a management token gets 403.
   `{"code": "csrf"}`. Not checked: `Authorization: Bearer` management-token
   calls, requests without a session cookie, and endpoints with their own
   signature or secret (`/internal/*`, `/webhooks/stripe`, `/slack/interactions`,
-  `/slack/action`, the dev/test-only `/fake-stripe/*`). The sign-in steps
+  `/slack/action`, `/actions/low-confidence` (the signed token in the form),
+  the dev/test-only `/fake-stripe/*`). The sign-in steps
   (`/auth/magic-link`, `/auth/signup`, `/auth/verify`, `/auth/mfa/verify`) get
   the origin check but no token, so a stale cookie never locks anyone out.
 - **Rate limits** (`services/ratelimit.py`, fixed windows, Redis when
   `FENCEPOST_REDIS_URL` is set, else per-process memory): sign-in steps per IP,
-  magic-link/sign-up mails per address, second-factor attempts per user (5 per
-  5 minutes), and the API per session or management token. Over the limit:
+  magic-link/sign-up/admin-link mails per address, second-factor attempts per
+  user (5 per 5 minutes; 10 wrong codes in a day pause code sign-in until the
+  day's window ends and email the account, `mfa_locked`), and the API per
+  session or management token. Over the limit:
   `429` with `Retry-After` (seconds).
 - **Management tokens** expire: `POST /api/v1/orgs/{id}/tokens` takes
   `expires_at` (a future ISO datetime, or `"never"`) **or** `expires_in_days`
@@ -397,6 +420,20 @@ Sessions only; a management token gets 403.
   the 90-day default. Expiry is enforced on every request (401
   `Management token expired`); tokens created before expiry existed have
   `expires_at = null` and never expire. `last_used_at` is updated on every use.
+  A token acts as `admin` for automation but never creates tokens or invites,
+  promotes or removes people: 403 `humans_only` (management and dashboard
+  API). Scopes are planned (TODO.md).
+- **Security headers** (`middleware.SecurityHeadersMiddleware`): every
+  response gets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer`; HTML without its own policy a restrictive
+  CSP (inline styles, forms to this origin, no framing); with an https
+  `FENCEPOST_BASE_URL` also HSTS. Routes that set their own header keep it
+  (the white-label report, `/r/<token>` with the boot script's hash).
+- **Admin origin:** with `FENCEPOST_ADMIN_URL` set, `/admin/v1/*` and
+  `/admin/auth/*` refuse any other `Origin` (403 `admin_origin`, reads
+  included) and cross-site requests without one.
+- **Access log:** `token`, `t`, `key`, `code` and `state` query values are
+  redacted in uvicorn's access log.
 
 ### Public website endpoints (`api/public.py`)
 
@@ -433,10 +470,13 @@ No session, rate limited per client IP, CORS like everything else.
 once, sha256 at rest; other sessions are ended); `POST /auth/mfa/recovery-codes
 {code}` issues new ones; `POST /auth/mfa/disable {code}`. With TOTP on, no way
 in creates a session directly: `POST /auth/verify` answers
-`{ok, next, mfa_required: true}`, `GET /auth/callback` and the GitHub callback
-redirect to `<dashboard>/login/verify?mfa=1&next=…`; all set `fp_mfa`, and
+`{ok, next, mfa_required: true}`, the GitHub callback redirects to `<dashboard>/login/verify?mfa=1&next=…`; all set `fp_mfa`, and
 `POST /auth/mfa/verify {code}` (TOTP or recovery code) then signs in. Codes are
-RFC 6238 (SHA-1, 30 s, 6 digits, ±1 step), never accepted twice; the secret is
+RFC 6238 (SHA-1, 30 s, 6 digits, ±1 step), never accepted twice (the step and
+a recovery code are claimed by a conditional `UPDATE`, so concurrent requests
+cannot share a code); 10 wrong codes a day pause code sign-in for the rest of
+the day (429), email the account (`mfa_locked`, en/de) and log
+`user.mfa_locked`; the secret is
 Fernet-encrypted under a key derived from `FENCEPOST_SECRET_KEY`, so rotating
 that key disables enrolled authenticators (recovery codes keep working). The
 dashboard has the second sign-in step on `/login/verify` and the enrolment in
@@ -562,7 +602,9 @@ the site owner's own invoice. Gated by `pay_per_crawl` (Growth+).
 
 Owner-only, signed-in users only (management tokens are refused). Destructive
 calls are two-step: without `confirm` they change nothing and return
-`{confirm_required, confirm_token, expires_in: 600, will_delete}` (row counts
+`{confirm_required, confirm_token, expires_in: 600, will_delete}` (the token
+works **once**; a refused action, e.g. a typo in the typed confirmation,
+leaves it usable) (row counts
 per table); repeating the call with `{"confirm": "<token>"}` within 10 minutes
 executes it. The token is bound to the action, the target and the caller.
 
@@ -631,10 +673,14 @@ uv run fencepost-control admin export-org <org_id> -o export.zip [--analytics]
 Dashboard/management API (`/api/v1/*`, session cookie **or** `Authorization:
 Bearer <mgmt token>`, org-scoped):
 
-- `orgs` — CRUD, members (add by email, `PATCH …/members/{user}` role change), mgmt tokens
+- `orgs` — CRUD, members (`POST …/members {email, role}` sends an **invite**,
+  `{id, email, role, status, expires_at}`; nobody joins before accepting it;
+  `PATCH …/members/{user}` role change), mgmt tokens
   (secret shown once; expiry enforced, see "Sessions, cookies, CSRF, rate limits"), audit log. Role rules live in `services/team.py`: only owners grant or
   touch the owner role, and the last owner can be neither demoted nor removed
-- `orgs/{id}/sites` + `sites/{id}` — sites CRUD (plan limits enforced)
+- `orgs/{id}/sites` + `sites/{id}` — sites CRUD (plan limits enforced). A
+  site's `status` follows billing and is not writable (`PATCH {status}` → 422
+  `site_status_readonly`)
 - `sites/{id}/keys` — create (`fp_live_…`/`fp_test_…`, secret shown **once**,
   sha256 at rest), rotate (old key gets a 24h overlap window), masked list
 - `sites/{id}/policy` — GET current, `PUT …/draft`, `POST …/compile`
@@ -646,7 +692,13 @@ Bearer <mgmt token>`, org-scoped):
 - `sites/{id}/usage` — hourly counters; `sites/{id}/events` — ClickHouse proxy,
   or deterministic demo data (`"demo": true`) when `CLICKHOUSE_URL` is unset
 - `sites/{id}/alert-rules` + `alert-events` — alert rules CRUD and fired events (deleting a
-  rule deletes its events)
+  rule deletes its events). Rule destinations are validated: `{destination_id}`
+  of this site, `{owner: true}`, inline `{type: "slack", url}` only on
+  `hooks.slack.com/services/…`, inline `{type: "email", to}` only to members of
+  the org (others are also skipped at delivery for rows written earlier);
+  webhooks only as destinations (422 `inline_destination_kind`). The Slack
+  sender re-checks the host and posts without redirects, proxies or private
+  addresses
 - `orgs/{id}/billing` — summary, `POST …/checkout`, `POST …/portal` (`{"plan"?}` deep-links
   to confirming a plan change), `GET …/invoices`, `PUT …/spend-cap`; `GET /api/v1/billing/plans`.
   Checkout, portal and spend cap are owner-only.
@@ -767,9 +819,11 @@ Low-confidence flow: the hourly job
 (`fencepost_control.services.jobs.run_hourly_tasks`, started alongside the
 daily one by `FENCEPOST_ENABLE_SCHEDULER=1`) scans ClickHouse for unsure-band
 events (score 20–60) on enforced traffic, and for each family×route group over
-`FENCEPOST_LOWCONF_MIN` emails the org owner two one-click links
-(`GET /actions/low-confidence?token=<itsdangerous-signed, 7-day expiry>`) that
-block or allow the family through the same `family_actions` mechanism, and
+`FENCEPOST_LOWCONF_MIN` emails the org owner two action links
+(`GET /actions/low-confidence?token=<itsdangerous-signed, 7-day expiry>`). The
+GET only shows a confirmation page (mail scanners open every link); its form
+`POST`s the token and that blocks or allows the family through the same
+`family_actions` mechanism, and
 records an `alert_events` row (kind `low_confidence`). Emails go through the
 Emailer abstraction: with the default empty `FENCEPOST_RESEND_API_KEY` /
 `FENCEPOST_ALERT_FROM` they are only logged to the console.
@@ -878,7 +932,9 @@ Metrics: `GET /metrics` serves Prometheus exposition text —
 `fencepost_decisions_total{site,name}` and `fencepost_blocked_total{site,name}`
 from `usage_hourly`, `fencepost_sites_total`, `fencepost_events_ingested_total`
 (last hour, omitted when ClickHouse is absent rather than reported as zero)
-and process uptime. Results are cached for 30 s so frequent scrapes cannot
+and process uptime. Outside dev/test it needs `Authorization: Bearer
+$FENCEPOST_METRICS_TOKEN` (the app refuses to start without a token while
+metrics are on). Results are cached for 30 s so frequent scrapes cannot
 become a database load problem, and an unreachable ClickHouse degrades to the
 Postgres-backed counters instead of failing the scrape. Point Grafana at it
 directly.
@@ -891,7 +947,8 @@ extra field) and never 500s.
 
 Internal API (`/internal/v1/*`, header `X-Internal-Token`):
 
-- `GET /entitlements?key=<secret>` → `{site_id, plan, status}`; 404 unknown,
+- `GET /entitlements` with `X-Fencepost-Key: <secret>` (the old `?key=` query
+  is gone) → `{site_id, plan, status}`; 404 unknown,
   402 when suspended; updates `last_seen_at/_host`
 - `GET /policies/{site_id}` → latest compiled policy JSON
 - `POST /usage` → batched hourly counters, upserted into `usage_hourly`
@@ -944,13 +1001,18 @@ With `FENCEPOST_STRIPE_SECRET_KEY` unset the gateway is `FakeStripe`
 - Every state change is emitted as the event Stripe would send
   (`customer.subscription.created/updated/deleted`, `invoice.paid`,
   `invoice.payment_failed`, `checkout.session.completed`), signed with
-  Stripe's `t=…,v1=…` scheme and applied through the same
-  verify → `apply_stripe_event` path as `POST /webhooks/stripe`.
+  Stripe's `t=…,v1=…` scheme with a secret derived from
+  `FENCEPOST_SECRET_KEY` (never a published constant) and applied through
+  the same verify → `apply_stripe_event` path as `POST /webhooks/stripe`.
 - Objects live in the `fake_stripe_objects` table, so sessions, subscriptions
   and invoices survive a restart.
-- The hosted-page API (`/fake-stripe/api/*`) answers 404 unless
-  `FENCEPOST_ENVIRONMENT` is `dev` or `test`, so a deployment that forgot its
-  Stripe key never sells plans for a test card.
+- Only in `dev`/`test`: the hosted-page API (`/fake-stripe/api/*`) and
+  FakeStripe events on `POST /webhooks/stripe`. Elsewhere the app starts on
+  FakeStripe only with `FENCEPOST_BILLING_OFFLINE=1`; then nobody can buy a
+  plan and `POST /webhooks/stripe` answers 404 to every event, signed or not
+  (a published fake secret must never activate a paid plan). The startup log
+  says which mode runs (`billing: live Stripe …` / `billing: OFFLINE …` /
+  `billing: FakeStripe (offline, dev/test) …`).
 
 ## Going live with Stripe
 

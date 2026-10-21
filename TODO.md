@@ -32,7 +32,10 @@ Identified 2026-10-15. The backend for most of these exists; what is missing is 
   - [x] Refuse to start outside dev/test with the default secrets (FENCEPOST_SECRET_KEY, FENCEPOST_JWT_SECRET, FENCEPOST_INTERNAL_TOKEN)
   - [x] Constant-time comparison for the internal token
   - [x] decide sends the SDK secret key in `X-Fencepost-Key` instead of a query parameter
-  - [ ] Drop the deprecated `?key=` fallback on /internal/v1/entitlements once every decide is upgraded
+  - [x] Drop the deprecated `?key=` fallback on /internal/v1/entitlements (decide sends `X-Fencepost-Key`)
+  - [x] Control-plane auth audit (2026-10-21, apps/control README + docs/security/access-control.md): FakeStripe never accepts webhooks outside dev/test (per-deployment fake secret, production needs Stripe keys or `FENCEPOST_BILLING_OFFLINE=1`); fail-closed `FENCEPOST_ENVIRONMENT` default `production`; admin role on dashboard policy/key/override writes + lint test over all non-GET dashboard routes; validated alert-rule destinations and a guarded Slack client; management tokens never mint tokens or change people; adding a member only invites; GitHub OAuth state + PKCE and a confirm step for foreign sign-in links; site status not writable; metrics token required, API docs dev-only, security headers, admin-origin check; email change re-auth; TOTP replay-safe claims + daily lockout with notice; single-use confirmation tokens; device labels instead of User-Agents, session/audit retention
+  - [ ] Management-token scopes (read-only, policy, sites, billing) instead of one admin-equivalent scope; tokens today cannot create tokens or change people, but can do everything else an admin can
+  - [ ] Legal-consent retention: delete `legal_consents` 3 years after the account is deleted (policy in docs/security/access-control.md, not automated)
   - [x] CSRF protection: global middleware, trusted Origin + session-bound `X-CSRF-Token` on every cookie-authenticated mutation (Bearer, internal, Stripe/Slack signed endpoints exempt); dashboard client sends it
   - [x] Rate limits: sign-in per IP and per email, second factor per user, API per session/token (Redis or in-memory, 429 + Retry-After)
   - [x] Cookie flags: HttpOnly, SameSite=Lax, Path=/, Secure + `__Host-` prefix in production
