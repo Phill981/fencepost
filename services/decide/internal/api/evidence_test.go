@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/fencepost-dev/fencepost/services/decide/internal/events"
+	"github.com/fencepost-dev/fencepost/services/decide/internal/ratelimit"
 	"github.com/fencepost-dev/fencepost/services/decide/internal/reputation"
 )
 
@@ -84,16 +85,12 @@ func TestEventsEndpointIsBoundedAndNeverFeedsReputation(t *testing.T) {
 	if code := postEventsRaw(t, ts, jwt, []byte(big)); code != http.StatusRequestEntityTooLarge {
 		t.Errorf("oversized batch: http %d, want 413", code)
 	}
-	limited := false
-	batch := "[" + strings.TrimSuffix(strings.Repeat(`{"rid":"r"},`, MaxEventsPerBatch), ",") + "]"
-	for i := 0; i < eventsSiteBurst/MaxEventsPerBatch+2; i++ {
-		if postEventsRaw(t, ts, jwt, []byte(batch)) == http.StatusTooManyRequests {
-			limited = true
-			break
-		}
+	s.EventsLimiter = ratelimit.NewBuckets(0.001, 10, 10) // deterministic: a 10-row budget
+	if code := postEventsRaw(t, ts, jwt, []byte(`[{"rid":"a"},{"rid":"b"},{"rid":"c"},{"rid":"d"},{"rid":"e"},{"rid":"f"}]`)); code != http.StatusAccepted {
+		t.Errorf("within budget: http %d", code)
 	}
-	if !limited {
-		t.Error("no 429 after exceeding the per-site burst")
+	if code := postEventsRaw(t, ts, jwt, []byte(`[{"rid":"a"},{"rid":"b"},{"rid":"c"},{"rid":"d"},{"rid":"e"}]`)); code != http.StatusTooManyRequests {
+		t.Errorf("over the per-site budget: http %d, want 429", code)
 	}
 	deadline := time.Now().Add(3 * time.Second)
 	var rows []json.RawMessage
