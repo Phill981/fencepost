@@ -154,6 +154,7 @@ func main() {
 	reputations := regionalReputation(ctx, rdb)
 	policies := policy.NewProvider(controlURL, internalToken)
 	if syncOn {
+		syncCfg.Environment = environment
 		startTableSync(ctx, syncCfg, store, policies)
 	}
 
