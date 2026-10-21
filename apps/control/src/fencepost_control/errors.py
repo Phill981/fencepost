@@ -88,6 +88,9 @@ MESSAGES: dict[str, str] = {
     "no_site_override": "No site to set an override for",
     "no_site_benchmarks": "No site for benchmarks",
     "site_not_found": "Site not found",
+    "site_status_readonly": (
+        "A site's status follows billing and cannot be changed through the API."
+    ),
     "org_not_found": "Org not found",
     "user_not_found": "User not found",
     "key_not_found": "Key not found",

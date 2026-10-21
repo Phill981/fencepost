@@ -112,3 +112,20 @@ async def test_bot_families_catalog_readonly(client, session_user):
     one = await client.get("/api/v1/bot-families/claudebot")
     assert one.status_code == 200
     assert one.json()["operator"] == "Anthropic"
+
+
+async def test_customers_cannot_lift_a_billing_suspension(client, app, site):
+    from fencepost_control.models import Site
+
+    async with app.state.sessionmaker() as s:
+        row = await s.get(Site, site["id"])
+        row.status = "suspended"  # what a lapsed grace period does (services/jobs.py)
+        await s.commit()
+    for status in ("active", "suspended", None):
+        resp = await client.patch(f"/api/v1/sites/{site['id']}", json={"status": status})
+        assert resp.status_code == 422, resp.text
+        assert resp.json()["code"] == "site_status_readonly"
+    async with app.state.sessionmaker() as s:
+        assert (await s.get(Site, site["id"])).status == "suspended"
+    renamed = await client.patch(f"/api/v1/sites/{site['id']}", json={"name": "Renamed"})
+    assert renamed.status_code == 200 and renamed.json()["status"] == "suspended"

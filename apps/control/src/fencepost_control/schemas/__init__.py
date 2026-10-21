@@ -236,7 +236,9 @@ class SiteUpdate(BaseModel):
     name: str | None = None
     domains: list[str] | None = None
     default_mode: Mode | None = None
-    status: Literal["active", "suspended"] | None = None
+    # Not writable: a site's status follows billing (grace, suspension) and the
+    # admin panel; the API refuses the field instead of ignoring it.
+    status: Any = None
     # Accepted only while the site has stored nothing (services/regions.py).
     data_region: str | None = None
 

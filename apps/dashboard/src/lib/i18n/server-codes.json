@@ -150,6 +150,7 @@
 		"sessions_users_only",
 		"site_needs_name",
 		"site_not_found",
+		"site_status_readonly",
 		"slack_host",
 		"slack_not_webhook",
 		"statement_unavailable",

@@ -77,6 +77,11 @@ async def get_site(
     return await get_site_checked(db, actor, site_id)
 
 
+SITE_STATUS_READONLY = (
+    "A site's status follows billing and cannot be changed through the API."
+)
+
+
 @router.patch("/sites/{site_id}", response_model=SiteOut)
 async def update_site(
     site_id: str,
@@ -86,7 +91,9 @@ async def update_site(
     db: AsyncSession = Depends(get_db),
 ):
     site = await get_site_checked(db, actor, site_id, min_role="admin")
-    changes = body.model_dump(exclude_none=True)
+    if "status" in body.model_fields_set:
+        raise HTTPException(status_code=422, detail=SITE_STATUS_READONLY)
+    changes = body.model_dump(exclude_none=True, exclude={"status"})
     if changes.get("default_mode") == "enforce":
         require_feature(await db.get(Org, site.org_id), "enforce")
     region = changes.pop("data_region", None)
