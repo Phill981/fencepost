@@ -9,7 +9,7 @@ import { expect, request as playwrightRequest, type APIRequestContext } from '@p
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { CONTROL, CONTROL_DIR, INTERNAL_TOKEN, REPO, SECRET_KEY } from './env';
+import { CONTROL, CONTROL_DIR, INTERNAL_TOKEN, REPO, RUN_DIR, SECRET_KEY } from './env';
 import { linkFromEmail } from './outbox';
 
 export function uniqueEmail(tag: string): string {
@@ -39,6 +39,28 @@ export function expiredLinkToken(email: string): string {
 			join(REPO, 'tests/e2e/support/mint_expired_link.py'),
 			SECRET_KEY,
 			email
+		],
+		{ cwd: CONTROL_DIR, encoding: 'utf8' }
+	).trim();
+}
+
+/**
+ * Fire a spike alert at webhook destination `destId` on the main control
+ * plane (support/fire_webhook_alert.py): it is queued like a real alert and
+ * the running control plane's worker sends it. Returns the event id.
+ */
+export function fireWebhookAlert(destId: string): string {
+	return execFileSync(
+		'uv',
+		[
+			'run',
+			'--project',
+			CONTROL_DIR,
+			'python',
+			join(REPO, 'tests/e2e/support/fire_webhook_alert.py'),
+			join(RUN_DIR, 'control.db'),
+			SECRET_KEY,
+			destId
 		],
 		{ cwd: CONTROL_DIR, encoding: 'utf8' }
 	).trim();

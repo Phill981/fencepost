@@ -20,10 +20,12 @@ connection (rebinding) cannot reach an internal host. Redirects are never
 followed (a 3xx is a failed delivery), proxies from the environment are
 ignored, every request has a connect and a total timeout.
 
-Retries: network errors, timeouts, 408, 429 and 5xx are retried after
-:data:`RETRY_DELAYS`; other answers are final. Retries run in the process
-that fires the alert (not a durable queue). Each attempt is a
-``webhook_deliveries`` row; the last :data:`LOG_KEEP` per destination are kept.
+Retries: network errors, timeouts, 408, 429 and 5xx are retried; other
+answers are final. Alerts go through the durable queue
+(services/webhook_queue.py: a ``webhook_outbox`` row per delivery, sent by
+the scheduler's worker, backoff starting with :data:`RETRY_DELAYS`); test
+sends are one synchronous attempt. Each attempt is a ``webhook_deliveries``
+row; the last :data:`LOG_KEEP` per destination are kept.
 
 ``FENCEPOST_WEBHOOK_ALLOW_PRIVATE`` (dev/test only) lifts the address rules and
 allows http:// — the e2e suite's local receiver needs it.
@@ -453,6 +455,36 @@ class WebhookSender:
             return Attempt(n, ok, status, error, ms, retryable)
         return Attempt(n, False, None, error, ms, retryable)
 
+    def _headers(self, event: dict[str, Any], signing: list[str], body: bytes) -> dict[str, str]:
+        ts = str(int(time.time()))
+        return {
+            "Content-Type": "application/json",
+            "User-Agent": USER_AGENT,
+            "X-Fencepost-Event": str(event.get("type", "")),
+            "X-Fencepost-Delivery": str(event.get("id", "")),
+            "X-Fencepost-Timestamp": ts,
+            "X-Fencepost-Signature": signature_header(signing, ts, body),
+        }
+
+    async def send_once(
+        self,
+        dest: AlertDestination,
+        event: dict[str, Any],
+        attempt: int = 1,
+        secret_key: str | None = None,
+    ) -> Attempt:
+        """One signed POST of ``event`` to ``dest`` (the queue worker's unit of work)."""
+        try:
+            check_url(dest.target, self.allow_private)
+        except WebhookUrlError as exc:
+            return Attempt(attempt, False, None, f"blocked: {exc.reason}", 0, False)
+        body = encode(event)
+        signing = signing_secrets(dest, secret_key or self.settings.secret_key)
+        async with self._client() as client:
+            return await self._post(
+                client, dest.target, body, self._headers(event, signing, body), attempt
+            )
+
     async def deliver(
         self,
         db: AsyncSession | None,
@@ -461,7 +493,11 @@ class WebhookSender:
         retry: bool = True,
         secret_key: str | None = None,
     ) -> list[Attempt]:
-        """POST ``event`` to ``dest`` (with retries); logs every attempt when ``db`` is given."""
+        """POST ``event`` to ``dest`` now, retrying in-process after ``retry_delays``.
+
+        Test sends use it without retries; alerts go through the durable queue
+        (services/webhook_queue.py). Logs every attempt when ``db`` is given.
+        """
         url = dest.target
         body = encode(event)
         signing = signing_secrets(dest, secret_key or self.settings.secret_key)
@@ -474,15 +510,7 @@ class WebhookSender:
         else:
             async with self._client() as client:
                 for n in range(1, len(delays) + 2):
-                    ts = str(int(time.time()))
-                    headers = {
-                        "Content-Type": "application/json",
-                        "User-Agent": USER_AGENT,
-                        "X-Fencepost-Event": str(event.get("type", "")),
-                        "X-Fencepost-Delivery": str(event.get("id", "")),
-                        "X-Fencepost-Timestamp": ts,
-                        "X-Fencepost-Signature": signature_header(signing, ts, body),
-                    }
+                    headers = self._headers(event, signing, body)
                     result = await self._post(client, url, body, headers, n)
                     attempts.append(result)
                     if result.ok or not result.retryable or n > len(delays):

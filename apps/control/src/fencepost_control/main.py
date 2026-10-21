@@ -1,5 +1,6 @@
 """FastAPI app factory for the Fencepost control plane."""
 
+import asyncio
 import contextlib
 import logging
 import re
@@ -151,6 +152,8 @@ def create_app(settings: Settings | None = None, engine: AsyncEngine | None = No
             await tables.stop()
         for task in tasks:
             task.cancel()
+        # Let them unwind before the engine goes (a pass may be mid-query).
+        await asyncio.gather(*tasks, return_exceptions=True)
         await engine.dispose()
 
     # The interactive API docs (and the schema they load) only in dev/test:

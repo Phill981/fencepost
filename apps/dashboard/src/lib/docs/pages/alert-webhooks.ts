@@ -181,11 +181,11 @@ export const alertWebhooks: DocPage = {
 				{
 					type: 'list',
 					items: [
-						'Network errors, timeouts and the answers `408`, `429` and `5xx` are retried twice, after 2 and 10 seconds. Every other answer is final.',
+						'Network errors, timeouts and the answers `408`, `429` and `5xx` are retried: after about 2 s, 10 s, 1 min, 5 min, 30 min, 2 h and 6 h (each ±20 %), at most 8 attempts within 24 hours. Every other answer is final. Every attempt carries the same `X-Fencepost-Delivery` id.',
 						'A redirect (`3xx`) is never followed and counts as a failed delivery: point the destination at the final URL.',
 						'Test sends are tried once.',
-						'The **Delivery log** keeps the last 50 attempts per webhook: time, event, attempt, the HTTP status or error and how long it took.',
-						'Retries run in the control plane that fired the alert; they are not a durable queue across restarts.'
+						'The **Delivery log** keeps the last 50 attempts per webhook: time, event, attempt, the HTTP status or error, the state (pending, retrying with the next try, retried, delivered, failed) and how long it took.',
+						'Webhook deliveries are queued in the database in the same step that records the alert, so a restart or a crash does not lose them: the next control plane picks them up. With several control planes, each delivery is taken by one of them. Delivery is at least once — drop duplicates by the delivery id.'
 					]
 				}
 			]
