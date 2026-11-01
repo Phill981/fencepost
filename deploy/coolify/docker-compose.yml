@@ -37,7 +37,7 @@ x-logging: &logging
 
 services:
   postgres:
-    image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    image: postgres:18-alpine@sha256:10a5c69a83035ab5239f5620d708520e8b28f5aa1f2b20143e6024532edadfb5
     restart: unless-stopped
     environment:
       POSTGRES_USER: fencepost
@@ -60,7 +60,7 @@ services:
     # and API rate limits (db 2). Everything carries a TTL, so no persistence:
     # a restart only forgets a few minutes of counters. Every client
     # authenticates with REDIS_PASSWORD (URL-safe: `openssl rand -hex 32`).
-    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    image: redis:8-alpine@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
@@ -136,7 +136,7 @@ services:
   redpanda:
     # Event stream between decide and the scorer. Single node, 1 GB.
     # Lighter alternative without redpanda + scorer: see EVENTS_SINK on decide.
-    image: redpandadata/redpanda:v24.2.7@sha256:82a69763bef8d8b55ea5a520fa1b38f993908ef68946819ca1aed43541824c48
+    image: redpandadata/redpanda:v26.2.6@sha256:8b1076e0d61bfceb66594dc01536427ce0b529f8ead35fdab9763ab6085891ce
     restart: unless-stopped
     command:
       - redpanda
